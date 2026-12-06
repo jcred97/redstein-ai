@@ -1,12 +1,13 @@
 const path = require('node:path')
-const { app, BrowserWindow } = require('electron')
+const { app, BrowserWindow, nativeTheme } = require('electron')
 
 app.whenReady().then(() => {
+  nativeTheme.themeSource = 'dark'
   const window = new BrowserWindow({
     title: 'Redstein Desk',
     width: 1100,
     height: 760,
-    backgroundColor: '#faf1e4',
+    backgroundColor: '#18191c',
     autoHideMenuBar: true,
     show: false
   })
