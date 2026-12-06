@@ -1,0 +1,55 @@
+:root {
+  color: #251f1a;
+  background: #faf1e4;
+  font-family: "Segoe UI", sans-serif;
+  --inset: clamp(20px, 3vw, 42px);
+  --ink-red: #932e20;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse at top left, #fff7eb, transparent 70%);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 12px var(--inset);
+  border-bottom: 1px solid #8d7c69;
+}
+
+.monogram {
+  color: var(--ink-red);
+  font: bold italic 48px/1 "Segoe Script", Georgia, serif;
+}
+
+.wordmark {
+  padding-left: 18px;
+  border-left: 1px solid #ad9982;
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+
+main {
+  padding: 22px var(--inset);
+}
+
+h1 {
+  width: fit-content;
+  margin: 0;
+  font: bold clamp(48px, 5vw, 68px)/1.15 Georgia, serif;
+}
+
+h1::after {
+  content: "";
+  display: block;
+  width: 82%;
+  height: 7px;
+  margin: 5px auto 0;
+  border-top: 4px solid var(--ink-red);
+  border-radius: 55%;
+  transform: rotate(-2deg);
+}
