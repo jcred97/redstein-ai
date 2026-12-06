@@ -61,8 +61,7 @@ main {
   background: #9b3947;
 }
 
-.ask-button:focus-visible,
-.composer textarea:focus-visible {
+.ask-button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
@@ -102,9 +101,14 @@ main {
   color: #b9b7bd;
 }
 
+.composer:focus-within {
+  border-color: #73747b;
+}
+
 .composer textarea {
   padding: 4px;
   border: 0;
+  outline: none;
   background: transparent;
   color: inherit;
   font: 400 1rem/1.5 "Segoe UI", sans-serif;
