@@ -12,7 +12,12 @@ app.whenReady().then(() => {
   })
   window.removeMenu()
   window.once('ready-to-show', () => window.show())
-  window.loadFile(path.join(__dirname, 'out', 'index.html'))
+  const devPort = process.argv.find(arg => /^--desktop-dev-port=\d+$/.test(arg))
+  if (!app.isPackaged && devPort) {
+    window.loadURL(`http://127.0.0.1:${devPort.split('=')[1]}`)
+  } else {
+    window.loadFile(path.join(__dirname, 'out', 'index.html'))
+  }
 })
 
 app.on('window-all-closed', () => app.quit())

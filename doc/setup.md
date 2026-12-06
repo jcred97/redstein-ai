@@ -15,13 +15,16 @@ built with Node.js 24.14.1 and npm 11.11.0.
 ```powershell
 cd apps\desktop
 npm.cmd ci
-npm.cmd run build
-npm.cmd start
+npm.cmd run dev
 ```
 
-The build checks TypeScript and uses Vite to bundle the React screen. To reopen
-the same build, run `npm.cmd start` from `apps\desktop`. After editing the UI,
-close the window, build again, and start it to see the changes.
+For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens
+the local Vite server. Save a file under `src` to see the window update.
+CSS updates in place, and React component edits reload the page. Close the
+window to stop the server. Restart dev mode after editing Electron's `main.cjs`.
+
+For a built preview, run `npm.cmd run build` and then `npm.cmd start`.
+The build checks TypeScript and bundles the screen so it can open from disk.
 
 ## Current Features
 

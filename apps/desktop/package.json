@@ -4,6 +4,7 @@
   "private": true,
   "main": "main.cjs",
   "scripts": {
+    "dev": "node dev.mjs",
     "build": "tsc --noEmit && vite build --base ./ --outDir out",
     "start": "electron ."
   },
