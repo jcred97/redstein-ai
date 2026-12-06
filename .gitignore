@@ -30,3 +30,6 @@ coverage/
 .DS_Store
 Thumbs.db
 .vscode/
+
+/.sf/
+!/AGENTS.md

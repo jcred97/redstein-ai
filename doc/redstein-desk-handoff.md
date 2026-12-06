@@ -9,8 +9,30 @@ window in `apps/desktop`. It shows the Redstein header, cream background, and
 underlined **My desk** heading. The TypeScript check and Vite build passed, and
 the Electron window launched successfully. [Run the preview](setup.md#windows-desktop-preview)
 
-The next proposed review is the folder-shaped project card beneath the heading.
-Folder selection and saved next steps are later slices of the milestone below.
+The next proposed review is a folder-shaped card labeled **Portfolio website**
+beneath the heading. Its shape, size, and spacing are the scope of that review.
+The user approved the window and asked for documentation before deciding on
+the card. Folder selection, note saving, Explorer integration, and shortcut
+launch are later parts of the milestone.
+
+## Decisions and repository history
+
+- **One repository.** The Windows client started fresh in `apps/desktop`,
+  alongside the existing Next.js chat in `apps/web` and the FastAPI service
+  in `services/api`. The existing SQLite database holds memories and
+  conversations. The desktop preview runs independently of those services.
+- **Windows UI first.** The user chose to review one visible change at a time
+  before connecting persistence. React renders the desk, Vite bundles it,
+  and Electron opens the built page from disk. This approach also follows the
+  Redsteinly desktop precedent. Next.js remains in use for the existing web app.
+- **First checkpoint.** The preview, its build and launch instructions, and
+  the design reference were pushed to `main`. Project guides now live in
+  `doc/`, with a linked index in the root README. [Preview commit 9cc3a5e](https://github.com/jcred97/redstein-ai/commit/9cc3a5e)
+- **Repository rules after the checkpoint.** The root `.sf/` directory is
+  ignored. A repository exception makes the root `AGENTS.md` eligible for
+  version control so the working instructions can travel with the project.
+  Those two changes were pending commit at this handoff. The product overview
+  in `doc/REDSTEIN_OVERVIEW.md` stays local.
 
 ![Approved Redstein My desk concept, showing a portfolio project folder and pinned note on the left, drop tray on the right, daily tools below, and Ask Redstein in the header.](redstein-desk-reference.png)
 
@@ -57,7 +79,25 @@ The goal is one personal system accessible from a Windows desktop app, a web ver
 
 **Home server assessment.** Read-only checks found an AMD Ryzen 7 5700X3D (8 cores, 16 threads), about 32 GB RAM, an RTX 4070 SUPER with about 12 GB VRAM, and about 911 GiB free on the project drive. Automatic idle sleep was disabled on AC power at inspection. This is a suitable starting point for one person’s web app, FastAPI service, SQLite database, and a modest local model. Model speed, external reachability, uptime, and service recovery after reboot were not tested.
 
-**Web access.** Host the interface and API under one private HTTPS address. The current frontend defaults to `127.0.0.1:8000`, which would mean the iPhone itself when used on the phone. Use a relative `/api` route behind the home server. Tailscale Serve was suggested for private access away from home. Later checks should cover cellular access, service startup after reboot, and restoring the database and uploads from a separate backup.
+**A matching web desk.** The user wants Redstein for personal use and is
+considering the same desk in a browser. One option is to serve the same Vite
+build locally while Electron continues to load it from disk. That would let
+one React change update both screens. The user chose to continue with desktop
+first and defer the browser implementation.
+
+**Access today.** The desktop preview opens a local file. The documented
+FastAPI command binds to `127.0.0.1:8000`. The existing Next.js development
+and production scripts leave the hostname unspecified, so the web server can
+listen on network interfaces beyond loopback. The review covered configuration
+only. Actual reachability depends on the running services and firewall.
+FastAPI has no user sign-in. Binding to loopback limits direct access to
+the PC, where other local users or processes can still reach the service.
+
+**Possible private access later.** A browser on the same PC can use a web
+server bound to `127.0.0.1`. For an iPhone, that address refers to the phone
+itself. A future option is a private HTTPS address with owner authentication
+covering both the UI and API, and a relative `/api` route. Tailscale Serve
+was discussed as a candidate. Deployment and access testing remain future work.
 
 **iPhone behavior.** React Native with local SQLite was proposed. Keep previously synced memories and chats on the phone. Save new messages and actions locally before attempting upload. Show **Saved on iPhone**, then **Synced to PC** after acknowledgment. Use stable IDs so retries cannot duplicate messages. Sync both directions when reachable, preserve concurrent edits, and retry on app open or resume. iOS schedules background work, so an immediate upload from a suspended app when the PC wakes cannot be guaranteed.
 

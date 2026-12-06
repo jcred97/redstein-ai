@@ -33,9 +33,10 @@ close the window, build again, and start it to see the changes.
 - Memory save, list, delete, and memory-aware replies
 - SQLite-backed conversation history and recent conversation context
 
-## Planned Next Steps
+## Longer-term web and memory ideas
 
-These features are planned and are not part of the current MVP:
+The current priority is the Windows UI. The following ideas belong to the
+broader web and memory roadmap. [Windows progress and next proposed step](redstein-desk-handoff.md#windows-ui-progress)
 
 1. Keyword search and editing for saved memories.
 2. Chat answers that retrieve relevant saved entries and show their sources.
