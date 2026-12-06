@@ -61,9 +61,95 @@ main {
   background: #9b3947;
 }
 
-.ask-button:focus-visible {
+.ask-button:focus-visible,
+.profile-button:focus-visible,
+.profile-menu button:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
+}
+
+.profile-button {
+  anchor-name: --profile;
+  flex: 0 0 40px;
+  height: 40px;
+  border: 1px solid #b45260;
+  border-radius: 50%;
+  background: var(--crimson);
+  color: inherit;
+  font: 700 1rem "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.profile-menu {
+  position: fixed;
+  position-anchor: --profile;
+  inset: auto;
+  top: calc(anchor(bottom) + 8px);
+  right: anchor(right);
+  margin: 0;
+  width: 196px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  box-shadow: 0 8px 24px #0006;
+}
+
+.profile-menu strong,
+.profile-menu button {
+  display: block;
+  padding: 10px 12px;
+}
+
+.profile-menu strong {
+  border-bottom: 1px solid var(--border);
+}
+
+.profile-menu button {
+  width: 100%;
+  margin-top: 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.profile-menu button:hover,
+.profile-menu button:focus-visible {
+  background: #323338;
+}
+
+.provider-settings {
+  max-width: 42rem;
+  margin-top: 2rem;
+}
+
+.provider-card {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.provider-card h3 { margin: 0 0 6px; }
+.provider-card small { color: #b9b7bd; }
+.provider-card input {
+  padding: 10px;
+  background: #18191c;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+@media (max-width: 500px) {
+  header { gap: 8px; padding-inline: 12px; }
+  .wordmark { padding-left: 8px; font-size: 20px; }
+  .ask-button { padding-inline: 8px; font-size: 0.875rem; }
 }
 
 .chat-screen {
