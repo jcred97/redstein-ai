@@ -1,0 +1,33 @@
+:root {
+  color-scheme: dark;
+  color: #f4f2f2;
+  background: #18191c;
+  font-family: "Segoe UI", sans-serif;
+  --inset: clamp(20px, 3vw, 42px);
+  --surface: #242529;
+  --border: #44454b;
+  --crimson: #852d39;
+  --focus: #e48790;
+  --muted: #b9b7bd;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+h1 {
+  width: fit-content;
+  margin: 0;
+  font: 650 30px/1.2 "Segoe UI", sans-serif;
+  letter-spacing: -0.045em;
+}
+
+@media (max-width: 639px) {
+  h1 { font-size: 24px; }
+}

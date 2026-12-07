@@ -1,0 +1,22 @@
+.provider-settings {
+  max-width: 42rem;
+  margin-top: 2rem;
+}
+
+.provider-settings .provider-card {
+  display: grid;
+  gap: 10px;
+  padding: 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.provider-settings h3 { margin: 0 0 6px; }
+.provider-settings small { color: var(--muted); }
+.provider-settings input {
+  padding: 10px;
+  background: #18191c;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}

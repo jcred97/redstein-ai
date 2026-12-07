@@ -1,0 +1,52 @@
+#root {
+  height: 100vh;
+  display: grid;
+  grid-template: calc(max(48px, env(titlebar-area-height, 48px)) + 1px) minmax(0, 1fr) / 56px minmax(0, 1fr);
+}
+
+.title-bar {
+  grid-column: 1 / -1;
+  app-region: drag;
+  user-select: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.title-bar .monogram {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: var(--crimson);
+  clip-path: polygon(0 0, 100% 0, 100% 76%, 76% 100%, 0 100%);
+  font: 750 19px/1 "Segoe UI", sans-serif;
+}
+
+.title-bar .wordmark {
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.workspace > main {
+  padding: 22px var(--inset);
+}
+
+.workspace > main:not(.chat-screen) h1::after {
+  content: "";
+  display: block;
+  width: 48px;
+  height: 4px;
+  margin-top: 12px;
+  background: var(--crimson);
+}

@@ -1,0 +1,41 @@
+.chat-screen {
+  display: grid;
+  flex: 1;
+  grid-template-rows: 1fr auto;
+  width: min(100%, 52rem);
+  box-sizing: border-box;
+  margin-inline: auto;
+}
+
+.chat-screen h1 {
+  place-self: center;
+  margin-block: 2rem;
+}
+
+.chat-screen .composer {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.chat-screen .composer small,
+.chat-screen .composer textarea::placeholder {
+  color: var(--muted);
+}
+
+.chat-screen .composer:focus-within {
+  border-color: #73747b;
+}
+
+.chat-screen .composer textarea {
+  padding: 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: 400 1rem/1.5 "Segoe UI", sans-serif;
+  resize: vertical;
+}
