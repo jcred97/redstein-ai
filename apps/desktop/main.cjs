@@ -7,6 +7,10 @@ app.whenReady().then(() => {
     title: 'Redstein Desk',
     width: 1100,
     height: 760,
+    ...(process.platform === 'win32' && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: { color: '#242529', symbolColor: '#f4f2f2', height: 48 }
+    }),
     backgroundColor: '#18191c',
     autoHideMenuBar: true,
     show: false
