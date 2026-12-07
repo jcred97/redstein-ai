@@ -6,8 +6,11 @@ saved memories using Next.js, FastAPI, SQLite, Ollama, and `llama3.1`.
 
 ## Windows desktop preview
 
-The Electron window displays the Redstein header and an underlined **My desk**
-title on a cream background. This UI runs independently of FastAPI and Ollama.
+The Electron window opens on **My desk** with a charcoal title bar and a navigation
+rail. Select **Ask Redstein**, type a draft, then switch to the desk and back.
+The draft stays in the window until you close or reload it. Open **JR → Settings**
+to see the disabled OpenAI API key field. All three screens run independently
+of FastAPI and Ollama. For chat replies, use the [web app](web.md).
 
 For the first launch, use PowerShell from the repository root. The preview was
 built with Node.js 24.14.1 and npm 11.11.0.

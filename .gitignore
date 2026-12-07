@@ -31,5 +31,6 @@ coverage/
 Thumbs.db
 .vscode/
 
+/doc/REDSTEIN_OVERVIEW.md
 /.sf/
 !/AGENTS.md

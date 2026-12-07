@@ -36,7 +36,7 @@ roadmap, architecture, or phase guidance.
    and TypeScript. Follow `doc/redstein-desk-reference.png` and consult
    `doc/redstein-desk-handoff.md` for milestone context.
 2. Take one small, visible step at a time. Explain what the user will see and
-   how to verify it. Start with a window showing the Redstein header and “My desk”.
+   how to verify it. Use the desktop handoff to plan the next review.
 3. Verify each step and let the user review it before moving to the next.
    Add backend persistence when the user is ready to connect the UI.
 4. Preserve the existing web chat and memory features as the desktop app grows.
@@ -44,6 +44,16 @@ roadmap, architecture, or phase guidance.
    from the root README. Commit only once the user approves.
 
 ## Local Commands
+
+Windows desktop development from the repository root (run `npm.cmd ci` on first setup)
+
+```powershell
+cd apps\desktop
+npm.cmd run dev
+```
+
+To check TypeScript and build the desktop preview, run `npm.cmd run build` from
+`apps/desktop`. Run `npm.cmd start` there to open the built preview.
 
 Backend from repo root:
 

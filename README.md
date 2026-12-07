@@ -1,6 +1,6 @@
 # Redstein AI
 
-Redstein AI is a local-first personal assistant. The web app supports chat and saved memories. The first Windows preview opens directly to the approved **My desk** screen.
+Redstein AI is a local-first personal assistant. The web app supports chat and saved memories. The Windows preview opens on **My desk**, with a draft composer in **Ask Redstein** and a provider preview in **Settings**.
 
 - [Run the Windows preview](doc/setup.md#windows-desktop-preview)
 - [Local setup and run commands](doc/setup.md)
