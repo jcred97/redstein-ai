@@ -2,7 +2,7 @@
 
 ## Windows UI progress
 
-The charcoal and crimson preview opens on **My desk**. The navigation rail opens **Ask Redstein**, which retains a draft while switching screens. The profile menu opens **Settings**, where the OpenAI key field is disabled. [Run the preview](setup.md#windows-desktop-preview)
+The charcoal and crimson preview opens on **My desk**. The navigation rail opens **Ask Redstein**, which retains a draft while switching screens. The profile menu opens **Settings**, where the OpenAI key field masks typed characters and clears when you leave the screen. [Run the preview](setup.md#windows-desktop-preview)
 
 On 6 December 2026 the user approved the first window with the Redstein header and underlined desk heading. The folder-shaped **Portfolio website** card is a proposed next review. Its shape, size, and spacing can be reviewed before adding folder selection or note storage.
 
