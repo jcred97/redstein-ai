@@ -43,17 +43,6 @@ The build checks TypeScript and bundles the screen so it can open from disk.
 - Memory save, list, delete, and memory-aware replies
 - SQLite-backed conversation history and recent conversation context
 
-## Longer-term web and memory ideas
-
-The current priority is the Windows UI. The following ideas belong to the
-broader web and memory roadmap. [Windows progress and next proposed step](redstein-desk-handoff.md#windows-ui-progress)
-
-1. Keyword search and editing for saved memories.
-2. Chat answers that retrieve relevant saved entries and show their sources.
-3. Richer notes, Markdown/Obsidian support, and semantic search.
-
-Development stays incremental, with personal data stored locally by default.
-
 ## Web app and API requirements
 
 - Python 3.14

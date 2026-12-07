@@ -4,10 +4,9 @@
 
 You are Codex working on Redstein AI.
 
-Use this file as the local operating guide for coding sessions. The full product
-overview is in `doc/REDSTEIN_OVERVIEW.md`, which is intentionally local-only and not
-committed. Refer to it when you need broader project context,
-roadmap, architecture, or phase guidance.
+Use this file as the operating guide for coding sessions. Follow
+[the desktop plan](doc/plan.md) for current decisions and phase order.
+`doc/REDSTEIN_OVERVIEW.md` is historical, local-only background.
 
 ## How To Work
 
@@ -32,11 +31,10 @@ roadmap, architecture, or phase guidance.
 
 ## Current Build Order
 
-1. Start with the Windows UI in `apps/desktop` using Electron, React, Vite,
-   and TypeScript. Follow `doc/redstein-desk-reference.png` and consult
-   `doc/redstein-desk-handoff.md` for milestone context.
+1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
+   and TypeScript. Use the desktop plan to select the next milestone.
 2. Take one small, visible step at a time. Explain what the user will see and
-   how to verify it. Use the desktop handoff to plan the next review.
+   how to verify it.
 3. Verify each step and let the user review it before moving to the next.
    Add backend persistence when the user is ready to connect the UI.
 4. Preserve the existing web chat and memory features as the desktop app grows.
