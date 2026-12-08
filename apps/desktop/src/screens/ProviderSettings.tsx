@@ -1,28 +1,151 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import '@fontsource-variable/geist'
 import './ProviderSettings.css'
 
+type ProviderResult = { suffix: string | null } | { error: string }
+type Operation = 'save' | 'disconnect'
+
+declare global {
+  interface Window {
+    openAISettings: {
+      status(): Promise<ProviderResult>
+      testAndSave(key: string): Promise<ProviderResult>
+      disconnect(): Promise<ProviderResult>
+    }
+  }
+}
+
 export function ProviderSettings() {
+  const [section, setSection] = useState<'Profile' | 'AI providers'>('AI providers')
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [])
+  useEffect(() => { heading.current?.focus() }, [section])
 
   return (
-    <main className="settings-layout" aria-labelledby="providers-title">
-      <aside className="settings-context">Settings</aside>
+    <main className="settings-layout" aria-labelledby="settings-title">
+      <nav className="settings-sections" aria-label="Settings sections">
+        {(['Profile', 'AI providers'] as const).map(item => (
+          <button key={item} type="button" aria-current={section === item ? 'page' : undefined}
+            onClick={() => setSection(item)}>{item}</button>
+        ))}
+      </nav>
       <section className="provider-settings">
-        <h1 id="providers-title" tabIndex={-1} ref={heading}>AI providers</h1>
-        <div className="provider-card">
-          <dl className="provider-summary">
-            <dt>Provider</dt>
-            <dd>OpenAI</dd>
-          </dl>
-          <div className="provider-field">
-            <label htmlFor="openai-key">API key</label>
-            <input id="openai-key" type="password" autoComplete="off" spellCheck={false}
-              aria-describedby="provider-status" />
-            <small id="provider-status">Try a sample key. Leaving Settings clears the field.</small>
+        <h1 id="settings-title" tabIndex={-1} ref={heading}>{section}</h1>
+        {section === 'AI providers' ? <ProviderCard /> : (
+          <div className="provider-card">
+            <dl className="provider-summary"><div><dt>Name</dt><dd>John Carlo Red</dd></div></dl>
           </div>
-        </div>
+        )}
       </section>
     </main>
+  )
+}
+
+function ProviderCard() {
+  const [loading, setLoading] = useState(true)
+  const [suffix, setSuffix] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [provider, setProvider] = useState('')
+  const [key, setKey] = useState('')
+  const [pending, setPending] = useState<Operation | null>(null)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+
+  useEffect(() => {
+    let active = true
+    window.openAISettings.status().then(result => {
+      if (!active) return
+      if ('error' in result) setError(result.error)
+      else setSuffix(result.suffix)
+    }).catch(() => {
+      if (active) setError('Could not load provider settings.')
+    }).finally(() => {
+      if (active) setLoading(false)
+    })
+    return () => { active = false }
+  }, [])
+
+  function editKey(open: boolean) {
+    setEditing(open)
+    setProvider(open ? 'openai' : '')
+    setKey('')
+    setError('')
+    setNotice('')
+  }
+
+  async function update(operation: Operation) {
+    if (pending) return
+    setError('')
+    setNotice('')
+    setPending(operation)
+    try {
+      const result = operation === 'save'
+        ? await window.openAISettings.testAndSave(key.trim())
+        : await window.openAISettings.disconnect()
+      if ('error' in result) {
+        setError(result.error)
+        return
+      }
+      setSuffix(result.suffix)
+      editKey(false)
+      setNotice(operation === 'save' ? 'OpenAI connected.' : 'Provider disconnected.')
+    } catch {
+      setError('Could not update provider settings. Try again.')
+    } finally {
+      setPending(null)
+    }
+  }
+
+  function save(event: FormEvent) {
+    event.preventDefault()
+    if (provider && key.trim()) void update('save')
+  }
+
+  return (
+    <div className="provider-card">
+      <p>Connect a provider for Ask Redstein. Your API key is stored encrypted on this PC.</p>
+      {loading ? <p role="status">Loading provider…</p> : suffix && !editing ? (
+        <>
+          <dl className="provider-summary">
+            <div><dt>Provider</dt><dd>OpenAI</dd></div>
+            <div><dt>API key</dt><dd className="key-suffix">••••{suffix}</dd></div>
+          </dl>
+          <div className="provider-actions">
+            <button type="button" disabled={!!pending} onClick={() => editKey(true)}>Replace key</button>
+            <button type="button" disabled={!!pending} onClick={() => void update('disconnect')}>
+              {pending === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
+            </button>
+          </div>
+        </>
+      ) : (
+        <form onSubmit={save}>
+          <fieldset disabled={!!pending}>
+            <label>Provider
+              <select value={provider} onChange={event => setProvider(event.target.value)} required>
+                <option value="" disabled>Choose a provider</option>
+                <option value="openai">OpenAI</option>
+              </select>
+            </label>
+            {provider && (
+              <div>
+                <label>API key
+                  <input type="password" autoComplete="off" spellCheck={false} value={key}
+                    maxLength={1024} onChange={event => setKey(event.target.value)}
+                    aria-describedby="key-hint" required />
+                </label>
+                <small id="key-hint">Testing checks access to OpenAI’s model list.</small>
+              </div>
+            )}
+            <div className="provider-actions">
+              <button type="submit" className="provider-save" disabled={!provider || !key.trim()}>
+                {pending === 'save' ? 'Testing…' : 'Test & Save'}
+              </button>
+              {editing && <button type="button" onClick={() => editKey(false)}>Cancel</button>}
+            </div>
+          </fieldset>
+        </form>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+    </div>
   )
 }

@@ -20,6 +20,16 @@ def init_db():
     with get_connection() as connection:
         connection.execute(
             """
+            CREATE TABLE IF NOT EXISTS provider_credentials (
+                provider TEXT PRIMARY KEY NOT NULL,
+                encrypted_key BLOB NOT NULL,
+                key_suffix TEXT NOT NULL,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )
+            """
+        )
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 title TEXT NOT NULL,

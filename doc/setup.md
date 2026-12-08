@@ -10,10 +10,21 @@ The Electron window opens on **My desk** with a charcoal title bar and a navigat
 rail. Select **Ask Redstein**, type a draft, then switch to the desk and back.
 The draft stays in the window until you close or reload it.
 
-Open **JR → Settings** and type a sample value into the **OpenAI API key** field.
-The field masks the characters as you type. Switch to **My desk**, then reopen
-Settings to confirm the field is empty. Saving a key and testing the connection
-are future steps. All three screens run independently of FastAPI and Ollama.
+Open **JR → Settings** to configure OpenAI. After installing the backend requirements,
+run this one-time command from the repository root in PowerShell:
+
+```powershell
+$env:PYTHONPATH = 'services/api'
+.\.venv\Scripts\python.exe -m app.core.setup_encryption
+```
+
+Start or restart FastAPI on port 8000 using the command under **Run Locally**.
+Choose **OpenAI**, enter the key and select **Test & Save**. FastAPI verifies
+access to OpenAI’s model list and stores the encrypted key in SQLite.
+The connected card shows the provider and the last four characters of the key.
+Use **Replace key** to test a replacement, **Cancel** to keep the current key,
+or **Disconnect** to remove the local credential. The encryption secret lives in the root `.env`; preserve
+it when backing up the database. Ollama is optional for this test.
 For chat replies, use the [web app](web.md).
 
 For the first launch, use PowerShell from the repository root. The preview was

@@ -4,7 +4,7 @@ Redstein is one desktop app with workspaces you can use by hand or with an assis
 
 ## Starting point
 
-The Windows app has a navigation rail, a draft composer, and a masked OpenAI key field that clears when you leave Settings. The browser app has working Ollama chat and saved memories. FastAPI stores conversations, messages, and memories in local SQLite. [Run the desktop preview](setup.md#windows-desktop-preview) · [Use the browser app](web.md)
+The Windows app has a navigation rail, a draft composer, and OpenAI key testing and encrypted local storage in Settings. The browser app has working Ollama chat and saved memories. FastAPI stores conversations, messages, and memories in local SQLite. [Run the desktop preview](setup.md#windows-desktop-preview) · [Use the browser app](web.md)
 
 ## A day in Finance
 
