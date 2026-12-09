@@ -7,7 +7,8 @@ contextBridge.exposeInMainWorld('desktopChats', {
   save: (chatId, turnId, question, reply) => ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply)
 })
 
-contextBridge.exposeInMainWorld('askRedstein', (question, requestId) => ipcRenderer.invoke('ask-redstein', question, requestId))
+contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId) =>
+  ipcRenderer.invoke('ask-redstein', question, chatId, requestId))
 contextBridge.exposeInMainWorld('stopRedstein', requestId => ipcRenderer.invoke('stop-redstein', requestId))
 contextBridge.exposeInMainWorld('onRedsteinDelta', callback => {
   const listener = (_event, requestId, delta) => callback(requestId, delta)

@@ -139,9 +139,9 @@ app.whenReady().then(() => {
   ipcMain.handle('stop-redstein', (event, requestId) => {
     if (event.senderFrame === window.webContents.mainFrame && activeAsk?.id === requestId) stopActiveAsk()
   })
-  ipcMain.handle('ask-redstein', async (event, question, requestId) => {
+  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
-        || typeof requestId !== 'string' || !requestId) {
+        || !isChatId(chatId) || !isChatId(requestId)) {
       return { error: 'Enter a question to send.' }
     }
     if (activeAsk) return { error: 'A reply is already in progress.' }
@@ -151,7 +151,8 @@ app.whenReady().then(() => {
     try {
       result = await apiRequest('ask', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-        body: JSON.stringify({ question: question.trim() }), signal: controller.signal
+        body: JSON.stringify({ question: question.trim(), chat_id: chatId, turn_id: requestId }),
+        signal: controller.signal
       }, 90000, delta => {
         if (activeAsk?.controller === controller) window.webContents.send('redstein-delta', requestId, delta)
       })

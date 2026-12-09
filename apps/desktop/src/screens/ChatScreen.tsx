@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import Markdown from 'react-markdown'
 import { ChatHistory } from './ChatHistory'
 import './ChatScreen.css'
@@ -25,7 +25,7 @@ declare global {
       save(chatId: string, requestId: string, question: string, reply: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
-    askRedstein(question: string, requestId: string): Promise<{ reply: string } | { error: string }>
+    askRedstein(question: string, chatId: string, requestId: string): Promise<{ reply: string } | { error: string }>
     onRedsteinDelta(callback: (requestId: string, delta: string) => void): () => void
     stopRedstein(requestId: string): Promise<void>
   }
@@ -44,6 +44,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null)
   const incoming = useRef<IncomingReply | null>(null)
   const transcript = useRef<HTMLDivElement>(null)
+  const followLatest = useRef(true)
   const historyRevision = useRef(0)
   const titleRequests = useRef(new Set<string>())
   const checkpoint = useRef<Promise<void> | null>(null)
@@ -166,10 +167,13 @@ export function ChatScreen({ active }: { active: boolean }) {
     return () => window.clearInterval(timer)
   }, [pending, saveVisibleReply])
   useEffect(() => { if (active) input.current?.focus() }, [active])
-  useEffect(() => {
+  useLayoutEffect(() => {
+    followLatest.current = true
+  }, [active, chatId])
+  useLayoutEffect(() => {
     const log = transcript.current
-    if (active && log) log.scrollTop = log.scrollHeight
-  }, [active, exchanges, pending])
+    if (active && log && followLatest.current) log.scrollTop = log.scrollHeight
+  }, [active, chatId, exchanges, pending])
 
   async function send(event: FormEvent) {
     event.preventDefault()
@@ -196,7 +200,7 @@ export function ChatScreen({ active }: { active: boolean }) {
       setHistoryBusy(false)
     }
     try {
-      const result = await window.askRedstein(submitted, requestId)
+      const result = await window.askRedstein(submitted, chatId, requestId)
       if (incoming.current !== reply) return
       if ('error' in result) {
         throw new Error(result.error)
@@ -241,7 +245,11 @@ export function ChatScreen({ active }: { active: boolean }) {
       <ChatHistory chats={chats} selectedId={chats.some(chat => chat.id === chatId) ? chatId : null} onNew={newChat} onOpen={openChat} disabled={!!pending || historyBusy || !!unsavedTurn} />
       <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
         <h1 id="chat-title">Ask Redstein</h1>
-        <div hidden={isNewChat} className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}>
+        <div hidden={isNewChat} className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}
+          onScroll={event => {
+            const log = event.currentTarget
+            followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
+          }}>
           {exchanges.map(exchange => (
             <div key={exchange.id}>
               <article className="user-message" aria-label="Your message">{exchange.question}</article>

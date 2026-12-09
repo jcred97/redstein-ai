@@ -6,10 +6,10 @@ OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 OPENAI_MODEL = "gpt-4.1-mini"
 
 
-def openai_payload(question: str):
+def openai_payload(question: str, history: list[dict[str, str]]):
     return {
         "model": OPENAI_MODEL,
-        "messages": [{"role": "user", "content": question}],
+        "messages": [*history, {"role": "user", "content": question}],
         "store": False,
     }
 

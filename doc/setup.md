@@ -30,8 +30,10 @@ Use **Replace key** to test a replacement, **Cancel** to keep the current key,
 or **Disconnect** to remove the local credential. The encryption secret lives in the root `.env`; preserve
 it when backing up the database. Ollama is optional for this test.
 With FastAPI running and OpenAI connected, select **Ask Redstein**, type a
-question, and select **Send**. Each chat reply request sends only that question to
-`gpt-4.1-mini`. The [web app](web.md) uses Ollama for memory-aware chat.
+question, and select **Send**. FastAPI reads recent exchanges from the active
+chat in SQLite and sends them with the new question to `gpt-4.1-mini`.
+Reopening a chat restores that context. **New chat** starts with an empty
+history. The [web app](web.md) uses Ollama for memory-aware chat.
 
 For the first launch, use PowerShell from the repository root. The preview was
 built with Node.js 24.14.1 and npm 11.11.0.
