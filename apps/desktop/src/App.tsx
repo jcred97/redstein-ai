@@ -5,7 +5,7 @@ import { ProviderSettings } from './screens/ProviderSettings'
 import './App.css'
 
 export function App() {
-  const [screen, setScreen] = useState<Screen>('desk')
+  const [screen, setScreen] = useState<Screen>('chat')
 
   return (
     <>

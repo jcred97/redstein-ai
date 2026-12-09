@@ -6,23 +6,15 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from app.ai.openai_client import OPENAI_URL, openai_payload
 from app.api.providers import read_openai_key
 
 router = APIRouter(prefix="/api", tags=["ask"])
-OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 STREAM_TYPE = "application/x-ndjson"
 
 
 class AskRequest(BaseModel):
     question: str
-
-
-def openai_payload(question: str):
-    return {
-        "model": "gpt-4.1-mini",
-        "messages": [{"role": "user", "content": question}],
-        "store": False,
-    }
 
 
 def check_openai_status(status: int):

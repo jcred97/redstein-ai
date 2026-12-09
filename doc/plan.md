@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-Redstein is one desktop app with workspaces you can use by hand or with an assistant. **My desk** is the landing screen. **Ask Redstein** opens the main assistant across workspaces. Each workspace has its own screens, business records, and a specialist whose name you choose.
+Redstein is one desktop app with workspaces you can use by hand or with an assistant. The app launches into a new **Ask Redstein** chat, with saved chats in **Recents** and **My desk** available in the rail. Each workspace has its own screens, business records, and a specialist whose name you choose.
 
 ## Starting point
 

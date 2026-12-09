@@ -1,4 +1,4 @@
-.workspace > .chat-screen {
+.chat-layout > .chat-screen {
   container-type: inline-size;
   --chat-column-width: calc(min(100cqw, 52rem) - 2 * var(--inset));
   display: grid;
@@ -6,7 +6,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
-  padding-inline: 0;
+  padding-block: 22px;
 }
 
 .chat-screen h1 {

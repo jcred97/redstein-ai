@@ -67,6 +67,41 @@ app.whenReady().then(() => {
   window.removeMenu()
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  const isChatId = value => typeof value === 'string'
+    && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
+  async function historyRequest(route, options, timeout) {
+    const result = await apiRequest(`desktop/chats${route}`, options, timeout)
+    return result.error ? result : result.data
+  }
+  ipcMain.handle('desktop-chats-list', event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid history request.' }
+    return historyRequest('')
+  })
+  ipcMain.handle('desktop-chat-load', (event, chatId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
+      return { error: 'Invalid chat.' }
+    }
+    return historyRequest(`/${chatId}`)
+  })
+  ipcMain.handle('desktop-chat-title', (event, chatId, turnId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)) {
+      return { error: 'Invalid chat or turn.' }
+    }
+    return historyRequest(`/${chatId}/title`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ turn_id: turnId })
+    }, 90000)
+  })
+  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
+        || typeof question !== 'string' || typeof reply !== 'string') {
+      return { error: 'Invalid chat message.' }
+    }
+    return historyRequest(`/${chatId}/turns/${turnId}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, reply })
+    })
+  })
   let pendingChange
   async function changeProvider(options) {
     if (pendingChange) return { error: 'A provider change is already in progress.' }

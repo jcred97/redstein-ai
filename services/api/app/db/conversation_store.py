@@ -1,6 +1,5 @@
 import sqlite3
 
-# Phase 1 uses one conversation until the UI supports multiple chat threads.
 DEFAULT_CONVERSATION_TITLE = "Default"
 
 
@@ -10,7 +9,7 @@ def get_default_conversation_id(connection: sqlite3.Connection) -> int:
         """
         SELECT id
         FROM conversations
-        WHERE title = ?
+        WHERE title = ? AND desktop_id IS NULL
         ORDER BY id
         LIMIT 1
         """,

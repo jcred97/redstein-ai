@@ -6,9 +6,13 @@ saved memories using Next.js, FastAPI, SQLite, Ollama, and `llama3.1`.
 
 ## Windows desktop preview
 
-The Electron window opens on **My desk** with a charcoal title bar and a navigation
-rail. **Ask Redstein** keeps your draft and replies in the window when you switch
-screens. Closing or reloading the window clears them.
+The Electron window opens on a blank **Ask Redstein** chat. The first message
+saves the chat in local SQLite and appears as its temporary title in **Recents**.
+After the first completed exchange in a new chat, Redstein sends a short excerpt
+of the question and reply to OpenAI for a topic title. If that request fails,
+the first message stays as the title. Choose a
+title to reopen that conversation, or select **New chat** to start another.
+Restarting the app opens a fresh chat and keeps your saved conversations in Recents.
 
 Open **JR → Settings** to configure OpenAI. After installing the backend requirements,
 run this one-time command from the repository root in PowerShell:
@@ -26,7 +30,7 @@ Use **Replace key** to test a replacement, **Cancel** to keep the current key,
 or **Disconnect** to remove the local credential. The encryption secret lives in the root `.env`; preserve
 it when backing up the database. Ollama is optional for this test.
 With FastAPI running and OpenAI connected, select **Ask Redstein**, type a
-question, and select **Send**. Each request sends only that question to
+question, and select **Send**. Each chat reply request sends only that question to
 `gpt-4.1-mini`. The [web app](web.md) uses Ollama for memory-aware chat.
 
 For the first launch, use PowerShell from the repository root. The preview was

@@ -1,0 +1,102 @@
+.chat-layout {
+  flex: 1;
+  display: grid;
+  grid-template-columns: clamp(190px, 19vw, 280px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.chat-history {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 16px 8px;
+  border-right: 1px solid var(--border);
+  background: #202125;
+  font-size: 14px;
+}
+
+.chat-history button {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.chat-history .new-chat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+}
+
+.new-chat span {
+  font: 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
+}
+
+.chat-history button:hover:enabled,
+.chat-history button[aria-current="page"] {
+  background: #35363b;
+}
+
+.chat-history button:disabled {
+  color: var(--muted);
+  cursor: default;
+}
+
+.chat-history h2 {
+  margin: 24px 12px 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.chat-history ul {
+  margin: 0;
+  padding: 3px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+
+.chat-history li button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-history select { display: none; }
+
+@media (max-width: 720px) {
+  .chat-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .chat-history {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .chat-history .new-chat { width: auto; }
+  .chat-history h2, .chat-history ul { display: none; }
+  .chat-history select {
+    display: block;
+    max-width: 55%;
+    padding: 5px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+  }
+}

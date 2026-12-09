@@ -18,6 +18,7 @@ def get_connection():
 def init_db():
     # Create local tables on startup so new users do not need a committed DB file.
     with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS provider_credentials (
@@ -60,3 +61,18 @@ def init_db():
             )
             """
         )
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 1:
+            connection.execute("ALTER TABLE conversations ADD COLUMN desktop_id TEXT")
+            connection.execute("ALTER TABLE messages ADD COLUMN desktop_turn_id TEXT")
+            connection.execute(
+                "CREATE UNIQUE INDEX desktop_chat_id ON conversations(desktop_id)"
+                " WHERE desktop_id IS NOT NULL"
+            )
+            connection.execute(
+                "CREATE UNIQUE INDEX desktop_turn_role ON messages(conversation_id, desktop_turn_id, role)"
+                " WHERE desktop_turn_id IS NOT NULL"
+            )
+            connection.execute("PRAGMA user_version = 1")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
+            connection.execute("ALTER TABLE conversations ADD COLUMN title_pending INTEGER NOT NULL DEFAULT 0")
+            connection.execute("PRAGMA user_version = 2")

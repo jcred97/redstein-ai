@@ -1,12 +1,21 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { ChatHistory } from './ChatHistory'
 import './ChatScreen.css'
 
 type Exchange = { id: string; question: string; reply: string }
-type IncomingReply = { id: string; text: string; shown: number; complete: boolean }
+type ChatSummary = { id: string; title: string }
+type SavedTurn = Exchange & { chatId: string; completed?: boolean }
+type IncomingReply = { id: string; chatId: string; question: string; text: string; shown: number; complete: boolean }
 const CHARACTER_DELAY_MS = 6
 
 declare global {
   interface Window {
+    desktopChats: {
+      list(): Promise<{ chats: ChatSummary[] } | { error: string }>
+      load(chatId: string): Promise<{ exchanges: Exchange[] } | { error: string }>
+      save(chatId: string, requestId: string, question: string, reply: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
+      generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
+    }
     askRedstein(question: string, requestId: string): Promise<{ reply: string } | { error: string }>
     onRedsteinDelta(callback: (requestId: string, delta: string) => void): () => void
     stopRedstein(requestId: string): Promise<void>
@@ -18,16 +27,109 @@ export function ChatScreen({ active }: { active: boolean }) {
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [exchanges, setExchanges] = useState<Exchange[]>([])
+  const [chatId, setChatId] = useState<string>(() => crypto.randomUUID())
+  const [chats, setChats] = useState<ChatSummary[]>([])
+  const [historyBusy, setHistoryBusy] = useState(false)
+  const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
   const hasDraft = Boolean(question.trim())
   const input = useRef<HTMLTextAreaElement>(null)
   const incoming = useRef<IncomingReply | null>(null)
   const transcript = useRef<HTMLDivElement>(null)
+  const historyRevision = useRef(0)
+  const titleRequests = useRef(new Set<string>())
+  const checkpoint = useRef<Promise<void> | null>(null)
+
+  useEffect(() => {
+    if (!active) return
+    let cancelled = false
+    const revision = historyRevision.current
+    async function refreshHistory() {
+      try {
+        const result = await window.desktopChats.list()
+        if (cancelled) return
+        if ('error' in result) throw new Error(result.error)
+        setChats(current => {
+          if (revision === historyRevision.current) return result.chats
+          const known = new Set(current.map(chat => chat.id))
+          return [...current, ...result.chats.filter(chat => !known.has(chat.id))]
+        })
+      } catch (failure) {
+        if (!cancelled) setError(failure instanceof Error ? failure.message : 'Could not load recent chats.')
+      }
+    }
+    void refreshHistory()
+    return () => { cancelled = true }
+  }, [active])
+
+  const saveTurn = useCallback(async (turn: SavedTurn) => {
+    const revision = historyRevision.current
+    const result = await window.desktopChats.save(turn.chatId, turn.id, turn.question, turn.reply)
+    if ('error' in result) throw new Error(result.error)
+    const historyChanged = revision !== historyRevision.current
+    historyRevision.current++
+    setChats(current => {
+      const existing = current.find(chat => chat.id === turn.chatId)
+      const summary = historyChanged && existing ? existing : { id: turn.chatId, title: result.title }
+      return [summary, ...current.filter(chat => chat.id !== turn.chatId)]
+    })
+    if (turn.completed && result.needs_title && !titleRequests.current.has(turn.chatId)) {
+      titleRequests.current.add(turn.chatId)
+      void window.desktopChats.generateTitle(turn.chatId, turn.id).then(response => {
+        if ('error' in response) return
+        historyRevision.current++
+        setChats(current => current.map(chat => chat.id === turn.chatId ? { ...chat, title: response.title } : chat))
+      }).catch(() => {}).finally(() => titleRequests.current.delete(turn.chatId))
+    }
+  }, [])
+
+  const saveVisibleReply = useCallback(async (turn: SavedTurn) => {
+    setHistoryBusy(true)
+    try {
+      await checkpoint.current
+      await saveTurn(turn)
+      setUnsavedTurn(null)
+    } catch (failure) {
+      setUnsavedTurn(turn)
+      setError(failure instanceof Error ? failure.message : 'Could not save the reply.')
+    } finally {
+      setHistoryBusy(false)
+    }
+  }, [saveTurn])
+
+  function newChat() {
+    if (incoming.current || historyBusy || unsavedTurn) return
+    setChatId(crypto.randomUUID())
+    setExchanges([])
+    setQuestion('')
+    setError('')
+    input.current?.focus()
+  }
+
+  async function openChat(id: string) {
+    if (id === chatId || incoming.current || historyBusy || unsavedTurn) return
+    setHistoryBusy(true)
+    setError('')
+    try {
+      const result = await window.desktopChats.load(id)
+      if ('error' in result) throw new Error(result.error)
+      setChatId(id)
+      setExchanges(result.exchanges)
+      setQuestion('')
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not open this chat.')
+    } finally {
+      setHistoryBusy(false)
+      input.current?.focus()
+    }
+  }
   useEffect(() => window.onRedsteinDelta((requestId, delta) => {
     const reply = incoming.current
     if (reply?.id === requestId && !reply.complete) reply.text += delta
   }), [])
   useEffect(() => {
     if (!pending) return
+    let nextCheckpoint = Date.now() + 1500
+    let savedLength = 0
     const timer = window.setInterval(() => {
       const reply = incoming.current
       if (!reply || reply.id !== pending) return
@@ -42,10 +144,18 @@ export function ChatScreen({ active }: { active: boolean }) {
       if (reply.complete && reply.shown >= reply.text.length) {
         incoming.current = null
         setPending('')
+        void saveVisibleReply({ id: reply.id, chatId: reply.chatId, question: reply.question, reply: reply.text, completed: true })
+      } else if (reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
+        const length = reply.shown
+        nextCheckpoint = Date.now() + 1500
+        checkpoint.current = window.desktopChats.save(reply.chatId, reply.id, reply.question, reply.text.slice(0, length))
+          .then(result => { if (!('error' in result)) savedLength = length })
+          .catch(() => {})
+          .finally(() => { checkpoint.current = null })
       }
     }, CHARACTER_DELAY_MS)
     return () => window.clearInterval(timer)
-  }, [pending])
+  }, [pending, saveVisibleReply])
   useEffect(() => { if (active) input.current?.focus() }, [active])
   useEffect(() => {
     const log = transcript.current
@@ -55,14 +165,27 @@ export function ChatScreen({ active }: { active: boolean }) {
   async function send(event: FormEvent) {
     event.preventDefault()
     const submitted = question.trim()
-    if (!submitted || incoming.current) return
+    if (!submitted || incoming.current || historyBusy || unsavedTurn) return
     const requestId = crypto.randomUUID()
-    const reply: IncomingReply = { id: requestId, text: '', shown: 0, complete: false }
+    const reply: IncomingReply = { id: requestId, chatId, question: submitted, text: '', shown: 0, complete: false }
     incoming.current = reply
     setQuestion('')
     setPending(requestId)
     setExchanges(previous => [...previous, { id: requestId, question: submitted, reply: '' }])
     setError('')
+    setHistoryBusy(true)
+    try {
+      await saveTurn({ chatId, id: requestId, question: submitted, reply: '' })
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Could not save this question.')
+      setExchanges(current => current.filter(exchange => exchange.id !== requestId))
+      incoming.current = null
+      setPending('')
+      setQuestion(submitted)
+      return
+    } finally {
+      setHistoryBusy(false)
+    }
     try {
       const result = await window.askRedstein(submitted, requestId)
       if (incoming.current !== reply) return
@@ -77,76 +200,91 @@ export function ChatScreen({ active }: { active: boolean }) {
       setPending('')
       setQuestion(submitted)
       setError(failure instanceof Error ? failure.message : 'Could not send the question. Try again.')
+      if (reply.shown) await saveVisibleReply({ chatId, id: requestId, question: submitted, reply: reply.text.slice(0, reply.shown) })
     }
   }
 
   async function stop(event: FormEvent) {
     event.preventDefault()
     const reply = incoming.current
-    if (!reply) return
+    if (!reply || historyBusy) return
     incoming.current = null
     setPending('')
     input.current?.focus()
+    setHistoryBusy(true)
     try {
       if (!reply.complete) await window.stopRedstein(reply.id)
     } catch {
-      if (!incoming.current) setError('The cancellation could not be confirmed.')
+      setError('The cancellation could not be confirmed.')
+    } finally {
+      if (reply.shown) {
+        await saveVisibleReply({ chatId: reply.chatId, id: reply.id, question: reply.question, reply: reply.text.slice(0, reply.shown) })
+      } else {
+        setHistoryBusy(false)
+      }
     }
   }
 
   if (!active) return null
   return (
-    <main className="chat-screen" aria-labelledby="chat-title">
-      <h1 id="chat-title">Ask Redstein</h1>
-      <div className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}>
-        {exchanges.map(exchange => (
-          <div key={exchange.id}>
-            <article className="user-message" aria-label="Your message">{exchange.question}</article>
-            {pending === exchange.id && !exchange.reply
-              ? <p className="thinking">Thinking…</p>
-              : exchange.reply && (
-                <article aria-label="Redstein’s reply">
-                  {exchange.reply.split(/\r?\n(?:[ \t]*\r?\n)+/).map((paragraph, index) => (
-                    <p className="reply-paragraph" key={index}>{paragraph}</p>
-                  ))}
-                </article>
-              )}
-          </div>
-        ))}
-      </div>
-      <form className="composer" onSubmit={send}>
-        <textarea
-          aria-label="Message Redstein"
-          placeholder="Message Redstein…"
-          ref={input}
-          readOnly={!!pending}
-          rows={1}
-          value={question}
-          onKeyDown={event => {
-            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
-            event.preventDefault()
-            if (!event.repeat && hasDraft && !pending) event.currentTarget.form?.requestSubmit()
-          }}
-          onChange={event => { setQuestion(event.target.value); setError('') }}
-        />
-        {error && <small role="alert">{error}</small>}
-        <div className="composer-actions">
-          {pending ? (
-            <button type="button" aria-label="Stop response" title="Stop response" onClick={stop}>
-              <span className="stop-icon" aria-hidden="true" />
-            </button>
-          ) : (
-            <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft}>
-              {hasDraft ? '↑' : (
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
-                  <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"
-                    fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-              )}
-            </button>
-          )}
+    <div className="chat-layout">
+      <ChatHistory chats={chats} selectedId={chats.some(chat => chat.id === chatId) ? chatId : null} onNew={newChat} onOpen={openChat} disabled={!!pending || historyBusy || !!unsavedTurn} />
+      <main className="chat-screen" aria-labelledby="chat-title">
+        <h1 id="chat-title">Ask Redstein</h1>
+        <div className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}>
+          {exchanges.map(exchange => (
+            <div key={exchange.id}>
+              <article className="user-message" aria-label="Your message">{exchange.question}</article>
+              {pending === exchange.id && !exchange.reply
+                ? <p className="thinking">Thinking…</p>
+                : exchange.reply && (
+                  <article aria-label="Redstein’s reply">
+                    {exchange.reply.split(/\r?\n(?:[ \t]*\r?\n)+/).map((paragraph, index) => (
+                      <p className="reply-paragraph" key={index}>{paragraph}</p>
+                    ))}
+                  </article>
+                )}
+            </div>
+          ))}
         </div>
-      </form>
-    </main>
+        <form className="composer" onSubmit={send}>
+          <textarea
+            aria-label="Message Redstein"
+            placeholder="Message Redstein…"
+            ref={input}
+            readOnly={!!pending || historyBusy}
+            rows={1}
+            value={question}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              if (!event.repeat && hasDraft && !pending) event.currentTarget.form?.requestSubmit()
+            }}
+            onChange={event => { setQuestion(event.target.value); setError('') }}
+          />
+          {error && <small role="alert">{error}</small>}
+          {unsavedTurn && <button type="button" disabled={historyBusy} onClick={() => {
+            setError('')
+            void saveVisibleReply(unsavedTurn)
+          }}>Retry saving reply</button>}
+          <div className="composer-actions">
+            {pending ? (
+              <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={stop}>
+                <span className="stop-icon" aria-hidden="true" />
+              </button>
+            ) : (
+              <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft || historyBusy || !!unsavedTurn}>
+                {hasDraft ? '↑' : (
+                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
+                    <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"
+                      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                )}
+              </button>
+            )}
+          </div>
+        </form>
+      </main>
+    </div>
   )
 }
