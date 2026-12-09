@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import Markdown from 'react-markdown'
 import { ChatHistory } from './ChatHistory'
 import './ChatScreen.css'
 
@@ -7,6 +8,14 @@ type ChatSummary = { id: string; title: string }
 type SavedTurn = Exchange & { chatId: string; completed?: boolean }
 type IncomingReply = { id: string; chatId: string; question: string; text: string; shown: number; complete: boolean }
 const CHARACTER_DELAY_MS = 6
+
+const AssistantReply = memo(function AssistantReply({ text }: { text: string }) {
+  return (
+    <article className="assistant-reply" aria-label="Redstein’s reply">
+      <Markdown skipHtml components={{ img: ({ alt }) => alt || null }}>{text}</Markdown>
+    </article>
+  )
+})
 
 declare global {
   interface Window {
@@ -238,13 +247,7 @@ export function ChatScreen({ active }: { active: boolean }) {
               <article className="user-message" aria-label="Your message">{exchange.question}</article>
               {pending === exchange.id && !exchange.reply
                 ? <p className="thinking">Thinking…</p>
-                : exchange.reply && (
-                  <article aria-label="Redstein’s reply">
-                    {exchange.reply.split(/\r?\n(?:[ \t]*\r?\n)+/).map((paragraph, index) => (
-                      <p className="reply-paragraph" key={index}>{paragraph}</p>
-                    ))}
-                  </article>
-                )}
+                : exchange.reply && <AssistantReply text={exchange.reply} />}
             </div>
           ))}
         </div>

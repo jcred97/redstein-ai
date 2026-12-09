@@ -9,7 +9,7 @@
   padding-block: 22px;
 }
 
-.chat-screen h1 {
+.chat-screen > h1 {
   place-self: center;
   margin-block: 2rem;
 }
@@ -64,13 +64,42 @@
   overflow-wrap: anywhere;
 }
 
-.transcript .reply-paragraph {
-  margin: 0;
+.transcript .assistant-reply {
+  white-space: normal;
 }
 
-.transcript .reply-paragraph + .reply-paragraph {
+.assistant-reply p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.assistant-reply > p + p {
   margin-block-start: 1.75em;
 }
+
+.assistant-reply :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.25em .4em;
+  font-family: inherit;
+  font-size: 1.1em;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+.assistant-reply :is(ul, ol) {
+  margin-block: .4em 1em;
+  padding-inline-start: 1.5em;
+}
+
+.assistant-reply pre {
+  overflow-x: auto;
+  padding: .75em 1em;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.assistant-reply > :first-child { margin-top: 0; }
+.assistant-reply > :last-child { margin-bottom: 0; }
 
 .transcript .user-message {
   width: fit-content;
