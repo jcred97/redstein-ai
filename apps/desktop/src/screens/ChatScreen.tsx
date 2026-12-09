@@ -5,7 +5,8 @@ type Exchange = { question: string; reply: string }
 
 declare global {
   interface Window {
-    askRedstein(question: string): Promise<{ reply: string } | { error: string }>
+    askRedstein(question: string, requestId: string): Promise<{ reply: string } | { error: string }>
+    stopRedstein(requestId: string): Promise<void>
   }
 }
 
@@ -14,7 +15,9 @@ export function ChatScreen({ active }: { active: boolean }) {
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [exchanges, setExchanges] = useState<Exchange[]>([])
+  const hasDraft = Boolean(question.trim())
   const input = useRef<HTMLTextAreaElement>(null)
+  const latestRequest = useRef<string | null>(null)
   const transcript = useRef<HTMLDivElement>(null)
   useEffect(() => { if (active) input.current?.focus() }, [active])
   useEffect(() => {
@@ -26,10 +29,13 @@ export function ChatScreen({ active }: { active: boolean }) {
     event.preventDefault()
     const submitted = question.trim()
     if (!submitted || pending) return
+    const requestId = crypto.randomUUID()
+    latestRequest.current = requestId
     setPending(submitted)
     setError('')
     try {
-      const result = await window.askRedstein(submitted)
+      const result = await window.askRedstein(submitted, requestId)
+      if (latestRequest.current !== requestId) return
       if ('error' in result) {
         setError(result.error)
       } else {
@@ -37,9 +43,24 @@ export function ChatScreen({ active }: { active: boolean }) {
         setQuestion('')
       }
     } catch {
-      setError('Could not send the question. Try again.')
+      if (latestRequest.current === requestId) setError('Could not send the question. Try again.')
     } finally {
-      setPending('')
+      if (latestRequest.current === requestId) setPending('')
+    }
+  }
+
+  async function stop(event: FormEvent) {
+    event.preventDefault()
+    const requestId = latestRequest.current
+    if (!pending || !requestId) return
+    const cancellationId = `stop-${requestId}`
+    latestRequest.current = cancellationId
+    setPending('')
+    input.current?.focus()
+    try {
+      await window.stopRedstein(requestId)
+    } catch {
+      if (latestRequest.current === cancellationId) setError('The cancellation could not be confirmed.')
     }
   }
 
@@ -50,11 +71,16 @@ export function ChatScreen({ active }: { active: boolean }) {
       <div className="transcript" role="log" aria-label="Conversation" ref={transcript}>
         {exchanges.map((exchange, index) => (
           <div key={index}>
-            <p><strong>You</strong>{exchange.question}</p>
-            <p><strong>Redstein</strong>{exchange.reply}</p>
+            <article className="user-message" aria-label="Your message">{exchange.question}</article>
+            <article aria-label="Redstein’s reply">{exchange.reply}</article>
           </div>
         ))}
-        {pending && <p><strong>You</strong>{pending}</p>}
+        {pending && (
+          <div>
+            <article className="user-message" aria-label="Your message">{pending}</article>
+            <p className="thinking">Thinking…</p>
+          </div>
+        )}
       </div>
       <form className="composer" onSubmit={send}>
         <textarea
@@ -68,8 +94,20 @@ export function ChatScreen({ active }: { active: boolean }) {
         />
         {error && <small role="alert">{error}</small>}
         <div className="composer-actions">
-          <small role="status">{pending && 'Waiting for Redstein…'}</small>
-          <button type="submit" disabled={!!pending || !question.trim()}>Send</button>
+          {pending ? (
+            <button type="button" aria-label="Stop response" title="Stop response" onClick={stop}>
+              <span className="stop-icon" aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft}>
+              {hasDraft ? '↑' : (
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
+                  <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"
+                    fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              )}
+            </button>
+          )}
         </div>
       </form>
     </main>

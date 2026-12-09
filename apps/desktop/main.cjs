@@ -3,8 +3,10 @@ const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
 
 async function apiRequest(route, options, timeout = 15000) {
   try {
+    const deadline = AbortSignal.timeout(timeout)
+    const signal = options?.signal ? AbortSignal.any([deadline, options.signal]) : deadline
     const response = await fetch(`http://127.0.0.1:8000/api/${route}`, {
-      ...options, redirect: 'error', signal: AbortSignal.timeout(timeout)
+      ...options, redirect: 'error', signal
     })
     const data = await response.json().catch(() => ({}))
     if (response.ok) return { data }
@@ -63,14 +65,35 @@ app.whenReady().then(() => {
     }
     return changeProvider({ method: 'DELETE' })
   })
-  ipcMain.handle('ask-redstein', async (event, question) => {
-    if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()) {
+  let activeAsk
+  function stopActiveAsk() {
+    activeAsk?.controller.abort()
+    activeAsk = undefined
+  }
+  window.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) stopActiveAsk()
+  })
+  window.webContents.once('destroyed', stopActiveAsk)
+  ipcMain.handle('stop-redstein', (event, requestId) => {
+    if (event.senderFrame === window.webContents.mainFrame && activeAsk?.id === requestId) stopActiveAsk()
+  })
+  ipcMain.handle('ask-redstein', async (event, question, requestId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
+        || typeof requestId !== 'string' || !requestId) {
       return { error: 'Enter a question to send.' }
     }
-    const result = await apiRequest('ask', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: question.trim() })
-    }, 90000)
+    if (activeAsk) return { error: 'A reply is already in progress.' }
+    const controller = new AbortController()
+    activeAsk = { id: requestId, controller }
+    let result
+    try {
+      result = await apiRequest('ask', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: question.trim() }), signal: controller.signal
+      }, 90000)
+    } finally {
+      if (activeAsk?.controller === controller) activeAsk = undefined
+    }
     if (result.error) return result
     const reply = result.data?.reply
     return typeof reply === 'string' && reply.trim()
