@@ -80,5 +80,5 @@
   background: transparent;
   color: inherit;
   font: 400 1rem/1.5 "Segoe UI", sans-serif;
-  resize: vertical;
+  resize: none;
 }

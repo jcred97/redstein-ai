@@ -62,7 +62,7 @@ export function ChatScreen({ active }: { active: boolean }) {
           placeholder="Message Redstein…"
           ref={input}
           readOnly={!!pending}
-          rows={3}
+          rows={1}
           value={question}
           onChange={event => { setQuestion(event.target.value); setError('') }}
         />
