@@ -99,6 +99,11 @@
 }
 
 .assistant-reply > :first-child { margin-top: 0; }
+.assistant-reply a {
+  color: #a9caff;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
 .assistant-reply > :last-child { margin-bottom: 0; }
 
 .transcript .user-message {

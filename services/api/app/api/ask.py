@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import json
 from uuid import UUID
 
@@ -7,14 +8,14 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from app.ai.openai_client import OPENAI_URL, openai_payload
+from app.ai.chat_context import prepare_history, validate_summary
+from app.ai.openai_client import RESPONSES_URL, openai_payload
+from app.ai.search_citations import message_text, response_text
 from app.api.providers import read_openai_key
 from app.db.session import get_connection
 
 router = APIRouter(prefix="/api", tags=["ask"])
 STREAM_TYPE = "application/x-ndjson"
-HISTORY_TURNS = 5
-HISTORY_CHARACTERS = 12_000
 
 
 class AskRequest(BaseModel):
@@ -23,7 +24,7 @@ class AskRequest(BaseModel):
     turn_id: UUID | None = None
 
 
-def recent_history(body: AskRequest, question: str) -> list[dict[str, str]]:
+def active_history(body: AskRequest, question: str) -> list[dict[str, str]]:
     if body.chat_id is None and body.turn_id is None:
         return []
     if body.chat_id is None or body.turn_id is None:
@@ -42,30 +43,17 @@ def recent_history(body: AskRequest, question: str) -> list[dict[str, str]]:
             raise HTTPException(409, "The question does not match the saved message.")
 
         rows = connection.execute(
-            """SELECT substr(q.content, 1, ?) AS question, substr(r.content, 1, ?) AS reply
-               FROM messages q JOIN messages r
-                 ON r.conversation_id = q.conversation_id AND r.desktop_turn_id = q.desktop_turn_id
-               WHERE q.conversation_id = ? AND q.role = 'user' AND r.role = 'assistant'
-                 AND q.id < ? AND r.id < ? AND trim(r.content, char(9, 10, 13, 32)) != ''
-               ORDER BY q.id DESC LIMIT ?""",
-            (HISTORY_CHARACTERS, HISTORY_CHARACTERS, current["conversation_id"],
-             current["id"], current["id"], HISTORY_TURNS),
+            """SELECT role, content FROM messages
+               WHERE conversation_id = ? AND id < ? AND role IN ('user', 'assistant')
+               ORDER BY id""",
+            (current["conversation_id"], current["id"]),
         ).fetchall()
-
-    remaining = HISTORY_CHARACTERS
-    turns = []
-    for row in rows:
-        if remaining < 2:
-            break
-        reply_reserve = min(len(row["reply"]), remaining // 2)
-        prompt = row["question"][:remaining - reply_reserve]
-        answer = row["reply"][:remaining - len(prompt)]
-        turns.append(({"role": "user", "content": prompt}, {"role": "assistant", "content": answer}))
-        remaining -= len(prompt) + len(answer)
-    return [message for turn in reversed(turns) for message in turn]
+    return [dict(row) for row in rows]
 
 
-def check_openai_status(status: int):
+def check_openai_status(status: int, error_code: str | None = None):
+    if error_code == "context_length_exceeded":
+        raise HTTPException(413, "This message and the latest exchange exceed the model's limit. Shorten the message or start a new chat.")
     if status in (401, 403, 404):
         raise HTTPException(400, "Check your OpenAI key and its access to gpt-4.1-mini in Settings.")
     if status == 429:
@@ -78,37 +66,72 @@ def stream_record(**fields):
     return json.dumps(fields) + "\n"
 
 
+async def check_response(response: httpx.Response):
+    code = None
+    if response.status_code == 400:
+        await response.aread()
+        try:
+            code = response.json()["error"]["code"]
+        except (ValueError, KeyError, TypeError):
+            pass
+    check_openai_status(response.status_code, code)
+
+
 async def stream_reply(key: str, payload: dict):
-    has_text = False
+    searching = False
+    sent = ""
+    last_message = None
     try:
-        async with httpx.AsyncClient(timeout=60) as client, client.stream(
-            "POST", OPENAI_URL,
+        async with httpx.AsyncClient(timeout=120) as client, client.stream(
+            "POST", RESPONSES_URL,
             headers={"Authorization": f"Bearer {key}"},
             json={**payload, "stream": True},
         ) as response:
-            check_openai_status(response.status_code)
+            await check_response(response)
             async for line in response.aiter_lines():
                 if not line.startswith("data:"):
                     continue
                 data = line[5:].strip()
                 if data == "[DONE]":
-                    if not has_text:
-                        raise HTTPException(502, "OpenAI returned no text. Try again.")
-                    yield stream_record(done=True)
-                    return
+                    break
                 chunk = json.loads(data)
-                if chunk.get("error"):
+                kind = chunk["type"]
+                item = chunk.get("item", {})
+                if kind in ("response.failed", "response.incomplete", "error"):
+                    error = chunk.get("response", {}).get("error") or chunk
+                    if error.get("code") in ("rate_limit_exceeded", "insufficient_quota"):
+                        check_openai_status(429)
+                    if error.get("code") == "context_length_exceeded":
+                        check_openai_status(400, error["code"])
                     raise HTTPException(502, "OpenAI could not finish the reply. Try again.")
-                choices = chunk["choices"]
-                if not choices:
-                    continue
-                delta = choices[0]["delta"]
-                text = delta.get("content") or delta.get("refusal")
-                if text:
-                    if not isinstance(text, str):
-                        raise ValueError("Invalid text delta")
-                    has_text = has_text or bool(text.strip())
-                    yield stream_record(delta=text)
+                if not searching and (kind.startswith("response.web_search_call.")
+                                      or item.get("type") == "web_search_call"):
+                    searching = True
+                    yield stream_record(status="searching")
+                if not searching and kind in ("response.output_text.delta", "response.refusal.delta"):
+                    message = chunk.get("output_index", 0)
+                    separator = "\n\n" if sent and last_message != message else ""
+                    delta = separator + chunk["delta"]
+                    last_message = message
+                    sent += delta
+                    yield stream_record(delta=delta)
+                elif searching and kind == "response.output_item.done" and item["type"] == "message":
+                    message = chunk.get("output_index", 0)
+                    if message != last_message:
+                        delta = ("\n\n" if sent else "") + message_text(item)
+                        last_message = message
+                        sent += delta
+                        yield stream_record(delta=delta)
+                elif kind == "response.completed":
+                    reply = response_text(chunk["response"])
+                    if not reply.strip():
+                        raise HTTPException(502, "OpenAI returned no text. Try again.")
+                    if not reply.startswith(sent):
+                        raise HTTPException(502, "OpenAI returned inconsistent reply text. Try again.")
+                    if len(reply) > len(sent):
+                        yield stream_record(delta=reply[len(sent):])
+                    yield stream_record(done=True, reply=reply)
+                    return
             raise HTTPException(502, "The reply ended early. Try again.")
     except HTTPException as error:
         yield stream_record(error=error.detail)
@@ -129,7 +152,7 @@ async def wait_for_disconnect(request: Request):
 
 async def post_until_disconnect(request: Request, client: httpx.AsyncClient, key: str, payload: dict):
     outgoing = asyncio.create_task(client.post(
-        OPENAI_URL,
+        RESPONSES_URL,
         headers={"Authorization": f"Bearer {key}"},
         json=payload,
     ))
@@ -146,32 +169,85 @@ async def post_until_disconnect(request: Request, client: httpx.AsyncClient, key
         await asyncio.gather(outgoing, disconnected, return_exceptions=True)
 
 
-@router.post("/ask")
-async def ask_redstein(body: AskRequest, request: Request):
-    question = body.question.strip()
-    if not question:
-        raise HTTPException(400, "Enter a message for Redstein.")
-
-    payload = openai_payload(question, recent_history(body, question))
-    key = read_openai_key()
-    if STREAM_TYPE in request.headers.get("accept", ""):
-        return StreamingResponse(stream_reply(key, payload), media_type=STREAM_TYPE)
-
+async def request_text(request: Request | None, client: httpx.AsyncClient, key: str, payload: dict) -> str:
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
+        if request is None:
+            response = await client.post(RESPONSES_URL, headers={"Authorization": f"Bearer {key}"}, json=payload)
+        else:
             response = await post_until_disconnect(request, client, key, payload)
     except httpx.TimeoutException:
         raise HTTPException(504, "OpenAI took too long to reply. Try again.") from None
     except httpx.RequestError:
         raise HTTPException(502, "Could not reach OpenAI. Try again.") from None
 
-    check_openai_status(response.status_code)
+    await check_response(response)
 
     try:
-        message = response.json()["choices"][0]["message"]
-        reply = message.get("content") or message.get("refusal")
+        result = response.json()
+        if result.get("status") != "completed":
+            raise HTTPException(502, "OpenAI could not finish the reply. Try again.")
+        reply = response_text(result)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
         reply = None
     if not isinstance(reply, str) or not reply.strip():
         raise HTTPException(502, "OpenAI returned no text. Try again.")
-    return {"reply": reply.strip()}
+    return reply.strip()
+
+
+def chat_context_updates(chat_id, history, question, request, client, key):
+    def cache_key(payload):
+        digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+        return str(chat_id), digest
+
+    def cached_summary(payload):
+        with get_connection() as connection:
+            saved = connection.execute(
+                "SELECT summary FROM desktop_chat_summaries WHERE chat_id = ? AND input_hash = ?",
+                cache_key(payload),
+            ).fetchone()
+        return saved["summary"] if saved else None
+
+    async def summarize(payload):
+        summary = validate_summary(await request_text(request, client, key, payload))
+        with get_connection() as connection:
+            connection.execute(
+                "INSERT OR IGNORE INTO desktop_chat_summaries(chat_id, input_hash, summary) VALUES (?, ?, ?)",
+                (*cache_key(payload), summary),
+            )
+        return summary
+
+    return prepare_history(history, question, summarize, cached_summary=cached_summary)
+
+
+async def stream_chat(chat_id, history, question, key):
+    try:
+        async with httpx.AsyncClient(timeout=120) as client:
+            async for update in chat_context_updates(chat_id, history, question, None, client, key):
+                if isinstance(update, str):
+                    yield stream_record(status=update)
+                else:
+                    async for record in stream_reply(key, openai_payload(question, update)):
+                        yield record
+    except HTTPException as error:
+        yield stream_record(error=error.detail)
+    except ValueError as error:
+        yield stream_record(error=str(error))
+
+
+@router.post("/ask")
+async def ask_redstein(body: AskRequest, request: Request):
+    question = body.question.strip()
+    if not question:
+        raise HTTPException(400, "Enter a message for Redstein.")
+
+    history = active_history(body, question)
+    key = read_openai_key()
+    if STREAM_TYPE in request.headers.get("accept", ""):
+        return StreamingResponse(stream_chat(body.chat_id, history, question, key), media_type=STREAM_TYPE)
+    async with httpx.AsyncClient(timeout=120) as client:
+        try:
+            async for update in chat_context_updates(body.chat_id, history, question, request, client, key):
+                if isinstance(update, list):
+                    return {"reply": await request_text(request, client, key, openai_payload(question, update))}
+        except ValueError as error:
+            raise HTTPException(502, str(error)) from None

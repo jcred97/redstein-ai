@@ -8,11 +8,25 @@ type ChatSummary = { id: string; title: string }
 type SavedTurn = Exchange & { chatId: string; completed?: boolean }
 type IncomingReply = { id: string; chatId: string; question: string; text: string; shown: number; complete: boolean }
 const CHARACTER_DELAY_MS = 6
+const statusLabels = {
+  thinking: 'Thinking…',
+  compacting: 'Compacting conversation…',
+  searching: 'Searching the web…',
+}
+type ReplyStatus = keyof typeof statusLabels
 
 const AssistantReply = memo(function AssistantReply({ text }: { text: string }) {
   return (
     <article className="assistant-reply" aria-label="Redstein’s reply">
-      <Markdown skipHtml components={{ img: ({ alt }) => alt || null }}>{text}</Markdown>
+      <Markdown skipHtml components={{
+        img: ({ alt }) => alt || null,
+        a: ({ href, children }) => href && /^https?:\/\//i.test(href)
+          ? <a href={href} onClick={event => {
+            event.preventDefault()
+            void window.openChatSource(href)
+          }}>{children}</a>
+          : <>{children}</>
+      }}>{text}</Markdown>
     </article>
   )
 })
@@ -26,7 +40,8 @@ declare global {
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
     askRedstein(question: string, chatId: string, requestId: string): Promise<{ reply: string } | { error: string }>
-    onRedsteinDelta(callback: (requestId: string, delta: string) => void): () => void
+    openChatSource(href: string): Promise<boolean>
+    onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
     stopRedstein(requestId: string): Promise<void>
   }
 }
@@ -34,6 +49,7 @@ declare global {
 export function ChatScreen({ active }: { active: boolean }) {
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
+  const [replyStatus, setReplyStatus] = useState<ReplyStatus>('thinking')
   const [error, setError] = useState('')
   const [exchanges, setExchanges] = useState<Exchange[]>([])
   const [chatId, setChatId] = useState<string>(() => crypto.randomUUID())
@@ -132,9 +148,11 @@ export function ChatScreen({ active }: { active: boolean }) {
       input.current?.focus()
     }
   }
-  useEffect(() => window.onRedsteinDelta((requestId, delta) => {
+  useEffect(() => window.onRedsteinUpdate((requestId, update) => {
     const reply = incoming.current
-    if (reply?.id === requestId && !reply.complete) reply.text += delta
+    if (reply?.id !== requestId || reply.complete) return
+    if ('delta' in update) reply.text += update.delta
+    else setReplyStatus(update.status)
   }), [])
   useEffect(() => {
     if (!pending) return
@@ -184,6 +202,7 @@ export function ChatScreen({ active }: { active: boolean }) {
     incoming.current = reply
     setQuestion('')
     setPending(requestId)
+    setReplyStatus('thinking')
     setExchanges(previous => [...previous, { id: requestId, question: submitted, reply: '' }])
     setError('')
     setHistoryBusy(true)
@@ -254,7 +273,7 @@ export function ChatScreen({ active }: { active: boolean }) {
             <div key={exchange.id}>
               <article className="user-message" aria-label="Your message">{exchange.question}</article>
               {pending === exchange.id && !exchange.reply
-                ? <p className="thinking">Thinking…</p>
+                ? <p className="thinking">{statusLabels[replyStatus]}</p>
                 : exchange.reply && <AssistantReply text={exchange.reply} />}
             </div>
           ))}

@@ -10,10 +10,11 @@ contextBridge.exposeInMainWorld('desktopChats', {
 contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId) =>
   ipcRenderer.invoke('ask-redstein', question, chatId, requestId))
 contextBridge.exposeInMainWorld('stopRedstein', requestId => ipcRenderer.invoke('stop-redstein', requestId))
-contextBridge.exposeInMainWorld('onRedsteinDelta', callback => {
-  const listener = (_event, requestId, delta) => callback(requestId, delta)
-  ipcRenderer.on('redstein-delta', listener)
-  return () => ipcRenderer.removeListener('redstein-delta', listener)
+contextBridge.exposeInMainWorld('openChatSource', href => ipcRenderer.invoke('open-chat-source', href))
+contextBridge.exposeInMainWorld('onRedsteinUpdate', callback => {
+  const listener = (_event, requestId, update) => callback(requestId, update)
+  ipcRenderer.on('redstein-update', listener)
+  return () => ipcRenderer.removeListener('redstein-update', listener)
 })
 
 contextBridge.exposeInMainWorld('openAISettings', {

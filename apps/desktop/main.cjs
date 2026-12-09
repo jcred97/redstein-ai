@@ -1,7 +1,7 @@
 const path = require('node:path')
-const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
+const { app, BrowserWindow, ipcMain, nativeTheme, shell } = require('electron')
 
-async function readReplyStream(response, onDelta) {
+async function readReplyStream(response, onUpdate) {
   let buffer = ''
   let reply = ''
   for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
@@ -16,24 +16,28 @@ async function readReplyStream(response, onDelta) {
         return { error: 'The local API returned an invalid reply stream. Try again.' }
       }
       if (typeof record?.error === 'string') return { error: record.error }
-      if (record?.done === true) return { data: { reply } }
+      if (['thinking', 'compacting', 'searching'].includes(record?.status)) {
+        onUpdate({ status: record.status })
+        continue
+      }
+      if (record?.done === true) return { data: { reply: record.reply ?? reply } }
       if (typeof record?.delta !== 'string') return { error: 'Unexpected reply from the local API.' }
       reply += record.delta
-      onDelta(record.delta)
+      onUpdate({ delta: record.delta })
     }
   }
   return { error: 'The reply was interrupted. Try again.' }
 }
 
-async function apiRequest(route, options, timeout = 15000, onDelta) {
+async function apiRequest(route, options, timeout = 15000, onUpdate) {
   try {
     const deadline = AbortSignal.timeout(timeout)
     const signal = options?.signal ? AbortSignal.any([deadline, options.signal]) : deadline
     const response = await fetch(`http://127.0.0.1:8000/api/${route}`, {
       ...options, redirect: 'error', signal
     })
-    if (response.ok && onDelta && response.headers.get('content-type')?.includes('application/x-ndjson')) {
-      return await readReplyStream(response, onDelta)
+    if (response.ok && onUpdate && response.headers.get('content-type')?.includes('application/x-ndjson')) {
+      return await readReplyStream(response, onUpdate)
     }
     const data = await response.json().catch(() => ({}))
     if (response.ok) return { data }
@@ -67,6 +71,17 @@ app.whenReady().then(() => {
   window.removeMenu()
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  ipcMain.handle('open-chat-source', async (event, href) => {
+    if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
+    try {
+      const url = new URL(href)
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return false
+      await shell.openExternal(url.href)
+      return true
+    } catch {
+      return false
+    }
+  })
   const isChatId = value => typeof value === 'string'
     && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
   async function historyRequest(route, options, timeout) {
@@ -153,8 +168,8 @@ app.whenReady().then(() => {
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
         body: JSON.stringify({ question: question.trim(), chat_id: chatId, turn_id: requestId }),
         signal: controller.signal
-      }, 90000, delta => {
-        if (activeAsk?.controller === controller) window.webContents.send('redstein-delta', requestId, delta)
+      }, 300000, update => {
+        if (activeAsk?.controller === controller) window.webContents.send('redstein-update', requestId, update)
       })
     } finally {
       if (activeAsk?.controller === controller) activeAsk = undefined

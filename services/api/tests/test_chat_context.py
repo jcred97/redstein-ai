@@ -1,0 +1,159 @@
+import asyncio
+import json
+import sqlite3
+import unittest
+from contextlib import closing
+from unittest.mock import AsyncMock, patch
+from uuid import uuid4
+
+import httpx
+from fastapi import FastAPI
+from starlette.requests import Request
+
+from app.ai import chat_context
+from app.api import ask, desktop_chats
+from app.db import session
+
+
+class HistoryBudgetTests(unittest.IsolatedAsyncioTestCase):
+    async def test_summary_covers_only_older_turns_and_keeps_latest_pair_verbatim(self):
+        history = []
+        for index in range(8):
+            history.extend([
+                {"role": "user", "content": f"Q{index}: " + "alpha " * 75},
+                {"role": "assistant", "content": f"A{index}: " + "βeta " * 60},
+            ])
+        summary = AsyncMock(return_value="The user only plays support.")
+        with patch.object(chat_context, "CHAT_CONTEXT_CHARACTERS", 4000), \
+             patch.object(chat_context, "SUMMARY_RESERVE_CHARACTERS", 500), \
+             patch.object(chat_context, "SUMMARY_CHUNK_CHARACTERS", 1800):
+            updates = [item async for item in chat_context.prepare_history(history, "What should I pick?", summary)]
+            result = updates[-1]
+
+        self.assertIn("The user only plays support.", result[0]["content"])
+        recent = result[1:]
+        self.assertGreaterEqual(len(recent), 2)
+        self.assertEqual(recent, history[-len(recent):])
+        self.assertEqual(recent[0]["role"], "user")
+        summary_inputs = " ".join(json.dumps(call.args[0]["input"], ensure_ascii=False)
+                                  for call in summary.await_args_list)
+        for older_message in history[:-len(recent)]:
+            self.assertIn(older_message["content"].split(":")[0] + ":", summary_inputs)
+        for recent_message in recent:
+            self.assertNotIn(recent_message["content"].split(":")[0] + ":", summary_inputs)
+
+    async def test_empty_history_starts_fresh_without_summarizing(self):
+        summarize = AsyncMock()
+        self.assertEqual([item async for item in chat_context.prepare_history([], "Hello", summarize)], [[]])
+        summarize.assert_not_awaited()
+
+
+class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        connection = self.enterContext(closing(sqlite3.connect(":memory:")))
+        connection.row_factory = sqlite3.Row
+        for module in (session, ask, desktop_chats):
+            self.enterContext(patch.object(module, "get_connection", return_value=connection))
+        session.init_db()
+        app = FastAPI()
+        app.include_router(ask.router)
+        self.client = await self.enterAsyncContext(
+            httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        )
+        self.enterContext(patch.object(ask, "read_openai_key", return_value="test-key"))
+        self.provider = self.enterContext(patch.object(ask, "post_until_disconnect", new_callable=AsyncMock))
+        self.provider.return_value = httpx.Response(200, json={
+            "status": "completed",
+            "output": [{"type": "message", "content": [{"type": "output_text", "text": "Verified"}]}],
+        })
+
+    def save(self, chat_id, question, reply=""):
+        turn_id = uuid4()
+        desktop_chats.save_turn(chat_id, turn_id, desktop_chats.DesktopTurn(question=question, reply=reply))
+        return turn_id
+
+    async def test_request_reads_only_prior_messages_in_this_chat(self):
+        chat = uuid4()
+        expected = []
+        for index in range(8):
+            question, reply = f"question {index}", f"answer {index}"
+            self.save(chat, question, reply)
+            expected.extend([{"role": "user", "content": question}, {"role": "assistant", "content": reply}])
+        self.save(uuid4(), "Another chat", "Another answer")
+        self.save(chat, "Unanswered detail")
+        turn = self.save(chat, "Follow-up")
+        self.save(chat, "Later question", "Later answer")
+        expected.extend([{"role": "user", "content": "Unanswered detail"}, {"role": "user", "content": "Follow-up"}])
+
+        result = await self.client.post("/api/ask", json={
+            "question": "Follow-up", "chat_id": str(chat), "turn_id": str(turn),
+        })
+        self.assertEqual(result.json(), {"reply": "Verified"})
+        self.provider.assert_awaited_once()
+        self.assertEqual(self.provider.await_args.args[-1]["input"], expected)
+
+    async def test_retry_reuses_summary_and_preserves_saved_messages(self):
+        chat = uuid4()
+        for index in range(12):
+            self.save(chat, f"Exchange {index}", "Long reply " * 650)
+        turn = self.save(chat, "Follow-up")
+        body = {"question": "Follow-up", "chat_id": str(chat), "turn_id": str(turn)}
+        transcript = desktop_chats.open_chat(chat)
+        first = await self.client.post("/api/ask", json=body)
+        self.assertEqual(first.json(), {"reply": "Verified"})
+        self.assertGreater(self.provider.await_count, 1)
+        original_payload = self.provider.await_args.args[-1]
+        self.provider.reset_mock()
+        second = await self.client.post("/api/ask", json=body)
+        self.assertEqual(second.json(), {"reply": "Verified"})
+        self.provider.assert_awaited_once()
+        self.assertEqual(self.provider.await_args.args[-1], original_payload)
+        self.assertEqual(desktop_chats.open_chat(chat), transcript)
+
+    async def test_stream_shows_compaction_while_summary_is_pending(self):
+        chat = uuid4()
+        release_summary = asyncio.Event()
+
+        async def summarize(*args, **kwargs):
+            await release_summary.wait()
+            return "Earlier exchanges covered team composition."
+
+        async def answer(*args, **kwargs):
+            yield ask.stream_record(status="searching")
+            yield ask.stream_record(done=True, reply="Answer")
+
+        self.enterContext(patch.object(ask, "stream_reply", answer))
+        summary = self.enterContext(patch.object(ask, "request_text", side_effect=summarize))
+        request = Request({"type": "http", "headers": [(b"accept", ask.STREAM_TYPE.encode())]})
+
+        async def stream(turn):
+            body = ask.AskRequest(question="Follow-up", chat_id=chat, turn_id=turn)
+            response = await ask.ask_redstein(body, request)
+            return response.body_iterator
+
+        answer_events = [{"status": "searching"}, {"done": True, "reply": "Answer"}]
+        first_turn = self.save(chat, "Follow-up")
+        self.assertEqual([json.loads(row) async for row in await stream(first_turn)], answer_events)
+        summary.assert_not_awaited()
+
+        for index in range(12):
+            self.save(chat, f"Exchange {index}", "Long reply " * 650)
+        follow_up = self.save(chat, "Follow-up")
+        async with asyncio.timeout(5):
+            stopped = await stream(follow_up)
+            self.assertEqual(json.loads(await anext(stopped)), {"status": "compacting"})
+        await stopped.aclose()
+        summary.assert_not_awaited()
+
+        try:
+            async with asyncio.timeout(5):
+                events = await stream(follow_up)
+                self.assertEqual(json.loads(await anext(events)), {"status": "compacting"})
+        finally:
+            release_summary.set()
+        self.assertEqual([json.loads(row) async for row in events], [{"status": "thinking"}, *answer_events])
+        self.assertGreater(summary.await_count, 0)
+
+        summary.reset_mock()
+        self.assertEqual([json.loads(row) async for row in await stream(follow_up)], answer_events)
+        summary.assert_not_awaited()

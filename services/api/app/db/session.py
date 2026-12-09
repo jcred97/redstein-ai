@@ -76,3 +76,11 @@ def init_db():
         if connection.execute("PRAGMA user_version").fetchone()[0] < 2:
             connection.execute("ALTER TABLE conversations ADD COLUMN title_pending INTEGER NOT NULL DEFAULT 0")
             connection.execute("PRAGMA user_version = 2")
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS desktop_chat_summaries (
+                chat_id TEXT NOT NULL,
+                input_hash TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                PRIMARY KEY (chat_id, input_hash)
+            )"""
+        )

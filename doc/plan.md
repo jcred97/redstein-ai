@@ -21,7 +21,7 @@ Review each step before starting the next. Phase 2 is ready for review.
 | Phase | Deliverable | Review check |
 |---|---|---|
 | 1. Local provider setup | Connect the existing Settings field to FastAPI. Test the OpenAI key and save it encrypted in SQLite with the encryption secret in the backend environment. | Reopen Settings and see the key suffix. A failed replacement preserves the working key. Disconnect removes it. |
-| 2. Ask Redstein | Send a desktop question and recent exchanges from its saved chat to OpenAI, then display the reply. | Reopen a chat and ask a follow-up. Start a new chat and verify it has its own context. |
+| 2. Ask Redstein | Answer using the active chat, summarizing older messages when the conversation grows long. | Reopen a chat and ask a follow-up about an early message. Start a new chat and verify it has its own context. |
 | 3. Manual Finance overview | Add a Finance entry, workspace rail, and Overview using labeled sample records. | With AI off, choose a month and group, select a category total, and inspect the matching transactions. |
 | 4. Finance chat panel | Add the lower-right launcher and specialist panel with a temporary display name. | Type a draft, minimize, and reopen. The draft and selected Finance view survive. The main Redstein chat retains its own draft. |
 | 5. Real Finance data | Connect one overview and transaction detail to an authorized, read-only RedTally report. | Compare the same group, period, currency, total, and underlying records in both UIs. Verify an inaccessible group returns no private records. |
