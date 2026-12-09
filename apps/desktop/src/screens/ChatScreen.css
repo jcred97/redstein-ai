@@ -107,6 +107,13 @@
 .chat-screen .composer [role="alert"] { color: #ffaaaa; }
 
 .chat-screen .composer textarea {
+  field-sizing: content;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-width: none;
   padding: 4px;
   border: 0;
   outline: none;

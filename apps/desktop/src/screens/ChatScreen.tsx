@@ -122,6 +122,11 @@ export function ChatScreen({ active }: { active: boolean }) {
           readOnly={!!pending}
           rows={1}
           value={question}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            if (!event.repeat && hasDraft && !pending) event.currentTarget.form?.requestSubmit()
+          }}
           onChange={event => { setQuestion(event.target.value); setError('') }}
         />
         {error && <small role="alert">{error}</small>}
