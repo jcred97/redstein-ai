@@ -3,7 +3,7 @@ import './ChatScreen.css'
 
 type Exchange = { id: string; question: string; reply: string }
 type IncomingReply = { id: string; text: string; shown: number; complete: boolean }
-const CHARACTER_DELAY_MS = 12
+const CHARACTER_DELAY_MS = 6
 
 declare global {
   interface Window {
