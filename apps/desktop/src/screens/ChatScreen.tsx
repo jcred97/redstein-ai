@@ -104,7 +104,13 @@ export function ChatScreen({ active }: { active: boolean }) {
             <article className="user-message" aria-label="Your message">{exchange.question}</article>
             {pending === exchange.id && !exchange.reply
               ? <p className="thinking">Thinking…</p>
-              : exchange.reply && <article aria-label="Redstein’s reply">{exchange.reply}</article>}
+              : exchange.reply && (
+                <article aria-label="Redstein’s reply">
+                  {exchange.reply.split(/\r?\n(?:[ \t]*\r?\n)+/).map((paragraph, index) => (
+                    <p className="reply-paragraph" key={index}>{paragraph}</p>
+                  ))}
+                </article>
+              )}
           </div>
         ))}
       </div>
