@@ -1,7 +1,8 @@
 import os
+from contextlib import closing
 
 import httpx
-from cryptography.fernet import Fernet
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, SecretStr
 
@@ -12,6 +13,26 @@ router = APIRouter(prefix="/api/providers/openai", tags=["providers"])
 
 class OpenAIKey(BaseModel):
     api_key: SecretStr
+
+
+def provider_cipher():
+    try:
+        return Fernet(os.environ["PROVIDER_ENCRYPTION_KEY"])
+    except (KeyError, ValueError):
+        raise HTTPException(503, "Configure the local encryption secret and restart FastAPI.") from None
+
+
+def read_openai_key():
+    with closing(get_connection()) as connection:
+        row = connection.execute(
+            "SELECT encrypted_key FROM provider_credentials WHERE provider = 'openai'"
+        ).fetchone()
+    if row is None:
+        raise HTTPException(409, "Connect OpenAI in Settings before sending a message.")
+    try:
+        return provider_cipher().decrypt(row["encrypted_key"]).decode()
+    except InvalidToken:
+        raise HTTPException(503, "Could not unlock the saved key. Reconnect OpenAI in Settings.") from None
 
 
 @router.get("")
@@ -36,10 +57,7 @@ async def test_and_save_openai(request: OpenAIKey):
     if not (4 < len(key) <= 1024 and key.isascii() and key.isprintable() and " " not in key):
         raise HTTPException(400, "Enter a valid OpenAI API key.")
 
-    try:
-        cipher = Fernet(os.environ["PROVIDER_ENCRYPTION_KEY"])
-    except (KeyError, ValueError):
-        raise HTTPException(503, "Configure the local encryption secret and restart FastAPI.") from None
+    cipher = provider_cipher()
 
     try:
         async with httpx.AsyncClient(timeout=10) as client:

@@ -1,17 +1,23 @@
 const path = require('node:path')
 const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
 
-async function providerRequest(options) {
+async function apiRequest(route, options, timeout = 15000) {
   try {
-    const response = await fetch('http://127.0.0.1:8000/api/providers/openai', {
-      ...options, redirect: 'error', signal: AbortSignal.timeout(15000)
+    const response = await fetch(`http://127.0.0.1:8000/api/${route}`, {
+      ...options, redirect: 'error', signal: AbortSignal.timeout(timeout)
     })
     const data = await response.json().catch(() => ({}))
-    if (response.ok) return { suffix: data.key_suffix }
+    if (response.ok) return { data }
     return { error: typeof data.detail === 'string' ? data.detail : 'The local API could not complete the request.' }
-  } catch {
+  } catch (error) {
+    if (error.name === 'TimeoutError') return { error: 'The request timed out. Try again.' }
     return { error: 'Could not reach the local API. Start FastAPI and try again.' }
   }
+}
+
+async function providerRequest(options) {
+  const result = await apiRequest('providers/openai', options)
+  return result.error ? result : { suffix: result.data.key_suffix }
 }
 
 app.whenReady().then(() => {
@@ -56,6 +62,20 @@ app.whenReady().then(() => {
       return { error: 'Invalid Settings request.' }
     }
     return changeProvider({ method: 'DELETE' })
+  })
+  ipcMain.handle('ask-redstein', async (event, question) => {
+    if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()) {
+      return { error: 'Enter a question to send.' }
+    }
+    const result = await apiRequest('ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: question.trim() })
+    }, 90000)
+    if (result.error) return result
+    const reply = result.data?.reply
+    return typeof reply === 'string' && reply.trim()
+      ? { reply }
+      : { error: 'No reply was received. Try again.' }
   })
   window.once('ready-to-show', () => window.show())
   const devPort = process.argv.find(arg => /^--desktop-dev-port=\d+$/.test(arg))

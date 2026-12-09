@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.ask import router as ask_router
 from app.api.chat import router as chat_router
 from app.api.memory import router as memory_router
 from app.api.providers import router as providers_router
@@ -22,6 +23,7 @@ app.add_middleware(
 )
 
 # Keep route groups in their own modules so main.py stays focused on app setup.
+app.include_router(ask_router)
 app.include_router(chat_router)
 app.include_router(memory_router)
 app.include_router(providers_router)

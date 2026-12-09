@@ -6,7 +6,6 @@ import './App.css'
 
 export function App() {
   const [screen, setScreen] = useState<Screen>('desk')
-  const [question, setQuestion] = useState('')
 
   return (
     <>
@@ -17,7 +16,7 @@ export function App() {
       <NavigationRail screen={screen} onNavigate={setScreen} />
       <div className="workspace">
         {screen === 'desk' && <main><h1>My desk</h1></main>}
-        {screen === 'chat' && <ChatScreen question={question} onQuestionChange={setQuestion} />}
+        <ChatScreen active={screen === 'chat'} />
         {screen === 'settings' && <ProviderSettings />}
       </div>
     </>

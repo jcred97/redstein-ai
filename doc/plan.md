@@ -4,7 +4,7 @@ Redstein is one desktop app with workspaces you can use by hand or with an assis
 
 ## Starting point
 
-The Windows app has a navigation rail, a draft composer, and OpenAI key testing and encrypted local storage in Settings. The browser app has working Ollama chat and saved memories. FastAPI stores conversations, messages, and memories in local SQLite. [Run the desktop preview](setup.md#windows-desktop-preview) · [Use the browser app](web.md)
+The Windows app has a navigation rail and an Ask Redstein chat screen that uses the OpenAI key saved through Settings. FastAPI stores the key encrypted in local SQLite. The browser app uses Ollama for chat and stores its conversations, messages, and memories in SQLite. [Run the desktop preview](setup.md#windows-desktop-preview) · [Use the browser app](web.md)
 
 ## A day in Finance
 
@@ -16,7 +16,7 @@ RedTally owns the financial records and reporting calculations. Every assistant,
 
 ## Build order
 
-Review each step before starting the next. The immediate milestone is phase 1.
+Review each step before starting the next. Phase 2 is ready for review.
 
 | Phase | Deliverable | Review check |
 |---|---|---|

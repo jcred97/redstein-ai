@@ -7,8 +7,8 @@ saved memories using Next.js, FastAPI, SQLite, Ollama, and `llama3.1`.
 ## Windows desktop preview
 
 The Electron window opens on **My desk** with a charcoal title bar and a navigation
-rail. Select **Ask Redstein**, type a draft, then switch to the desk and back.
-The draft stays in the window until you close or reload it.
+rail. **Ask Redstein** keeps your draft and replies in the window when you switch
+screens. Closing or reloading the window clears them.
 
 Open **JR → Settings** to configure OpenAI. After installing the backend requirements,
 run this one-time command from the repository root in PowerShell:
@@ -25,7 +25,9 @@ The connected card shows the provider and the last four characters of the key.
 Use **Replace key** to test a replacement, **Cancel** to keep the current key,
 or **Disconnect** to remove the local credential. The encryption secret lives in the root `.env`; preserve
 it when backing up the database. Ollama is optional for this test.
-For chat replies, use the [web app](web.md).
+With FastAPI running and OpenAI connected, select **Ask Redstein**, type a
+question, and select **Send**. Each request sends only that question to
+`gpt-4.1-mini`. The [web app](web.md) uses Ollama for memory-aware chat.
 
 For the first launch, use PowerShell from the repository root. The preview was
 built with Node.js 24.14.1 and npm 11.11.0.
