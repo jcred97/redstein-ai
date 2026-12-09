@@ -1,13 +1,40 @@
 const path = require('node:path')
 const { app, BrowserWindow, ipcMain, nativeTheme } = require('electron')
 
-async function apiRequest(route, options, timeout = 15000) {
+async function readReplyStream(response, onDelta) {
+  let buffer = ''
+  let reply = ''
+  for await (const chunk of response.body.pipeThrough(new TextDecoderStream())) {
+    const lines = (buffer + chunk).split('\n')
+    buffer = lines.pop()
+    for (const line of lines) {
+      if (!line.trim()) continue
+      let record
+      try {
+        record = JSON.parse(line)
+      } catch {
+        return { error: 'The local API returned an invalid reply stream. Try again.' }
+      }
+      if (typeof record?.error === 'string') return { error: record.error }
+      if (record?.done === true) return { data: { reply } }
+      if (typeof record?.delta !== 'string') return { error: 'Unexpected reply from the local API.' }
+      reply += record.delta
+      onDelta(record.delta)
+    }
+  }
+  return { error: 'The reply was interrupted. Try again.' }
+}
+
+async function apiRequest(route, options, timeout = 15000, onDelta) {
   try {
     const deadline = AbortSignal.timeout(timeout)
     const signal = options?.signal ? AbortSignal.any([deadline, options.signal]) : deadline
     const response = await fetch(`http://127.0.0.1:8000/api/${route}`, {
       ...options, redirect: 'error', signal
     })
+    if (response.ok && onDelta && response.headers.get('content-type')?.includes('application/x-ndjson')) {
+      return await readReplyStream(response, onDelta)
+    }
     const data = await response.json().catch(() => ({}))
     if (response.ok) return { data }
     return { error: typeof data.detail === 'string' ? data.detail : 'The local API could not complete the request.' }
@@ -88,9 +115,11 @@ app.whenReady().then(() => {
     let result
     try {
       result = await apiRequest('ask', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
         body: JSON.stringify({ question: question.trim() }), signal: controller.signal
-      }, 90000)
+      }, 90000, delta => {
+        if (activeAsk?.controller === controller) window.webContents.send('redstein-delta', requestId, delta)
+      })
     } finally {
       if (activeAsk?.controller === controller) activeAsk = undefined
     }
