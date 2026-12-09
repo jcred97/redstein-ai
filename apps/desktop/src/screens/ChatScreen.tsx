@@ -226,12 +226,13 @@ export function ChatScreen({ active }: { active: boolean }) {
   }
 
   if (!active) return null
+  const isNewChat = exchanges.length === 0
   return (
     <div className="chat-layout">
       <ChatHistory chats={chats} selectedId={chats.some(chat => chat.id === chatId) ? chatId : null} onNew={newChat} onOpen={openChat} disabled={!!pending || historyBusy || !!unsavedTurn} />
-      <main className="chat-screen" aria-labelledby="chat-title">
+      <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
         <h1 id="chat-title">Ask Redstein</h1>
-        <div className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}>
+        <div hidden={isNewChat} className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}>
           {exchanges.map(exchange => (
             <div key={exchange.id}>
               <article className="user-message" aria-label="Your message">{exchange.question}</article>

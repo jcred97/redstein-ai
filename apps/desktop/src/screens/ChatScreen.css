@@ -163,3 +163,32 @@
   font: 400 1rem/1.5 "Segoe UI", sans-serif;
   resize: none;
 }
+
+.chat-layout > .new-chat-screen {
+  align-content: safe center;
+  grid-template-rows: auto auto;
+  gap: 20px;
+  overflow-y: auto;
+}
+
+.new-chat-screen h1 {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 500;
+}
+
+.new-chat-screen .composer {
+  width: min(40rem, var(--chat-column-width));
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+}
+
+.new-chat-screen .composer-actions {
+  grid-area: 1 / 2;
+}
+
+.new-chat-screen .composer [role="alert"] {
+  grid-column: 1 / -1;
+}
