@@ -1,11 +1,12 @@
-.chat-screen {
+.workspace > .chat-screen {
+  container-type: inline-size;
+  --chat-column-width: calc(min(100cqw, 52rem) - 2 * var(--inset));
   display: grid;
   flex: 1;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
-  width: min(100%, 52rem);
-  box-sizing: border-box;
-  margin-inline: auto;
+  padding-inline: 0;
 }
 
 .chat-screen h1 {
@@ -15,7 +16,44 @@
 
 .chat-screen .transcript {
   overflow-y: auto;
-  padding-inline: 4px;
+  scrollbar-gutter: stable both-edges;
+}
+
+.chat-screen .transcript::before {
+  content: "";
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 24px;
+  margin-bottom: -24px;
+  pointer-events: none;
+  background: rgb(24 25 28 / 80%);
+  backdrop-filter: blur(2px);
+  mask-image: linear-gradient(to bottom, black, transparent);
+  opacity: 0;
+  animation: transcript-edge-fade linear both;
+  animation-timeline: scroll(nearest block);
+  animation-range: 0px 24px;
+}
+
+@keyframes transcript-edge-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.chat-screen .transcript > div {
+  width: calc(var(--chat-column-width) - 8px);
+  margin-inline: auto;
+}
+
+.chat-screen .transcript::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-screen .transcript::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: #64666d;
 }
 
 .transcript article,
@@ -87,6 +125,9 @@
 }
 
 .chat-screen .composer {
+  width: var(--chat-column-width);
+  box-sizing: border-box;
+  margin-inline: auto;
   display: grid;
   gap: 12px;
   padding: 16px;
