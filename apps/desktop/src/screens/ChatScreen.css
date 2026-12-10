@@ -124,6 +124,71 @@
   background: var(--surface);
 }
 
+.model-change {
+  anchor-scope: --model-info;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 4px 0 20px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.model-change::before,
+.model-change::after {
+  content: "";
+  flex: 1;
+  margin-inline: 6px;
+  height: 1px;
+  background: var(--border);
+}
+
+.model-change strong {
+  color: #e9d6d9;
+  font-weight: 600;
+}
+
+.model-change button {
+  anchor-name: --model-info;
+  display: grid;
+  place-items: center;
+  padding: 3px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--focus);
+  cursor: help;
+}
+
+.model-change button:is(:hover, :focus-visible) {
+  background: var(--crimson);
+  color: white;
+}
+
+.model-change [role="tooltip"] {
+  position: fixed;
+  position-anchor: --model-info;
+  position-area: top span-left;
+  justify-self: end;
+  position-try-fallbacks: flip-block;
+  position-visibility: anchors-visible;
+  inset: auto;
+  margin: 6px 0;
+  width: min(16rem, 70vw);
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: #f4f2f2;
+  box-shadow: 0 4px 16px #0005;
+  text-align: start;
+  pointer-events: none;
+}
+
 .transcript .thinking {
   color: var(--muted);
   font-size: .875rem;

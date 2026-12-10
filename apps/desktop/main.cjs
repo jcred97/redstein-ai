@@ -140,14 +140,15 @@ function openDesktop() {
       body: JSON.stringify({ turn_id: turnId })
     }, 90000)
   })
-  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply) => {
+  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
-        || typeof question !== 'string' || typeof reply !== 'string') {
+        || typeof question !== 'string' || typeof reply !== 'string'
+        || (model !== undefined && (typeof model !== 'string' || !model.trim()))) {
       return { error: 'Invalid chat message.' }
     }
     return historyRequest(`/${chatId}/turns/${turnId}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, reply })
+      body: JSON.stringify({ question, reply, model })
     })
   })
   let pendingChange

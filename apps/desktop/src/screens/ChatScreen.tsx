@@ -1,14 +1,14 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import Markdown from 'react-markdown'
 import { ChatHistory } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import { IntelligencePicker, ModelPicker, useChatModel } from './ModelPicker'
 import './ChatScreen.css'
 
-type Exchange = { id: string; question: string; reply: string }
+type Exchange = { id: string; question: string; reply: string; model?: string | null }
 type ChatSummary = { id: string; title: string }
-type SavedTurn = Exchange & { chatId: string; completed?: boolean }
-type IncomingReply = { id: string; chatId: string; question: string; text: string; shown: number; complete: boolean }
+type SavedTurn = Exchange & { chatId: string; model: string; completed?: boolean }
+type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean }
 const CHARACTER_DELAY_MS = 6
 const statusLabels = {
   thinking: 'Thinking…',
@@ -16,6 +16,37 @@ const statusLabels = {
   searching: 'Searching the web…',
 }
 type ReplyStatus = keyof typeof statusLabels
+
+function modelName(id: string) {
+  return id.replace(/^gpt-/, 'GPT-')
+    .replace(/-([a-z]+)/g, (_, word: string) => ' ' + word[0].toUpperCase() + word.slice(1))
+    .replace(/-(\d{4}-\d{2}-\d{2})$/, ' ($1)')
+}
+
+const ModelChange = memo(function ModelChange({ from, to }: { from: string; to: string }) {
+  const id = useId()
+  const tip = useRef<HTMLSpanElement>(null)
+  return (
+    <div className="model-change" role="note">
+      <span>Model changed from <strong>{modelName(from)}</strong> to <strong>{modelName(to)}</strong>.</span>
+      <button type="button" aria-label="About model changes" aria-describedby={id}
+        onMouseEnter={() => tip.current?.showPopover()}
+        onMouseLeave={event => { if (!event.currentTarget.matches(':focus')) tip.current?.hidePopover() }}
+        onFocus={() => tip.current?.showPopover()}
+        onBlur={() => tip.current?.hidePopover()}
+        onKeyDown={event => { if (event.key === 'Escape') tip.current?.hidePopover() }}
+        onClick={() => tip.current?.showPopover()}>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+          <circle cx="8" cy="8" r="6.5" />
+          <path d="M8 7.5v3.5M8 5v.5" strokeWidth="1.5" strokeLinecap="round" />
+        </svg>
+      </button>
+      <span id={id} ref={tip} role="tooltip" popover="manual">
+        Switching models mid-chat may affect response quality and style.
+      </span>
+    </div>
+  )
+})
 
 const AssistantReply = memo(function AssistantReply({ text }: { text: string }) {
   return (
@@ -39,7 +70,7 @@ declare global {
       list(): Promise<{ chats: ChatSummary[] } | { error: string }>
       load(chatId: string): Promise<{ exchanges: Exchange[] } | { error: string }>
       delete(chatId: string): Promise<{ deleted: boolean } | { error: string }>
-      save(chatId: string, requestId: string, question: string, reply: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
+      save(chatId: string, requestId: string, question: string, reply: string, model?: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
     askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Promise<{ reply: string } | { error: string }>
@@ -98,7 +129,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   const saveTurn = useCallback(async (turn: SavedTurn) => {
     const revision = historyRevision.current
-    const result = await window.desktopChats.save(turn.chatId, turn.id, turn.question, turn.reply)
+    const result = await window.desktopChats.save(turn.chatId, turn.id, turn.question, turn.reply, turn.model)
     if ('error' in result) throw new Error(result.error)
     const historyChanged = revision !== historyRevision.current
     historyRevision.current++
@@ -300,11 +331,11 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
       if (reply.complete && reply.shown >= reply.text.length) {
         incoming.current = null
         setPending('')
-        void saveVisibleReply({ id: reply.id, chatId: reply.chatId, question: reply.question, reply: reply.text, completed: true })
+        void saveVisibleReply({ id: reply.id, chatId: reply.chatId, question: reply.question, model: reply.model, reply: reply.text, completed: true })
       } else if (reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
         const length = reply.shown
         nextCheckpoint = Date.now() + 1500
-        checkpoint.current = window.desktopChats.save(reply.chatId, reply.id, reply.question, reply.text.slice(0, length))
+        checkpoint.current = window.desktopChats.save(reply.chatId, reply.id, reply.question, reply.text.slice(0, length), reply.model)
           .then(result => { if (!('error' in result)) savedLength = length })
           .catch(() => {})
           .finally(() => { checkpoint.current = null })
@@ -326,7 +357,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
     const submitted = question.trim()
     if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
     const requestId = crypto.randomUUID()
-    const reply: IncomingReply = { id: requestId, chatId, question: submitted, text: '', shown: 0, complete: false }
+    const reply: IncomingReply = { id: requestId, chatId, question: submitted, model, text: '', shown: 0, complete: false }
     incoming.current = reply
     setQuestion('')
     setPending(requestId)
@@ -335,7 +366,8 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
     setError('')
     setHistoryBusy(true)
     try {
-      await saveTurn({ chatId, id: requestId, question: submitted, reply: '' })
+      await saveTurn({ chatId, id: requestId, question: submitted, model, reply: '' })
+      setExchanges(previous => previous.map(exchange => exchange.id === requestId ? { ...exchange, model } : exchange))
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save this question.')
       setExchanges(current => current.filter(exchange => exchange.id !== requestId))
@@ -363,7 +395,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
       setPending('')
       setQuestion(submitted)
       setError(failure instanceof Error ? failure.message : 'Could not send the question. Try again.')
-      if (reply.shown) await saveVisibleReply({ chatId, id: requestId, question: submitted, reply: reply.text.slice(0, reply.shown) })
+      if (reply.shown) await saveVisibleReply({ chatId, id: requestId, question: submitted, model: reply.model, reply: reply.text.slice(0, reply.shown) })
     }
   }
 
@@ -381,7 +413,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
       setError('The cancellation could not be confirmed.')
     } finally {
       if (reply.shown) {
-        await saveVisibleReply({ chatId: reply.chatId, id: reply.id, question: reply.question, reply: reply.text.slice(0, reply.shown) })
+        await saveVisibleReply({ chatId: reply.chatId, id: reply.id, question: reply.question, model: reply.model, reply: reply.text.slice(0, reply.shown) })
       } else {
         setHistoryBusy(false)
       }
@@ -391,6 +423,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
   if (!active) return null
   const isNewChat = exchanges.length === 0
   const title = isNewChat ? 'Ask Redstein' : chatTitle ?? exchanges[0].question
+  let previousModel: string | null | undefined
   return (
     <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
       <h1 id="chat-title" title={isNewChat ? undefined : title}>{title}</h1>
@@ -399,14 +432,22 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
           const log = event.currentTarget
           followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
         }}>
-        {exchanges.map(exchange => (
-          <div key={exchange.id}>
-            <article className="user-message" aria-label="Your message">{exchange.question}</article>
-            {pending === exchange.id && !exchange.reply
-              ? <p className="thinking">{statusLabels[replyStatus]}</p>
-              : exchange.reply && <AssistantReply text={exchange.reply} />}
-          </div>
-        ))}
+        {exchanges.map(exchange => {
+          const from = previousModel
+          const hasReply = !!exchange.reply.trim()
+          if (hasReply) previousModel = exchange.model
+          const showChange = hasReply || pending === exchange.id
+          return (
+            <div key={exchange.id}>
+              {showChange && from && exchange.model && from !== exchange.model &&
+                <ModelChange from={from} to={exchange.model} />}
+              <article className="user-message" aria-label="Your message">{exchange.question}</article>
+              {pending === exchange.id && !exchange.reply
+                ? <p className="thinking">{statusLabels[replyStatus]}</p>
+                : exchange.reply && <AssistantReply text={exchange.reply} />}
+            </div>
+          )
+        })}
       </div>
       <form className="composer" onSubmit={send}>
         <textarea

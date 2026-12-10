@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api/desktop/chats", tags=["desktop chats"])
 class DesktopTurn(BaseModel):
     question: str
     reply: str
+    model: str | None = None
 
 
 class TitleRequest(BaseModel):
@@ -39,7 +40,8 @@ def open_chat(chat_id: UUID):
         if chat is None:
             raise HTTPException(404, "This chat could not be found.")
         turns = connection.execute(
-            """SELECT q.desktop_turn_id AS id, q.content AS question, COALESCE(r.content, '') AS reply
+            """SELECT q.desktop_turn_id AS id, q.content AS question, COALESCE(r.content, '') AS reply,
+                      q.desktop_model AS model
                FROM messages q LEFT JOIN messages r
                  ON r.conversation_id = q.conversation_id AND r.desktop_turn_id = q.desktop_turn_id
                  AND r.role = 'assistant'
@@ -47,7 +49,11 @@ def open_chat(chat_id: UUID):
                ORDER BY q.id""",
             (chat["id"],),
         ).fetchall()
-    return {"exchanges": [dict(row) for row in turns]}
+    exchanges = [dict(row) for row in turns]
+    for exchange in exchanges:
+        if exchange["model"] is None:
+            del exchange["model"]
+    return {"exchanges": exchanges}
 
 
 @router.delete("/{chat_id}")
@@ -100,8 +106,9 @@ def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
 
         if "user" not in saved:
             connection.execute(
-                "INSERT INTO messages(conversation_id, desktop_turn_id, role, content) VALUES (?, ?, 'user', ?)",
-                (*identifiers, question),
+                "INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model)"
+                " VALUES (?, ?, 'user', ?, ?)",
+                (*identifiers, question, turn.model),
             )
         if turn.reply:
             if "assistant" in saved:

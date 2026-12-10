@@ -5,7 +5,7 @@ contextBridge.exposeInMainWorld('desktopChats', {
   load: chatId => ipcRenderer.invoke('desktop-chat-load', chatId),
   delete: chatId => ipcRenderer.invoke('desktop-chat-delete', chatId),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
-  save: (chatId, turnId, question, reply) => ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply)
+  save: (chatId, turnId, question, reply, model) => ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model)
 })
 
 contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invoke('openai-models', refresh === true))

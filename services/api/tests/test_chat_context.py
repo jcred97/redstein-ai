@@ -91,6 +91,40 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         desktop_chats.save_turn(chat_id, turn_id, desktop_chats.DesktopTurn(question=question, reply=reply))
         return turn_id
 
+    async def test_initial_model_survives_checkpoints_and_reopening(self):
+        chat, turn = uuid4(), uuid4()
+        path = f"/api/desktop/chats/{chat}"
+        for update in [
+            {"reply": "", "model": "gpt-6.2-sol"},
+            {"reply": "Part"},
+            {"reply": "Part two", "model": "gpt-6-luna"},
+        ]:
+            saved = await self.client.put(f"{path}/turns/{turn}", json={"question": "Hi", **update})
+            self.assertEqual(saved.status_code, 200)
+            opened = await self.client.get(path)
+            self.assertEqual(opened.json()["exchanges"], [
+                {"id": str(turn), "question": "Hi", "reply": update["reply"], "model": "gpt-6.2-sol"},
+            ])
+        self.assertIsNone(self.db.execute("SELECT desktop_model FROM messages WHERE role = 'assistant'").fetchone()[0])
+
+    async def test_model_migration_preserves_legacy_chat_and_web_messages(self):
+        chat = uuid4()
+        turn = self.save(chat, "Old", "Answer")
+        with self.db:
+            web_id = self.db.execute("INSERT INTO conversations(title) VALUES ('Web')").lastrowid
+            self.db.execute(
+                "INSERT INTO messages(conversation_id, role, content) VALUES (?, 'user', 'Web question')", (web_id,),
+            )
+            self.db.execute("ALTER TABLE messages DROP COLUMN desktop_model")
+            self.db.execute("PRAGMA user_version = 2")
+        session.init_db()
+        session.init_db()
+        self.assertEqual(desktop_chats.open_chat(chat)["exchanges"], [
+            {"id": str(turn), "question": "Old", "reply": "Answer"},
+        ])
+        web = self.db.execute("SELECT content, desktop_model FROM messages WHERE conversation_id = ?", (web_id,))
+        self.assertEqual(tuple(web.fetchone()), ("Web question", None))
+
     async def test_delete_removes_only_the_selected_chat_and_its_data(self):
         chat, other = uuid4(), uuid4()
         self.save(chat, "First", "Reply")
