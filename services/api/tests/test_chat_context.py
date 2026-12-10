@@ -107,6 +107,41 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             ])
         self.assertIsNone(self.db.execute("SELECT desktop_model FROM messages WHERE role = 'assistant'").fetchone()[0])
 
+    async def test_retry_reuses_unanswered_turn_but_allows_intentional_repeats(self):
+        chat, turn = uuid4(), uuid4()
+        path = f"/api/desktop/chats/{chat}"
+        message = {"question": "Hi", "model": "gpt-6.2-sol"}
+        request = {**message, "chat_id": str(chat), "turn_id": str(turn)}
+        url = f"{path}/turns/{turn}"
+        await self.client.put(url, json={**message, "reply": ""})
+        self.provider.side_effect = httpx.ConnectError("offline")
+        self.assertEqual((await self.client.post("/api/ask", json=request)).status_code, 502)
+        self.provider.side_effect = None
+        await self.client.put(url, json={**message, "reply": ""})
+        result = await self.client.post("/api/ask", json=request)
+        self.assertEqual(result.json(), {"reply": "Verified"})
+        self.assertEqual(self.provider.await_args.args[-1]["input"], [{"role": "user", "content": "Hi"}])
+        for reply in ("Ver", "Verified", "Ver", "Verified", ""):
+            saved = await self.client.put(url, json={**message, "reply": reply})
+            self.assertEqual(saved.status_code, 200)
+        turns = (await self.client.get(path)).json()["exchanges"]
+        self.assertEqual(turns, [{**message, "id": str(turn), "reply": "Verified"}])
+        self.save(chat, "Hi", "Partial")
+        turns = (await self.client.get(path)).json()["exchanges"]
+        self.assertEqual([t["reply"] for t in turns], ["Verified", "Partial"])
+
+    async def test_mismatched_model_is_rejected_before_provider_access(self):
+        chat, turn = uuid4(), uuid4()
+        desktop_chats.save_turn(chat, turn, desktop_chats.DesktopTurn(
+            question="Hi", reply="", model="gpt-6.2-sol",
+        ))
+        body = {"chat_id": str(chat), "turn_id": str(turn), "question": "Hi", "model": "gpt-6.2-astra"}
+        with patch.object(ask, "read_openai_key") as read_key:
+            for accept in ("application/json", ask.STREAM_TYPE):
+                result = await self.client.post("/api/ask", json=body, headers={"Accept": accept})
+                self.assertEqual(result.status_code, 409)
+            read_key.assert_not_called()
+
     async def test_model_migration_preserves_legacy_chat_and_web_messages(self):
         chat = uuid4()
         turn = self.save(chat, "Old", "Answer")
@@ -151,6 +186,25 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([row[0] for row in self.db.execute("SELECT chat_id FROM desktop_chat_summaries")],
                          [str(other)])
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0], 2)
+
+    async def test_late_saves_cannot_restore_a_deleted_chat(self):
+        chat = uuid4()
+        turn = self.save(chat, "Question", "Part")
+        path = f"/api/desktop/chats/{chat}"
+        await self.client.delete(path)
+        session.init_db()
+        for turn_id in (turn, uuid4()):
+            for reply in ("", "Part", "Part two"):
+                result = await self.client.put(f"{path}/turns/{turn_id}", json={
+                    "question": "Question", "reply": reply,
+                })
+                self.assertEqual(result.status_code, 410)
+        self.assertEqual((await self.client.get(path)).status_code, 404)
+        self.assertEqual(desktop_chats.list_chats()["chats"], [])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM messages").fetchone()[0], 0)
+        fresh = uuid4()
+        self.save(fresh, "Question", "Answer")
+        self.assertEqual(desktop_chats.list_chats()["chats"], [{"id": str(fresh), "title": "Question"}])
 
     async def test_summary_finishing_after_delete_cannot_recreate_chat_data(self):
         chat = uuid4()

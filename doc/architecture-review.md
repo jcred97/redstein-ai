@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Reviewed on December 10, 2026 at commit `6490b50`. **Step 1 is pending.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe a proposed engineering sequence within that plan.
+Reviewed on December 10, 2026 at commit `6490b50`. **Step 1 is ready for review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe a proposed engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -11,6 +11,8 @@ The desktop already has a narrow [Electron bridge](../apps/desktop/preload.cjs),
 At review time, the desktop TypeScript check and all 15 backend tests passed. The desktop had no automated test suite checked into the repository. The review reproduced the delayed-save issue below with an in-memory database.
 
 ## Step 1 — Protect conversation history
+
+The findings below describe the original behavior. The desktop now reuses the failed turn when you resend the restored question with the same model before any reply appeared. Editing the question or changing the model starts a separate turn. Interrupted replies keep their visible text. SQLite retains only the deleted chat ID to reject delayed saves. FastAPI checks the requested model against the saved model when present.
 
 ### Retrying a failed message can repeat the question
 

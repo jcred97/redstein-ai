@@ -60,6 +60,7 @@ def open_chat(chat_id: UUID):
 def delete_chat(chat_id: UUID):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
+        connection.execute("INSERT OR IGNORE INTO deleted_desktop_chats(chat_id) VALUES (?)", (str(chat_id),))
         connection.execute(
             "DELETE FROM messages WHERE conversation_id = (SELECT id FROM conversations WHERE desktop_id = ?)",
             (str(chat_id),),
@@ -81,6 +82,11 @@ def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
             "SELECT id, title, title_pending FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
         if chat is None:
+            deleted = connection.execute(
+                "SELECT 1 FROM deleted_desktop_chats WHERE chat_id = ?", (str(chat_id),)
+            ).fetchone()
+            if deleted:
+                raise HTTPException(410, "This chat has been deleted.")
             title = " ".join(question.split())
             if len(title) > 60:
                 title = title[:59].rstrip() + "…"

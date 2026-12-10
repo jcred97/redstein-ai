@@ -34,7 +34,7 @@ def active_history(body: AskRequest, question: str) -> list[dict[str, str]]:
 
     with get_connection() as connection:
         current = connection.execute(
-            """SELECT m.id, m.conversation_id, m.content FROM messages m
+            """SELECT m.id, m.conversation_id, m.content, m.desktop_model FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
                WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'""",
             (str(body.chat_id), str(body.turn_id)),
@@ -43,6 +43,8 @@ def active_history(body: AskRequest, question: str) -> list[dict[str, str]]:
             raise HTTPException(404, "This message could not be found in the selected chat.")
         if question != current["content"]:
             raise HTTPException(409, "The question does not match the saved message.")
+        if current["desktop_model"] is not None and body.model != current["desktop_model"]:
+            raise HTTPException(409, "The selected model does not match the saved message.")
 
         rows = connection.execute(
             """SELECT role, content FROM messages

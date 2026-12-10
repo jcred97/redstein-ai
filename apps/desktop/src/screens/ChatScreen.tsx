@@ -271,6 +271,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
   const hasDraft = Boolean(question.trim())
   const input = useRef<HTMLTextAreaElement>(null)
   const incoming = useRef<IncomingReply | null>(null)
+  const retryTurn = useRef<Exchange | null>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const checkpoint = useRef<Promise<void> | null>(null)
@@ -350,13 +351,19 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
     event.preventDefault()
     const submitted = question.trim()
     if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
-    const requestId = crypto.randomUUID()
+    const failed = retryTurn.current
+    const retry = failed?.question === submitted && failed.model === model
+    const requestId = retry ? failed.id : crypto.randomUUID()
+    const alreadyVisible = retry && exchanges.some(exchange => exchange.id === requestId)
+    retryTurn.current = null
     const reply: IncomingReply = { id: requestId, chatId, question: submitted, model, text: '', shown: 0, complete: false }
     incoming.current = reply
     setQuestion('')
     setPending(requestId)
     setReplyStatus('thinking')
-    setExchanges(previous => [...previous, { id: requestId, question: submitted, reply: '' }])
+    if (!alreadyVisible) {
+      setExchanges(previous => [...previous, { id: requestId, question: submitted, reply: '' }])
+    }
     setError('')
     setHistoryBusy(true)
     try {
@@ -364,7 +371,8 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
       setExchanges(previous => previous.map(exchange => exchange.id === requestId ? { ...exchange, model } : exchange))
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save this question.')
-      setExchanges(current => current.filter(exchange => exchange.id !== requestId))
+      retryTurn.current = { id: requestId, question: submitted, model, reply: '' }
+      if (!alreadyVisible) setExchanges(current => current.filter(exchange => exchange.id !== requestId))
       incoming.current = null
       setPending('')
       setQuestion(submitted)
@@ -387,7 +395,10 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
       if (incoming.current !== reply) return
       incoming.current = null
       setPending('')
-      setQuestion(submitted)
+      if (!reply.shown) {
+        retryTurn.current = { id: requestId, question: submitted, model, reply: '' }
+        setQuestion(submitted)
+      }
       setError(failure instanceof Error ? failure.message : 'Could not send the question. Try again.')
       if (reply.shown) await saveVisibleReply({ chatId, id: requestId, question: submitted, model: reply.model, reply: reply.text.slice(0, reply.shown) })
     }
