@@ -97,6 +97,12 @@ export function useChatModel(active: boolean) {
   return { lastSent, lastEfforts, list, error, loading, rememberModel, loadModels }
 }
 
+export function modelName(id: string) {
+  return id.replace(/^gpt-/, 'GPT-')
+    .replace(/-([a-z]+)/g, (_, word: string) => ' ' + word[0].toUpperCase() + word.slice(1))
+    .replace(/-(\d{4}-\d{2}-\d{2})$/, ' ($1)')
+}
+
 type ModelPickerProps = {
   selection: ReturnType<typeof useChatModel>
   model: string
@@ -108,7 +114,7 @@ export function ModelPicker({ selection, model, onChoose, disabled }: ModelPicke
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const { list, error, loading, loadModels } = selection
-  const label = model || 'Select model'
+  const label = model ? modelName(model) : 'Select model'
 
   function option(value: string) {
     return (
@@ -116,7 +122,7 @@ export function ModelPicker({ selection, model, onChoose, disabled }: ModelPicke
         onChoose(value)
         menu.current?.hidePopover()
       }}>
-        <span>{value}</span>
+        <span>{modelName(value)}</span>
         {model === value && <span aria-hidden="true">✓</span>}
       </button>
     )

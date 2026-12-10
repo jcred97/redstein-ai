@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
 import Markdown from 'react-markdown'
 import { ChatHistory } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
-import { IntelligencePicker, ModelPicker, useChatModel } from './ModelPicker'
+import { IntelligencePicker, modelName, ModelPicker, useChatModel } from './ModelPicker'
 import './ChatScreen.css'
 
 type Exchange = { id: string; question: string; reply: string; model?: string | null }
@@ -16,12 +16,6 @@ const statusLabels = {
   searching: 'Searching the web…',
 }
 type ReplyStatus = keyof typeof statusLabels
-
-function modelName(id: string) {
-  return id.replace(/^gpt-/, 'GPT-')
-    .replace(/-([a-z]+)/g, (_, word: string) => ' ' + word[0].toUpperCase() + word.slice(1))
-    .replace(/-(\d{4}-\d{2}-\d{2})$/, ' ($1)')
-}
 
 const ModelChange = memo(function ModelChange({ from, to }: { from: string; to: string }) {
   const id = useId()
