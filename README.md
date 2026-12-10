@@ -6,4 +6,5 @@ Redstein AI is a local-first personal assistant. The web app supports chat and s
 - [Local setup and run commands](doc/setup.md)
 - [Web app development](doc/web.md)
 - [Desktop workspace and assistant plan](doc/plan.md)
+- [Desktop and backend architecture review](doc/architecture-review.md)
 - [Original My desk design reference](doc/redstein-desk-reference.png)

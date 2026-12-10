@@ -18,6 +18,8 @@ RedTally owns the financial records and reporting calculations. Every assistant,
 
 Review each step before starting the next. Phase 2 is ready for review.
 
+The [architecture review](architecture-review.md) records the proposed chat fixes and refactoring steps for sharing code with the Finance assistant.
+
 | Phase | Deliverable | Review check |
 |---|---|---|
 | 1. Local provider setup | Connect the existing Settings field to FastAPI. Test the OpenAI key and save it encrypted in SQLite with the encryption secret in the backend environment. | Reopen Settings and see the key suffix. A failed replacement preserves the working key. Disconnect removes it. |
