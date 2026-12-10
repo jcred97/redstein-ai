@@ -56,6 +56,7 @@ async function apiRequest(route, options, timeout = 15000, onUpdate) {
     if (response.ok) return { data }
     return { error: typeof data.detail === 'string' ? data.detail : 'The local API could not complete the request.' }
   } catch (error) {
+    if (options?.signal?.aborted) return { error: 'Reply stopped.' }
     if (error.name === 'TimeoutError') return { error: 'The request timed out. Try again.' }
     startup = undefined
     return { error: 'The connection to the local API was interrupted. Try again.' }
@@ -174,26 +175,33 @@ function openDesktop() {
     }
     return changeProvider({ method: 'DELETE' })
   })
-  let activeAsk
-  function stopActiveAsk() {
-    activeAsk?.controller.abort()
-    activeAsk = undefined
+  const activeAsks = new Map()
+  function stopAllAsks() {
+    for (const { controller } of activeAsks.values()) controller.abort()
+    activeAsks.clear()
   }
   window.webContents.on('did-start-navigation', details => {
-    if (details.isMainFrame && !details.isSameDocument) stopActiveAsk()
+    if (details.isMainFrame && !details.isSameDocument) stopAllAsks()
   })
-  window.webContents.once('destroyed', stopActiveAsk)
+  window.webContents.on('render-process-gone', stopAllAsks)
+  window.webContents.once('destroyed', stopAllAsks)
   ipcMain.handle('stop-redstein', (event, requestId) => {
-    if (event.senderFrame === window.webContents.mainFrame && activeAsk?.id === requestId) stopActiveAsk()
+    if (event.senderFrame !== window.webContents.mainFrame) return
+    const ask = activeAsks.get(requestId)
+    activeAsks.delete(requestId)
+    ask?.controller.abort()
   })
   ipcMain.handle('ask-redstein', async (event, question, chatId, requestId) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
         || !isChatId(chatId) || !isChatId(requestId)) {
       return { error: 'Enter a question to send.' }
     }
-    if (activeAsk) return { error: 'A reply is already in progress.' }
+    if (activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
+    for (const ask of activeAsks.values()) {
+      if (ask.chatId === chatId) return { error: 'A reply is already in progress in this chat.' }
+    }
     const controller = new AbortController()
-    activeAsk = { id: requestId, controller }
+    activeAsks.set(requestId, { chatId, controller })
     let result
     try {
       result = await apiRequest('ask', {
@@ -201,10 +209,10 @@ function openDesktop() {
         body: JSON.stringify({ question: question.trim(), chat_id: chatId, turn_id: requestId }),
         signal: controller.signal
       }, 300000, update => {
-        if (activeAsk?.controller === controller) window.webContents.send('redstein-update', requestId, update)
+        if (activeAsks.get(requestId)?.controller === controller) window.webContents.send('redstein-update', requestId, update)
       })
     } finally {
-      if (activeAsk?.controller === controller) activeAsk = undefined
+      if (activeAsks.get(requestId)?.controller === controller) activeAsks.delete(requestId)
     }
     if (result.error) return result
     const reply = result.data?.reply

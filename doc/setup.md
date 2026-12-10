@@ -13,6 +13,12 @@ of the question and reply to OpenAI for a topic title. If that request fails,
 the first message stays as the title. Choose a
 title to reopen that conversation, or select **New chat** to start another.
 Restarting the app opens a fresh chat and keeps your saved conversations in Recents.
+
+While Redstein replies, you can switch chats or select **New chat** and send
+another question. Each busy chat shows a spinner in **Recents**. **Stop**
+ends only the open chat's response. Drafts stay with their chats while the
+desktop app is open.
+
 To permanently remove a chat, hover over its title in **Recents**, open **More**
 (…), choose **Delete chat**, and confirm. This also removes the messages and
 saved summaries from SQLite. Deleting the open chat starts a new one.

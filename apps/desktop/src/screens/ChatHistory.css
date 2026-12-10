@@ -1,3 +1,7 @@
+.chat-layout[hidden] {
+  display: none;
+}
+
 .chat-layout {
   flex: 1;
   display: grid;
@@ -91,6 +95,7 @@
 }
 
 .chat-history li .chat-spinner {
+  pointer-events: none;
   position: absolute;
   inset-inline-end: 12px;
   top: 50%;
@@ -126,6 +131,9 @@
 .chat-history li:has(.chat-spinner) .chat-name,
 .chat-history li:is(:hover, :focus-within, :has(:popover-open)) .chat-name:enabled {
   padding-inline-end: 36px;
+}
+
+.chat-history li:is(:hover, :focus-within, :has(:popover-open)) .chat-name:enabled {
   background: #35363b;
 }
 

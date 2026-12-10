@@ -4,7 +4,8 @@ import './ChatHistory.css'
 type ChatHistoryProps = {
   chats: { id: string; title: string }[]
   selectedId: string | null
-  replying: boolean
+  busyIds: ReadonlySet<string>
+  protectedIds: ReadonlySet<string>
   onNew: () => void
   onOpen: (id: string) => void
   onDelete: (id: string) => void
@@ -33,9 +34,17 @@ function ChatActions({ chat, onDelete }: {
   )
 }
 
-export function ChatHistory({ chats, selectedId, replying, onNew, onOpen, onDelete, disabled }: ChatHistoryProps) {
+export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, disabled }: ChatHistoryProps) {
   const selected = chats.find(chat => chat.id === selectedId)
-  const spinner = replying && <span className="chat-spinner" role="status" aria-label="Reply in progress" />
+
+  function chatControl(chat: ChatHistoryProps['chats'][number]) {
+    if (busyIds.has(chat.id)) {
+      return <span className="chat-spinner" role="status" aria-label={`Reply in progress for ${chat.title}`} />
+    }
+    if (disabled || protectedIds.has(chat.id)) return null
+    return <ChatActions chat={chat} onDelete={onDelete} />
+  }
+
   return (
     <nav className="chat-history" aria-label="Chat history">
       <button className="new-chat" type="button" onClick={onNew} disabled={disabled}>
@@ -51,8 +60,7 @@ export function ChatHistory({ chats, selectedId, replying, onNew, onOpen, onDele
               onClick={() => onOpen(chat.id)}>
               {chat.title}
             </button>
-            {chat.id === selectedId && spinner}
-            {!disabled && <ChatActions chat={chat} onDelete={onDelete} />}
+            {chatControl(chat)}
           </li>
         ))}
       </ul>
@@ -62,8 +70,7 @@ export function ChatHistory({ chats, selectedId, replying, onNew, onOpen, onDele
           <option value="" disabled>Recents</option>
           {chats.map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}
         </select>
-        {spinner}
-        {selected && !disabled && <ChatActions chat={selected} onDelete={onDelete} />}
+        {selected && chatControl(selected)}
       </div>
     </nav>
   )

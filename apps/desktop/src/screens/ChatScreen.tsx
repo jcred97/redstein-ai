@@ -48,27 +48,27 @@ declare global {
   }
 }
 
+type SessionStatus = {
+  replying: boolean
+  saving: boolean
+  firstQuestion?: string
+  draftTitle?: string
+}
+
 export function ChatScreen({ active }: { active: boolean }) {
-  const [question, setQuestion] = useState('')
-  const [pending, setPending] = useState('')
-  const [replyStatus, setReplyStatus] = useState<ReplyStatus>('thinking')
-  const [error, setError] = useState('')
-  const [exchanges, setExchanges] = useState<Exchange[]>([])
-  const [chatId, setChatId] = useState<string>(() => crypto.randomUUID())
+  const [current, setCurrent] = useState<{ id: string; exchanges: Exchange[] }>(
+    () => ({ id: crypto.randomUUID(), exchanges: [] })
+  )
+  const [retained, setRetained] = useState<Record<string, SessionStatus>>({})
+  const [historyError, setHistoryError] = useState('')
+  const navigation = useRef(0)
   const [chats, setChats] = useState<ChatSummary[]>([])
-  const [historyBusy, setHistoryBusy] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
-  const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
-  const hasDraft = Boolean(question.trim())
-  const input = useRef<HTMLTextAreaElement>(null)
-  const incoming = useRef<IncomingReply | null>(null)
-  const transcript = useRef<HTMLDivElement>(null)
-  const followLatest = useRef(true)
   const historyRevision = useRef(0)
   const deletedChats = useRef(new Set<string>())
   const titleRequests = useRef(new Set<string>())
-  const checkpoint = useRef<Promise<void> | null>(null)
 
   useEffect(() => {
     if (!active) return
@@ -86,7 +86,7 @@ export function ChatScreen({ active }: { active: boolean }) {
           return [...current, ...result.chats.filter(chat => !known.has(chat.id) && !deletedChats.current.has(chat.id))]
         })
       } catch (failure) {
-        if (!cancelled) setError(failure instanceof Error ? failure.message : 'Could not load recent chats.')
+        if (!cancelled) setHistoryError(failure instanceof Error ? failure.message : 'Could not load recent chats.')
       }
     }
     void refreshHistory()
@@ -114,6 +114,135 @@ export function ChatScreen({ active }: { active: boolean }) {
     }
   }, [])
 
+  const updateSession = useCallback((id: string, status: SessionStatus | null) => {
+    setRetained(previous => {
+      if (status) return { ...previous, [id]: status }
+      if (!previous[id]) return previous
+      const next = { ...previous }
+      delete next[id]
+      return next
+    })
+  }, [])
+
+  function newChat() {
+    navigation.current++
+    setHistoryError('')
+    const draft = Object.keys(retained).find(id => id !== current.id && !retained[id].firstQuestion)
+    setCurrent({ id: draft ?? crypto.randomUUID(), exchanges: [] })
+  }
+
+  async function openChat(id: string) {
+    const revision = ++navigation.current
+    setHistoryError('')
+    if (id === current.id) return
+    if (retained[id]) {
+      setCurrent({ id, exchanges: [] })
+      return
+    }
+    try {
+      const result = await window.desktopChats.load(id)
+      if (revision !== navigation.current) return
+      if ('error' in result) throw new Error(result.error)
+      setCurrent({ id, exchanges: result.exchanges })
+    } catch (failure) {
+      if (revision === navigation.current) {
+        setHistoryError(failure instanceof Error ? failure.message : 'Could not open this chat.')
+      }
+    }
+  }
+
+  async function deleteChat(id: string) {
+    if (deleting || retained[id]?.replying || retained[id]?.saving) return
+    setDeleteError('')
+    setDeleting(true)
+    try {
+      const result = await window.desktopChats.delete(id)
+      if ('error' in result) throw new Error(result.error)
+      if (!result.deleted) throw new Error('Could not delete this chat. Try again.')
+      setDeleteId(null)
+      historyRevision.current++
+      deletedChats.current.add(id)
+      setChats(current => current.filter(item => item.id !== id))
+      updateSession(id, null)
+      if (id === current.id) newChat()
+    } catch (failure) {
+      setDeleteError(failure instanceof Error ? failure.message : 'Could not delete this chat.')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const busyIds = new Set<string>()
+  const protectedIds = new Set<string>()
+  const recents = [...chats]
+  for (const [id, session] of Object.entries(retained)) {
+    if (session.replying) busyIds.add(id)
+    if (session.saving) protectedIds.add(id)
+    const title = session.firstQuestion ?? session.draftTitle
+    if (title && !chats.some(chat => chat.id === id)) {
+      recents.unshift({ id, title })
+      protectedIds.add(id)
+    }
+  }
+  const selected = recents.find(chat => chat.id === current.id)
+  const chatToDelete = deleteId && chats.find(chat => chat.id === deleteId)
+  const sessionIds = new Set([current.id, ...Object.keys(retained)])
+  return (
+    <div className="chat-layout" hidden={!active}>
+      {active && <ChatHistory chats={recents} selectedId={selected?.id ?? null}
+        busyIds={busyIds} protectedIds={protectedIds} disabled={deleting}
+        onNew={newChat} onOpen={openChat} onDelete={id => {
+          navigation.current++
+          setDeleteId(id)
+        }} />}
+      {active && chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={deleting} error={deleteError}
+        onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
+      {Array.from(sessionIds, id => (
+        <ChatSession key={id} chatId={id} active={active && id === current.id}
+          initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
+          saveTurn={saveTurn} updateSession={updateSession} historyError={historyError} />
+      ))}
+    </div>
+  )
+}
+
+type ChatSessionProps = {
+  chatId: string
+  active: boolean
+  initialExchanges: Exchange[]
+  title?: string
+  historyError: string
+  saveTurn: (turn: SavedTurn) => Promise<void>
+  updateSession: (id: string, status: SessionStatus | null) => void
+}
+
+function ChatSession({ chatId, active, initialExchanges, title: chatTitle, historyError, saveTurn, updateSession }: ChatSessionProps) {
+  const [historyBusy, setHistoryBusy] = useState(false)
+  const [question, setQuestion] = useState('')
+  const [pending, setPending] = useState('')
+  const [replyStatus, setReplyStatus] = useState<ReplyStatus>('thinking')
+  const [error, setError] = useState('')
+  const [exchanges, setExchanges] = useState(initialExchanges)
+  const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
+  const hasDraft = Boolean(question.trim())
+  const input = useRef<HTMLTextAreaElement>(null)
+  const incoming = useRef<IncomingReply | null>(null)
+  const transcript = useRef<HTMLDivElement>(null)
+  const followLatest = useRef(true)
+  const checkpoint = useRef<Promise<void> | null>(null)
+
+  const firstQuestion = exchanges[0]?.question
+  const keepDraft = Boolean(question || error)
+  const draftTitle = !active && !firstQuestion && question.trim()
+    ? `Draft · ${question.trim().slice(0, 60)}`
+    : undefined
+  const saving = historyBusy || !!unsavedTurn
+  useLayoutEffect(() => {
+    updateSession(chatId, pending || saving || keepDraft
+      ? { replying: !!pending, saving, firstQuestion, draftTitle }
+      : null)
+  }, [chatId, pending, saving, keepDraft, firstQuestion, draftTitle, updateSession])
+
   const saveVisibleReply = useCallback(async (turn: SavedTurn) => {
     setHistoryBusy(true)
     try {
@@ -128,53 +257,6 @@ export function ChatScreen({ active }: { active: boolean }) {
     }
   }, [saveTurn])
 
-  function newChat() {
-    if (incoming.current || historyBusy || unsavedTurn) return
-    setChatId(crypto.randomUUID())
-    setExchanges([])
-    setQuestion('')
-    setError('')
-    input.current?.focus()
-  }
-
-  async function deleteChat(id: string) {
-    if (incoming.current || historyBusy || unsavedTurn) return
-    setDeleteError('')
-    setHistoryBusy(true)
-    try {
-      const result = await window.desktopChats.delete(id)
-      if ('error' in result) throw new Error(result.error)
-      if (!result.deleted) throw new Error('Could not delete this chat. Try again.')
-      setDeleteId(null)
-      historyRevision.current++
-      deletedChats.current.add(id)
-      setChats(current => current.filter(item => item.id !== id))
-      if (id === chatId) newChat()
-      requestAnimationFrame(() => input.current?.focus())
-    } catch (failure) {
-      setDeleteError(failure instanceof Error ? failure.message : 'Could not delete this chat.')
-    } finally {
-      setHistoryBusy(false)
-    }
-  }
-
-  async function openChat(id: string) {
-    if (id === chatId || incoming.current || historyBusy || unsavedTurn) return
-    setHistoryBusy(true)
-    setError('')
-    try {
-      const result = await window.desktopChats.load(id)
-      if ('error' in result) throw new Error(result.error)
-      setChatId(id)
-      setExchanges(result.exchanges)
-      setQuestion('')
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not open this chat.')
-    } finally {
-      setHistoryBusy(false)
-      input.current?.focus()
-    }
-  }
   useEffect(() => window.onRedsteinUpdate((requestId, update) => {
     const reply = incoming.current
     if (reply?.id !== requestId || reply.complete) return
@@ -286,70 +368,61 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   if (!active) return null
   const isNewChat = exchanges.length === 0
-  const activeChat = chats.find(chat => chat.id === chatId)
-  const chatToDelete = deleteId && chats.find(chat => chat.id === deleteId)
-  const title = isNewChat ? 'Ask Redstein' : activeChat?.title ?? exchanges[0].question
-  const recents = pending && !activeChat ? [{ id: chatId, title }, ...chats] : chats
+  const title = isNewChat ? 'Ask Redstein' : chatTitle ?? exchanges[0].question
   return (
-    <div className="chat-layout">
-      <ChatHistory chats={recents} selectedId={isNewChat ? null : chatId} replying={!!pending} onNew={newChat} onOpen={openChat}
-        onDelete={setDeleteId} disabled={!!pending || historyBusy || !!unsavedTurn} />
-      {chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={historyBusy} error={deleteError}
-        onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
-      <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
-        <h1 id="chat-title" title={isNewChat ? undefined : title}>{title}</h1>
-        <div hidden={isNewChat} className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}
-          onScroll={event => {
-            const log = event.currentTarget
-            followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
-          }}>
-          {exchanges.map(exchange => (
-            <div key={exchange.id}>
-              <article className="user-message" aria-label="Your message">{exchange.question}</article>
-              {pending === exchange.id && !exchange.reply
-                ? <p className="thinking">{statusLabels[replyStatus]}</p>
-                : exchange.reply && <AssistantReply text={exchange.reply} />}
-            </div>
-          ))}
-        </div>
-        <form className="composer" onSubmit={send}>
-          <textarea
-            aria-label="Message Redstein"
-            placeholder="Message Redstein…"
-            ref={input}
-            readOnly={!!pending || historyBusy}
-            rows={1}
-            value={question}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
-              event.preventDefault()
-              if (!event.repeat && hasDraft && !pending) event.currentTarget.form?.requestSubmit()
-            }}
-            onChange={event => { setQuestion(event.target.value); setError('') }}
-          />
-          {error && <small role="alert">{error}</small>}
-          {unsavedTurn && <button type="button" disabled={historyBusy} onClick={() => {
-            setError('')
-            void saveVisibleReply(unsavedTurn)
-          }}>Retry saving reply</button>}
-          <div className="composer-actions">
-            {pending ? (
-              <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={stop}>
-                <span className="stop-icon" aria-hidden="true" />
-              </button>
-            ) : (
-              <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft || historyBusy || !!unsavedTurn}>
-                {hasDraft ? '↑' : (
-                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
-                    <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"
-                      fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                  </svg>
-                )}
-              </button>
-            )}
+    <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
+      <h1 id="chat-title" title={isNewChat ? undefined : title}>{title}</h1>
+      <div hidden={isNewChat} className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}
+        onScroll={event => {
+          const log = event.currentTarget
+          followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
+        }}>
+        {exchanges.map(exchange => (
+          <div key={exchange.id}>
+            <article className="user-message" aria-label="Your message">{exchange.question}</article>
+            {pending === exchange.id && !exchange.reply
+              ? <p className="thinking">{statusLabels[replyStatus]}</p>
+              : exchange.reply && <AssistantReply text={exchange.reply} />}
           </div>
-        </form>
-      </main>
-    </div>
+        ))}
+      </div>
+      <form className="composer" onSubmit={send}>
+        <textarea
+          aria-label="Message Redstein"
+          placeholder="Message Redstein…"
+          ref={input}
+          readOnly={!!pending || historyBusy}
+          rows={1}
+          value={question}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            if (!event.repeat && hasDraft && !pending) event.currentTarget.form?.requestSubmit()
+          }}
+          onChange={event => { setQuestion(event.target.value); setError('') }}
+        />
+        {(error || historyError) && <small role="alert">{error || historyError}</small>}
+        {unsavedTurn && <button type="button" disabled={historyBusy} onClick={() => {
+          setError('')
+          void saveVisibleReply(unsavedTurn)
+        }}>Retry saving reply</button>}
+        <div className="composer-actions">
+          {pending ? (
+            <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={stop}>
+              <span className="stop-icon" aria-hidden="true" />
+            </button>
+          ) : (
+            <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft || historyBusy || !!unsavedTurn}>
+              {hasDraft ? '↑' : (
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
+                  <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"
+                    fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+              )}
+            </button>
+          )}
+        </div>
+      </form>
+    </main>
   )
 }
