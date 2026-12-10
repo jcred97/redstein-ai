@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Reviewed on December 10, 2026 at commit `6490b50`. **Step 1 is ready for review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe a proposed engineering sequence within that plan.
+Reviewed on December 10, 2026 at commit `6490b50`. **Step 2 is ready for review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe a proposed engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -33,6 +33,8 @@ The desktop normally supplies the same model for saving and sending. The backend
 **Review check.** Save a turn with one model and request a reply with another. Reject the mismatch before contacting the provider. Preserve older turns with no recorded model. Repeated saves must preserve the original model and the longest valid reply.
 
 ## Proposed work after Step 1
+
+The [desktop regression suite](../apps/desktop/tests/) covers retries, streaming, cancellation, concurrent chats, drafts, reopening, deletion, model selection, intelligence levels and model-change notices. [Run the tests](setup.md#useful-checks) before extracting the shared chat components.
 
 Review each change separately. Steps 2–6 prepare the existing chat for reuse. Steps 7–9 connect that work to the product phases.
 

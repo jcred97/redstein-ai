@@ -1,0 +1,111 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import { setupDesktop } from './desktop'
+
+type Desktop = ReturnType<typeof setupDesktop>
+
+function button(name: string | RegExp) {
+  return screen.getByRole('button', { name })
+}
+
+async function choose({ user }: Desktop, trigger: RegExp, option: string) {
+  await user.click(await screen.findByRole('button', { name: trigger }))
+  await user.click(button(option))
+}
+
+async function send(desktop: Desktop, question: string) {
+  const index = desktop.requests.length
+  await desktop.user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), question)
+  await desktop.user.click(button('Send message'))
+  await waitFor(() => expect(desktop.requests).toHaveLength(index + 1))
+  return index
+}
+
+async function complete(desktop: Desktop, index: number) {
+  await act(async () => desktop.finish(index, 'OK'))
+  await screen.findByRole('button', { name: 'Send message' })
+  await waitFor(() => expect(screen.getByRole('textbox')).not.toHaveAttribute('readonly'))
+}
+
+test('offers available models and locks both selectors during a reply', async () => {
+  const desktop = setupDesktop()
+  const { user, requests } = desktop
+  await user.click(await screen.findByRole('button', { name: 'Select model, current model GPT-6.2 Sol' }))
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(menu.getByRole('button', { name: 'GPT-6.2 Sol', pressed: true })).toBeInTheDocument()
+  expect(menu.getByRole('button', { name: 'GPT-6 Luna', pressed: false })).toBeInTheDocument()
+  expect(menu.queryByRole('button', { name: /Default/ })).toBeNull()
+  await user.click(menu.getByRole('button', { name: 'GPT-6.2 Astra' }))
+  const index = await send(desktop, 'Hello')
+  expect(requests[index]).toMatchObject({ model: 'gpt-6.2-astra', effort: 'medium' })
+  expect(button(/current model GPT-6.2 Astra/)).toBeDisabled()
+  expect(button('Intelligence level, Medium')).toBeDisabled()
+  await complete(desktop, index)
+  expect(screen.queryByRole('note')).toBeNull()
+})
+
+test('restores the last sent model and remembers effort separately for each model', async () => {
+  const desktop = setupDesktop()
+  const { user, requests, remount } = desktop
+  await choose(desktop, /^Intelligence level, Medium$/, 'High')
+  const first = await send(desktop, 'First')
+  expect(requests[first]).toMatchObject({ model: 'gpt-6.2-sol', effort: 'high' })
+  await complete(desktop, first)
+
+  await choose(desktop, /^Select model/, 'GPT-6 Luna')
+  await choose(desktop, /^Intelligence level, Medium$/, 'None')
+  const second = await send(desktop, 'Second')
+  expect(requests[second]).toMatchObject({ model: 'gpt-6-luna', effort: 'none' })
+  await complete(desktop, second)
+  await choose(desktop, /^Select model/, 'GPT-6.2 Astra')
+  remount()
+  await screen.findByRole('button', { name: 'Select model, current model GPT-6 Luna' })
+  expect(button('Intelligence level, None')).toBeInTheDocument()
+  await choose(desktop, /^Select model/, 'GPT-6.2 Sol')
+  await user.click(button('Intelligence level, High'))
+  const menu = within(screen.getByRole('group', { name: 'Intelligence level' }))
+  expect(menu.getByRole('button', { name: 'High', pressed: true })).toBeInTheDocument()
+  expect(menu.queryByRole('button', { name: 'None' })).toBeNull()
+})
+
+test('shows one notice for a sent model switch and restores it from chat history', async () => {
+  const desktop = setupDesktop()
+  await screen.findByRole('button', { name: /current model GPT-6.2 Sol/ })
+  await complete(desktop, await send(desktop, 'Original topic'))
+  await choose(desktop, /^Intelligence level,/, 'High')
+  await complete(desktop, await send(desktop, 'Same model'))
+  await choose(desktop, /^Select model/, 'GPT-6 Luna')
+  expect(screen.queryByRole('note')).toBeNull()
+  await complete(desktop, await send(desktop, 'Different model'))
+  const notice = 'Model changed from GPT-6.2 Sol to GPT-6 Luna.'
+  expect(screen.getByRole('note')).toHaveTextContent(notice)
+  desktop.remount()
+  await desktop.user.click(await screen.findByRole('button', { name: 'Original topic' }))
+  expect(await screen.findByRole('note')).toHaveTextContent(notice)
+})
+
+test('refresh clears unavailable choices and preserves the draft through a retry', async () => {
+  const desktop = setupDesktop()
+  const { user, requests, bridge } = desktop
+  await screen.findByRole('button', { name: /current model GPT-6.2 Sol/ })
+  bridge.listOpenAIModels
+    .mockResolvedValueOnce({ models: [], reasoning_efforts: {} })
+    .mockResolvedValueOnce({ error: 'Model list unavailable' })
+    .mockResolvedValueOnce({ models: ['gpt-7-2030-01-01'], reasoning_efforts: { 'gpt-7-2030-01-01': [] } })
+  await user.type(screen.getByRole('textbox'), 'Keep this draft')
+  await user.click(button(/^Select model/))
+  await user.click(button('Refresh'))
+  await screen.findByText('No compatible models available.')
+  expect(bridge.listOpenAIModels).toHaveBeenCalledWith(true)
+  expect(button('Send message')).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'GPT-6.2 Sol' })).toBeNull()
+  await user.click(button('Refresh'))
+  await user.click(await screen.findByRole('button', { name: 'Retry' }))
+  await user.click(await screen.findByRole('button', { name: 'GPT-7 (2030-01-01)' }))
+  expect(screen.queryByRole('button', { name: /^Intelligence level,/ })).toBeNull()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({ question: 'Keep this draft', model: 'gpt-7-2030-01-01' })
+  expect(requests[0].effort).toBeUndefined()
+  await complete(desktop, 0)
+})

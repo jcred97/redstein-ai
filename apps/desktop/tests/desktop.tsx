@@ -1,0 +1,77 @@
+import { render } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { vi } from 'vitest'
+import { App } from '../src/App'
+
+type Turn = { id: string; question: string; reply: string; model: string }
+type Chat = { id: string; title: string; exchanges: Turn[] }
+type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
+type Result = Awaited<ReturnType<Window['askRedstein']>>
+type Request = {
+  id: string
+  chatId: string
+  question: string
+  model: string
+  effort?: string
+  resolve: (result: Result) => void
+}
+
+export function setupDesktop() {
+  const chats = new Map<string, Chat>()
+  const listeners = new Set<UpdateListener>()
+  const requests: Request[] = []
+  const levels = ['low', 'medium', 'high', 'xhigh', 'max']
+  const bridge = {
+    desktopChats: {
+      list: vi.fn(async () => ({
+        chats: Array.from(chats.values(), ({ id, title }) => ({ id, title })),
+      })),
+      load: vi.fn(async (id: string) => {
+        const chat = chats.get(id)
+        return chat ? { exchanges: structuredClone(chat.exchanges) } : { error: 'Chat missing' }
+      }),
+      save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '') => {
+        const chat: Chat = chats.get(chatId) ?? { id: chatId, title: question, exchanges: [] }
+        const turn = chat.exchanges.find(item => item.id === id)
+        if (turn) turn.reply = reply
+        else chat.exchanges.push({ id, question, reply, model })
+        chats.set(chatId, chat)
+        return { title: chat.title, needs_title: false }
+      }),
+      delete: vi.fn(async (id: string) => ({ deleted: chats.delete(id) })),
+      generateTitle: vi.fn<Window['desktopChats']['generateTitle']>(),
+    },
+    listOpenAIModels: vi.fn<Window['listOpenAIModels']>(async () => ({
+      models: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna'],
+      reasoning_efforts: {
+        'gpt-6.2-sol': levels,
+        'gpt-6.2-astra': levels,
+        'gpt-6-luna': ['none', ...levels],
+      },
+    })),
+    onRedsteinUpdate: (listener: UpdateListener) => {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    askRedstein: vi.fn<Window['askRedstein']>((question, chatId, id, model, effort) =>
+      new Promise<Result>(resolve => requests.push({ id, chatId, question, model, effort, resolve }))),
+    stopRedstein: vi.fn(async (id: string) => {
+      requests.find(request => request.id === id)?.resolve({ error: 'Reply stopped.' })
+    }),
+  }
+  for (const [name, value] of Object.entries(bridge)) vi.stubGlobal(name, value)
+  localStorage.setItem('openai.chatModel', 'gpt-6.2-sol')
+  let view = render(<App />)
+  return {
+    user: userEvent.setup(), bridge, requests, chats,
+    emit(index: number, delta: string) {
+      for (const listener of listeners) listener(requests[index].id, { delta })
+    },
+    finish(index: number, reply: string) { requests[index].resolve({ reply }) },
+    fail(index: number, error: string) { requests[index].resolve({ error }) },
+    remount() {
+      view.unmount()
+      view = render(<App />)
+    },
+  }
+}

@@ -155,6 +155,18 @@ Each developer or user gets their own local database.
 
 ## Useful Checks
 
+Run the desktop regression suite from the repository root after installing the
+desktop dependencies with `npm.cmd ci` in `apps\desktop`.
+
+```powershell
+cd apps\desktop
+npm.cmd test
+```
+
+Vitest runs the React interface in jsdom with a simulated Electron bridge.
+Chats live in memory during each test. The suite runs offline without an API
+key, FastAPI server or Electron window.
+
 Backend health:
 
 ```powershell

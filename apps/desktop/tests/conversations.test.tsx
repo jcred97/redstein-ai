@@ -1,0 +1,110 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import { setupDesktop } from './desktop'
+
+const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+const newChat = () => screen.getByRole('button', { name: 'New chat' })
+const recents = () => within(screen.getByRole('list'))
+
+async function startChat() {
+  const desktop = setupDesktop()
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  await desktop.user.type(composer(), 'First question{Enter}')
+  await waitFor(() => expect(desktop.requests).toHaveLength(1))
+  return desktop
+}
+
+async function savedChat() {
+  const desktop = await startChat()
+  await act(async () => { desktop.finish(0, 'Saved answer') })
+  await recents().findByRole('button', { name: 'More options for First question' })
+  return desktop
+}
+
+test('a background reply finishes in its own chat while another reply is streaming', async () => {
+  const { user, requests, emit, finish, chats, bridge } = await startChat()
+  const first = requests[0].chatId
+  await user.click(newChat())
+  await user.type(composer(), 'Second question{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(2))
+  const second = requests[1].chatId
+  expect(second).not.toBe(first)
+  expect(recents().getAllByRole('status')).toHaveLength(2)
+  expect(recents().queryByRole('button', { name: /More options/ })).toBeNull()
+
+  act(() => {
+    emit(0, 'Alpha')
+    emit(1, 'Beta')
+  })
+  await screen.findByText('Beta')
+  await act(async () => { finish(0, 'Alpha') })
+  await recents().findByRole('button', { name: 'More options for First question' })
+  expect(chats.get(first)?.exchanges[0].reply).toBe('Alpha')
+  expect(screen.queryByText('Alpha')).toBeNull()
+  expect(recents().getByRole('status')).toHaveAccessibleName('Reply in progress for Second question')
+  expect(screen.getByRole('button', { name: 'Stop response' })).toBeEnabled()
+  await act(async () => { finish(1, 'Beta') })
+  await waitFor(() => expect(chats.get(second)?.exchanges[0].reply).toBe('Beta'))
+  expect(bridge.stopRedstein).not.toHaveBeenCalled()
+})
+
+test('a follow-up draft and a new-chat draft survive switching independently', async () => {
+  const { user, requests, chats, bridge } = await savedChat()
+  await user.type(composer(), 'Follow up')
+  await user.click(newChat())
+  expect(composer()).toHaveValue('')
+  await user.type(composer(), 'Other draft')
+  await user.click(recents().getByRole('button', { name: 'First question' }))
+  expect(composer()).toHaveValue('Follow up')
+  await user.click(recents().getByRole('button', { name: 'Draft · Other draft' }))
+  expect(composer()).toHaveValue('Other draft')
+  expect(bridge.desktopChats.load).not.toHaveBeenCalled()
+  expect(requests).toHaveLength(1)
+  expect(chats.size).toBe(1)
+})
+
+test('reopening a saved chat restores its transcript and routes follow-ups to that chat', async () => {
+  const { user, requests, chats, finish, bridge } = await savedChat()
+  const id = requests[0].chatId
+  await user.click(newChat())
+  expect(screen.queryByRole('log')).toBeNull()
+  await user.click(recents().getByRole('button', { name: 'First question' }))
+  const log = within(await screen.findByRole('log', { name: 'Conversation' }))
+  expect(bridge.desktopChats.load).toHaveBeenCalledWith(id)
+  expect(log.getByText('First question')).toBeInTheDocument()
+  expect(log.getByText('Saved answer')).toBeInTheDocument()
+  await user.type(composer(), 'Follow up{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1].chatId).toBe(id)
+  await act(async () => { finish(1, 'Next answer') })
+  await waitFor(() => expect(chats.get(id)?.exchanges[1]?.reply).toBe('Next answer'))
+  expect(log.getAllByRole('article', { name: 'Your message' })).toHaveLength(2)
+})
+
+test('deletion requires confirmation and clears the active conversation after success', async () => {
+  const { user, requests, chats, bridge, remount } = await savedChat()
+  const id = requests[0].chatId
+  async function openDeleteDialog() {
+    await user.click(recents().getByRole('button', { name: 'More options for First question' }))
+    await user.click(recents().getByRole('button', { name: 'Delete chat' }))
+    return within(await screen.findByRole('dialog', { name: 'Delete chat?' }))
+  }
+
+  const dialog = await openDeleteDialog()
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }))
+  expect(bridge.desktopChats.delete).not.toHaveBeenCalled()
+  expect(screen.getByText('Saved answer')).toBeInTheDocument()
+
+  const confirmed = await openDeleteDialog()
+  await user.click(confirmed.getByRole('button', { name: 'Delete chat' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  expect(bridge.desktopChats.delete).toHaveBeenCalledExactlyOnceWith(id)
+  expect(chats.has(id)).toBe(false)
+  expect(recents().queryByRole('button', { name: 'First question' })).toBeNull()
+  expect(screen.queryByRole('log')).toBeNull()
+  expect(screen.getByRole('heading', { name: 'Ask Redstein' })).toBeInTheDocument()
+  remount()
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  expect(bridge.desktopChats.list).toHaveBeenCalledTimes(2)
+  expect(recents().queryByRole('button', { name: 'First question' })).toBeNull()
+})
