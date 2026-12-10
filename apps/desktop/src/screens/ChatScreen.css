@@ -238,3 +238,14 @@
 .new-chat-screen .composer > small {
   grid-column: 1 / -1;
 }
+
+@container (max-width: 590px) {
+  .new-chat-screen .composer {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .new-chat-screen .composer-actions {
+    grid-area: auto;
+  }
+}

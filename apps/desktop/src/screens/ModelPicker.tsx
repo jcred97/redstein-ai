@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import './ModelPicker.css'
 
-type ModelList = { models: string[]; default_model: string }
+type ModelList = { models: string[]; reasoning_efforts: Record<string, string[]> }
 
 declare global {
   interface Window {
@@ -11,17 +11,26 @@ declare global {
 }
 
 const preference = 'openai.chatModel'
+const effortPreference = (model: string) => `openai.reasoningEffort.${model}`
+const effortLabels: Record<string, string> = {
+  none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max',
+}
 
 export function useChatModel(active: boolean) {
-  const [model, setModel] = useState('')
+  const [lastSent, setLastSent] = useState(() => localStorage.getItem(preference) ?? '')
+  const [lastEfforts, setLastEfforts] = useState<Record<string, string>>({})
   const [list, setList] = useState<ModelList | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const pending = useRef<number | null>(null)
 
-  function chooseModel(value: string) {
-    setModel(value)
+  function rememberModel(value: string, effort: string | undefined) {
+    setLastSent(value)
     localStorage.setItem(preference, value)
+    if (effort) {
+      setLastEfforts(previous => ({ ...previous, [value]: effort }))
+      localStorage.setItem(effortPreference(value), effort)
+    }
   }
 
   const loadModels = useCallback(async (refresh = false) => {
@@ -42,8 +51,18 @@ export function useChatModel(active: boolean) {
         return
       }
       const saved = localStorage.getItem(preference) ?? ''
-      if (saved && !response.models.includes(saved)) chooseModel('')
-      else setModel(saved)
+      if (saved && !response.models.includes(saved)) {
+        localStorage.removeItem(preference)
+        setLastSent('')
+      }
+      const efforts: Record<string, string> = {}
+      for (const model of response.models) {
+        const choices = response.reasoning_efforts[model] ?? []
+        if (!choices.length) continue
+        const savedEffort = localStorage.getItem(effortPreference(model))
+        if (savedEffort && choices.includes(savedEffort)) efforts[model] = savedEffort
+      }
+      setLastEfforts(efforts)
       setList(response)
     } catch {
       if (pending.current === timer) setError('Could not load models. Please retry.')
@@ -75,28 +94,29 @@ export function useChatModel(active: boolean) {
     }
   }, [active, loadModels])
 
-  const available = !!list?.models.includes(model || list.default_model)
-  return { model, list, error, loading, available, chooseModel, loadModels }
+  return { lastSent, lastEfforts, list, error, loading, rememberModel, loadModels }
 }
 
 type ModelPickerProps = {
   selection: ReturnType<typeof useChatModel>
+  model: string
+  onChoose: (value: string) => void
   disabled: boolean
 }
 
-export function ModelPicker({ selection, disabled }: ModelPickerProps) {
+export function ModelPicker({ selection, model, onChoose, disabled }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
-  const { model, list, error, loading, available, chooseModel, loadModels } = selection
-  const label = available ? model || 'Default' : 'Select model'
+  const { list, error, loading, loadModels } = selection
+  const label = model || 'Select model'
 
-  function option(value: string, detail?: string) {
+  function option(value: string) {
     return (
       <button key={value} type="button" aria-pressed={model === value} onClick={() => {
-        chooseModel(value)
+        onChoose(value)
         menu.current?.hidePopover()
       }}>
-        <span>{value || 'Default'}{detail && <small>{detail}</small>}</span>
+        <span>{value}</span>
         {model === value && <span aria-hidden="true">✓</span>}
       </button>
     )
@@ -105,7 +125,7 @@ export function ModelPicker({ selection, disabled }: ModelPickerProps) {
   return (
     <div className="model-picker">
       <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled}
-        aria-label={available ? `Select model, current model ${label}` : label} title={label}>
+        aria-label={model ? `Select model, current model ${label}` : label} title={label}>
         {label}
       </button>
       <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Select model">
@@ -115,11 +135,43 @@ export function ModelPicker({ selection, disabled }: ModelPickerProps) {
             {error ? 'Retry' : 'Refresh'}
           </button>
         </div>
-        {list?.models.includes(list.default_model) && option('', list.default_model)}
         {loading && !list && <p role="status" className="model-loading">Loading models…</p>}
         {error && <p role="alert">{error}</p>}
         {list && !list.models.length && <p role="status">No compatible models available.</p>}
-        {list?.models.map(value => option(value))}
+        {list?.models.map(option)}
+      </div>
+    </div>
+  )
+}
+
+type IntelligencePickerProps = {
+  choices: string[]
+  effort: string
+  onChoose: (value: string) => void
+  disabled: boolean
+}
+
+export function IntelligencePicker({ choices, effort, onChoose, disabled }: IntelligencePickerProps) {
+  const id = useId()
+  const menu = useRef<HTMLDivElement>(null)
+  const label = effortLabels[effort] ?? effort
+  return (
+    <div className="model-picker intelligence-picker">
+      <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled}
+        aria-label={`Intelligence level, ${label}`} title={`Intelligence level · ${label}`}>
+        {label}
+      </button>
+      <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Intelligence level">
+        <small>Intelligence level</small>
+        {choices.map(value => (
+          <button key={value} type="button" aria-pressed={effort === value} onClick={() => {
+            onChoose(value)
+            menu.current?.hidePopover()
+          }}>
+            <span>{effortLabels[value] ?? value}</span>
+            {effort === value && <span aria-hidden="true">✓</span>}
+          </button>
+        ))}
       </div>
     </div>
   )

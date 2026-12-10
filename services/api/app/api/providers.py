@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, SecretStr
 
-from app.ai.openai_client import OPENAI_MODEL, is_supported_chat_model
+from app.ai.openai_client import OPENAI_MODEL, is_supported_chat_model, reasoning_efforts
 from app.db.session import get_connection
 
 router = APIRouter(prefix="/api/providers/openai", tags=["providers"])
@@ -69,6 +69,12 @@ async def fetch_openai_models(key: str) -> httpx.Response:
     return result
 
 
+def model_sort_key(model: str):
+    version = model.split("-")[1]
+    major, _, minor = version.partition(".")
+    return int(major), int(minor or 0), model
+
+
 @router.get("/models")
 async def list_openai_models():
     result = await fetch_openai_models(read_openai_key())
@@ -79,7 +85,12 @@ async def list_openai_models():
         models = {item["id"] for item in data if is_supported_chat_model(item["id"])}
     except (KeyError, TypeError, ValueError):
         raise HTTPException(502, "OpenAI returned an unreadable model list. Try again.") from None
-    return {"models": sorted(models, reverse=True), "default_model": OPENAI_MODEL}
+    ordered = sorted(models, key=model_sort_key, reverse=True)
+    return {
+        "models": ordered,
+        "default_model": OPENAI_MODEL,
+        "reasoning_efforts": {model: reasoning_efforts(model) for model in ordered},
+    }
 
 
 @router.put("")

@@ -175,11 +175,12 @@ function openDesktop() {
   async function fetchModels() {
     const result = await apiRequest('providers/openai/models')
     if (result.error) return result
-    const { models, default_model } = result.data ?? {}
-    if (!Array.isArray(models) || !models.every(id => typeof id === 'string') || typeof default_model !== 'string') {
+    const { models, reasoning_efforts } = result.data ?? {}
+    if (!Array.isArray(models) || !models.every(id => typeof id === 'string' && id.trim()
+        && Array.isArray(reasoning_efforts?.[id]) && reasoning_efforts[id].every(level => typeof level === 'string'))) {
       return { error: 'Could not read the available models. Try again.' }
     }
-    return { models, default_model }
+    return { models, reasoning_efforts }
   }
   ipcMain.handle('openai-models', async (event, refresh) => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
@@ -228,13 +229,16 @@ function openDesktop() {
     activeAsks.delete(requestId)
     ask?.controller.abort()
   })
-  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model) => {
+  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
         || !isChatId(chatId) || !isChatId(requestId)) {
       return { error: 'Enter a question to send.' }
     }
-    if (model !== undefined && (typeof model !== 'string' || !model.trim())) {
+    if (typeof model !== 'string' || !model.trim()) {
       return { error: 'Select a valid model.' }
+    }
+    if (reasoningEffort !== undefined && typeof reasoningEffort !== 'string') {
+      return { error: 'Select a valid intelligence level.' }
     }
     if (activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
     for (const ask of activeAsks.values()) {
@@ -246,7 +250,9 @@ function openDesktop() {
     try {
       result = await apiRequest('ask', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-        body: JSON.stringify({ question: question.trim(), chat_id: chatId, turn_id: requestId, model }),
+        body: JSON.stringify({
+          question: question.trim(), chat_id: chatId, turn_id: requestId, model, reasoning_effort: reasoningEffort
+        }),
         signal: controller.signal
       }, 300000, update => {
         if (activeAsks.get(requestId)?.controller === controller) window.webContents.send('redstein-update', requestId, update)

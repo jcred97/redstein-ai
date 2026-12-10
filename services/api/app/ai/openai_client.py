@@ -8,15 +8,29 @@ OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 RESPONSES_URL = "https://api.openai.com/v1/responses"
 OPENAI_MODEL = "gpt-6-luna"
 CHAT_MODEL_ID = re.compile(
-    r"(?P<alias>gpt-[56](?:\.\d+)?(?:-mini|-nano|-sol|-astra|-terra|-luna)?)"
-    r"(?:-\d{4}-\d{2}-\d{2})?"
+    r"(?P<alias>gpt-(?:[6-9]|[1-9][0-9]+)(?:\.[0-9]+)?(?:-mini|-nano|-sol|-astra|-terra|-luna)?)"
+    r"(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?"
 )
-DEPRECATED_CHAT_MODELS = {"gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5.1", "gpt-5.4-nano"}
+EFFORTS = ("low", "medium", "high", "xhigh", "max")
+EFFORTS_WITH_NONE = ("none", *EFFORTS)
+MODEL_EFFORTS = {
+    "gpt-6-luna": EFFORTS_WITH_NONE,
+    "gpt-6-sol": EFFORTS_WITH_NONE,
+    "gpt-6-astra": EFFORTS,
+    "gpt-6.1-terra": EFFORTS_WITH_NONE,
+    "gpt-6.1-sol": EFFORTS,
+    "gpt-6.2-sol": EFFORTS,
+    "gpt-6.2-astra": EFFORTS,
+}
 
 
 def is_supported_chat_model(model: str) -> bool:
+    return CHAT_MODEL_ID.fullmatch(model) is not None
+
+
+def reasoning_efforts(model: str) -> tuple[str, ...]:
     match = CHAT_MODEL_ID.fullmatch(model)
-    return match is not None and match["alias"] not in DEPRECATED_CHAT_MODELS
+    return MODEL_EFFORTS.get(match["alias"], ()) if match else ()
 
 
 CHAT_INSTRUCTIONS = (
@@ -33,8 +47,10 @@ CHAT_INSTRUCTIONS = (
 )
 
 
-def openai_payload(question: str, history: list[dict[str, str]], model: str = OPENAI_MODEL):
-    return {
+def openai_payload(
+    question: str, history: list[dict[str, str]], model: str = OPENAI_MODEL, reasoning_effort: str | None = None,
+):
+    payload = {
         "model": model,
         "instructions": f"{CHAT_INSTRUCTIONS} Today's UTC date is {datetime.now(timezone.utc).date()}.",
         "input": [*history, {"role": "user", "content": question}],
@@ -42,6 +58,9 @@ def openai_payload(question: str, history: list[dict[str, str]], model: str = OP
         "tool_choice": "auto",
         "store": False,
     }
+    if reasoning_effort is not None:
+        payload["reasoning"] = {"effort": reasoning_effort}
+    return payload
 
 
 def generate_chat_title(key: str, question: str, reply: str) -> str | None:

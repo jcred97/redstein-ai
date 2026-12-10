@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.ai.chat_context import prepare_history, validate_summary
-from app.ai.openai_client import OPENAI_MODEL, RESPONSES_URL, is_supported_chat_model, openai_payload
+from app.ai.openai_client import OPENAI_MODEL, RESPONSES_URL, is_supported_chat_model, openai_payload, reasoning_efforts
 from app.ai.search_citations import message_text, response_text
 from app.api.providers import read_openai_key
 from app.db.session import get_connection
@@ -21,6 +21,7 @@ STREAM_TYPE = "application/x-ndjson"
 class AskRequest(BaseModel):
     question: str
     model: str = OPENAI_MODEL
+    reasoning_effort: str | None = None
     chat_id: UUID | None = None
     turn_id: UUID | None = None
 
@@ -221,14 +222,15 @@ def chat_context_updates(chat_id, history, question, request, client, key):
     return prepare_history(history, question, summarize, cached_summary=cached_summary)
 
 
-async def stream_chat(chat_id, history, question, key, model):
+async def stream_chat(chat_id, history, question, key, model, reasoning_effort=None):
     try:
         async with httpx.AsyncClient(timeout=120) as client:
             async for update in chat_context_updates(chat_id, history, question, None, client, key):
                 if isinstance(update, str):
                     yield stream_record(status=update)
                 else:
-                    async for record in stream_reply(key, openai_payload(question, update, model)):
+                    payload = openai_payload(question, update, model, reasoning_effort)
+                    async for record in stream_reply(key, payload):
                         yield record
     except HTTPException as error:
         yield stream_record(error=error.detail)
@@ -243,17 +245,19 @@ async def ask_redstein(body: AskRequest, request: Request):
         raise HTTPException(400, "Enter a message for Redstein.")
     if not is_supported_chat_model(body.model):
         raise HTTPException(400, "Choose a supported chat model.")
+    if body.reasoning_effort is not None and body.reasoning_effort not in reasoning_efforts(body.model):
+        raise HTTPException(400, "Choose a reasoning level supported by this model.")
 
     history = active_history(body, question)
     key = read_openai_key()
     if STREAM_TYPE in request.headers.get("accept", ""):
-        stream = stream_chat(body.chat_id, history, question, key, body.model)
+        stream = stream_chat(body.chat_id, history, question, key, body.model, body.reasoning_effort)
         return StreamingResponse(stream, media_type=STREAM_TYPE)
     async with httpx.AsyncClient(timeout=120) as client:
         try:
             async for update in chat_context_updates(body.chat_id, history, question, request, client, key):
                 if isinstance(update, list):
-                    payload = openai_payload(question, update, body.model)
+                    payload = openai_payload(question, update, body.model, body.reasoning_effort)
                     return {"reply": await request_text(request, client, key, payload)}
         except ValueError as error:
             raise HTTPException(502, str(error)) from None

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type F
 import Markdown from 'react-markdown'
 import { ChatHistory } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
-import { ModelPicker, useChatModel } from './ModelPicker'
+import { IntelligencePicker, ModelPicker, useChatModel } from './ModelPicker'
 import './ChatScreen.css'
 
 type Exchange = { id: string; question: string; reply: string }
@@ -42,7 +42,7 @@ declare global {
       save(chatId: string, requestId: string, question: string, reply: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
-    askRedstein(question: string, chatId: string, requestId: string, model?: string): Promise<{ reply: string } | { error: string }>
+    askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Promise<{ reply: string } | { error: string }>
     openChatSource(href: string): Promise<boolean>
     onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
     stopRedstein(requestId: string): Promise<void>
@@ -222,6 +222,20 @@ type ChatSessionProps = {
 }
 
 function ChatSession({ chatId, active, initialExchanges, title: chatTitle, historyError, saveTurn, updateSession, selection }: ChatSessionProps) {
+  const [draftModel, setDraftModel] = useState<string | null>(null)
+  const [draftEffort, setDraftEffort] = useState('')
+  const choice = draftModel ?? selection.lastSent
+  const model = selection.list?.models.includes(choice) ? choice : ''
+  const efforts = selection.list?.reasoning_efforts[model] ?? []
+  const chosenEffort = draftEffort || selection.lastEfforts[model]
+  const effort = efforts.includes(chosenEffort) ? chosenEffort : efforts.includes('medium') ? 'medium' : efforts[0]
+  useEffect(() => {
+    if (!active) {
+      setDraftModel(null)
+      setDraftEffort('')
+    } else if (draftModel && selection.list && !selection.list.models.includes(draftModel)) setDraftModel('')
+  }, [active, draftModel, selection.list])
+
   const [historyBusy, setHistoryBusy] = useState(false)
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
@@ -310,7 +324,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
   async function send(event: FormEvent) {
     event.preventDefault()
     const submitted = question.trim()
-    if (!submitted || incoming.current || historyBusy || unsavedTurn || !selection.available) return
+    if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
     const requestId = crypto.randomUUID()
     const reply: IncomingReply = { id: requestId, chatId, question: submitted, text: '', shown: 0, complete: false }
     incoming.current = reply
@@ -333,7 +347,10 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
       setHistoryBusy(false)
     }
     try {
-      const result = await window.askRedstein(submitted, chatId, requestId, selection.model || undefined)
+      selection.rememberModel(model, effort)
+      setDraftModel(null)
+      setDraftEffort('')
+      const result = await window.askRedstein(submitted, chatId, requestId, model, effort)
       if (incoming.current !== reply) return
       if ('error' in result) {
         throw new Error(result.error)
@@ -407,7 +424,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
           onChange={event => { setQuestion(event.target.value); setError('') }}
         />
         {(error || historyError) && <small role="alert">{error || historyError}</small>}
-        {hasDraft && !selection.available && !selection.loading && (
+        {hasDraft && !model && !selection.loading && (
           <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
         )}
         {unsavedTurn && <button type="button" disabled={historyBusy} onClick={() => {
@@ -415,13 +432,18 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
           void saveVisibleReply(unsavedTurn)
         }}>Retry saving reply</button>}
         <div className="composer-actions">
-          <ModelPicker selection={selection} disabled={!!pending} />
+          <ModelPicker selection={selection} model={model} disabled={!!pending} onChoose={value => {
+            if (value !== model) setDraftEffort('')
+            setDraftModel(value)
+          }} />
+          {model && effort && <IntelligencePicker choices={efforts} effort={effort} disabled={!!pending}
+            onChoose={value => { setDraftModel(model); setDraftEffort(value) }} />}
           {pending ? (
             <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={stop}>
               <span className="stop-icon" aria-hidden="true" />
             </button>
           ) : (
-            <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft || historyBusy || !!unsavedTurn || !selection.available}>
+            <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft || historyBusy || !!unsavedTurn || !model}>
               {hasDraft ? '↑' : (
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
                   <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"

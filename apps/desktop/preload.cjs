@@ -14,8 +14,8 @@ contextBridge.exposeInMainWorld('onOpenAIModelsChanged', callback => {
   ipcRenderer.on('openai-models-changed', listener)
   return () => ipcRenderer.removeListener('openai-models-changed', listener)
 })
-contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model) =>
-  ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model))
+contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model, reasoningEffort) =>
+  ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model, reasoningEffort))
 contextBridge.exposeInMainWorld('stopRedstein', requestId => ipcRenderer.invoke('stop-redstein', requestId))
 contextBridge.exposeInMainWorld('openChatSource', href => ipcRenderer.invoke('open-chat-source', href))
 contextBridge.exposeInMainWorld('onRedsteinUpdate', callback => {

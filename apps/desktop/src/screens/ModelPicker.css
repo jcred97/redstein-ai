@@ -95,3 +95,19 @@
   margin: 0;
   padding: 5px 8px;
 }
+
+.intelligence-picker {
+  flex: none;
+}
+
+.intelligence-picker .model-trigger {
+  color: var(--muted);
+}
+
+.intelligence-picker .model-menu {
+  width: min(12rem, 100% - 8px);
+}
+
+.intelligence-picker small {
+  padding: 6px 8px;
+}
