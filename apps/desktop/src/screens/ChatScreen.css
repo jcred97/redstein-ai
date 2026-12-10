@@ -9,9 +9,16 @@
   padding-block: 22px;
 }
 
-.chat-screen > h1 {
-  place-self: center;
-  margin-block: 2rem;
+.chat-screen:not(.new-chat-screen) > h1 {
+  max-width: calc(100% - 40px);
+  min-width: 0;
+  margin: 0 20px 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 600 13px/20px "Segoe UI", sans-serif;
+  letter-spacing: normal;
+  text-align: start;
 }
 
 .chat-screen .transcript {
@@ -206,6 +213,7 @@
 }
 
 .new-chat-screen h1 {
+  place-self: center;
   margin: 0;
   font-size: 1.625rem;
   font-weight: 500;

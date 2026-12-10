@@ -259,11 +259,13 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   if (!active) return null
   const isNewChat = exchanges.length === 0
+  const activeChat = chats.find(chat => chat.id === chatId)
+  const title = isNewChat ? 'Ask Redstein' : activeChat?.title ?? exchanges[0].question
   return (
     <div className="chat-layout">
-      <ChatHistory chats={chats} selectedId={chats.some(chat => chat.id === chatId) ? chatId : null} onNew={newChat} onOpen={openChat} disabled={!!pending || historyBusy || !!unsavedTurn} />
+      <ChatHistory chats={chats} selectedId={activeChat?.id ?? null} onNew={newChat} onOpen={openChat} disabled={!!pending || historyBusy || !!unsavedTurn} />
       <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
-        <h1 id="chat-title">Ask Redstein</h1>
+        <h1 id="chat-title" title={isNewChat ? undefined : title}>{title}</h1>
         <div hidden={isNewChat} className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}
           onScroll={event => {
             const log = event.currentTarget

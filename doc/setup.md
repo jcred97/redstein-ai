@@ -22,7 +22,6 @@ $env:PYTHONPATH = 'services/api'
 .\.venv\Scripts\python.exe -m app.core.setup_encryption
 ```
 
-Start or restart FastAPI on port 8000 using the command under **Run Locally**.
 Choose **OpenAI**, enter the key and select **Test & Save**. FastAPI verifies
 access to OpenAI’s model list and stores the encrypted key in SQLite.
 The connected card shows the provider and the last four characters of the key.
@@ -55,7 +54,16 @@ npm.cmd run dev
 ```
 
 For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens
-the local Vite server. Save a file under `src` to see the window update.
+the desktop window and checks for Redstein's API on port 8000. If the API is
+already running, the desktop uses it. Otherwise, the desktop starts FastAPI
+from the repository's Python virtual environment. On Windows, quitting Redstein
+also stops this project's API, including a server started manually with the
+PowerShell command below. Any browser session using that local API will need
+the API running again.
+This also applies to the built preview. To develop the backend with automatic
+reload, start FastAPI manually before opening the desktop.
+
+Save a file under `src` to see the window update.
 CSS updates in place, and React component edits reload the page. Close the
 window to stop the server. Restart dev mode after editing Electron's `main.cjs`.
 

@@ -1,5 +1,16 @@
 const path = require('node:path')
 const { app, BrowserWindow, ipcMain, nativeTheme, shell } = require('electron')
+const { createLocalApi } = require('./local-api.cjs')
+
+const localApi = createLocalApi()
+let startup
+function startLocalApi() {
+  startup ??= localApi.ensureReady().then(() => null, error => {
+    startup = undefined
+    return error.message
+  })
+  return startup
+}
 
 async function readReplyStream(response, onUpdate) {
   let buffer = ''
@@ -30,6 +41,8 @@ async function readReplyStream(response, onUpdate) {
 }
 
 async function apiRequest(route, options, timeout = 15000, onUpdate) {
+  const startupError = await startLocalApi()
+  if (startupError) return { error: startupError }
   try {
     const deadline = AbortSignal.timeout(timeout)
     const signal = options?.signal ? AbortSignal.any([deadline, options.signal]) : deadline
@@ -44,7 +57,8 @@ async function apiRequest(route, options, timeout = 15000, onUpdate) {
     return { error: typeof data.detail === 'string' ? data.detail : 'The local API could not complete the request.' }
   } catch (error) {
     if (error.name === 'TimeoutError') return { error: 'The request timed out. Try again.' }
-    return { error: 'Could not reach the local API. Start FastAPI and try again.' }
+    startup = undefined
+    return { error: 'The connection to the local API was interrupted. Try again.' }
   }
 }
 
@@ -53,7 +67,19 @@ async function providerRequest(options) {
   return result.error ? result : { suffix: result.data.key_suffix }
 }
 
-app.whenReady().then(() => {
+if (app.requestSingleInstanceLock()) {
+  app.on('second-instance', () => {
+    const window = BrowserWindow.getAllWindows()[0]
+    if (window?.isMinimized()) window.restore()
+    window?.focus()
+  })
+  app.whenReady().then(openDesktop)
+} else {
+  app.quit()
+}
+
+function openDesktop() {
+  void startLocalApi()
   nativeTheme.themeSource = 'dark'
   const window = new BrowserWindow({
     title: 'Redstein Desk',
@@ -187,6 +213,19 @@ app.whenReady().then(() => {
   } else {
     window.loadFile(path.join(__dirname, 'out', 'index.html'))
   }
-})
+}
 
 app.on('window-all-closed', () => app.quit())
+
+if (process.send) {
+  process.on('message', message => {
+    if (message === 'quit') app.quit()
+  })
+  process.on('disconnect', () => app.quit())
+}
+
+let stopping
+app.on('before-quit', event => {
+  event.preventDefault()
+  stopping ??= localApi.stop().catch(error => console.error(error.message)).finally(() => app.exit())
+})

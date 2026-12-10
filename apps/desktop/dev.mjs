@@ -17,9 +17,14 @@ try {
   await server.listen()
   server.printUrls()
   const { port } = server.httpServer.address()
-  desktop = spawn(electron, ['.', `--desktop-dev-port=${port}`], { stdio: 'inherit' })
-  process.once('SIGINT', () => desktop.kill())
-  process.once('SIGTERM', () => desktop.kill())
+  desktop = spawn(electron, ['.', `--desktop-dev-port=${port}`], {
+    stdio: ['inherit', 'inherit', 'inherit', 'ipc']
+  })
+  function quitDesktop() {
+    if (desktop.connected) desktop.send('quit')
+  }
+  process.once('SIGINT', quitDesktop)
+  process.once('SIGTERM', quitDesktop)
   process.exitCode = await new Promise((resolve, reject) => {
     desktop.once('error', reject)
     desktop.once('exit', code => resolve(code ?? 0))
