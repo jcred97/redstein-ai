@@ -8,8 +8,14 @@ contextBridge.exposeInMainWorld('desktopChats', {
   save: (chatId, turnId, question, reply) => ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply)
 })
 
-contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId) =>
-  ipcRenderer.invoke('ask-redstein', question, chatId, requestId))
+contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invoke('openai-models', refresh === true))
+contextBridge.exposeInMainWorld('onOpenAIModelsChanged', callback => {
+  const listener = () => callback()
+  ipcRenderer.on('openai-models-changed', listener)
+  return () => ipcRenderer.removeListener('openai-models-changed', listener)
+})
+contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model) =>
+  ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model))
 contextBridge.exposeInMainWorld('stopRedstein', requestId => ipcRenderer.invoke('stop-redstein', requestId))
 contextBridge.exposeInMainWorld('openChatSource', href => ipcRenderer.invoke('open-chat-source', href))
 contextBridge.exposeInMainWorld('onRedsteinUpdate', callback => {

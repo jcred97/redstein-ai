@@ -1,11 +1,24 @@
 import json
+import re
 from datetime import datetime, timezone
 
 import httpx
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 RESPONSES_URL = "https://api.openai.com/v1/responses"
-OPENAI_MODEL = "gpt-4.1-mini"
+OPENAI_MODEL = "gpt-6-luna"
+CHAT_MODEL_ID = re.compile(
+    r"(?P<alias>gpt-[56](?:\.\d+)?(?:-mini|-nano|-sol|-astra|-terra|-luna)?)"
+    r"(?:-\d{4}-\d{2}-\d{2})?"
+)
+DEPRECATED_CHAT_MODELS = {"gpt-5", "gpt-5-mini", "gpt-5-nano", "gpt-5.1", "gpt-5.4-nano"}
+
+
+def is_supported_chat_model(model: str) -> bool:
+    match = CHAT_MODEL_ID.fullmatch(model)
+    return match is not None and match["alias"] not in DEPRECATED_CHAT_MODELS
+
+
 CHAT_INSTRUCTIONS = (
     "You are Redstein. Use the active conversation to understand follow-ups. "
     "Carry forward established topics, goals and constraints, giving priority to the user's latest correction. "
@@ -20,9 +33,9 @@ CHAT_INSTRUCTIONS = (
 )
 
 
-def openai_payload(question: str, history: list[dict[str, str]]):
+def openai_payload(question: str, history: list[dict[str, str]], model: str = OPENAI_MODEL):
     return {
-        "model": OPENAI_MODEL,
+        "model": model,
         "instructions": f"{CHAT_INSTRUCTIONS} Today's UTC date is {datetime.now(timezone.utc).date()}.",
         "input": [*history, {"role": "user", "content": question}],
         "tools": [{"type": "web_search"}],
@@ -51,7 +64,7 @@ def generate_chat_title(key: str, question: str, reply: str) -> str | None:
             headers={"Authorization": f"Bearer {key}"},
             json={
                 "model": OPENAI_MODEL, "messages": messages, "store": False,
-                "temperature": 0, "max_completion_tokens": 48,
+                "reasoning_effort": "none", "max_completion_tokens": 48,
             },
             timeout=10,
         )

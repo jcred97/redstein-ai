@@ -6,6 +6,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, SecretStr
 
+from app.ai.openai_client import OPENAI_MODEL, is_supported_chat_model
 from app.db.session import get_connection
 
 router = APIRouter(prefix="/api/providers/openai", tags=["providers"])
@@ -51,14 +52,7 @@ def disconnect_openai():
     return {"key_suffix": None}
 
 
-@router.put("")
-async def test_and_save_openai(request: OpenAIKey):
-    key = request.api_key.get_secret_value().strip()
-    if not (4 < len(key) <= 1024 and key.isascii() and key.isprintable() and " " not in key):
-        raise HTTPException(400, "Enter a valid OpenAI API key.")
-
-    cipher = provider_cipher()
-
+async def fetch_openai_models(key: str) -> httpx.Response:
     try:
         async with httpx.AsyncClient(timeout=10) as client:
             result = await client.get(
@@ -69,9 +63,33 @@ async def test_and_save_openai(request: OpenAIKey):
     if result.status_code in (401, 403):
         raise HTTPException(400, "OpenAI denied access. Check the key and its model-list permission.")
     if result.status_code == 429:
-        raise HTTPException(429, "OpenAI rate-limited the test. Try again later.")
+        raise HTTPException(429, "OpenAI rate-limited the model list. Try again later.")
     if result.status_code != 200:
-        raise HTTPException(502, "OpenAI could not complete the test. Try again.")
+        raise HTTPException(502, "OpenAI could not list models. Try again.")
+    return result
+
+
+@router.get("/models")
+async def list_openai_models():
+    result = await fetch_openai_models(read_openai_key())
+    try:
+        data = result.json()["data"]
+        if not isinstance(data, list):
+            raise ValueError
+        models = {item["id"] for item in data if is_supported_chat_model(item["id"])}
+    except (KeyError, TypeError, ValueError):
+        raise HTTPException(502, "OpenAI returned an unreadable model list. Try again.") from None
+    return {"models": sorted(models, reverse=True), "default_model": OPENAI_MODEL}
+
+
+@router.put("")
+async def test_and_save_openai(request: OpenAIKey):
+    key = request.api_key.get_secret_value().strip()
+    if not (4 < len(key) <= 1024 and key.isascii() and key.isprintable() and " " not in key):
+        raise HTTPException(400, "Enter a valid OpenAI API key.")
+
+    cipher = provider_cipher()
+    await fetch_openai_models(key)
 
     with get_connection() as connection:
         connection.execute(

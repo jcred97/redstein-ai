@@ -137,12 +137,15 @@
 
 .composer-actions {
   display: flex;
+  gap: 6px;
+  min-width: 0;
   align-items: center;
   justify-content: flex-end;
 }
 
-.composer-actions button {
+.composer-actions > button {
   display: grid;
+  flex: none;
   place-items: center;
   width: 32px;
   height: 32px;
@@ -232,6 +235,6 @@
   grid-area: 1 / 2;
 }
 
-.new-chat-screen .composer [role="alert"] {
+.new-chat-screen .composer > small {
   grid-column: 1 / -1;
 }

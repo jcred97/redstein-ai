@@ -79,6 +79,7 @@ async def prepare_history(
     for batch in chain.from_iterable(summary_batches(block) for block in blocks):
         payload = {
             "model": OPENAI_MODEL,
+            "reasoning": {"effort": "none"},
             "store": False,
             "instructions": (
                 "Update a concise factual summary of this conversation using the previous summary "

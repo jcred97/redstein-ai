@@ -1,0 +1,97 @@
+.model-picker {
+  min-width: 0;
+  max-width: min(45cqw, 15rem);
+  font: 13px/1.35 "Segoe UI", sans-serif;
+}
+
+.model-picker button {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.model-trigger {
+  padding: 6px 10px;
+  border-radius: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.model-picker button:enabled:hover,
+.model-picker button:focus-visible,
+.model-picker:has(:popover-open) .model-trigger {
+  background: #393b41;
+}
+
+.model-menu {
+  position: fixed;
+  position-area: top span-left;
+  justify-self: end;
+  align-self: end;
+  inset: auto;
+  margin: 0 0 6px;
+  box-sizing: border-box;
+  width: min(16rem, 100% - 8px);
+  max-height: min(22rem, 100% - 12px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: #2b2c31;
+  color: inherit;
+  box-shadow: 0 8px 24px #0005;
+  overflow-wrap: anywhere;
+}
+
+.model-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  text-align: left;
+  outline-offset: -2px;
+}
+
+.model-menu small {
+  display: block;
+  font-size: 12px;
+}
+
+.model-menu button:disabled {
+  color: var(--muted);
+}
+
+.model-menu-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-left: 8px;
+}
+
+.model-menu-header button {
+  width: auto;
+  font-size: 12px;
+}
+
+.model-loading {
+  animation: model-loading-delay 150ms step-end;
+}
+
+@keyframes model-loading-delay {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.model-menu p {
+  margin: 0;
+  padding: 5px 8px;
+}

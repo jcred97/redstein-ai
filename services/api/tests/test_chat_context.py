@@ -10,9 +10,23 @@ import httpx
 from fastapi import FastAPI
 from starlette.requests import Request
 
-from app.ai import chat_context
+from app.ai import chat_context, openai_client
 from app.api import ask, desktop_chats
 from app.db import session
+
+
+class ChatTitleTests(unittest.TestCase):
+    def test_title_uses_luna_without_spending_the_title_budget_on_reasoning(self):
+        response = httpx.Response(
+            200, request=httpx.Request("POST", openai_client.OPENAI_URL),
+            json={"choices": [{"message": {"content": "Team composition"}}]},
+        )
+        with patch.object(httpx, "post", return_value=response) as post:
+            title = openai_client.generate_chat_title("test-key", "What should I pick?", "Support.")
+        self.assertEqual(title, "Team composition")
+        payload = post.call_args.kwargs["json"]
+        self.assertEqual(payload["model"], "gpt-6-luna")
+        self.assertEqual(payload["reasoning_effort"], "none")
 
 
 class HistoryBudgetTests(unittest.IsolatedAsyncioTestCase):
@@ -31,6 +45,9 @@ class HistoryBudgetTests(unittest.IsolatedAsyncioTestCase):
             result = updates[-1]
 
         self.assertIn("The user only plays support.", result[0]["content"])
+        for call in summary.await_args_list:
+            self.assertEqual(call.args[0]["model"], "gpt-6-luna")
+            self.assertEqual(call.args[0]["reasoning"], {"effort": "none"})
         recent = result[1:]
         self.assertGreaterEqual(len(recent), 2)
         self.assertEqual(recent, history[-len(recent):])

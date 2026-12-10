@@ -151,14 +151,51 @@ function openDesktop() {
     })
   })
   let pendingChange
+  let cachedModels
+  let pendingModels
   async function changeProvider(options) {
     if (pendingChange) return { error: 'A provider change is already in progress.' }
     pendingChange = providerRequest(options)
-    try { return await pendingChange } finally { pendingChange = undefined }
+    try {
+      const result = await pendingChange
+      if (!result.error) {
+        cachedModels = undefined
+        pendingModels = undefined
+        if (!window.isDestroyed()) window.webContents.send('openai-models-changed')
+      }
+      return result
+    } finally {
+      pendingChange = undefined
+    }
   }
   ipcMain.handle('openai-status', async () => {
     if (pendingChange) await pendingChange
     return providerRequest()
+  })
+  async function fetchModels() {
+    const result = await apiRequest('providers/openai/models')
+    if (result.error) return result
+    const { models, default_model } = result.data ?? {}
+    if (!Array.isArray(models) || !models.every(id => typeof id === 'string') || typeof default_model !== 'string') {
+      return { error: 'Could not read the available models. Try again.' }
+    }
+    return { models, default_model }
+  }
+  ipcMain.handle('openai-models', async (event, refresh) => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
+    if (pendingChange) await pendingChange
+    if (pendingModels) return pendingModels
+    if (cachedModels && refresh !== true) return cachedModels
+    cachedModels = undefined
+    const request = fetchModels().then(result => {
+      if (pendingModels !== request) return { error: 'OpenAI settings changed. Reload the model list.' }
+      if (!result.error) cachedModels = result
+      return result
+    }).finally(() => {
+      if (pendingModels === request) pendingModels = undefined
+    })
+    pendingModels = request
+    return request
   })
   ipcMain.handle('openai-test-save', async (event, key) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof key !== 'string') {
@@ -191,10 +228,13 @@ function openDesktop() {
     activeAsks.delete(requestId)
     ask?.controller.abort()
   })
-  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId) => {
+  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
         || !isChatId(chatId) || !isChatId(requestId)) {
       return { error: 'Enter a question to send.' }
+    }
+    if (model !== undefined && (typeof model !== 'string' || !model.trim())) {
+      return { error: 'Select a valid model.' }
     }
     if (activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
     for (const ask of activeAsks.values()) {
@@ -206,7 +246,7 @@ function openDesktop() {
     try {
       result = await apiRequest('ask', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
-        body: JSON.stringify({ question: question.trim(), chat_id: chatId, turn_id: requestId }),
+        body: JSON.stringify({ question: question.trim(), chat_id: chatId, turn_id: requestId, model }),
         signal: controller.signal
       }, 300000, update => {
         if (activeAsks.get(requestId)?.controller === controller) window.webContents.send('redstein-update', requestId, update)

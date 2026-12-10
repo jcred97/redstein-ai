@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type F
 import Markdown from 'react-markdown'
 import { ChatHistory } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
+import { ModelPicker, useChatModel } from './ModelPicker'
 import './ChatScreen.css'
 
 type Exchange = { id: string; question: string; reply: string }
@@ -41,7 +42,7 @@ declare global {
       save(chatId: string, requestId: string, question: string, reply: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
-    askRedstein(question: string, chatId: string, requestId: string): Promise<{ reply: string } | { error: string }>
+    askRedstein(question: string, chatId: string, requestId: string, model?: string): Promise<{ reply: string } | { error: string }>
     openChatSource(href: string): Promise<boolean>
     onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
     stopRedstein(requestId: string): Promise<void>
@@ -56,6 +57,8 @@ type SessionStatus = {
 }
 
 export function ChatScreen({ active }: { active: boolean }) {
+  const selection = useChatModel(active)
+
   const [current, setCurrent] = useState<{ id: string; exchanges: Exchange[] }>(
     () => ({ id: crypto.randomUUID(), exchanges: [] })
   )
@@ -199,6 +202,7 @@ export function ChatScreen({ active }: { active: boolean }) {
         onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
       {Array.from(sessionIds, id => (
         <ChatSession key={id} chatId={id} active={active && id === current.id}
+          selection={selection}
           initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
           saveTurn={saveTurn} updateSession={updateSession} historyError={historyError} />
       ))}
@@ -207,6 +211,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 }
 
 type ChatSessionProps = {
+  selection: ReturnType<typeof useChatModel>
   chatId: string
   active: boolean
   initialExchanges: Exchange[]
@@ -216,7 +221,7 @@ type ChatSessionProps = {
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-function ChatSession({ chatId, active, initialExchanges, title: chatTitle, historyError, saveTurn, updateSession }: ChatSessionProps) {
+function ChatSession({ chatId, active, initialExchanges, title: chatTitle, historyError, saveTurn, updateSession, selection }: ChatSessionProps) {
   const [historyBusy, setHistoryBusy] = useState(false)
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
@@ -305,7 +310,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
   async function send(event: FormEvent) {
     event.preventDefault()
     const submitted = question.trim()
-    if (!submitted || incoming.current || historyBusy || unsavedTurn) return
+    if (!submitted || incoming.current || historyBusy || unsavedTurn || !selection.available) return
     const requestId = crypto.randomUUID()
     const reply: IncomingReply = { id: requestId, chatId, question: submitted, text: '', shown: 0, complete: false }
     incoming.current = reply
@@ -328,7 +333,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
       setHistoryBusy(false)
     }
     try {
-      const result = await window.askRedstein(submitted, chatId, requestId)
+      const result = await window.askRedstein(submitted, chatId, requestId, selection.model || undefined)
       if (incoming.current !== reply) return
       if ('error' in result) {
         throw new Error(result.error)
@@ -402,17 +407,21 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
           onChange={event => { setQuestion(event.target.value); setError('') }}
         />
         {(error || historyError) && <small role="alert">{error || historyError}</small>}
+        {hasDraft && !selection.available && !selection.loading && (
+          <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
+        )}
         {unsavedTurn && <button type="button" disabled={historyBusy} onClick={() => {
           setError('')
           void saveVisibleReply(unsavedTurn)
         }}>Retry saving reply</button>}
         <div className="composer-actions">
+          <ModelPicker selection={selection} disabled={!!pending} />
           {pending ? (
             <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={stop}>
               <span className="stop-icon" aria-hidden="true" />
             </button>
           ) : (
-            <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft || historyBusy || !!unsavedTurn}>
+            <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft || historyBusy || !!unsavedTurn || !selection.available}>
               {hasDraft ? '↑' : (
                 <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
                   <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"

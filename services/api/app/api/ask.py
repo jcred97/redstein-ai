@@ -9,7 +9,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.ai.chat_context import prepare_history, validate_summary
-from app.ai.openai_client import RESPONSES_URL, openai_payload
+from app.ai.openai_client import OPENAI_MODEL, RESPONSES_URL, is_supported_chat_model, openai_payload
 from app.ai.search_citations import message_text, response_text
 from app.api.providers import read_openai_key
 from app.db.session import get_connection
@@ -20,6 +20,7 @@ STREAM_TYPE = "application/x-ndjson"
 
 class AskRequest(BaseModel):
     question: str
+    model: str = OPENAI_MODEL
     chat_id: UUID | None = None
     turn_id: UUID | None = None
 
@@ -55,7 +56,7 @@ def check_openai_status(status: int, error_code: str | None = None):
     if error_code == "context_length_exceeded":
         raise HTTPException(413, "This message and the latest exchange exceed the model's limit. Shorten the message or start a new chat.")
     if status in (401, 403, 404):
-        raise HTTPException(400, "Check your OpenAI key and its access to gpt-4.1-mini in Settings.")
+        raise HTTPException(400, "Check your OpenAI key in Settings or choose another model.")
     if status == 429:
         raise HTTPException(429, "OpenAI reached a usage limit. Check your billing or try again later.")
     if status != 200:
@@ -220,14 +221,14 @@ def chat_context_updates(chat_id, history, question, request, client, key):
     return prepare_history(history, question, summarize, cached_summary=cached_summary)
 
 
-async def stream_chat(chat_id, history, question, key):
+async def stream_chat(chat_id, history, question, key, model):
     try:
         async with httpx.AsyncClient(timeout=120) as client:
             async for update in chat_context_updates(chat_id, history, question, None, client, key):
                 if isinstance(update, str):
                     yield stream_record(status=update)
                 else:
-                    async for record in stream_reply(key, openai_payload(question, update)):
+                    async for record in stream_reply(key, openai_payload(question, update, model)):
                         yield record
     except HTTPException as error:
         yield stream_record(error=error.detail)
@@ -240,15 +241,19 @@ async def ask_redstein(body: AskRequest, request: Request):
     question = body.question.strip()
     if not question:
         raise HTTPException(400, "Enter a message for Redstein.")
+    if not is_supported_chat_model(body.model):
+        raise HTTPException(400, "Choose a supported chat model.")
 
     history = active_history(body, question)
     key = read_openai_key()
     if STREAM_TYPE in request.headers.get("accept", ""):
-        return StreamingResponse(stream_chat(body.chat_id, history, question, key), media_type=STREAM_TYPE)
+        stream = stream_chat(body.chat_id, history, question, key, body.model)
+        return StreamingResponse(stream, media_type=STREAM_TYPE)
     async with httpx.AsyncClient(timeout=120) as client:
         try:
             async for update in chat_context_updates(body.chat_id, history, question, request, client, key):
                 if isinstance(update, list):
-                    return {"reply": await request_text(request, client, key, openai_payload(question, update))}
+                    payload = openai_payload(question, update, body.model)
+                    return {"reply": await request_text(request, client, key, payload)}
         except ValueError as error:
             raise HTTPException(502, str(error)) from None
