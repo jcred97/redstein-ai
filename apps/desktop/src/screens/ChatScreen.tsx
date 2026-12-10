@@ -1,62 +1,15 @@
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import Markdown from 'react-markdown'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { ChatComposer } from '../components/chat/ChatComposer'
+import { ChatTranscript, type Exchange, type ReplyStatus } from '../components/chat/ChatTranscript'
+import { useChatModel } from '../components/chat/ModelPicker'
 import { ChatHistory } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
-import { IntelligencePicker, modelName, ModelPicker, useChatModel } from './ModelPicker'
 import './ChatScreen.css'
 
-type Exchange = { id: string; question: string; reply: string; model?: string | null }
 type ChatSummary = { id: string; title: string }
 type SavedTurn = Exchange & { chatId: string; model: string; completed?: boolean }
 type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean }
 const CHARACTER_DELAY_MS = 6
-const statusLabels = {
-  thinking: 'Thinking…',
-  compacting: 'Compacting conversation…',
-  searching: 'Searching the web…',
-}
-type ReplyStatus = keyof typeof statusLabels
-
-const ModelChange = memo(function ModelChange({ from, to }: { from: string; to: string }) {
-  const id = useId()
-  const tip = useRef<HTMLSpanElement>(null)
-  return (
-    <div className="model-change" role="note">
-      <span>Model changed from <strong>{modelName(from)}</strong> to <strong>{modelName(to)}</strong>.</span>
-      <button type="button" aria-label="About model changes" aria-describedby={id}
-        onMouseEnter={() => tip.current?.showPopover()}
-        onMouseLeave={event => { if (!event.currentTarget.matches(':focus')) tip.current?.hidePopover() }}
-        onFocus={() => tip.current?.showPopover()}
-        onBlur={() => tip.current?.hidePopover()}
-        onKeyDown={event => { if (event.key === 'Escape') tip.current?.hidePopover() }}
-        onClick={() => tip.current?.showPopover()}>
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
-          <circle cx="8" cy="8" r="6.5" />
-          <path d="M8 7.5v3.5M8 5v.5" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </button>
-      <span id={id} ref={tip} role="tooltip" popover="manual">
-        Switching models mid-chat may affect response quality and style.
-      </span>
-    </div>
-  )
-})
-
-const AssistantReply = memo(function AssistantReply({ text }: { text: string }) {
-  return (
-    <article className="assistant-reply" aria-label="Redstein’s reply">
-      <Markdown skipHtml components={{
-        img: ({ alt }) => alt || null,
-        a: ({ href, children }) => href && /^https?:\/\//i.test(href)
-          ? <a href={href} onClick={event => {
-            event.preventDefault()
-            void window.openChatSource(href)
-          }}>{children}</a>
-          : <>{children}</>
-      }}>{text}</Markdown>
-    </article>
-  )
-})
 
 declare global {
   interface Window {
@@ -268,7 +221,6 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
   const [error, setError] = useState('')
   const [exchanges, setExchanges] = useState(initialExchanges)
   const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
-  const hasDraft = Boolean(question.trim())
   const input = useRef<HTMLTextAreaElement>(null)
   const incoming = useRef<IncomingReply | null>(null)
   const retryTurn = useRef<Exchange | null>(null)
@@ -428,78 +380,43 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
   if (!active) return null
   const isNewChat = exchanges.length === 0
   const title = isNewChat ? 'Ask Redstein' : chatTitle ?? exchanges[0].question
-  let previousModel: string | null | undefined
   return (
     <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
       <h1 id="chat-title" title={isNewChat ? undefined : title}>{title}</h1>
-      <div hidden={isNewChat} className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}
+      <ChatTranscript
+        ref={transcript}
+        exchanges={exchanges}
+        pending={pending}
+        replyStatus={replyStatus}
+        onOpenSource={window.openChatSource}
         onScroll={event => {
           const log = event.currentTarget
           followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
-        }}>
-        {exchanges.map(exchange => {
-          const from = previousModel
-          const hasReply = !!exchange.reply.trim()
-          if (hasReply) previousModel = exchange.model
-          const showChange = hasReply || pending === exchange.id
-          return (
-            <div key={exchange.id}>
-              {showChange && from && exchange.model && from !== exchange.model &&
-                <ModelChange from={from} to={exchange.model} />}
-              <article className="user-message" aria-label="Your message">{exchange.question}</article>
-              {pending === exchange.id && !exchange.reply
-                ? <p className="thinking">{statusLabels[replyStatus]}</p>
-                : exchange.reply && <AssistantReply text={exchange.reply} />}
-            </div>
-          )
-        })}
-      </div>
-      <form className="composer" onSubmit={send}>
-        <textarea
-          aria-label="Message Redstein"
-          placeholder="Message Redstein…"
-          ref={input}
-          readOnly={!!pending || historyBusy}
-          rows={1}
-          value={question}
-          onKeyDown={event => {
-            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
-            event.preventDefault()
-            if (!event.repeat && hasDraft && !pending) event.currentTarget.form?.requestSubmit()
-          }}
-          onChange={event => { setQuestion(event.target.value); setError('') }}
-        />
-        {(error || historyError) && <small role="alert">{error || historyError}</small>}
-        {hasDraft && !model && !selection.loading && (
-          <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
-        )}
-        {unsavedTurn && <button type="button" disabled={historyBusy} onClick={() => {
+        }}
+      />
+      <ChatComposer
+        compact={isNewChat}
+        inputRef={input}
+        question={question}
+        pending={!!pending}
+        historyBusy={historyBusy}
+        error={error || historyError}
+        selection={selection}
+        model={model}
+        effort={effort}
+        onQuestionChange={value => { setQuestion(value); setError('') }}
+        onModelChange={value => {
+          if (value !== model) setDraftEffort('')
+          setDraftModel(value)
+        }}
+        onEffortChange={value => { setDraftModel(model); setDraftEffort(value) }}
+        onSend={send}
+        onStop={stop}
+        onRetrySave={unsavedTurn ? () => {
           setError('')
           void saveVisibleReply(unsavedTurn)
-        }}>Retry saving reply</button>}
-        <div className="composer-actions">
-          <ModelPicker selection={selection} model={model} disabled={!!pending} onChoose={value => {
-            if (value !== model) setDraftEffort('')
-            setDraftModel(value)
-          }} />
-          {model && effort && <IntelligencePicker choices={efforts} effort={effort} disabled={!!pending}
-            onChoose={value => { setDraftModel(model); setDraftEffort(value) }} />}
-          {pending ? (
-            <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={stop}>
-              <span className="stop-icon" aria-hidden="true" />
-            </button>
-          ) : (
-            <button type="submit" aria-label="Send message" title="Send message" disabled={!hasDraft || historyBusy || !!unsavedTurn || !model}>
-              {hasDraft ? '↑' : (
-                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
-                  <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"
-                    fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-                </svg>
-              )}
-            </button>
-          )}
-        </div>
-      </form>
+        } : undefined}
+      />
     </main>
   )
 }

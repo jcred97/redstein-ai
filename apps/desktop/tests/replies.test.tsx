@@ -11,6 +11,23 @@ async function startReply() {
   return { ...desktop, input }
 }
 
+test('Shift+Enter adds a line and only web citations open through the desktop bridge', async () => {
+  const { user, requests, finish, bridge } = setupDesktop()
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input, 'First{Shift>}{Enter}{/Shift}Second')
+  expect(input).toHaveValue('First\nSecond')
+  expect(requests).toHaveLength(0)
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0].question).toBe('First\nSecond')
+  await act(async () => finish(0, '[Source](https://example.org/) [Local](file:///private)'))
+  await waitFor(() => expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false'))
+  expect(screen.getAllByRole('link')).toHaveLength(1)
+  await user.click(screen.getByRole('link', { name: 'Source' }))
+  expect(bridge.openChatSource).toHaveBeenCalledWith('https://example.org/')
+})
+
 test('retry reuses the unanswered turn while an intentional repeat creates another turn', async () => {
   const { user, input, requests, fail, finish, chats } = await startReply()
   await act(async () => fail(0, 'Connection interrupted'))

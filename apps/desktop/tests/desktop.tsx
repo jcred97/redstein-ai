@@ -22,6 +22,7 @@ export function setupDesktop() {
   const requests: Request[] = []
   const levels = ['low', 'medium', 'high', 'xhigh', 'max']
   const bridge = {
+    openChatSource: vi.fn<Window['openChatSource']>().mockResolvedValue(true),
     desktopChats: {
       list: vi.fn(async () => ({
         chats: Array.from(chats.values(), ({ id, title }) => ({ id, title })),

@@ -1,0 +1,98 @@
+.chat-composer {
+  width: min(100%, var(--chat-column-width, 100%));
+  min-width: 0;
+  box-sizing: border-box;
+  margin-inline: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+}
+
+.chat-composer small,
+.chat-composer textarea::placeholder {
+  color: var(--muted);
+}
+
+.chat-composer:focus-within {
+  border-color: #73747b;
+}
+
+.chat-composer [role="alert"] { color: #ffaaaa; }
+
+.chat-composer textarea {
+  field-sizing: content;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: 400 1rem/1.5 "Segoe UI", sans-serif;
+  resize: none;
+}
+
+.chat-composer .composer-actions {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.chat-composer .composer-actions > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #e4e6eb;
+  color: #242529;
+  font: 20px/1 "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.chat-composer .composer-actions button:disabled {
+  cursor: default;
+}
+
+.chat-composer .stop-icon {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background: currentColor;
+}
+
+.chat-composer.compact {
+  max-width: 40rem;
+  align-items: end;
+  gap: 8px;
+  padding: 12px;
+}
+
+.chat-composer > small {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+
+@container (width > 590px) {
+  .chat-composer.compact {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 6px 8px 6px 12px;
+  }
+
+  .chat-composer.compact .composer-actions {
+    grid-area: 1 / 2;
+  }
+}
