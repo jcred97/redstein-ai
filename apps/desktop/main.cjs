@@ -124,6 +124,12 @@ function openDesktop() {
     }
     return historyRequest(`/${chatId}`)
   })
+  ipcMain.handle('desktop-chat-delete', (event, chatId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
+      return { error: 'Invalid chat.' }
+    }
+    return historyRequest(`/${chatId}`, { method: 'DELETE' })
+  })
   ipcMain.handle('desktop-chat-title', (event, chatId, turnId) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)) {
       return { error: 'Invalid chat or turn.' }

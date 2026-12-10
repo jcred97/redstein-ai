@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import Markdown from 'react-markdown'
 import { ChatHistory } from './ChatHistory'
+import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
 
 type Exchange = { id: string; question: string; reply: string }
@@ -36,6 +37,7 @@ declare global {
     desktopChats: {
       list(): Promise<{ chats: ChatSummary[] } | { error: string }>
       load(chatId: string): Promise<{ exchanges: Exchange[] } | { error: string }>
+      delete(chatId: string): Promise<{ deleted: boolean } | { error: string }>
       save(chatId: string, requestId: string, question: string, reply: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
@@ -55,6 +57,8 @@ export function ChatScreen({ active }: { active: boolean }) {
   const [chatId, setChatId] = useState<string>(() => crypto.randomUUID())
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [historyBusy, setHistoryBusy] = useState(false)
+  const [deleteId, setDeleteId] = useState<string | null>(null)
+  const [deleteError, setDeleteError] = useState('')
   const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
   const hasDraft = Boolean(question.trim())
   const input = useRef<HTMLTextAreaElement>(null)
@@ -62,6 +66,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   const historyRevision = useRef(0)
+  const deletedChats = useRef(new Set<string>())
   const titleRequests = useRef(new Set<string>())
   const checkpoint = useRef<Promise<void> | null>(null)
 
@@ -69,6 +74,7 @@ export function ChatScreen({ active }: { active: boolean }) {
     if (!active) return
     let cancelled = false
     const revision = historyRevision.current
+    deletedChats.current.clear()
     async function refreshHistory() {
       try {
         const result = await window.desktopChats.list()
@@ -77,7 +83,7 @@ export function ChatScreen({ active }: { active: boolean }) {
         setChats(current => {
           if (revision === historyRevision.current) return result.chats
           const known = new Set(current.map(chat => chat.id))
-          return [...current, ...result.chats.filter(chat => !known.has(chat.id))]
+          return [...current, ...result.chats.filter(chat => !known.has(chat.id) && !deletedChats.current.has(chat.id))]
         })
       } catch (failure) {
         if (!cancelled) setError(failure instanceof Error ? failure.message : 'Could not load recent chats.')
@@ -129,6 +135,27 @@ export function ChatScreen({ active }: { active: boolean }) {
     setQuestion('')
     setError('')
     input.current?.focus()
+  }
+
+  async function deleteChat(id: string) {
+    if (incoming.current || historyBusy || unsavedTurn) return
+    setDeleteError('')
+    setHistoryBusy(true)
+    try {
+      const result = await window.desktopChats.delete(id)
+      if ('error' in result) throw new Error(result.error)
+      if (!result.deleted) throw new Error('Could not delete this chat. Try again.')
+      setDeleteId(null)
+      historyRevision.current++
+      deletedChats.current.add(id)
+      setChats(current => current.filter(item => item.id !== id))
+      if (id === chatId) newChat()
+      requestAnimationFrame(() => input.current?.focus())
+    } catch (failure) {
+      setDeleteError(failure instanceof Error ? failure.message : 'Could not delete this chat.')
+    } finally {
+      setHistoryBusy(false)
+    }
   }
 
   async function openChat(id: string) {
@@ -260,10 +287,15 @@ export function ChatScreen({ active }: { active: boolean }) {
   if (!active) return null
   const isNewChat = exchanges.length === 0
   const activeChat = chats.find(chat => chat.id === chatId)
+  const chatToDelete = deleteId && chats.find(chat => chat.id === deleteId)
   const title = isNewChat ? 'Ask Redstein' : activeChat?.title ?? exchanges[0].question
+  const recents = pending && !activeChat ? [{ id: chatId, title }, ...chats] : chats
   return (
     <div className="chat-layout">
-      <ChatHistory chats={chats} selectedId={activeChat?.id ?? null} onNew={newChat} onOpen={openChat} disabled={!!pending || historyBusy || !!unsavedTurn} />
+      <ChatHistory chats={recents} selectedId={isNewChat ? null : chatId} replying={!!pending} onNew={newChat} onOpen={openChat}
+        onDelete={setDeleteId} disabled={!!pending || historyBusy || !!unsavedTurn} />
+      {chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={historyBusy} error={deleteError}
+        onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
       <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
         <h1 id="chat-title" title={isNewChat ? undefined : title}>{title}</h1>
         <div hidden={isNewChat} className="transcript" role="log" aria-label="Conversation" aria-busy={!!pending} ref={transcript}

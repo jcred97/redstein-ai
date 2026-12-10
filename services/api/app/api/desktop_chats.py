@@ -50,6 +50,19 @@ def open_chat(chat_id: UUID):
     return {"exchanges": [dict(row) for row in turns]}
 
 
+@router.delete("/{chat_id}")
+def delete_chat(chat_id: UUID):
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        connection.execute(
+            "DELETE FROM messages WHERE conversation_id = (SELECT id FROM conversations WHERE desktop_id = ?)",
+            (str(chat_id),),
+        )
+        connection.execute("DELETE FROM desktop_chat_summaries WHERE chat_id = ?", (str(chat_id),))
+        connection.execute("DELETE FROM conversations WHERE desktop_id = ?", (str(chat_id),))
+    return {"deleted": True}
+
+
 @router.put("/{chat_id}/turns/{turn_id}")
 def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
     question = turn.question.strip()

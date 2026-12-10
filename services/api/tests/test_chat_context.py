@@ -50,13 +50,15 @@ class HistoryBudgetTests(unittest.IsolatedAsyncioTestCase):
 
 class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        connection = self.enterContext(closing(sqlite3.connect(":memory:")))
+        connection = self.enterContext(closing(sqlite3.connect(":memory:", check_same_thread=False)))
+        self.db = connection
         connection.row_factory = sqlite3.Row
         for module in (session, ask, desktop_chats):
             self.enterContext(patch.object(module, "get_connection", return_value=connection))
         session.init_db()
         app = FastAPI()
         app.include_router(ask.router)
+        app.include_router(desktop_chats.router)
         self.client = await self.enterAsyncContext(
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         )
@@ -71,6 +73,48 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         turn_id = uuid4()
         desktop_chats.save_turn(chat_id, turn_id, desktop_chats.DesktopTurn(question=question, reply=reply))
         return turn_id
+
+    async def test_delete_removes_only_the_selected_chat_and_its_data(self):
+        chat, other = uuid4(), uuid4()
+        self.save(chat, "First", "Reply")
+        self.save(chat, "Unanswered")
+        self.save(other, "Keep", "Also keep")
+        with self.db:
+            web_id = self.db.execute("INSERT INTO conversations(title) VALUES ('Web')").lastrowid
+            self.db.execute(
+                "INSERT INTO messages(conversation_id, role, content) VALUES (?, 'user', 'Web message')",
+                (web_id,),
+            )
+            self.db.executemany(
+                "INSERT INTO desktop_chat_summaries VALUES (?, ?, 'Summary')",
+                [(str(chat), "a"), (str(chat), "b"), (str(other), "a")],
+            )
+        path = f"/api/desktop/chats/{chat}"
+        for _ in range(2):
+            result = await self.client.delete(path)
+            self.assertEqual(result.json(), {"deleted": True})
+        self.assertEqual((await self.client.get(path)).status_code, 404)
+        self.assertEqual(desktop_chats.list_chats()["chats"], [{"id": str(other), "title": "Keep"}])
+        self.assertEqual([row[0] for row in self.db.execute("SELECT content FROM messages ORDER BY id")],
+                         ["Keep", "Also keep", "Web message"])
+        self.assertEqual([row[0] for row in self.db.execute("SELECT chat_id FROM desktop_chat_summaries")],
+                         [str(other)])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM conversations").fetchone()[0], 2)
+
+    async def test_summary_finishing_after_delete_cannot_recreate_chat_data(self):
+        chat = uuid4()
+        self.save(chat, "Old", "A" * 65000)
+        self.save(chat, "Recent", "Reply")
+        turn = self.save(chat, "Question")
+        body = ask.AskRequest(chat_id=chat, turn_id=turn, question="Question")
+        history = ask.active_history(body, body.question)
+        updates = ask.chat_context_updates(chat, history, body.question, None, None, "test-key")
+        self.assertEqual(await anext(updates), "compacting")
+        await self.client.delete(f"/api/desktop/chats/{chat}")
+        with patch.object(ask, "request_text", return_value="Late summary"):
+            async for _ in updates:
+                pass
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM desktop_chat_summaries").fetchone()[0], 0)
 
     async def test_request_reads_only_prior_messages_in_this_chat(self):
         chat = uuid4()

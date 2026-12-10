@@ -1,0 +1,86 @@
+.delete-chat-dialog {
+  box-sizing: border-box;
+  width: min(420px, 100% - 32px);
+  max-height: calc(100% - 32px);
+  margin: auto;
+  padding: 22px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: 20px;
+  background: #292a2f;
+  color: inherit;
+  box-shadow: 0 16px 48px #0004;
+  overflow-wrap: anywhere;
+}
+
+.delete-chat-dialog::backdrop {
+  background: rgb(0 0 0 / 42%);
+}
+
+.delete-chat-dialog h2 {
+  margin: 0 32px 6px 0;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.delete-chat-dialog p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.delete-chat-dialog [role="alert"] {
+  margin-top: 12px;
+  color: #ffaaaa;
+}
+
+.delete-chat-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.delete-chat-dialog button {
+  border: 0;
+  border-radius: 10px;
+  padding: 7px 16px;
+  background: #37383e;
+  color: inherit;
+  font: 500 13px/18px "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.delete-chat-dialog .dialog-close {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.delete-chat-dialog button:enabled:hover {
+  background: var(--border);
+}
+
+.delete-chat-dialog .confirm-delete {
+  background: #502f36;
+  color: #ff999e;
+}
+
+.delete-chat-dialog .confirm-delete:enabled:hover {
+  background: var(--crimson);
+  color: white;
+}
+
+.delete-chat-dialog button:disabled {
+  opacity: .6;
+  cursor: default;
+}

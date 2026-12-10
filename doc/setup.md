@@ -13,6 +13,9 @@ of the question and reply to OpenAI for a topic title. If that request fails,
 the first message stays as the title. Choose a
 title to reopen that conversation, or select **New chat** to start another.
 Restarting the app opens a fresh chat and keeps your saved conversations in Recents.
+To permanently remove a chat, hover over its title in **Recents**, open **More**
+(…), choose **Delete chat**, and confirm. This also removes the messages and
+saved summaries from SQLite. Deleting the open chat starts a new one.
 
 Open **JR → Settings** to configure OpenAI. After installing the backend requirements,
 run this one-time command from the repository root in PowerShell:

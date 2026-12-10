@@ -211,8 +211,9 @@ def chat_context_updates(chat_id, history, question, request, client, key):
         summary = validate_summary(await request_text(request, client, key, payload))
         with get_connection() as connection:
             connection.execute(
-                "INSERT OR IGNORE INTO desktop_chat_summaries(chat_id, input_hash, summary) VALUES (?, ?, ?)",
-                (*cache_key(payload), summary),
+                """INSERT OR IGNORE INTO desktop_chat_summaries(chat_id, input_hash, summary)
+                   SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM conversations WHERE desktop_id = ?)""",
+                (*cache_key(payload), summary, str(chat_id)),
             )
         return summary
 

@@ -66,13 +66,101 @@
   list-style: none;
 }
 
-.chat-history li button {
+.chat-history li {
+  position: relative;
+}
+
+.chat-history .chat-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.chat-history select { display: none; }
+.chat-spinner {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--muted);
+  border-left-color: transparent;
+  border-radius: 50%;
+  animation: chat-spin .85s linear infinite;
+}
+
+@keyframes chat-spin {
+  to { transform: rotate(1turn); }
+}
+
+.chat-history li .chat-spinner {
+  position: absolute;
+  inset-inline-end: 12px;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.compact-history .chat-spinner {
+  margin-inline: 8px;
+}
+
+.chat-history .chat-more {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  padding: 0 0 6px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 17px;
+}
+
+.chat-history li .chat-more {
+  position: absolute;
+  inset-inline-end: 5px;
+  top: 50%;
+  translate: 0 -50%;
+  opacity: 0;
+}
+
+.chat-history li:is(:hover, :focus-within, :has(:popover-open)) .chat-more {
+  opacity: 1;
+}
+
+.chat-history li:has(.chat-spinner) .chat-name,
+.chat-history li:is(:hover, :focus-within, :has(:popover-open)) .chat-name:enabled {
+  padding-inline-end: 36px;
+  background: #35363b;
+}
+
+.chat-history .chat-more:hover {
+  color: #fff;
+}
+
+.chat-menu {
+  position: fixed;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  position-try-fallbacks: flip-block, flip-inline;
+  position-visibility: anchors-visible;
+  width: 148px;
+  margin: 4px 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: #ffaaaa;
+  box-shadow: 0 4px 16px #0005;
+}
+
+.chat-menu button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+
+.chat-menu span {
+  font: 14px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
+}
+
+.compact-history { display: none; }
 
 @media (max-width: 720px) {
   .chat-layout {
@@ -89,9 +177,14 @@
   }
   .chat-history .new-chat { width: auto; }
   .chat-history h2, .chat-history ul { display: none; }
-  .chat-history select {
-    display: block;
+  .compact-history {
+    display: flex;
+    align-items: center;
+    gap: 4px;
     max-width: 55%;
+  }
+  .chat-history select {
+    min-width: 0;
     padding: 5px;
     border: 1px solid var(--border);
     border-radius: 4px;
