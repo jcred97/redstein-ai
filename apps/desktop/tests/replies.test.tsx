@@ -62,6 +62,26 @@ test('streamed text appears before completion and the final reply is saved once 
   ])
 })
 
+test('the final reply waits for an outstanding partial save', async () => {
+  const { bridge, emit, finish, requests, chats } = await startReply()
+  const save = bridge.desktopChats.save
+  let release!: () => void
+  const checkpoint = new Promise<void>(resolve => { release = resolve })
+  save.mockImplementationOnce(async () => {
+    await checkpoint
+    return { title: 'Check my plan', needs_title: false }
+  })
+  act(() => emit(0, 'Part'))
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 })
+  expect(save.mock.calls[1][3]).toBe('Part')
+  await act(async () => finish(0, 'Part two'))
+  await screen.findByText('Part two')
+  expect(save).toHaveBeenCalledTimes(2)
+  await act(async () => release())
+  expect(save).toHaveBeenCalledTimes(3)
+  expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('Part two')
+})
+
 test('Stop keeps the visible partial answer and ignores late chunks', async () => {
   const { emit, user, bridge, requests, chats } = await startReply()
   act(() => emit(0, 'Partial'))

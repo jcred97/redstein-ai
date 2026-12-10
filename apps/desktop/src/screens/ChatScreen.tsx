@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChatComposer } from '../components/chat/ChatComposer'
-import { ChatTranscript, type Exchange, type ReplyStatus } from '../components/chat/ChatTranscript'
+import { ChatTranscript } from '../components/chat/ChatTranscript'
 import { useChatModel } from '../components/chat/ModelPicker'
+import { useChatSession, type Exchange, type SavedTurn } from '../hooks/useChatSession'
 import { ChatHistory } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
 
 type ChatSummary = { id: string; title: string }
-type SavedTurn = Exchange & { chatId: string; model: string; completed?: boolean }
-type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean }
-const CHARACTER_DELAY_MS = 6
 
 declare global {
   interface Window {
@@ -20,10 +18,7 @@ declare global {
       save(chatId: string, requestId: string, question: string, reply: string, model?: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
-    askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Promise<{ reply: string } | { error: string }>
     openChatSource(href: string): Promise<boolean>
-    onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
-    stopRedstein(requestId: string): Promise<void>
   }
 }
 
@@ -214,82 +209,26 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
     } else if (draftModel && selection.list && !selection.list.models.includes(draftModel)) setDraftModel('')
   }, [active, draftModel, selection.list])
 
-  const [historyBusy, setHistoryBusy] = useState(false)
-  const [question, setQuestion] = useState('')
-  const [pending, setPending] = useState('')
-  const [replyStatus, setReplyStatus] = useState<ReplyStatus>('thinking')
-  const [error, setError] = useState('')
-  const [exchanges, setExchanges] = useState(initialExchanges)
-  const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
+  const {
+    question, changeQuestion, exchanges, pending, replyStatus, historyBusy, error,
+    send, stop, retrySave,
+  } = useChatSession({ chatId, initialExchanges, saveTurn })
   const input = useRef<HTMLTextAreaElement>(null)
-  const incoming = useRef<IncomingReply | null>(null)
-  const retryTurn = useRef<Exchange | null>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
-  const checkpoint = useRef<Promise<void> | null>(null)
 
   const firstQuestion = exchanges[0]?.question
   const keepDraft = Boolean(question || error)
   const draftTitle = !active && !firstQuestion && question.trim()
     ? `Draft · ${question.trim().slice(0, 60)}`
     : undefined
-  const saving = historyBusy || !!unsavedTurn
+  const saving = historyBusy || !!retrySave
   useLayoutEffect(() => {
     updateSession(chatId, pending || saving || keepDraft
       ? { replying: !!pending, saving, firstQuestion, draftTitle }
       : null)
   }, [chatId, pending, saving, keepDraft, firstQuestion, draftTitle, updateSession])
 
-  const saveVisibleReply = useCallback(async (turn: SavedTurn) => {
-    setHistoryBusy(true)
-    try {
-      await checkpoint.current
-      await saveTurn(turn)
-      setUnsavedTurn(null)
-    } catch (failure) {
-      setUnsavedTurn(turn)
-      setError(failure instanceof Error ? failure.message : 'Could not save the reply.')
-    } finally {
-      setHistoryBusy(false)
-    }
-  }, [saveTurn])
-
-  useEffect(() => window.onRedsteinUpdate((requestId, update) => {
-    const reply = incoming.current
-    if (reply?.id !== requestId || reply.complete) return
-    if ('delta' in update) reply.text += update.delta
-    else setReplyStatus(update.status)
-  }), [])
-  useEffect(() => {
-    if (!pending) return
-    let nextCheckpoint = Date.now() + 1500
-    let savedLength = 0
-    const timer = window.setInterval(() => {
-      const reply = incoming.current
-      if (!reply || reply.id !== pending) return
-      const next = reply.text.codePointAt(reply.shown)
-      if (next !== undefined) {
-        reply.shown += String.fromCodePoint(next).length
-        const visible = reply.text.slice(0, reply.shown)
-        setExchanges(previous => previous.map(exchange =>
-          exchange.id === pending ? { ...exchange, reply: visible } : exchange
-        ))
-      }
-      if (reply.complete && reply.shown >= reply.text.length) {
-        incoming.current = null
-        setPending('')
-        void saveVisibleReply({ id: reply.id, chatId: reply.chatId, question: reply.question, model: reply.model, reply: reply.text, completed: true })
-      } else if (reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
-        const length = reply.shown
-        nextCheckpoint = Date.now() + 1500
-        checkpoint.current = window.desktopChats.save(reply.chatId, reply.id, reply.question, reply.text.slice(0, length), reply.model)
-          .then(result => { if (!('error' in result)) savedLength = length })
-          .catch(() => {})
-          .finally(() => { checkpoint.current = null })
-      }
-    }, CHARACTER_DELAY_MS)
-    return () => window.clearInterval(timer)
-  }, [pending, saveVisibleReply])
   useEffect(() => { if (active) input.current?.focus() }, [active])
   useLayoutEffect(() => {
     followLatest.current = true
@@ -298,84 +237,6 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
     const log = transcript.current
     if (active && log && followLatest.current) log.scrollTop = log.scrollHeight
   }, [active, chatId, exchanges, pending])
-
-  async function send(event: FormEvent) {
-    event.preventDefault()
-    const submitted = question.trim()
-    if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
-    const failed = retryTurn.current
-    const retry = failed?.question === submitted && failed.model === model
-    const requestId = retry ? failed.id : crypto.randomUUID()
-    const alreadyVisible = retry && exchanges.some(exchange => exchange.id === requestId)
-    retryTurn.current = null
-    const reply: IncomingReply = { id: requestId, chatId, question: submitted, model, text: '', shown: 0, complete: false }
-    incoming.current = reply
-    setQuestion('')
-    setPending(requestId)
-    setReplyStatus('thinking')
-    if (!alreadyVisible) {
-      setExchanges(previous => [...previous, { id: requestId, question: submitted, reply: '' }])
-    }
-    setError('')
-    setHistoryBusy(true)
-    try {
-      await saveTurn({ chatId, id: requestId, question: submitted, model, reply: '' })
-      setExchanges(previous => previous.map(exchange => exchange.id === requestId ? { ...exchange, model } : exchange))
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Could not save this question.')
-      retryTurn.current = { id: requestId, question: submitted, model, reply: '' }
-      if (!alreadyVisible) setExchanges(current => current.filter(exchange => exchange.id !== requestId))
-      incoming.current = null
-      setPending('')
-      setQuestion(submitted)
-      return
-    } finally {
-      setHistoryBusy(false)
-    }
-    try {
-      selection.rememberModel(model, effort)
-      setDraftModel(null)
-      setDraftEffort('')
-      const result = await window.askRedstein(submitted, chatId, requestId, model, effort)
-      if (incoming.current !== reply) return
-      if ('error' in result) {
-        throw new Error(result.error)
-      }
-      reply.text = result.reply
-      reply.complete = true
-    } catch (failure) {
-      if (incoming.current !== reply) return
-      incoming.current = null
-      setPending('')
-      if (!reply.shown) {
-        retryTurn.current = { id: requestId, question: submitted, model, reply: '' }
-        setQuestion(submitted)
-      }
-      setError(failure instanceof Error ? failure.message : 'Could not send the question. Try again.')
-      if (reply.shown) await saveVisibleReply({ chatId, id: requestId, question: submitted, model: reply.model, reply: reply.text.slice(0, reply.shown) })
-    }
-  }
-
-  async function stop(event: FormEvent) {
-    event.preventDefault()
-    const reply = incoming.current
-    if (!reply || historyBusy) return
-    incoming.current = null
-    setPending('')
-    input.current?.focus()
-    setHistoryBusy(true)
-    try {
-      if (!reply.complete) await window.stopRedstein(reply.id)
-    } catch {
-      setError('The cancellation could not be confirmed.')
-    } finally {
-      if (reply.shown) {
-        await saveVisibleReply({ chatId: reply.chatId, id: reply.id, question: reply.question, model: reply.model, reply: reply.text.slice(0, reply.shown) })
-      } else {
-        setHistoryBusy(false)
-      }
-    }
-  }
 
   if (!active) return null
   const isNewChat = exchanges.length === 0
@@ -404,18 +265,22 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
         selection={selection}
         model={model}
         effort={effort}
-        onQuestionChange={value => { setQuestion(value); setError('') }}
+        onQuestionChange={changeQuestion}
         onModelChange={value => {
           if (value !== model) setDraftEffort('')
           setDraftModel(value)
         }}
         onEffortChange={value => { setDraftModel(model); setDraftEffort(value) }}
-        onSend={send}
-        onStop={stop}
-        onRetrySave={unsavedTurn ? () => {
-          setError('')
-          void saveVisibleReply(unsavedTurn)
-        } : undefined}
+        onSend={() => send(model, effort, () => {
+          selection.rememberModel(model, effort)
+          setDraftModel(null)
+          setDraftEffort('')
+        })}
+        onStop={() => {
+          void stop()
+          input.current?.focus()
+        }}
+        onRetrySave={retrySave}
       />
     </main>
   )

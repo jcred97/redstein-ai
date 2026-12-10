@@ -1,16 +1,14 @@
 import type { Ref, UIEventHandler } from 'react'
+import type { Exchange, ReplyStatus } from '../../hooks/useChatSession'
 import { AssistantReply } from './AssistantReply'
 import { ModelChangeNotice } from './ModelChangeNotice'
 import './ChatTranscript.css'
-
-export type Exchange = { id: string; question: string; reply: string; model?: string | null }
 
 const statusLabels = {
   thinking: 'Thinking…',
   compacting: 'Compacting conversation…',
   searching: 'Searching the web…',
 }
-export type ReplyStatus = keyof typeof statusLabels
 
 type ChatTranscriptProps = {
   exchanges: Exchange[]

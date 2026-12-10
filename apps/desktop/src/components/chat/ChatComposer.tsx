@@ -1,4 +1,4 @@
-import type { FormEvent, Ref } from 'react'
+import type { Ref } from 'react'
 import { IntelligencePicker, ModelPicker, type useChatModel } from './ModelPicker'
 import './ChatComposer.css'
 
@@ -16,8 +16,8 @@ type ChatComposerProps = {
   onQuestionChange: (value: string) => void
   onModelChange: (value: string) => void
   onEffortChange: (value: string) => void
-  onSend: (event: FormEvent) => void
-  onStop: (event: FormEvent) => void
+  onSend: () => void
+  onStop: () => void
   onRetrySave?: () => void
 }
 
@@ -31,7 +31,10 @@ export function ChatComposer({
   const label = `Message ${assistantName}`
 
   return (
-    <form className={compact ? 'chat-composer compact' : 'chat-composer'} onSubmit={onSend}>
+    <form className={compact ? 'chat-composer compact' : 'chat-composer'} onSubmit={event => {
+      event.preventDefault()
+      if (canSend) onSend()
+    }}>
       <textarea
         aria-label={label}
         placeholder={`${label}…`}
