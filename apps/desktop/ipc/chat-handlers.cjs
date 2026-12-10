@@ -1,0 +1,111 @@
+function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
+  ipcMain.handle('open-chat-source', async (event, href) => {
+    if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
+    try {
+      const url = new URL(href)
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return false
+      await shell.openExternal(url.href)
+      return true
+    } catch {
+      return false
+    }
+  })
+  const isChatId = value => typeof value === 'string'
+    && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
+  async function historyRequest(route, options, timeout) {
+    const result = await apiRequest(`desktop/chats${route}`, options, timeout)
+    return result.error ? result : result.data
+  }
+  ipcMain.handle('desktop-chats-list', event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid history request.' }
+    return historyRequest('')
+  })
+  ipcMain.handle('desktop-chat-load', (event, chatId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
+      return { error: 'Invalid chat.' }
+    }
+    return historyRequest(`/${chatId}`)
+  })
+  ipcMain.handle('desktop-chat-delete', (event, chatId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
+      return { error: 'Invalid chat.' }
+    }
+    return historyRequest(`/${chatId}`, { method: 'DELETE' })
+  })
+  ipcMain.handle('desktop-chat-title', (event, chatId, turnId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)) {
+      return { error: 'Invalid chat or turn.' }
+    }
+    return historyRequest(`/${chatId}/title`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ turn_id: turnId })
+    }, 90000)
+  })
+  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
+        || typeof question !== 'string' || typeof reply !== 'string'
+        || (model !== undefined && (typeof model !== 'string' || !model.trim()))) {
+      return { error: 'Invalid chat message.' }
+    }
+    return historyRequest(`/${chatId}/turns/${turnId}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question, reply, model })
+    })
+  })
+
+  const activeAsks = new Map()
+  function stopAllAsks() {
+    for (const { controller } of activeAsks.values()) controller.abort()
+    activeAsks.clear()
+  }
+  window.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) stopAllAsks()
+  })
+  window.webContents.on('render-process-gone', stopAllAsks)
+  window.webContents.once('destroyed', stopAllAsks)
+  ipcMain.handle('stop-redstein', (event, requestId) => {
+    if (event.senderFrame !== window.webContents.mainFrame) return
+    const ask = activeAsks.get(requestId)
+    activeAsks.delete(requestId)
+    ask?.controller.abort()
+  })
+  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort) => {
+    if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
+        || !isChatId(chatId) || !isChatId(requestId)) {
+      return { error: 'Enter a question to send.' }
+    }
+    if (typeof model !== 'string' || !model.trim()) {
+      return { error: 'Select a valid model.' }
+    }
+    if (reasoningEffort !== undefined && typeof reasoningEffort !== 'string') {
+      return { error: 'Select a valid intelligence level.' }
+    }
+    if (activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
+    for (const ask of activeAsks.values()) {
+      if (ask.chatId === chatId) return { error: 'A reply is already in progress in this chat.' }
+    }
+    const controller = new AbortController()
+    activeAsks.set(requestId, { chatId, controller })
+    let result
+    try {
+      result = await apiRequest('ask', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
+        body: JSON.stringify({
+          question: question.trim(), chat_id: chatId, turn_id: requestId, model, reasoning_effort: reasoningEffort
+        }),
+        signal: controller.signal
+      }, 300000, update => {
+        if (activeAsks.get(requestId)?.controller === controller) window.webContents.send('redstein-update', requestId, update)
+      })
+    } finally {
+      if (activeAsks.get(requestId)?.controller === controller) activeAsks.delete(requestId)
+    }
+    if (result.error) return result
+    const reply = result.data?.reply
+    return typeof reply === 'string' && reply.trim()
+      ? { reply }
+      : { error: 'No reply was received. Try again.' }
+  })
+}
+
+module.exports = { registerChatHandlers }

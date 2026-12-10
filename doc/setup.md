@@ -74,7 +74,8 @@ reload, start FastAPI manually before opening the desktop.
 
 Save a file under `src` to see the window update.
 CSS updates in place, and React component edits reload the page. Close the
-window to stop the server. Restart dev mode after editing Electron's `main.cjs`.
+window to stop the server. Restart dev mode after editing Electron's `main.cjs`,
+`preload.cjs` or modules under `ipc/`.
 
 For a built preview, run `npm.cmd run build` and then `npm.cmd start`.
 The build checks TypeScript and bundles the screen so it can open from disk.
@@ -164,8 +165,9 @@ npm.cmd test
 ```
 
 Vitest runs the React interface in jsdom with a simulated Electron bridge.
-Chats live in memory during each test. The suite runs offline without an API
-key, FastAPI server or Electron window.
+Separate tests connect the real preload functions to the chat and provider
+handlers using simulated Electron events. The suite runs offline without an
+API key, FastAPI server or Electron window.
 
 Backend health:
 
