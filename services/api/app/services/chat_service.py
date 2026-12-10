@@ -1,0 +1,45 @@
+import hashlib
+import json
+from contextlib import aclosing
+from uuid import UUID
+
+import httpx
+
+from app.ai import openai_client
+from app.ai.chat_context import prepare_history, validate_summary
+from app.db import conversation_repository as conversations
+
+
+def chat_context_updates(chat_id, history, question, client, key):
+    def input_hash(payload):
+        return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+    def cached_summary(payload):
+        return conversations.get_summary(chat_id, input_hash(payload))
+
+    async def summarize(payload):
+        summary = validate_summary(await openai_client.request_text(client, key, payload))
+        conversations.save_summary(chat_id, input_hash(payload), summary)
+        return summary
+
+    return prepare_history(history, question, summarize, cached_summary=cached_summary)
+
+
+async def reply_events(
+    chat_id: UUID | None, history: list[dict[str, str]], question: str, key: str,
+    model: str, reasoning_effort: str | None, *, stream: bool,
+):
+    async with httpx.AsyncClient(timeout=120) as client:
+        async for update in chat_context_updates(chat_id, history, question, client, key):
+            if isinstance(update, str):
+                yield {"status": update}
+                continue
+
+            payload = openai_client.openai_payload(question, update, model, reasoning_effort)
+            if stream:
+                async with aclosing(openai_client.stream_reply(client, key, payload)) as events:
+                    async for event in events:
+                        yield event
+            else:
+                reply = await openai_client.request_text(client, key, payload)
+                yield {"done": True, "reply": reply}

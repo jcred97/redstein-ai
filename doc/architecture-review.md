@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Reviewed on December 10, 2026 at commit `6490b50`. **Step 4 is ready for review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe a proposed engineering sequence within that plan.
+Reviewed on December 10, 2026 at commit `6490b50`. **Step 5 is ready for review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe a proposed engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -39,6 +39,10 @@ The [desktop regression suite](../apps/desktop/tests/) covers retries, streaming
 The [shared chat components](../apps/desktop/src/components/chat/) render the composer, transcript, Markdown replies, model controls and model-change notices. Each chat uses its own [useChatSession](../apps/desktop/src/hooks/useChatSession.ts) hook for draft text, sending, streaming, cancellation, retries and partial saves.
 
 Keep the session component keyed by chat ID and mounted while a reply, save or draft is active. This lets a background reply finish when the user switches chats. [ChatScreen](../apps/desktop/src/screens/ChatScreen.tsx) manages navigation, Recents and focus. The shared model picker remembers the last model and intelligence level used for sending.
+
+The [desktop chat routes](../services/api/app/api/desktop_chats.py) and [ask route](../services/api/app/api/ask.py) validate requests and format responses. The [conversation repository](../services/api/app/db/conversation_repository.py) owns desktop SQLite queries and transactions. The [chat service](../services/api/app/services/chat_service.py) prepares the same history and model settings for standard and streamed replies. The [OpenAI client](../services/api/app/ai/openai_client.py) sends requests and reads provider responses.
+
+Run `..\..\.venv\Scripts\python.exe -m unittest discover -s tests` from `services/api` to check the backend with an in-memory database and simulated provider responses.
 
 Review each change separately. Steps 2–6 prepare the existing chat for reuse. Steps 7–9 connect that work to the product phases.
 

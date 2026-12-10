@@ -7,12 +7,13 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from starlette.requests import Request
 
 from app.ai import chat_context, openai_client
 from app.api import ask, desktop_chats
-from app.db import session
+from app.db import conversation_repository, session
+from app.services import chat_service
 
 
 class ChatTitleTests(unittest.TestCase):
@@ -70,7 +71,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         connection = self.enterContext(closing(sqlite3.connect(":memory:", check_same_thread=False)))
         self.db = connection
         connection.row_factory = sqlite3.Row
-        for module in (session, ask, desktop_chats):
+        for module in (session, conversation_repository):
             self.enterContext(patch.object(module, "get_connection", return_value=connection))
         session.init_db()
         app = FastAPI()
@@ -80,7 +81,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         )
         self.enterContext(patch.object(ask, "read_openai_key", return_value="test-key"))
-        self.provider = self.enterContext(patch.object(ask, "post_until_disconnect", new_callable=AsyncMock))
+        self.provider = self.enterContext(patch.object(httpx.AsyncHTTPTransport, "handle_async_request", new_callable=AsyncMock))
         self.provider.return_value = httpx.Response(200, json={
             "status": "completed",
             "output": [{"type": "message", "content": [{"type": "output_text", "text": "Verified"}]}],
@@ -90,6 +91,52 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         turn_id = uuid4()
         desktop_chats.save_turn(chat_id, turn_id, desktop_chats.DesktopTurn(question=question, reply=reply))
         return turn_id
+
+    async def test_title_waits_for_a_reply_and_is_generated_once(self):
+        chat = uuid4()
+        turn = self.save(chat, "My question")
+        path = f"/api/desktop/chats/{chat}/title"
+        body = {"turn_id": str(turn)}
+        with patch.object(desktop_chats, "read_openai_key", return_value="test-key"), \
+                patch.object(desktop_chats, "generate_chat_title", return_value="New title") as generate:
+            self.assertEqual((await self.client.post(path, json=body)).json(), {"title": "My question"})
+            generate.assert_not_called()
+            desktop_chats.save_turn(chat, turn, desktop_chats.DesktopTurn(question="My question", reply="Answer"))
+            for _ in range(2):
+                self.assertEqual((await self.client.post(path, json=body)).json(), {"title": "New title"})
+            generate.assert_called_once_with("test-key", "My question", "Answer")
+
+    async def test_provider_limit_keeps_standard_and_stream_error_formats(self):
+        self.provider.return_value = httpx.Response(429)
+        body = {"question": "Hello"}
+        standard = await self.client.post("/api/ask", json=body)
+        self.assertEqual(standard.status_code, 429)
+        streamed = await self.client.post("/api/ask", json=body, headers={"Accept": ask.STREAM_TYPE})
+        self.assertEqual(streamed.status_code, 200)
+        self.assertEqual(streamed.json(), {"error": standard.json()["detail"]})
+
+    async def test_disconnect_cancels_in_flight_standard_reply(self):
+        started = asyncio.Event()
+        cancelled = asyncio.Event()
+
+        async def receive():
+            await started.wait()
+            return {"type": "http.disconnect"}
+
+        async def pending_reply(*args):
+            started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+
+        request = Request({"type": "http", "headers": []}, receive=receive)
+        with patch.object(openai_client, "request_text", side_effect=pending_reply):
+            async with asyncio.timeout(5):
+                with self.assertRaises(HTTPException) as caught:
+                    await ask.ask_redstein(ask.AskRequest(question="Hi"), request)
+        self.assertEqual(caught.exception.status_code, 499)
+        self.assertTrue(cancelled.is_set())
 
     async def test_initial_model_survives_checkpoints_and_reopening(self):
         chat, turn = uuid4(), uuid4()
@@ -120,7 +167,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         await self.client.put(url, json={**message, "reply": ""})
         result = await self.client.post("/api/ask", json=request)
         self.assertEqual(result.json(), {"reply": "Verified"})
-        self.assertEqual(self.provider.await_args.args[-1]["input"], [{"role": "user", "content": "Hi"}])
+        self.assertEqual(json.loads(self.provider.await_args.args[0].content)["input"], [{"role": "user", "content": "Hi"}])
         for reply in ("Ver", "Verified", "Ver", "Verified", ""):
             saved = await self.client.put(url, json={**message, "reply": reply})
             self.assertEqual(saved.status_code, 200)
@@ -213,10 +260,10 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         turn = self.save(chat, "Question")
         body = ask.AskRequest(chat_id=chat, turn_id=turn, question="Question")
         history = ask.active_history(body, body.question)
-        updates = ask.chat_context_updates(chat, history, body.question, None, None, "test-key")
+        updates = chat_service.chat_context_updates(chat, history, body.question, None, "test-key")
         self.assertEqual(await anext(updates), "compacting")
         await self.client.delete(f"/api/desktop/chats/{chat}")
-        with patch.object(ask, "request_text", return_value="Late summary"):
+        with patch.object(openai_client, "request_text", return_value="Late summary"):
             async for _ in updates:
                 pass
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM desktop_chat_summaries").fetchone()[0], 0)
@@ -239,7 +286,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         })
         self.assertEqual(result.json(), {"reply": "Verified"})
         self.provider.assert_awaited_once()
-        self.assertEqual(self.provider.await_args.args[-1]["input"], expected)
+        self.assertEqual(json.loads(self.provider.await_args.args[0].content)["input"], expected)
 
     async def test_retry_reuses_summary_and_preserves_saved_messages(self):
         chat = uuid4()
@@ -251,13 +298,23 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         first = await self.client.post("/api/ask", json=body)
         self.assertEqual(first.json(), {"reply": "Verified"})
         self.assertGreater(self.provider.await_count, 1)
-        original_payload = self.provider.await_args.args[-1]
+        original_payload = json.loads(self.provider.await_args.args[0].content)
         self.provider.reset_mock()
         second = await self.client.post("/api/ask", json=body)
         self.assertEqual(second.json(), {"reply": "Verified"})
         self.provider.assert_awaited_once()
-        self.assertEqual(self.provider.await_args.args[-1], original_payload)
+        self.assertEqual(json.loads(self.provider.await_args.args[0].content), original_payload)
         self.assertEqual(desktop_chats.open_chat(chat), transcript)
+
+        completed = {"type": "response.completed", "response": self.provider.return_value.json()}
+        self.provider.reset_mock()
+        self.provider.return_value = httpx.Response(200, text=f"data: {json.dumps(completed)}\n\n")
+        streamed = await self.client.post("/api/ask", json=body, headers={"Accept": ask.STREAM_TYPE})
+        self.assertEqual([json.loads(line) for line in streamed.text.splitlines()], [
+            {"delta": "Verified"}, {"done": True, "reply": "Verified"},
+        ])
+        self.provider.assert_awaited_once()
+        self.assertEqual(json.loads(self.provider.await_args.args[0].content), {**original_payload, "stream": True})
 
     async def test_stream_shows_compaction_while_summary_is_pending(self):
         chat = uuid4()
@@ -268,11 +325,11 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             return "Earlier exchanges covered team composition."
 
         async def answer(*args, **kwargs):
-            yield ask.stream_record(status="searching")
-            yield ask.stream_record(done=True, reply="Answer")
+            yield {"status": "searching"}
+            yield {"done": True, "reply": "Answer"}
 
-        self.enterContext(patch.object(ask, "stream_reply", answer))
-        summary = self.enterContext(patch.object(ask, "request_text", side_effect=summarize))
+        self.enterContext(patch.object(openai_client, "stream_reply", answer))
+        summary = self.enterContext(patch.object(openai_client, "request_text", side_effect=summarize))
         request = Request({"type": "http", "headers": [(b"accept", ask.STREAM_TYPE.encode())]})
 
         async def stream(turn):

@@ -4,6 +4,7 @@ from unittest.mock import patch
 import httpx
 from fastapi import FastAPI
 
+from app.ai import openai_client
 from app.api import ask, providers
 
 UNSUPPORTED_IDS = [
@@ -59,7 +60,7 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.json()["models"], [])
 
     async def test_ask_defaults_and_rejects_unsupported_models(self):
-        with patch.object(ask, "request_text", return_value="OK") as answer:
+        with patch.object(openai_client, "request_text", return_value="OK") as answer:
             for options, model in [({}, "gpt-6-luna"), ({"model": "gpt-10.1-mini"}, "gpt-10.1-mini")]:
                 result = await self.client.post("/api/ask", json={"question": "Hi", **options})
                 self.assertEqual(result.json(), {"reply": "OK"})
@@ -72,7 +73,7 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer.await_count, 2)
 
     async def test_reasoning_is_validated_per_model_including_snapshots(self):
-        with patch.object(ask, "request_text", return_value="OK") as answer:
+        with patch.object(openai_client, "request_text", return_value="OK") as answer:
             for model in ["gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra-2026-10-01"]:
                 body = {"question": "Hi", "model": model, "reasoning_effort": "none"}
                 result = await self.client.post("/api/ask", json=body)
@@ -88,13 +89,13 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer.await_count, 3)
 
     async def test_stream_uses_selected_model_with_search(self):
-        async def answer(key, payload):
+        async def answer(client, key, payload):
             self.assertEqual(payload["model"], "gpt-6.2-sol")
             self.assertEqual(payload["reasoning"], {"effort": "xhigh"})
             self.assertEqual(payload["tools"], [{"type": "web_search"}])
-            yield ask.stream_record(done=True, reply="OK")
+            yield {"done": True, "reply": "OK"}
 
-        with patch.object(ask, "stream_reply", answer):
+        with patch.object(openai_client, "stream_reply", answer):
             result = await self.client.post(
                 "/api/ask", headers={"Accept": ask.STREAM_TYPE},
                 json={"question": "Hi", "model": "gpt-6.2-sol", "reasoning_effort": "xhigh"},
