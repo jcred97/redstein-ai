@@ -1,0 +1,36 @@
+.group-dashboard { display: grid; gap: 20px; min-width: 0; }
+.group-month-nav, .group-month-nav > div { display: flex; align-items: center; }
+.group-month-nav { flex-wrap: wrap; gap: 8px 12px; }
+.group-month-nav > div { border: 1px solid #444; border-radius: 24px; background: #212121; }
+.group-month-nav time { min-width: 116px; text-align: center; font-size: 14px; font-weight: 600; }
+.group-month-nav button, .group-view-expenses {
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #d4d4d4;
+  font: inherit;
+  cursor: pointer;
+}
+.group-month-nav > button { font-size: 14px; text-decoration: underline; text-underline-offset: 4px; }
+.group-month-nav > div button { width: 44px; border-radius: 50%; font-size: 24px; }
+.group-month-nav > div button:hover { background: #333; }
+.group-month-nav button:disabled { opacity: .35; cursor: default; }
+.group-dashboard button:focus-visible { outline: 2px solid #efb7b8; outline-offset: 2px; }
+.group-budget { border-radius: 12px; }
+.group-budget dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+.group-budget h2 + dl { margin-top: 16px; }
+.group-budget dd { font-size: 24px; line-height: 30px; }
+.group-budget .group-expense-count { color: #a3a3a3; font-size: 12px; line-height: 16px; font-weight: 400; }
+.group-budget .group-remaining { color: #8be4b9; }
+.group-budget .group-over { color: #efb7b8; }
+.group-budget .budget-track { margin-top: 20px; }
+.group-budget:has(.group-remaining) .budget-track > div { background: #6bd8a4; }
+.group-category-card li .budget-track { flex-basis: 100%; margin-top: 4px; height: 6px; }
+.group-view-expenses { margin-top: 12px; padding: 0 14px; border-radius: 8px; color: #efb7b8; background: #382326; }
+.group-view-expenses:hover { background: #493034; }
+
+@media (max-width: 639px) {
+  .group-dashboard { gap: 16px; }
+  .group-budget dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .group-budget dl > div:first-child { grid-column: 1 / -1; }
+}

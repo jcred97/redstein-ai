@@ -1,6 +1,5 @@
 import { getSummary } from './summary'
 import { amount, date, monthLabel } from './format'
-import type { CategoryHistory } from './ExpenseHistory'
 import { SpendingTrend } from './SpendingTrend'
 import './FinanceSummary.css'
 
@@ -72,7 +71,7 @@ type SummaryProps = {
   today: string
   month: string
   selectedIds: string[]
-  onCategory: (history: CategoryHistory, button: HTMLButtonElement) => void
+  onCategory: (groupId: string, categoryId: string, button: HTMLButtonElement) => void
 }
 
 export function FinanceSummary({ today, month, selectedIds, onCategory }: SummaryProps) {
@@ -80,16 +79,6 @@ export function FinanceSummary({ today, month, selectedIds, onCategory }: Summar
   const { comparison, budget, groups, upcoming, attention } = report
   const title = month === today.slice(0, 7) ? 'Spent this month' : 'Spent in ' + monthLabel.format(new Date(month + '-01'))
   const percent = budget.targetCentavos > 0 ? Math.min(100, 100 * budget.spentCentavos / budget.targetCentavos) : 0
-
-  function openCategory(row: Report['categories'][number], button: HTMLButtonElement) {
-    const expenses = report.periodExpenses.filter(expense =>
-      expense.groupId === row.groupId && expense.categoryId === row.id
-    )
-    onCategory({
-      group: row.groupName, category: row.name, month,
-      through: report.partialMonth ? report.throughDay : undefined, expenses,
-    }, button)
-  }
 
   return (
     <>
@@ -167,7 +156,8 @@ export function FinanceSummary({ today, month, selectedIds, onCategory }: Summar
           <RecentExpenses expenses={report.recentExpenses} />
         </div>
         <div>
-          <SpendingBreakdown by="category" rows={report.categories} onSelect={openCategory} />
+          <SpendingBreakdown by="category" rows={report.categories}
+            onSelect={(row, button) => onCategory(row.groupId, row.id, button)} />
           <SpendingBreakdown by="merchant" rows={report.merchants} />
         </div>
       </div>

@@ -1,4 +1,6 @@
 .expense-history {
+  display: grid;
+  gap: 20px;
   grid-template-columns: minmax(0, 1fr);
   color: white;
   font-size: 14px;
@@ -15,12 +17,6 @@
   font-weight: 500;
   padding: 8px 10px;
   cursor: pointer;
-}
-
-.expense-history .expense-back {
-  justify-self: start;
-  padding: 4px 0;
-  color: #efb7b8;
 }
 
 .expense-history button:hover { color: white; }

@@ -2,7 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import '@fontsource-variable/geist'
 import { getManilaToday, sampleGroups } from '../finance/sampleData'
 import { FinanceSummary } from '../finance/FinanceSummary'
-import { ExpenseHistory, type CategoryHistory } from '../finance/ExpenseHistory'
+import { ExpenseGroups } from '../finance/ExpenseGroups'
+import { GroupWorkspace, type GroupView } from '../finance/GroupWorkspace'
 import './FinanceScreen.css'
 
 function validMonth(value: string) {
@@ -15,33 +16,48 @@ export function FinanceScreen() {
   const [month, setMonth] = useState(currentMonth)
   const [selectedIds, setSelectedIds] = useState<string[]>([sampleGroups[0].id])
   const included = sampleGroups.filter(group => selectedIds.includes(group.id))
-  const [history, setHistory] = useState<CategoryHistory | null>(null)
+  const [view, setView] = useState<'overview' | 'groups' | GroupView>('overview')
+  const screen = useRef<HTMLElement>(null)
   const origin = useRef<{ button: HTMLButtonElement; scrollTop: number } | null>(null)
 
-  function openCategory(details: CategoryHistory, button: HTMLButtonElement) {
+  function openExpenses(groupId: string, button: HTMLButtonElement, categoryId?: string) {
     origin.current = { button, scrollTop: button.closest('.workspace')?.scrollTop ?? 0 }
-    setHistory(details)
+    setView({ groupId, tab: 'Expenses', month, categoryId })
   }
 
   useLayoutEffect(() => {
-    if (!origin.current) return
-    const { button, scrollTop } = origin.current
-    const workspace = button.closest('.workspace')
-    if (workspace) workspace.scrollTop = history ? 0 : scrollTop
-    if (!history) {
-      button.focus({ preventScroll: true })
+    const workspace = screen.current?.closest('.workspace')
+    if (workspace) workspace.scrollTop = view === 'overview' ? origin.current?.scrollTop ?? 0 : 0
+    if (view === 'overview' && origin.current) {
+      origin.current.button.focus({ preventScroll: true })
       origin.current = null
     }
-  }, [history])
+  }, [view])
+
+  function showGroups() {
+    origin.current = null
+    setView('groups')
+  }
 
   function toggleGroup(id: string, checked: boolean) {
     setSelectedIds(ids => checked ? [...ids, id] : ids.filter(value => value !== id))
   }
 
   return (
-    <main className="finance-screen" aria-label="Finance">
-      {history && <ExpenseHistory history={history} onBack={() => setHistory(null)} />}
-      <div className="finance-frame" hidden={!!history}>
+    <main className="finance-screen" aria-label="Finance" ref={screen}>
+      <nav className="finance-nav" aria-label="Finance navigation">
+        <button aria-current={view === 'overview' ? 'page' : undefined}
+          onClick={() => setView('overview')}>Overview</button>
+        <button aria-current={view === 'groups' ? 'page' : view === 'overview' ? undefined : 'location'}
+          onClick={showGroups}>Expense Groups</button>
+      </nav>
+      {view === 'groups' && <ExpenseGroups onOpen={groupId =>
+        setView({ groupId, tab: 'Dashboard', month: currentMonth })} />}
+      {typeof view === 'object' && (
+        <GroupWorkspace initial={view} today={today} onGroups={showGroups}
+          onBack={view.tab === 'Expenses' ? () => setView('overview') : undefined} />
+      )}
+      <div className="finance-frame" hidden={view !== 'overview'}>
         <header>
           <h1>Overview</h1>
           <span>Sample data</span>
@@ -90,9 +106,14 @@ export function FinanceScreen() {
           <>
             <section className="finance-included" aria-label="Included expense groups">
               Included groups
-              <ul>{included.map(group => <li key={group.id}>{group.name}</li>)}</ul>
+              <ul>{included.map(group => (
+                <li key={group.id}>
+                  <button onClick={event => openExpenses(group.id, event.currentTarget)}>{group.name}</button>
+                </li>
+              ))}</ul>
             </section>
-            <FinanceSummary today={today} month={month} selectedIds={selectedIds} onCategory={openCategory} />
+            <FinanceSummary today={today} month={month} selectedIds={selectedIds}
+              onCategory={(groupId, categoryId, button) => openExpenses(groupId, button, categoryId)} />
           </>
         )}
       </div>

@@ -3,15 +3,14 @@ import { amount, date, monthLabel } from './format'
 import type { getSummary } from './summary'
 import './ExpenseHistory.css'
 
-export type CategoryHistory = {
-  group: string
-  category: string
+type HistoryProps = {
+  category?: string
   month: string
   through?: string
   expenses: ReturnType<typeof getSummary>['periodExpenses']
 }
 
-type Expenses = CategoryHistory['expenses']
+type Expenses = HistoryProps['expenses']
 
 function total(expenses: Expenses) {
   return amount(expenses.reduce((sum, expense) => sum + expense.amountCentavos, 0))
@@ -63,18 +62,13 @@ function GroupedExpenses({ expenses }: { expenses: Expenses }) {
   )
 }
 
-export function ExpenseHistory({ history, onBack }: { history: CategoryHistory; onBack: () => void }) {
+export function ExpenseHistory({ category, month, through, expenses }: HistoryProps) {
   const [grouped, setGrouped] = useState(false)
-  const { group, category, month, through, expenses } = history
   return (
-    <div className="finance-frame expense-history">
-      <button type="button" className="expense-back" autoFocus onClick={onBack}>
-        <span aria-hidden="true">← </span>Back to Overview
-      </button>
-      <header><h1>{group}</h1><span>Sample data</span></header>
+    <div className="expense-history">
       <dl className="expense-scope">
         <div><dt>Month</dt><dd>{monthLabel.format(new Date(month + '-01'))}</dd></div>
-        <div><dt>Category</dt><dd>{category}</dd></div>
+        <div><dt>Category</dt><dd>{category ?? 'All categories'}</dd></div>
         {through && <div><dt>Through</dt><dd>{date(through)}</dd></div>}
       </dl>
       <section aria-label="Expense history">
@@ -86,7 +80,8 @@ export function ExpenseHistory({ history, onBack }: { history: CategoryHistory; 
           </div>
         </div>
         <p>{expenses.length} matching {expenses.length === 1 ? 'expense' : 'expenses'} · <span>{total(expenses)}</span> total</p>
-        {grouped ? <GroupedExpenses expenses={expenses} /> : <ExpenseTable expenses={expenses} />}
+        {expenses.length === 0 ? <p>No expenses in this period.</p> :
+          grouped ? <GroupedExpenses expenses={expenses} /> : <ExpenseTable expenses={expenses} />}
       </section>
     </div>
   )

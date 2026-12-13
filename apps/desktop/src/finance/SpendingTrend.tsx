@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { amount } from './format'
 import './SpendingTrend.css'
 
@@ -32,6 +33,7 @@ function stepPath(series: SpendingSeries, dayCount: number, axisMax: number) {
 }
 
 export function SpendingTrend({ dashboard }: { dashboard: SpendingSeries & { comparison: SpendingSeries | null } }) {
+  const id = useId()
   const { month, totalCentavos, dailyCentavos, comparison } = dashboard
   const dayCount = Math.max(dailyCentavos.length, comparison?.dailyCentavos.length ?? 0)
   const middleDay = Math.ceil(dayCount / 2)
@@ -42,8 +44,8 @@ export function SpendingTrend({ dashboard }: { dashboard: SpendingSeries & { com
   const selectedPath = axisMax ? stepPath(dashboard, dayCount, axisMax) : ''
 
   return (
-    <section className="finance-card finance-trend" aria-labelledby="finance-trend-heading">
-      <h2 id="finance-trend-heading">Spending trend</h2>
+    <section className="finance-card finance-trend" aria-labelledby={id}>
+      <h2 id={id}>Spending trend</h2>
       <p className="trend-subtitle">Cumulative spending by day</p>
       <dl className="trend-legend">
         <div>
@@ -62,7 +64,7 @@ export function SpendingTrend({ dashboard }: { dashboard: SpendingSeries & { com
           </div>
           <svg viewBox={`0 0 ${plotWidth} ${plotHeight}`} preserveAspectRatio="none">
             <defs>
-              <linearGradient id="finance-trend-shade" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id={id + '-shade'} x1="0" y1="0" x2="0" y2="1">
                 <stop stopColor="#e1a0a2" stopOpacity=".24" />
                 <stop offset="1" stopColor="#e1a0a2" stopOpacity="0" />
               </linearGradient>
@@ -70,7 +72,7 @@ export function SpendingTrend({ dashboard }: { dashboard: SpendingSeries & { com
             {[0, plotHeight / 2, plotHeight].map(y => (
               <line key={y} x1="0" x2={plotWidth} y1={y} y2={y} stroke="#333" vectorEffect="non-scaling-stroke" />
             ))}
-            {totalCentavos > 0 && <path d={`${selectedPath} V${plotHeight} H0 Z`} fill="url(#finance-trend-shade)" />}
+            {totalCentavos > 0 && <path d={`${selectedPath} V${plotHeight} H0 Z`} fill={`url(#${id}-shade)`} />}
             <path d={selectedPath} fill="none" stroke="#e1a0a2" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
             {comparison && <path d={stepPath(comparison, dayCount, axisMax)} fill="none" stroke="#d4d4d4"
               strokeWidth="1.5" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />}
