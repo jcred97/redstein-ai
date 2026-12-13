@@ -1,8 +1,14 @@
-.finance-cards {
+.finance-cards, .finance-breakdowns, .finance-breakdowns > div {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 20px;
 }
+
+.finance-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.finance-breakdowns {
+  grid-template-columns: minmax(0, 5fr) minmax(0, 3fr);
+  align-items: start;
+}
+.finance-breakdowns > div { grid-template-columns: minmax(0, 1fr); }
 
 .finance-card {
   min-width: 0;
@@ -24,7 +30,7 @@
 
 .finance-card p, .finance-card dt, .finance-card small { color: #a3a3a3; }
 .finance-card .budget-count, .finance-card .no-schedule { color: #d4d4d4; }
-.finance-card .no-schedule, .finance-card .unbudgeted { margin-top: 12px; }
+.finance-card .no-schedule, .finance-card .unbudgeted, .finance-card .finance-no-rows { margin-top: 12px; }
 .finance-card .expense-count, .finance-card details ul { margin-top: 4px; }
 
 .finance-card .spent-amount {
@@ -35,7 +41,7 @@
   font-weight: 700;
 }
 
-.finance-card dl, .finance-card details {
+.finance-cards dl, .finance-card details {
   margin: 16px 0 0;
   border-top: 1px solid #333;
   padding-top: 12px;
@@ -94,10 +100,10 @@
 }
 
 @media (max-width: 1023px) {
-  .finance-cards { grid-template-columns: minmax(0, 1fr); }
+  .finance-cards, .finance-breakdowns { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 639px) {
-  .finance-cards { gap: 16px; }
+  .finance-cards, .finance-breakdowns, .finance-breakdowns > div { gap: 16px; }
   .finance-card { padding: 16px; }
 }

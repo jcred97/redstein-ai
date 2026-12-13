@@ -1,0 +1,47 @@
+.finance-trend .trend-subtitle { margin-top: 4px; color: #d4d4d4; }
+.finance-trend .trend-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: 0;
+}
+.finance-trend .trend-legend dt { display: flex; align-items: center; gap: 8px; color: #d4d4d4; }
+.finance-trend .trend-legend dd { margin: 4px 0 0; text-align: left; }
+.finance-trend .trend-legend dt span { width: 16px; border-top: 2px solid #e1a0a2; }
+.finance-trend .trend-legend dt .trend-previous { border-top: 2px dashed #d4d4d4; }
+
+.finance-trend .trend-plot {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 12px;
+  margin-top: 24px;
+  color: #d4d4d4;
+  font-size: 12px;
+  line-height: 16px;
+}
+.finance-trend svg { display: block; width: 100%; height: 240px; overflow: visible; }
+.finance-trend .trend-y-axis { display: flex; flex-direction: column; justify-content: space-between; text-align: right; }
+.finance-trend .trend-y-axis span:first-child { transform: translateY(-50%); }
+.finance-trend .trend-y-axis span:last-child { transform: translateY(50%); }
+.finance-trend .trend-x-axis { grid-column: 2; position: relative; display: flex; justify-content: space-between; }
+.finance-trend .trend-midday { position: absolute; transform: translateX(-50%); }
+
+.finance-trend summary { padding: 6px 0; border-radius: 2px; }
+.finance-trend table { width: 100%; margin-top: 8px; border-collapse: collapse; table-layout: fixed; }
+.finance-trend th, .finance-trend td { text-align: right; padding: 6px 0; }
+.finance-trend th { font-weight: 500; }
+.finance-trend thead th { color: #d4d4d4; padding-block: 4px; }
+.finance-trend th:first-child { width: 40px; text-align: left; }
+.finance-trend td:nth-child(2) { padding-inline: 4px; }
+.finance-trend tbody tr + tr { border-top: 1px solid #333; }
+.finance-trend .trend-empty { margin-top: 20px; padding: 16px 12px; background: #1d1d1d; color: #d4d4d4; border-radius: 8px; }
+
+@media (max-width: 1023px) {
+  .finance-trend svg { height: 208px; }
+}
+@media (max-width: 639px) {
+  .finance-trend svg { height: 144px; }
+  .finance-trend .trend-plot { column-gap: 8px; }
+}

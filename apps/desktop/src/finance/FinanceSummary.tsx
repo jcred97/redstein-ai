@@ -1,15 +1,12 @@
 import { getSummary } from './summary'
+import { amount } from './format'
+import { SpendingTrend } from './SpendingTrend'
 import './FinanceSummary.css'
 
-const pesos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
 const monthLabel = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 const dateLabel = new Intl.DateTimeFormat('en-PH', {
   month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
 })
-
-function amount(centavos: number) {
-  return pesos.format(centavos / 100)
-}
 
 function date(day: string) {
   return dateLabel.format(new Date(day))
@@ -21,6 +18,46 @@ function ReportRow({ title, description, centavos }: { title: string; descriptio
       <div>{title}<small>{description}</small></div>
       <strong>{amount(centavos)}</strong>
     </li>
+  )
+}
+
+type Report = ReturnType<typeof getSummary>
+
+function SpendingBreakdown({ by, rows }: { by: 'category' | 'merchant'; rows: Report['categories'] }) {
+  const heading = 'spending-by-' + by
+  return (
+    <section className="finance-card" aria-labelledby={heading}>
+      <h2 id={heading}>Spending by {by}</h2>
+      {rows.length === 0 ? (
+        <p className="finance-no-rows">
+          {by === 'category' ? 'No expenses in this period.' : 'No named merchants in this period.'}
+        </p>
+      ) : (
+        <ul>
+          {rows.map(row => (
+            <ReportRow key={row.groupId + ':' + row.id} title={row.name}
+              description={row.groupName} centavos={row.totalCentavos} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function RecentExpenses({ expenses }: { expenses: Report['recentExpenses'] }) {
+  return (
+    <section className="finance-card" aria-labelledby="recent-heading">
+      <h2 id="recent-heading">Recent expenses</h2>
+      {expenses.length === 0 ? <p className="finance-no-rows">No expenses in this period.</p> : (
+        <ul>
+          {expenses.map(expense => (
+            <ReportRow key={expense.id} title={expense.title} centavos={expense.amountCentavos}
+              description={[expense.groupName, expense.categoryName, expense.merchant, date(expense.date)]
+                .filter(Boolean).join(' · ')} />
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 
@@ -101,6 +138,17 @@ export function FinanceSummary({ today, month, selectedIds }: SummaryProps) {
           </ul>
         </section>
       )}
+
+      <div className="finance-breakdowns">
+        <div>
+          <SpendingTrend dashboard={report} />
+          <RecentExpenses expenses={report.recentExpenses} />
+        </div>
+        <div>
+          <SpendingBreakdown by="category" rows={report.categories} />
+          <SpendingBreakdown by="merchant" rows={report.merchants} />
+        </div>
+      </div>
     </>
   )
 }
