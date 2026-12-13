@@ -120,7 +120,8 @@ export function GroupExpenses({ view, today }: { view: GroupView; today: string 
           }}>Clear filters</button>}
         </div>
       </form>
-      <ExpenseHistory expenses={expenses} empty={empty} />
+      <ExpenseHistory expenses={expenses} empty={empty} month={month} day={day} through={through}
+        filterKey={JSON.stringify(filters)} />
     </div>
   )
 }
