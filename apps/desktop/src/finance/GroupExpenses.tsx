@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ExpenseHistory } from './ExpenseHistory'
+import { ExpenseHistory, type ExpenseAction } from './ExpenseHistory'
 import { date } from './format'
 import type { GroupView } from './GroupWorkspace'
-import { getSampleExpenses, offsetDay, paymentMethods } from './sampleData'
+import { getSampleCategories, getSampleProviders, newestExpenseFirst, offsetDay, paymentMethods } from './sampleData'
+import { useSampleExpenses } from './sampleExpenses'
 import './GroupExpenses.css'
 
 function DateField({ name, value, onChange }: {
@@ -28,7 +29,7 @@ function DateField({ name, value, onChange }: {
   )
 }
 
-export function GroupExpenses({ view, today }: { view: GroupView; today: string }) {
+export function GroupExpenses({ view, today, onAction }: { view: GroupView; today: string; onAction: ExpenseAction }) {
   const currentMonth = today.slice(0, 7)
   const defaults = { month: currentMonth, day: '', through: '', category: '', method: '', provider: '', search: '' }
   const [filters, setFilters] = useState(() => ({
@@ -49,11 +50,10 @@ export function GroupExpenses({ view, today }: { view: GroupView; today: string 
     return () => window.clearTimeout(timer)
   }, [draft, composing, search])
 
-  const records = getSampleExpenses(today).filter(row => row.groupId === view.groupId)
-  const categories = new Map(records.map(row => [row.categoryId, row.categoryName]))
+  const records = useSampleExpenses().expenses.filter(row => row.groupId === view.groupId)
+  const categories = getSampleCategories(view.groupId)
   function providersFor(paymentMethod: string) {
-    return [...new Set(records.filter(row => !paymentMethod || row.paymentMethod === paymentMethod)
-      .map(row => row.paymentProvider).filter(Boolean))].sort()
+    return getSampleProviders(view.groupId, paymentMethod)
   }
   const providers = providersFor(method)
   const query = search.toLowerCase()
@@ -63,7 +63,7 @@ export function GroupExpenses({ view, today }: { view: GroupView; today: string 
     (!method || row.paymentMethod === method) &&
     (!provider || row.paymentProvider === provider) &&
     (row.title.toLowerCase().includes(query) || row.merchant.toLowerCase().includes(query))
-  ).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+  ).sort(newestExpenseFirst)
 
   const filtered = month !== currentMonth || day || through || category || method || provider || search
   const empty = !records.length ? 'No expenses yet' :
@@ -121,7 +121,7 @@ export function GroupExpenses({ view, today }: { view: GroupView; today: string 
         </div>
       </form>
       <ExpenseHistory expenses={expenses} empty={empty} month={month} day={day} through={through}
-        filterKey={JSON.stringify(filters)} />
+        filterKey={JSON.stringify(filters)} onAction={onAction} />
     </div>
   )
 }

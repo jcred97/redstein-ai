@@ -1,10 +1,11 @@
 import { amount } from './format'
 import { GroupSwitcher } from './GroupSwitcher'
-import { getManilaToday, getSampleExpenses, sampleGroups } from './sampleData'
+import { getSampleCategories, sampleGroups } from './sampleData'
+import { useSampleExpenses } from './sampleExpenses'
 import './ExpenseGroups.css'
 
 export function ExpenseGroups({ onOpen }: { onOpen: (id: string) => void }) {
-  const expenses = getSampleExpenses(getManilaToday())
+  const { expenses } = useSampleExpenses()
 
   return (
     <div className="finance-frame">
@@ -16,7 +17,7 @@ export function ExpenseGroups({ onOpen }: { onOpen: (id: string) => void }) {
         {sampleGroups.map(group => {
           const records = expenses.filter(expense => expense.groupId === group.id)
           const total = records.reduce((sum, expense) => sum + expense.amountCentavos, 0)
-          const categories = new Set(records.map(expense => expense.categoryId)).size
+          const categories = getSampleCategories(group.id).size
           return (
             <li key={group.id}>
               <button type="button" aria-label={group.name} aria-describedby={`group-summary-${group.id}`}

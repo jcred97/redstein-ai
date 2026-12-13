@@ -1,5 +1,6 @@
 import { getSummary } from './summary'
 import type { BudgetOverrides } from './sampleBudgets'
+import { useSampleExpenses } from './sampleExpenses'
 import { amount, date, monthLabel } from './format'
 import { SpendingTrend } from './SpendingTrend'
 import './FinanceSummary.css'
@@ -77,7 +78,8 @@ type SummaryProps = {
 }
 
 export function FinanceSummary({ today, month, selectedIds, overrides, onCategory }: SummaryProps) {
-  const report = getSummary(today, month, selectedIds, overrides)
+  const { expenses } = useSampleExpenses()
+  const report = getSummary(today, month, selectedIds, overrides, expenses)
   const { comparison, budget, groups, upcoming, attention } = report
   const title = month === today.slice(0, 7) ? 'Spent this month' : 'Spent in ' + monthLabel.format(new Date(month + '-01'))
   const percent = budget.targetCentavos > 0 ? Math.min(100, 100 * budget.spentCentavos / budget.targetCentavos) : 0

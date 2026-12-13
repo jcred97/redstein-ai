@@ -1,0 +1,80 @@
+.expense-editor {
+  margin: auto;
+  width: min(768px, calc(100% - 16px));
+  max-height: calc(100dvh - 16px);
+  padding: 0;
+  border: 1px solid #333;
+  border-radius: 12px;
+  background: #212121;
+  color: white;
+  color-scheme: dark;
+  font: 14px/20px "Geist Variable", Arial, sans-serif;
+}
+.expense-editor::backdrop { background: rgb(0 0 0 / 60%); }
+.expense-editor.deleting { width: min(448px, calc(100% - 32px)); }
+.expense-editor form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100dvh - 20px);
+  box-sizing: border-box;
+  padding: 20px;
+}
+.expense-editor h2 { margin: 0; font: 600 18px/28px "Geist Variable", Arial, sans-serif; }
+.expense-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+  overflow-y: auto;
+  padding: 3px;
+}
+.expense-fields > label:nth-child(-n+2) { grid-column: 1 / -1; }
+.expense-fields label { color: #d4d4d4; }
+.expense-fields small { color: #a3a3a3; font-size: 12px; }
+.expense-fields :is(input, select) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 40px;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border: 1px solid #747474;
+  border-radius: 8px;
+  color: white;
+  background: #333;
+  font: inherit;
+}
+.expense-fields select { cursor: pointer; }
+@media (forced-colors: none) {
+  .expense-fields select {
+    appearance: none;
+    padding-right: 40px;
+    background: #333 url('./select-chevron.svg?no-inline') right 12px center / 16px no-repeat;
+  }
+}
+.expense-confirmation { overflow-y: auto; overflow-wrap: anywhere; }
+.expense-confirmation p { margin: 0 0 20px; color: #a3a3a3; }
+.expense-confirmation div, .expense-editor [role="alert"] { color: #e1a0a2; margin: 0; }
+.expense-editor footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; }
+.expense-editor footer button {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 8px;
+  border: 1px solid #747474;
+  background: transparent;
+  color: white;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.expense-editor footer button:hover { background: #333; }
+.expense-editor footer button[type="submit"] { background: #b92334; border-color: transparent; }
+.expense-editor footer button[type="submit"]:enabled:hover { background: #a51e2d; }
+.expense-editor :is(button, select):disabled { opacity: .55; cursor: default; }
+.expense-editor :focus-visible { outline: 2px solid #e1a0a2; outline-offset: 1px; }
+@media (width < 640px) {
+  .expense-fields { grid-template-columns: minmax(0, 1fr); }
+  .expense-editor form { padding: 8px; }
+}

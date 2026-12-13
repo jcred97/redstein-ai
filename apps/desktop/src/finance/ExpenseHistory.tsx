@@ -1,12 +1,15 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { amount, date } from './format'
 import { lastDayOfMonth } from './summary'
-import type { getSampleExpenses } from './sampleData'
+import type { SampleExpense } from './sampleData'
 import './ExpenseHistory.css'
+
+export type ExpenseAction = (mode: 'edit' | 'delete', expense: SampleExpense) => void
 
 type HistoryProps = {
   empty: string
-  expenses: ReturnType<typeof getSampleExpenses>
+  expenses: SampleExpense[]
+  onAction?: ExpenseAction
   month: string
   day: string
   through: string
@@ -30,24 +33,66 @@ function total(expenses: Expenses) {
   return amount(expenses.reduce((sum, expense) => sum + expense.amountCentavos, 0))
 }
 
-function ExpenseTable({ expenses }: { expenses: Expenses }) {
+function ExpenseActions({ expense, onAction }: { expense: SampleExpense; onAction: ExpenseAction }) {
+  const id = useId()
+  const menu = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  function choose(mode: 'edit' | 'delete') {
+    menu.current?.hidePopover()
+    trigger.current?.focus({ preventScroll: true })
+    onAction(mode, expense)
+  }
+  return (
+    <div className="expense-actions">
+      <button ref={trigger} type="button" popoverTarget={id} aria-label={`Actions for ${expense.title}`}>⋯</button>
+      <div ref={menu} id={id} popover="auto" className="expense-menu"
+        onKeyDown={event => {
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            const buttons = event.currentTarget.querySelectorAll('button')
+            buttons[event.target === buttons[0] ? 1 : 0].focus()
+          }
+        }}>
+        <button aria-label={`Edit expense: ${expense.title}`} onClick={() => choose('edit')}>Edit</button>
+        <button aria-label={`Delete expense: ${expense.title}`} onClick={() => choose('delete')}>Delete</button>
+      </div>
+    </div>
+  )
+}
+
+function ExpenseDate({ expense }: { expense: SampleExpense }) {
+  const { date: day, time } = expense
+  const hour = Number(time?.slice(0, 2))
+  return (
+    <time dateTime={time ? day + 'T' + time : day}>
+      {date(day)}
+      {time && <small>{hour % 12 || 12}:{time.slice(3, 5)} {hour < 12 ? 'AM' : 'PM'}</small>}
+    </time>
+  )
+}
+
+type Rows = Pick<HistoryProps, 'expenses' | 'onAction'>
+
+function ExpenseTable({ expenses, onAction }: Rows) {
   return (
     <table className="expense-table" aria-label="Expense history">
       <thead>
         <tr>
           <th>Date</th><th>Title</th><th>Category</th>
           <th>Payment Method</th><th>Payment Provider</th><th>Amount</th>
+          {onAction && <th><span className="expense-sr-only">Actions</span></th>}
         </tr>
       </thead>
       <tbody>
         {expenses.map(expense => (
           <tr key={expense.id}>
-            <td><time dateTime={expense.date}>{date(expense.date)}</time></td>
-            <td>{expense.title}<small>{expense.merchant}</small></td>
+            <td><ExpenseDate expense={expense} /></td>
+            <td>{expense.title}{expense.merchant && <small>{expense.merchant}</small>}</td>
             <td>{expense.categoryName}</td>
-            <td>{expense.paymentMethod}</td>
+            <td>{expense.paymentMethod || '—'}</td>
             <td>{expense.paymentProvider || <span className="no-provider">—</span>}</td>
             <td>{amount(expense.amountCentavos)}</td>
+            {onAction && <td><ExpenseActions expense={expense} onAction={onAction} /></td>}
           </tr>
         ))}
       </tbody>
@@ -65,7 +110,7 @@ function byDay(expenses: Expenses) {
   return days
 }
 
-function GroupedExpenses({ expenses, visible, period }: { expenses: Expenses; visible: Expenses; period: string }) {
+function GroupedExpenses({ expenses, visible, period, onAction }: Rows & { visible: Expenses; period: string }) {
   const days = byDay(expenses)
   return (
     <div className="expense-days">
@@ -89,11 +134,12 @@ function GroupedExpenses({ expenses, visible, period }: { expenses: Expenses; vi
                 <li key={expense.id}>
                   <div>
                     <h4>{expense.title}</h4>
-                    <small>{expense.merchant}</small>
+                    {expense.merchant && <small>{expense.merchant}</small>}
                     <small>{[expense.categoryName, expense.paymentProvider, expense.paymentMethod].filter(Boolean).join(' / ')}</small>
                   </div>
-                  <time dateTime={day}>{date(day)}</time>
+                  <ExpenseDate expense={expense} />
                   <strong>{amount(expense.amountCentavos)}</strong>
+                  {onAction && <ExpenseActions expense={expense} onAction={onAction} />}
                 </li>
               ))}
             </ul>
@@ -109,9 +155,11 @@ function HistoryResults({ history, grouped, onPage }: {
   grouped: boolean
   onPage: () => void
 }) {
-  const [page, setPage] = useState(1)
-  const { expenses, empty } = history
+  const [requestedPage, setPage] = useState(1)
+  const { expenses, empty, onAction } = history
   const pages = Math.ceil(expenses.length / pageSize)
+  const page = Math.min(requestedPage, pages || 1)
+  if (page !== requestedPage) setPage(page)
   const visible = expenses.slice((page - 1) * pageSize, page * pageSize)
 
   function navigate(next: number) {
@@ -125,8 +173,8 @@ function HistoryResults({ history, grouped, onPage }: {
         <p>{expenses.length} matching {expenses.length === 1 ? 'expense' : 'expenses'} · <span>{total(expenses)}</span> total</p>
       )}
       {!expenses.length ? <p>{empty}</p> : grouped ?
-        <GroupedExpenses expenses={expenses} visible={visible} period={periodLabel(history)} /> :
-        <ExpenseTable expenses={visible} />}
+        <GroupedExpenses expenses={expenses} visible={visible} period={periodLabel(history)} onAction={onAction} /> :
+        <ExpenseTable expenses={visible} onAction={onAction} />}
       {pages > 1 && (
         <nav aria-label="Expense history pages" className="expense-pages">
           <button disabled={page === 1} onClick={() => navigate(page - 1)}>Previous</button>

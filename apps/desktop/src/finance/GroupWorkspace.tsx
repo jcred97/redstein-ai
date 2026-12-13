@@ -5,7 +5,9 @@ import { IncomingBills } from './IncomingBills'
 import type { useSampleBudgets } from './sampleBudgets'
 import { GroupSwitcher } from './GroupSwitcher'
 import { amount, date } from './format'
-import { getSampleExpenses, getSampleSchedules } from './sampleData'
+import { ExpenseEditor } from './ExpenseEditor'
+import { useSampleExpenses } from './sampleExpenses'
+import { getSampleCategories, getSampleProviders, getSampleSchedules, type SampleExpense } from './sampleData'
 
 const tabs = ['Dashboard', 'Expenses', 'Recurring', 'Billing', 'Categories', 'Payment Provider'] as const
 type Tab = typeof tabs[number]
@@ -13,8 +15,8 @@ export type GroupView = { groupId: string; tab: Tab; month: string; categoryId?:
 
 function GroupRecords({ groupId, tab, today }: { groupId: string; tab: Tab; today: string }) {
   const [payLater, setPayLater] = useState(false)
-  const records = getSampleExpenses(today).filter(row => row.groupId === groupId)
-  const categories = [...new Set(records.map(row => row.categoryName))].sort()
+  const records = useSampleExpenses().expenses.filter(row => row.groupId === groupId)
+  const categories = [...getSampleCategories(groupId).values()].sort()
   const schedules = getSampleSchedules(today).filter(row => row.groupId === groupId)
     .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))
   return (
@@ -58,6 +60,9 @@ type Props = {
 export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Props) {
   const [view, setView] = useState(initial)
   const { groupId, tab, month } = view
+  const { saveExpense, deleteExpense } = useSampleExpenses()
+  const categories = getSampleCategories(groupId)
+  const [editor, setEditor] = useState<{ mode: 'create' | 'edit' | 'delete'; expense?: SampleExpense } | null>(null)
   const frame = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -79,7 +84,21 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
       {onBack && <button className="expense-back" autoFocus onClick={onBack}>
         <span aria-hidden="true">← </span>Back to Overview
       </button>}
-      <header><GroupSwitcher groupId={groupId} onChange={switchGroup} /><span>Sample data</span></header>
+      <header>
+        <GroupSwitcher groupId={groupId} onChange={switchGroup} />
+        <span>Sample data</span>
+        {(tab === 'Dashboard' || tab === 'Expenses') && (
+          <div className="new-expense">
+            <button disabled={!categories.size} onClick={() => setEditor({ mode: 'create' })}>+ New Expense</button>
+            {!categories.size && <small>Create a category first.</small>}
+          </div>
+        )}
+      </header>
+      {editor && (
+        <ExpenseEditor {...editor} groupId={groupId} today={today} categories={categories}
+          providersFor={method => getSampleProviders(groupId, method)}
+          onSave={saveExpense} onDelete={deleteExpense} onClose={() => setEditor(null)} />
+      )}
       <nav className="group-tabs" aria-label="Expense group views">
         {tabs.map(name => <button key={name} aria-current={name === tab ? 'page' : undefined}
           onClick={() => selectTab(name)}>{name}</button>)}
@@ -90,7 +109,8 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
           onExpenses={categoryId => setView({ groupId, month, tab: 'Expenses', categoryId, fromReport: true })}
           onBilling={() => selectTab('Billing')} />
       ) : tab === 'Expenses' ? (
-        <GroupExpenses key={groupId} view={view} today={today} />
+        <GroupExpenses key={groupId} view={view} today={today}
+          onAction={(mode, expense) => setEditor({ mode, expense })} />
       ) : tab === 'Billing' ? (
         <IncomingBills groupId={groupId} today={today} />
       ) : (

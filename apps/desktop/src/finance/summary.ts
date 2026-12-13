@@ -1,14 +1,13 @@
-import { getSampleBudgets, getSampleExpenses, getSampleSchedules, offsetDay, sampleGroups } from './sampleData'
+import { getSampleBudgets, getSampleSchedules, newestExpenseFirst, offsetDay, sampleGroups, type SampleExpense } from './sampleData'
 import type { BudgetOverrides } from './sampleBudgets'
 
 type ScheduleRow = { id: string; title: string; groupName: string; nextDueDate: string; amountCentavos: number }
 type AttentionRow = ScheduleRow & { reason: 'blocked' | 'overdue' }
-type Expense = ReturnType<typeof getSampleExpenses>[number]
 type SpendingRow = { id: string; groupId: string; groupName: string; name: string; totalCentavos: number }
 
 const summaryLimit = 10
 
-function spendingSeries(throughDay: string, expenses: Expense[]) {
+function spendingSeries(throughDay: string, expenses: SampleExpense[]) {
   const dailyCentavos = Array<number>(Number(throughDay.slice(-2))).fill(0)
   for (const expense of expenses) {
     const dayIndex = Number(expense.date.slice(-2)) - 1
@@ -20,7 +19,7 @@ function spendingSeries(throughDay: string, expenses: Expense[]) {
   return { month: throughDay.slice(0, 7), throughDay, dailyCentavos, totalCentavos: dailyCentavos[dailyCentavos.length - 1] }
 }
 
-function spendingBy(expenses: (Expense & { groupName: string })[], field: 'category' | 'merchant') {
+function spendingBy(expenses: (SampleExpense & { groupName: string })[], field: 'category' | 'merchant') {
   const rows = new Map<string, SpendingRow>()
   for (const expense of expenses) {
     const name = field === 'category' ? expense.categoryName : expense.merchant.trim()
@@ -51,22 +50,22 @@ function sumExpenses(expenses: { amountCentavos: number }[]): number {
   return expenses.reduce((sum, expense) => sum + expense.amountCentavos, 0)
 }
 
-export function getSummary(today: string, month: string, selectedIds: string[], overrides: BudgetOverrides = {}) {
+export function getSummary(
+  today: string, month: string, selectedIds: string[], overrides: BudgetOverrides, sampleExpenses: SampleExpense[],
+) {
   const currentMonth = today.slice(0, 7)
   const monthEnd = lastDayOfMonth(month)
   const throughDay = month === currentMonth ? today : monthEnd
   const selectedGroups = sampleGroups.filter(group => selectedIds.includes(group.id))
-  const sampleExpenses = getSampleExpenses(today)
-  const expenses = selectedGroups.flatMap(group => sampleExpenses
-    .filter(expense => expense.groupId === group.id)
-    .map(expense => ({ ...expense, groupName: group.name })))
+  const expenses = sampleExpenses.flatMap(expense => {
+    const group = selectedGroups.find(group => group.id === expense.groupId)
+    return group ? [{ ...expense, groupName: group.name }] : []
+  })
   function expensesThrough(day: string) {
     const firstDay = `${day.slice(0, 7)}-01`
     return expenses.filter(expense => firstDay <= expense.date && expense.date <= day)
   }
-  const periodExpenses = expensesThrough(throughDay).sort((left, right) =>
-    right.date.localeCompare(left.date) || right.id.localeCompare(left.id)
-  )
+  const periodExpenses = expensesThrough(throughDay).sort(newestExpenseFirst)
   let comparison = null
   if (month <= currentMonth && month > '0001-01') {
     const previousEnd = offsetDay(`${month}-01`, -1)

@@ -47,6 +47,20 @@
   gap: 24px;
 }
 .finance-frame.group-workspace > header { margin-bottom: 0; }
+.new-expense { margin-left: auto; }
+.new-expense button {
+  min-height: 40px;
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 16px;
+  background: #b92334;
+  color: white;
+  font: 500 14px/20px 'Geist Variable', sans-serif;
+  cursor: pointer;
+}
+.new-expense button:enabled:hover { background: #d32c3c; }
+.new-expense button:disabled { opacity: .5; cursor: default; }
+.new-expense small { display: block; margin-top: 4px; color: #a3a3a3; font-size: 12px; }
 .group-workspace > .group-tabs { margin-bottom: 8px; }
 @media (min-width: 1024px) {
   .group-workspace > .group-tabs { min-height: 56px; }
@@ -271,4 +285,5 @@
     align-items: flex-start;
     gap: 6px;
   }
+  .new-expense { margin-left: 0; }
 }

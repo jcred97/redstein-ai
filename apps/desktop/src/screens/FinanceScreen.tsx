@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import '@fontsource-variable/geist'
 import { getManilaToday, sampleGroups } from '../finance/sampleData'
 import { useSampleBudgets } from '../finance/sampleBudgets'
+import { SampleExpensesProvider } from '../finance/sampleExpenses'
 import { FinanceSummary } from '../finance/FinanceSummary'
 import { ExpenseGroups } from '../finance/ExpenseGroups'
 import { GroupWorkspace, type GroupView } from '../finance/GroupWorkspace'
@@ -13,6 +14,14 @@ function validMonth(value: string) {
 
 export function FinanceScreen() {
   const today = getManilaToday()
+  return (
+    <SampleExpensesProvider today={today}>
+      <FinanceWorkspace today={today} />
+    </SampleExpensesProvider>
+  )
+}
+
+function FinanceWorkspace({ today }: { today: string }) {
   const budgets = useSampleBudgets()
   const currentMonth = today.slice(0, 7)
   const [month, setMonth] = useState(currentMonth)

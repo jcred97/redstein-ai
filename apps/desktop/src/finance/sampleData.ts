@@ -15,7 +15,24 @@ export function getManilaToday(): string {
 
 export const paymentMethods = ['Cash', 'Debit card', 'Credit card', 'Bank transfer', 'Bank payment', 'Pay Later'] as const
 
-export function getSampleExpenses(today: string) {
+export type SampleExpense = {
+  id: string
+  groupId: string
+  date: string
+  time?: string
+  title: string
+  categoryId: string
+  categoryName: string
+  merchant: string
+  amountCentavos: number
+  paymentMethod: typeof paymentMethods[number] | ''
+  paymentProvider: string
+  spayLaterDueDay?: number
+  spayLaterMonths?: number
+  spayLaterCompletedOn?: string
+}
+
+export function getSampleExpenses(today: string): SampleExpense[] {
   const currentMonth = today.slice(0, 7)
   const previousMonthEnd = new Date(`${currentMonth}-01T00:00:00Z`)
   previousMonthEnd.setUTCDate(0)
@@ -27,7 +44,8 @@ export function getSampleExpenses(today: string) {
   ) {
     const categoryId = categoryName.toLowerCase()
     const id = `${groupId}-${date}-${categoryId}`
-    return { id, groupId, date, title, categoryId, categoryName, merchant, amountCentavos, paymentMethod, paymentProvider }
+    const terms = paymentProvider === 'SPayLater' ? { spayLaterDueDay: 15, spayLaterMonths: 1 } : {}
+    return { id, groupId, date, title, categoryId, categoryName, merchant, amountCentavos, paymentMethod, paymentProvider, ...terms }
   }
 
   return [
@@ -42,6 +60,22 @@ export function getSampleExpenses(today: string) {
     expense('household', `${previousMonth}-01`, 'Household groceries', 'Groceries', 'SM Supermarket', 142525, 'Pay Later', 'SPayLater'),
     expense('household', `${previousMonth}-08`, 'Electricity bill', 'Utilities', 'Meralco', 204800, 'Bank payment', 'BDO'),
   ]
+}
+
+const seedExpenses = getSampleExpenses(getManilaToday())
+
+export function getSampleCategories(groupId: string) {
+  const records = seedExpenses.filter(row => row.groupId === groupId)
+  return new Map(records.map(row => [row.categoryId, row.categoryName]))
+}
+
+export function getSampleProviders(groupId: string, method: string) {
+  const records = seedExpenses.filter(row => row.groupId === groupId && (!method || row.paymentMethod === method))
+  return [...new Set(records.map(row => row.paymentProvider).filter(Boolean))].sort()
+}
+
+export function newestExpenseFirst(left: SampleExpense, right: SampleExpense) {
+  return right.date.localeCompare(left.date) || (right.time ?? '').localeCompare(left.time ?? '')
 }
 
 export function offsetDay(day: string, offset: number): string {

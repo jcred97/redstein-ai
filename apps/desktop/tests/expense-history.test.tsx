@@ -25,6 +25,18 @@ test.each([
   expect(screen.queryByText(/Page 1 of/)).toBeNull()
 })
 
+test('removing the only expense on the last page returns to the remaining rows', () => {
+  const expenses = Array.from({ length: 26 }, (_, index) => ({ ...sample, id: String(index) }))
+  const props = { expenses, empty: '', month: '2026-12', day: '', through: '' }
+  const { rerender } = render(<ExpenseHistory {...props} />)
+  click('Next')
+  rerender(<ExpenseHistory {...props} expenses={expenses.slice(0, 25)} />)
+  expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(25)
+  expect(screen.queryByText(/Page 2 of/)).toBeNull()
+  rerender(<ExpenseHistory {...props} />)
+  expect(screen.getByText('Page 1 of 2')).toBeVisible()
+})
+
 test('table and grouped history keep the same page and full daily totals across the 25-row boundary', () => {
   const expenses = Array.from({ length: 26 }, (_, index) => ({
     ...sample, id: String(index + 1), title: 'Purchase ' + (index + 1), amountCentavos: 1250,
