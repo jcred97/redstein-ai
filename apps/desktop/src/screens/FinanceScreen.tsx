@@ -24,7 +24,7 @@ export function FinanceScreen() {
 
   function openExpenses(groupId: string, button: HTMLButtonElement, categoryId?: string) {
     origin.current = { button, scrollTop: button.closest('.workspace')?.scrollTop ?? 0 }
-    setView({ groupId, tab: 'Expenses', month, categoryId })
+    setView({ groupId, tab: 'Expenses', month, categoryId, fromReport: true })
   }
 
   useLayoutEffect(() => {

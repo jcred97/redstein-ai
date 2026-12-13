@@ -1,0 +1,67 @@
+.expense-history { container-type: inline-size; }
+
+.expense-filters {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 16px;
+  border: 1px solid #333;
+  border-radius: 12px;
+  background: #212121;
+  color: #d4d4d4;
+}
+
+.expense-filters :is(input, select) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 4px;
+  padding: 6px 12px;
+  border: 1px solid #747474;
+  border-radius: 8px;
+  background: #333;
+  color: white;
+  font: inherit;
+}
+
+.expense-filters select { cursor: pointer; }
+
+@media (forced-colors: none) {
+  .expense-filters select {
+    appearance: none;
+    padding-inline-end: 40px;
+    background-image: url('./select-chevron.svg?no-inline');
+    background-position: right 12px center;
+    background-size: 16px 16px;
+    background-repeat: no-repeat;
+  }
+}
+
+.expense-filters select:disabled { opacity: .55; cursor: default; }
+.expense-filters span { color: #a3a3a3; }
+.expense-filters > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  grid-column: 1 / -1;
+  border-top: 1px solid #333;
+  padding-top: 12px;
+}
+
+.expense-history .expense-filters button {
+  padding: 0;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  color: inherit;
+}
+
+.expense-filters button:hover { color: white; }
+
+@container (width < 768px) {
+  .expense-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container (width < 640px) {
+  .expense-filters { grid-template-columns: minmax(0, 1fr); }
+}

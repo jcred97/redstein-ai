@@ -1,0 +1,126 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { ExpenseHistory } from './ExpenseHistory'
+import { date } from './format'
+import type { GroupView } from './GroupWorkspace'
+import { getSampleExpenses, offsetDay, paymentMethods } from './sampleData'
+import './GroupExpenses.css'
+
+function DateField({ name, value, onChange }: {
+  name: 'month' | 'day'
+  value: string
+  onChange: (value: string) => void
+}) {
+  const input = useRef<HTMLInputElement>(null)
+  const month = name === 'month'
+  useLayoutEffect(() => {
+    if (input.current) input.current.value = value
+  }, [value])
+
+  return (
+    <label>
+      {month ? 'Month' : <>Day <span>(optional)</span></>}
+      <input ref={input} type={month ? 'month' : 'date'} name={name} defaultValue={value}
+        min={month ? '0001-01' : '0001-01-01'} max={month ? '9999-12' : '9999-12-31'}
+        onChange={({ currentTarget }) => {
+          if (currentTarget.validity.valid && currentTarget.value !== value) onChange(currentTarget.value)
+        }} />
+    </label>
+  )
+}
+
+export function GroupExpenses({ view, today }: { view: GroupView; today: string }) {
+  const currentMonth = today.slice(0, 7)
+  const defaults = { month: currentMonth, day: '', through: '', category: '', method: '', provider: '', search: '' }
+  const [filters, setFilters] = useState(() => ({
+    ...defaults,
+    month: view.month,
+    through: view.fromReport && view.month === currentMonth && offsetDay(today, 1).startsWith(currentMonth) ? today : '',
+    category: view.categoryId ?? '',
+  }))
+  const { month, day, through, category, method, provider, search } = filters
+  const [draft, setDraft] = useState('')
+  const [composing, setComposing] = useState(false)
+
+  useEffect(() => {
+    if (composing || draft.trim() === search) return
+    const timer = window.setTimeout(() => {
+      setFilters(previous => ({ ...previous, search: draft.trim() }))
+    }, 300)
+    return () => window.clearTimeout(timer)
+  }, [draft, composing, search])
+
+  const records = getSampleExpenses(today).filter(row => row.groupId === view.groupId)
+  const categories = new Map(records.map(row => [row.categoryId, row.categoryName]))
+  function providersFor(paymentMethod: string) {
+    return [...new Set(records.filter(row => !paymentMethod || row.paymentMethod === paymentMethod)
+      .map(row => row.paymentProvider).filter(Boolean))].sort()
+  }
+  const providers = providersFor(method)
+  const query = search.toLowerCase()
+  const expenses = records.filter(row =>
+    row.date.startsWith(day || month) && (!through || row.date <= through) &&
+    (!category || row.categoryId === category) &&
+    (!method || row.paymentMethod === method) &&
+    (!provider || row.paymentProvider === provider) &&
+    (row.title.toLowerCase().includes(query) || row.merchant.toLowerCase().includes(query))
+  ).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
+
+  const filtered = month !== currentMonth || day || through || category || method || provider || search
+  const empty = !records.length ? 'No expenses yet' :
+    filtered ? 'No expenses match these filters' : 'No expenses this month'
+
+  return (
+    <div className="expense-history">
+      <form className="expense-filters" aria-label="Expense history filters" onSubmit={event => event.preventDefault()}>
+        <label>
+          Search expenses
+          <input type="search" name="search" placeholder="Merchant or expense title" maxLength={100}
+            value={draft} onChange={event => setDraft(event.target.value)}
+            onCompositionStart={() => setComposing(true)} onCompositionEnd={() => setComposing(false)} />
+        </label>
+        <DateField name="month" value={month} onChange={value =>
+          setFilters({ ...filters, month: value, day: '', through: '' })} />
+        <DateField name="day" value={day} onChange={value =>
+          setFilters({ ...filters, day: value, month: value.slice(0, 7) || month, through: '' })} />
+        <label>
+          Category
+          <select value={category} onChange={event => setFilters({ ...filters, category: event.target.value })}>
+            <option value="">All Categories</option>
+            {[...categories].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) =>
+              <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <label>
+          Payment Method
+          <select value={method} onChange={event => {
+            const value = event.target.value
+            setFilters({ ...filters, method: value, provider: providersFor(value).includes(provider) ? provider : '' })
+          }}>
+            <option value="">All Payment Methods</option>
+            {paymentMethods.map(name => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+        <label>
+          Payment Provider
+          <select value={provider} disabled={!providers.length}
+            onChange={event => setFilters({ ...filters, provider: event.target.value })}>
+            <option value="">All Providers</option>
+            {providers.map(name => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+        <div>
+          {through && <span>Through {date(through)}</span>}
+          <button type="button" onClick={() => {
+            setDraft(search)
+            setFilters({ ...filters, day: '', through: '', month: day || through ? month : month ? '' : currentMonth })
+          }}>{day || through ? 'Full month' : month ? 'All months' : 'This month'}</button>
+          {filtered && <button type="button" onClick={() => {
+            setDraft('')
+            setFilters(defaults)
+          }}>Clear filters</button>}
+        </div>
+      </form>
+      <ExpenseHistory expenses={expenses} empty={empty} />
+    </div>
+  )
+}

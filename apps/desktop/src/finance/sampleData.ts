@@ -13,29 +13,34 @@ export function getManilaToday(): string {
   }).format(new Date())
 }
 
+export const paymentMethods = ['Cash', 'Debit card', 'Credit card', 'Bank transfer', 'Bank payment', 'Pay Later'] as const
+
 export function getSampleExpenses(today: string) {
   const currentMonth = today.slice(0, 7)
   const previousMonthEnd = new Date(`${currentMonth}-01T00:00:00Z`)
   previousMonthEnd.setUTCDate(0)
   const previousMonth = previousMonthEnd.toISOString().slice(0, 7)
 
-  function expense(groupId: string, date: string, title: string, categoryName: string, merchant: string, amountCentavos: number) {
+  function expense(
+    groupId: string, date: string, title: string, categoryName: string, merchant: string,
+    amountCentavos: number, paymentMethod: typeof paymentMethods[number], paymentProvider = '',
+  ) {
     const categoryId = categoryName.toLowerCase()
     const id = `${groupId}-${date}-${categoryId}`
-    return { id, groupId, date, title, categoryId, categoryName, merchant, amountCentavos }
+    return { id, groupId, date, title, categoryId, categoryName, merchant, amountCentavos, paymentMethod, paymentProvider }
   }
 
   return [
-    expense('personal', `${currentMonth}-01`, 'Breakfast supplies', 'Groceries', 'Puregold', 32450),
-    expense('personal', `${currentMonth}-05`, 'Ride to work', 'Transport', 'Grab', 18500),
-    expense('personal', `${currentMonth}-10`, 'Fruit and vegetables', 'Groceries', 'Fresh Market', 22775),
-    expense('household', `${currentMonth}-01`, 'Weekly groceries', 'Groceries', 'SM Supermarket', 159950),
-    expense('household', `${currentMonth}-08`, 'Electricity bill', 'Utilities', 'Meralco', 216300),
-    expense('household', `${currentMonth}-25`, 'Pantry restock', 'Groceries', 'Puregold', 87325),
-    expense('personal', `${previousMonth}-01`, 'Breakfast staples', 'Groceries', 'Puregold', 29800),
-    expense('personal', `${previousMonth}-15`, 'Ride home', 'Transport', 'Grab', 21500),
-    expense('household', `${previousMonth}-01`, 'Household groceries', 'Groceries', 'SM Supermarket', 142525),
-    expense('household', `${previousMonth}-08`, 'Electricity bill', 'Utilities', 'Meralco', 204800),
+    expense('personal', `${currentMonth}-01`, 'Breakfast supplies', 'Groceries', 'Puregold', 32450, 'Pay Later', 'SPayLater'),
+    expense('personal', `${currentMonth}-05`, 'Ride to work', 'Transport', 'Grab', 18500, 'Cash'),
+    expense('personal', `${currentMonth}-10`, 'Fruit and vegetables', 'Groceries', 'Fresh Market', 22775, 'Pay Later', 'SPayLater'),
+    expense('household', `${currentMonth}-01`, 'Weekly groceries', 'Groceries', 'SM Supermarket', 159950, 'Pay Later', 'SPayLater'),
+    expense('household', `${currentMonth}-08`, 'Electricity bill', 'Utilities', 'Meralco', 216300, 'Bank payment', 'BDO'),
+    expense('household', `${currentMonth}-25`, 'Pantry restock', 'Groceries', 'Puregold', 87325, 'Pay Later', 'SPayLater'),
+    expense('personal', `${previousMonth}-01`, 'Breakfast staples', 'Groceries', 'Puregold', 29800, 'Pay Later', 'SPayLater'),
+    expense('personal', `${previousMonth}-15`, 'Ride home', 'Transport', 'Grab', 21500, 'Debit card', 'BPI'),
+    expense('household', `${previousMonth}-01`, 'Household groceries', 'Groceries', 'SM Supermarket', 142525, 'Pay Later', 'SPayLater'),
+    expense('household', `${previousMonth}-08`, 'Electricity bill', 'Utilities', 'Meralco', 204800, 'Bank payment', 'BDO'),
   ]
 }
 

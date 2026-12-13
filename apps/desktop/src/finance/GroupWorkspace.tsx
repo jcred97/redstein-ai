@@ -1,25 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ExpenseHistory } from './ExpenseHistory'
+import { GroupExpenses } from './GroupExpenses'
 import { GroupDashboard } from './GroupDashboard'
 import { IncomingBills } from './IncomingBills'
 import type { useSampleBudgets } from './sampleBudgets'
 import { GroupSwitcher } from './GroupSwitcher'
 import { amount, date } from './format'
 import { getSampleExpenses, getSampleSchedules } from './sampleData'
-import { getSummary } from './summary'
 
 const tabs = ['Dashboard', 'Expenses', 'Recurring', 'Billing', 'Categories', 'Payment Provider'] as const
 type Tab = typeof tabs[number]
-export type GroupView = { groupId: string; tab: Tab; month: string; categoryId?: string }
-
-function GroupExpenses({ view, today }: { view: GroupView; today: string }) {
-  const report = getSummary(today, view.month, [view.groupId])
-  const expenses = report.periodExpenses.filter(row => !view.categoryId || row.categoryId === view.categoryId)
-  return (
-    <ExpenseHistory month={view.month} through={report.partialMonth ? report.throughDay : undefined}
-      category={view.categoryId ? expenses[0]?.categoryName : undefined} expenses={expenses} />
-  )
-}
+export type GroupView = { groupId: string; tab: Tab; month: string; categoryId?: string; fromReport?: boolean }
 
 function GroupRecords({ groupId, tab, today }: { groupId: string; tab: Tab; today: string }) {
   const [payLater, setPayLater] = useState(false)
@@ -97,10 +87,10 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
       {tab === 'Dashboard' ? (
         <GroupDashboard groupId={groupId} today={today} month={month} budgets={budgets}
           onMonthChange={value => setView({ ...view, month: value })}
-          onExpenses={categoryId => setView({ groupId, month, tab: 'Expenses', categoryId })}
+          onExpenses={categoryId => setView({ groupId, month, tab: 'Expenses', categoryId, fromReport: true })}
           onBilling={() => selectTab('Billing')} />
       ) : tab === 'Expenses' ? (
-        <GroupExpenses view={view} today={today} />
+        <GroupExpenses key={groupId} view={view} today={today} />
       ) : tab === 'Billing' ? (
         <IncomingBills groupId={groupId} today={today} />
       ) : (
