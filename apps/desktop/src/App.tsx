@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { NavigationRail, type Screen } from './components/NavigationRail'
 import { ChatScreen } from './screens/ChatScreen'
+import { FinanceScreen } from './screens/FinanceScreen'
 import { ProviderSettings } from './screens/ProviderSettings'
 import './App.css'
 
@@ -17,6 +18,7 @@ export function App() {
       <div className="workspace">
         {screen === 'desk' && <main><h1>My desk</h1></main>}
         <ChatScreen active={screen === 'chat'} />
+        {screen === 'finance' && <FinanceScreen />}
         {screen === 'settings' && <ProviderSettings />}
       </div>
     </>

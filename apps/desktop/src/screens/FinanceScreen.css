@@ -1,0 +1,48 @@
+.workspace > .finance-screen {
+  flex: 1;
+  padding: 0;
+  background: #191919;
+  color: #f5f5f5;
+  font-family: "Geist Variable", Arial, sans-serif;
+}
+
+.finance-frame {
+  max-width: 80rem;
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: 36px 24px;
+}
+
+.finance-frame h1 {
+  margin-bottom: 28px;
+  font-family: inherit;
+  color: white;
+  font-weight: 700;
+  letter-spacing: normal;
+}
+
+.finance-frame section {
+  padding: 24px;
+  border: 1px solid #333;
+  border-radius: 16px;
+  background: #212121;
+}
+
+.finance-frame h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 600;
+}
+
+.finance-frame p {
+  margin: 8px 0 0;
+  color: #d4d4d4;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (max-width: 639px) {
+  .finance-frame { padding: 24px 16px; }
+  .finance-frame h1 { margin-bottom: 20px; }
+}
