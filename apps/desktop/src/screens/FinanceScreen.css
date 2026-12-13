@@ -39,7 +39,7 @@
   letter-spacing: -.025em;
 }
 
-.finance-filters, .finance-empty, .finance-total {
+.finance-filters, .finance-empty {
   padding: 20px;
   border: 1px solid #333;
   border-radius: 16px;
@@ -157,19 +157,6 @@
 }
 
 .finance-included li { color: #efb7b8; }
-.finance-total {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.finance-total strong {
-  font-size: 30px;
-  letter-spacing: -.025em;
-  font-variant-numeric: tabular-nums;
-}
 
 .finance-frame h2 {
   margin: 0;

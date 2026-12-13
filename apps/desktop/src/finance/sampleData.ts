@@ -38,3 +38,28 @@ export function getSampleExpenses(today: string) {
     expense('household', `${previousMonth}-08`, 'Utilities', 'Meralco', 204800),
   ]
 }
+
+export function offsetDay(day: string, offset: number): string {
+  const date = new Date(`${day}T00:00:00Z`)
+  date.setUTCDate(date.getUTCDate() + offset)
+  return date.toISOString().slice(0, 10)
+}
+
+export function getSampleBudgets(today: string) {
+  const currentMonth = today.slice(0, 7)
+  const previousMonth = offsetDay(`${currentMonth}-01`, -1).slice(0, 7)
+  return [
+    { groupId: 'personal', month: currentMonth, targetCentavos: 150000 },
+    { groupId: 'personal', month: previousMonth, targetCentavos: 140000 },
+    { groupId: 'household', month: previousMonth, targetCentavos: 500000 },
+  ]
+}
+
+export function getSampleSchedules(today: string) {
+  return [
+    { id: 'mobile', groupId: 'personal', title: 'Mobile plan', amountCentavos: 59900, nextDueDate: today, blocked: false },
+    { id: 'internet', groupId: 'household', title: 'Internet', amountCentavos: 129900, nextDueDate: offsetDay(today, 3), blocked: false },
+    { id: 'water', groupId: 'household', title: 'Water bill', amountCentavos: 34500, nextDueDate: offsetDay(today, -2), blocked: false },
+    { id: 'insurance', groupId: 'household', title: 'Home insurance', amountCentavos: 87500, nextDueDate: offsetDay(today, -1), blocked: true },
+  ]
+}

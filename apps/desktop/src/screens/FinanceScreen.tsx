@@ -1,10 +1,8 @@
 import { useState } from 'react'
 import '@fontsource-variable/geist'
-import { getManilaToday, getSampleExpenses, sampleGroups } from '../finance/sampleData'
+import { getManilaToday, sampleGroups } from '../finance/sampleData'
+import { FinanceSummary } from '../finance/FinanceSummary'
 import './FinanceScreen.css'
-
-const pesos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
-const monthLabel = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
 function validMonth(value: string) {
   return /^(?!0000)\d{4}-(0[1-9]|1[0-2])$/.test(value)
@@ -16,11 +14,6 @@ export function FinanceScreen() {
   const [month, setMonth] = useState(currentMonth)
   const [selectedIds, setSelectedIds] = useState<string[]>([sampleGroups[0].id])
   const included = sampleGroups.filter(group => selectedIds.includes(group.id))
-  const expenses = getSampleExpenses(today).filter(expense =>
-    selectedIds.includes(expense.groupId) && expense.date.startsWith(month) &&
-    (month !== currentMonth || expense.date <= today)
-  )
-  const total = expenses.reduce((sum, expense) => sum + expense.amountCentavos, 0)
 
   function toggleGroup(id: string, checked: boolean) {
     setSelectedIds(ids => checked ? [...ids, id] : ids.filter(value => value !== id))
@@ -79,10 +72,7 @@ export function FinanceScreen() {
               Included groups
               <ul>{included.map(group => <li key={group.id}>{group.name}</li>)}</ul>
             </section>
-            <section className="finance-total" aria-live="polite">
-              <h2>{month === currentMonth ? 'Spent this month' : 'Spent in ' + monthLabel.format(new Date(month + '-01'))}</h2>
-              <strong>{pesos.format(total / 100)}</strong>
-            </section>
+            <FinanceSummary today={today} month={month} selectedIds={selectedIds} />
           </>
         )}
       </div>

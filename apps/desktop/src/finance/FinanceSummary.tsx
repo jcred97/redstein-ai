@@ -1,0 +1,106 @@
+import { getSummary } from './summary'
+import './FinanceSummary.css'
+
+const pesos = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })
+const monthLabel = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const dateLabel = new Intl.DateTimeFormat('en-PH', {
+  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
+})
+
+function amount(centavos: number) {
+  return pesos.format(centavos / 100)
+}
+
+function date(day: string) {
+  return dateLabel.format(new Date(day))
+}
+
+function ReportRow({ title, description, centavos }: { title: string; description: string; centavos: number }) {
+  return (
+    <li>
+      <div>{title}<small>{description}</small></div>
+      <strong>{amount(centavos)}</strong>
+    </li>
+  )
+}
+
+type SummaryProps = { today: string; month: string; selectedIds: string[] }
+
+export function FinanceSummary({ today, month, selectedIds }: SummaryProps) {
+  const report = getSummary(today, month, selectedIds)
+  const { comparison, budget, groups, upcoming, attention } = report
+  const title = month === today.slice(0, 7) ? 'Spent this month' : 'Spent in ' + monthLabel.format(new Date(month + '-01'))
+  const percent = budget.targetCentavos > 0 ? Math.min(100, 100 * budget.spentCentavos / budget.targetCentavos) : 0
+
+  return (
+    <>
+      <div className="finance-cards">
+        <section className="finance-card" aria-labelledby="spent-heading" aria-live="polite">
+          <h2 id="spent-heading">{title}</h2>
+          <p className="spent-amount">{amount(report.totalCentavos)}</p>
+          <p className="expense-count">
+            {report.expenseCount} {report.expenseCount === 1 ? 'expense' : 'expenses'}
+            {report.partialMonth && <> · Through {date(report.throughDay)}</>}
+          </p>
+          {comparison && (
+            <dl>
+              <dt>Previous period through {date(comparison.throughDay)}</dt>
+              <dd>{amount(comparison.totalCentavos)}</dd>
+            </dl>
+          )}
+        </section>
+
+        <section className="finance-card" aria-labelledby="budget-heading">
+          <h2 id="budget-heading">Budget progress</h2>
+          <p className="budget-count">{budget.groupCount} of {groups.length} groups budgeted</p>
+          {budget.groupCount > 0 ? (
+            <>
+              <p className="budget-amount">{amount(budget.spentCentavos)} of {amount(budget.targetCentavos)}</p>
+              <div className="budget-track" aria-hidden="true"><div style={{ width: percent + '%' }} /></div>
+            </>
+          ) : <p>Set a monthly target in an expense group’s dashboard.</p>}
+          {budget.groupCount < groups.length && (
+            <p className="unbudgeted"><span>{amount(budget.unbudgetedCentavos)}</span> unbudgeted spending</p>
+          )}
+          <details>
+            <summary>Budgets by group</summary>
+            <ul>
+              {groups.map(group => (
+                <ReportRow key={group.id} title={group.name} centavos={group.totalCentavos}
+                  description={group.budgetCentavos === null ? 'No target' : 'Target ' + amount(group.budgetCentavos)} />
+              ))}
+            </ul>
+          </details>
+        </section>
+
+        <section className="finance-card" aria-labelledby="upcoming-heading">
+          <h2 id="upcoming-heading">Upcoming expenses</h2>
+          <p>Scheduled from {date(today)}.</p>
+          {upcoming.length === 0 ? <p className="no-schedule">No upcoming recurring expenses.</p> : (
+            <ul>
+              {upcoming.map(item => (
+                <ReportRow key={item.id} title={item.title} centavos={item.amountCentavos}
+                  description={item.groupName + ' · ' + date(item.nextDueDate)} />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {attention.length > 0 && (
+        <section className="finance-card" aria-labelledby="attention-heading">
+          <h2 id="attention-heading">Needs attention</h2>
+          <ul>
+            {attention.map(item => {
+              const action = item.reason === 'blocked' ? 'Check bank and payment settings, then resume' : 'Run due expenses'
+              return (
+                <ReportRow key={item.id} title={item.title} centavos={item.amountCentavos}
+                  description={[item.groupName, action, date(item.nextDueDate)].join(' · ')} />
+              )
+            })}
+          </ul>
+        </section>
+      )}
+    </>
+  )
+}
