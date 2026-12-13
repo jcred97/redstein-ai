@@ -1,0 +1,72 @@
+.monthly-budget { border-radius: 12px; }
+.monthly-budget-heading, .monthly-budget-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.monthly-budget-heading { justify-content: space-between; gap: 8px 16px; margin-bottom: 16px; }
+.monthly-budget-actions button {
+  min-height: 44px;
+  padding: 6px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: #382326;
+  color: #efd6d8;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 20px;
+  cursor: pointer;
+}
+.monthly-budget-actions button:hover { background: #49272d; }
+.monthly-budget-actions .budget-remove { padding-inline: 8px; color: #d4d4d4; background: transparent; }
+.monthly-budget-actions .budget-remove:hover { color: #efb7b8; }
+.monthly-budget button:focus-visible, .monthly-budget-dialog input:focus-visible { outline: 2px solid #e1a0a2; outline-offset: 2px; }
+.monthly-budget dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; margin: 0; }
+.monthly-budget dd { font-size: 24px; line-height: 32px; }
+.monthly-budget .budget-spent { font-size: 30px; line-height: 36px; letter-spacing: -.025em; }
+.monthly-budget .budget-expense-count { color: #a3a3a3; font-size: 12px; line-height: 16px; font-weight: 400; }
+.monthly-budget .budget-remaining { color: #8be4b9; }
+.monthly-budget .budget-over { color: #efb7b8; }
+.monthly-budget .budget-track { margin-top: 20px; }
+.monthly-budget:has(.budget-remaining) .budget-track > div { background: #6bd8a4; }
+.monthly-budget.no-target { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 16px; }
+.monthly-budget.no-target .monthly-budget-heading { grid-column: 2; grid-row: 1; margin: 0; }
+.monthly-budget.no-target dl { grid-column: 1; grid-row: 1; grid-template-columns: minmax(0, 1fr); }
+.monthly-budget.no-target > p { grid-column: 1 / -1; margin-top: 12px; }
+
+.monthly-budget-dialog {
+  box-sizing: border-box;
+  width: min(448px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 24px;
+  border: 1px solid #333;
+  border-radius: 12px;
+  background: #212121;
+  color: #fff;
+  font: inherit;
+}
+.monthly-budget-dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.monthly-budget-dialog label { display: block; margin-top: 12px; color: #d4d4d4; }
+.monthly-budget-dialog input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 40px;
+  margin-top: 4px;
+  border: 1px solid #747474;
+  border-radius: 8px;
+  padding: 6px 12px;
+  background: #333;
+  color: #fff;
+  font: inherit;
+}
+.monthly-budget-dialog [role="alert"] { color: #efb7b8; }
+.monthly-budget-dialog .monthly-budget-actions { margin-top: 16px; justify-content: flex-end; gap: 12px; }
+.monthly-budget-dialog button { min-height: 40px; padding-inline: 16px; }
+.monthly-budget-dialog button[type="submit"] { background: #b92334; color: white; }
+.monthly-budget-dialog button[type="submit"]:hover { background: #902c33; }
+
+@media (max-width: 639px) {
+  .monthly-budget dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .monthly-budget dl > div:first-child { grid-column: 1 / -1; }
+  .monthly-budget dd { font-size: 18px; line-height: 28px; }
+  .monthly-budget .budget-spent { font-size: 24px; line-height: 32px; }
+}

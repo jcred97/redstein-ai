@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import '@fontsource-variable/geist'
 import { getManilaToday, sampleGroups } from '../finance/sampleData'
+import { useSampleBudgets } from '../finance/sampleBudgets'
 import { FinanceSummary } from '../finance/FinanceSummary'
 import { ExpenseGroups } from '../finance/ExpenseGroups'
 import { GroupWorkspace, type GroupView } from '../finance/GroupWorkspace'
@@ -12,6 +13,7 @@ function validMonth(value: string) {
 
 export function FinanceScreen() {
   const today = getManilaToday()
+  const budgets = useSampleBudgets()
   const currentMonth = today.slice(0, 7)
   const [month, setMonth] = useState(currentMonth)
   const [selectedIds, setSelectedIds] = useState<string[]>([sampleGroups[0].id])
@@ -54,7 +56,7 @@ export function FinanceScreen() {
       {view === 'groups' && <ExpenseGroups onOpen={groupId =>
         setView({ groupId, tab: 'Dashboard', month: currentMonth })} />}
       {typeof view === 'object' && (
-        <GroupWorkspace initial={view} today={today} onGroups={showGroups}
+        <GroupWorkspace initial={view} today={today} budgets={budgets} onGroups={showGroups}
           onBack={view.tab === 'Expenses' ? () => setView('overview') : undefined} />
       )}
       <div className="finance-frame" hidden={view !== 'overview'}>
@@ -112,7 +114,7 @@ export function FinanceScreen() {
                 </li>
               ))}</ul>
             </section>
-            <FinanceSummary today={today} month={month} selectedIds={selectedIds}
+            <FinanceSummary today={today} month={month} selectedIds={selectedIds} overrides={budgets.overrides}
               onCategory={(groupId, categoryId, button) => openExpenses(groupId, button, categoryId)} />
           </>
         )}

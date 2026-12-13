@@ -1,4 +1,5 @@
 import { getSampleBudgets, getSampleExpenses, getSampleSchedules, offsetDay, sampleGroups } from './sampleData'
+import type { BudgetOverrides } from './sampleBudgets'
 
 type ScheduleRow = { id: string; title: string; groupName: string; nextDueDate: string; amountCentavos: number }
 type AttentionRow = ScheduleRow & { reason: 'blocked' | 'overdue' }
@@ -50,7 +51,7 @@ function sumExpenses(expenses: { amountCentavos: number }[]): number {
   return expenses.reduce((sum, expense) => sum + expense.amountCentavos, 0)
 }
 
-export function getSummary(today: string, month: string, selectedIds: string[]) {
+export function getSummary(today: string, month: string, selectedIds: string[], overrides: BudgetOverrides = {}) {
   const currentMonth = today.slice(0, 7)
   const monthEnd = lastDayOfMonth(month)
   const throughDay = month === currentMonth ? today : monthEnd
@@ -75,11 +76,14 @@ export function getSummary(today: string, month: string, selectedIds: string[]) 
   }
 
   const targets = getSampleBudgets(today).filter(target => target.month === month)
-  const groups = selectedGroups.map(group => ({
-    ...group,
-    totalCentavos: sumExpenses(periodExpenses.filter(expense => expense.groupId === group.id)),
-    budgetCentavos: targets.find(target => target.groupId === group.id)?.targetCentavos ?? null,
-  }))
+  const groups = selectedGroups.map(group => {
+    const key = group.id + ':' + month
+    return {
+      ...group,
+      totalCentavos: sumExpenses(periodExpenses.filter(expense => expense.groupId === group.id)),
+      budgetCentavos: key in overrides ? overrides[key] : targets.find(target => target.groupId === group.id)?.targetCentavos ?? null,
+    }
+  })
   const budget = { groupCount: 0, spentCentavos: 0, targetCentavos: 0, unbudgetedCentavos: 0 }
   for (const group of groups) {
     if (group.budgetCentavos === null) {

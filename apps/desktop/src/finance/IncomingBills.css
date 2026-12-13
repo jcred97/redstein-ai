@@ -1,0 +1,17 @@
+.incoming-bills-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.incoming-bills-heading button {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #382326;
+  color: #efb7b8;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.incoming-bills-heading button:hover { background: #493034; }
+.incoming-bills-heading button:focus-visible { outline: 2px solid #efb7b8; outline-offset: 2px; }
+.incoming-bills p:has(+ ul) { margin-top: 4px; }
+.incoming-bills ul { margin-top: 12px; }
+.incoming-bills li { align-items: baseline; padding-inline: 0; font-weight: 400; }
