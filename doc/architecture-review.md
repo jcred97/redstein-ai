@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Reviewed on December 10, 2026 at commit `6490b50`. **Step 6 is ready for review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe a proposed engineering sequence within that plan.
+Reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 are complete. Steps 7.1–7.9 are complete. Step 7.10 is next.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -55,12 +55,55 @@ Review each change separately. Steps 2–6 prepare the existing chat for reuse. 
 | 4 | Move sending, streaming, cancellation and partial saves into a chat session hook. Keep model preferences separate from each chat's draft. | Switch chats mid-reply and confirm that text, drafts and cancellation stay with the correct chat. |
 | 5 | Move desktop SQL into a conversation repository and coordinate replies in a chat service. Keep FastAPI request validation in the routes and OpenAI communication in the provider client. | Run the existing API tests plus the Step 1 cases. Check streamed and standard replies against the same history. |
 | 6 | Group the handlers in [main.cjs](../apps/desktop/main.cjs) by chat and provider settings. | Check sender validation, model caching, provider changes and cancellation through the existing preload bridge. |
-| 7 | Build the Phase 3 manual Finance overview with labeled sample data. | Filter by group and period and inspect a category's transactions with AI off. |
+| 7 | Replicate the [Phase 3 Finance workflows](plan.md#step-7-milestones) with labeled sample data. | Verify the [Step 7 milestones](#step-7-milestones) with AI off. |
 | 8 | Introduce stable workspace and assistant IDs before Phase 4. Assign existing desktop chats to Ask Redstein. | Scope list, open, save, delete and history queries on the server. Test cross-workspace access, legacy data and assistant renaming. |
 | 9 | Build the Phase 4 Finance panel with the shared chat components and its own session. | Minimize and reopen the panel. Verify the draft, scroll position and Finance filters survive, and Ask Redstein retains its own thread. |
+
+## Step 7 — Finance implementation reference
+
+Finance is a standalone replica of the current RedTally. Use its repository only to compare layout, navigation, workflows, validation and reporting rules during development. Redstein must build and run without the RedTally repository, services or credentials. It never calls RedTally APIs, shares its database or synchronizes records with it.
+
+The paths below are relative to the RedTally repository.
+
+| RedTally source | What to match in Redstein |
+|---|---|
+| `app/(dashboard)/_components/DashboardHeader.tsx` and `app/(dashboard)/expense-groups/[id]/[[...tab]]/page.tsx` | Overview and Expense Groups at the top level, with Expenses and other tabs inside a group. |
+| `app/(dashboard)/page.tsx` and `app/(dashboard)/_home/dashboard/DashboardFilters.tsx` | Manila month, first group selected initially, multiple group selection and a distinct prompt when no groups are selected. |
+| `app/(dashboard)/_home/dashboard/DashboardReport.tsx` and `app/globals.css` | Panel order, typography, color, peso amounts and links from category totals to filtered expenses. |
+
+Keep sample data local to the desktop preview. Test two groups with identically named categories. Selecting a category row must show only that group’s expenses through the report’s cutoff date. Confirm the totals on a wide and a narrow window. Step 7 requires no provider key or live financial account.
+
+### Step 7 milestones
+
+These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Run them with AI off and local sample data.
+
+| Step | Status | Commit | Review check |
+|---|---|---|---|
+| 7.1 | Complete | `7fca0d9` | **Finance navigation and Overview.** Open Finance from the rail and return to the same Ask Redstein draft. |
+| 7.2 | Complete | `6594457` | **Sample data and filters.** Check Manila month defaults, multiple groups, no selection and zero spending. |
+| 7.3 | Complete | `0d4e097` | **Summary cards.** Compare equivalent periods and check budget progress and upcoming expenses. |
+| 7.4 | Complete | `a36be8e` | **Spending trends and breakdowns.** Check the cumulative chart, recent expenses and totals by category and merchant. |
+| 7.5 | Complete | `c770a18` | **Category drill-down.** Reconcile filtered expenses to the category total and restore Overview filters on return. |
+| 7.6 | Complete | `1e1cb66` | **Expense Groups navigation.** Switch groups and check all six tabs in RedTally order. |
+| 7.7 | Complete | `e479eef` | **Group Dashboard.** Change a monthly budget, inspect a category and open incoming bills. |
+| 7.8 | Complete | `be2a94c` | **Expense search and filters.** Combine search, date, category, payment method and provider filters. |
+| 7.9 | Complete | `41875d0` | **Grouped expense summaries and pagination.** Switch between table and daily groups. Check daily totals across a page boundary. |
+| 7.10 | **Next** | — | **Create, edit and delete sample expenses.** Verify validation and cancellation. Check that each change updates history, Dashboard and Overview once. |
+| 7.11 | Planned | — | **Categories and budgets.** Create and rename categories, block deletion of categories in use and verify monthly budgets. |
+| 7.12 | Planned | — | **Payment Provider.** Configure Banks and Pay Later and check the available choices when entering expenses. |
+| 7.13 | Planned | — | **Recurring expenses.** Create, edit, pause, resume and delete schedules. Run due entries without duplicates. |
+| 7.14 | Planned | — | **Billing.** Inspect bill details and mark bills paid or unpaid. Check that incoming bills update. |
+
+For Step 7.10, use one set of sample expenses for history and reports. Edit an amount and verify the difference in both views. Cancel deletion first, then confirm it and check that the original totals return. Keep saved SQLite records untouched.
 
 ## Reuse across workspaces
 
 For each new assistant, supply its identity, instructions, permitted tools and workspace context. Reuse the same chat controls, streaming logic and history storage. Keep workspace access checks in FastAPI.
 
-For Phases 5–6, the Finance screen and assistants should call the same authorized RedTally reporting function. RedTally owns the calculations. Compare totals and transaction details for the same period and group, and test zero spending, unavailable reports and denied access separately.
+## Finance records and reporting
+
+In Phase 5, store expense groups, expenses and budgets in Redstein’s local SQLite database. Implement the reporting calculations in Redstein’s FastAPI backend. Keep the preview’s sample records separate from saved records.
+
+In Phase 6, have Ask Redstein and the Finance assistant use the same reporting function as the Finance screen. Check group access before returning totals or expense details. In Phase 7, validate expense entries in Redstein and save them to the same local database.
+
+Verify the workflow with RedTally unavailable. Use known local expenses to check that the screen and both assistants agree on the group, period, currency, total and underlying transactions. Test zero spending, unavailable reports and denied access separately.
