@@ -1,16 +1,8 @@
 import { getSummary } from './summary'
-import { amount } from './format'
+import { amount, date, monthLabel } from './format'
+import type { CategoryHistory } from './ExpenseHistory'
 import { SpendingTrend } from './SpendingTrend'
 import './FinanceSummary.css'
-
-const monthLabel = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-const dateLabel = new Intl.DateTimeFormat('en-PH', {
-  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC',
-})
-
-function date(day: string) {
-  return dateLabel.format(new Date(day))
-}
 
 function ReportRow({ title, description, centavos }: { title: string; description: string; centavos: number }) {
   return (
@@ -23,7 +15,13 @@ function ReportRow({ title, description, centavos }: { title: string; descriptio
 
 type Report = ReturnType<typeof getSummary>
 
-function SpendingBreakdown({ by, rows }: { by: 'category' | 'merchant'; rows: Report['categories'] }) {
+type BreakdownProps = {
+  by: 'category' | 'merchant'
+  rows: Report['categories']
+  onSelect?: (row: Report['categories'][number], button: HTMLButtonElement) => void
+}
+
+function SpendingBreakdown({ by, rows, onSelect }: BreakdownProps) {
   const heading = 'spending-by-' + by
   return (
     <section className="finance-card" aria-labelledby={heading}>
@@ -34,10 +32,19 @@ function SpendingBreakdown({ by, rows }: { by: 'category' | 'merchant'; rows: Re
         </p>
       ) : (
         <ul>
-          {rows.map(row => (
-            <ReportRow key={row.groupId + ':' + row.id} title={row.name}
-              description={row.groupName} centavos={row.totalCentavos} />
-          ))}
+          {rows.map(row => {
+            const key = row.groupId + ':' + row.id
+            return onSelect ? (
+              <li key={key} className="category-item">
+                <button type="button" onClick={event => onSelect(row, event.currentTarget)}>
+                  <span>{row.name}<small>{row.groupName}</small></span>
+                  <strong>{amount(row.totalCentavos)}</strong>
+                </button>
+              </li>
+            ) : (
+              <ReportRow key={key} title={row.name} description={row.groupName} centavos={row.totalCentavos} />
+            )
+          })}
         </ul>
       )}
     </section>
@@ -61,13 +68,28 @@ function RecentExpenses({ expenses }: { expenses: Report['recentExpenses'] }) {
   )
 }
 
-type SummaryProps = { today: string; month: string; selectedIds: string[] }
+type SummaryProps = {
+  today: string
+  month: string
+  selectedIds: string[]
+  onCategory: (history: CategoryHistory, button: HTMLButtonElement) => void
+}
 
-export function FinanceSummary({ today, month, selectedIds }: SummaryProps) {
+export function FinanceSummary({ today, month, selectedIds, onCategory }: SummaryProps) {
   const report = getSummary(today, month, selectedIds)
   const { comparison, budget, groups, upcoming, attention } = report
   const title = month === today.slice(0, 7) ? 'Spent this month' : 'Spent in ' + monthLabel.format(new Date(month + '-01'))
   const percent = budget.targetCentavos > 0 ? Math.min(100, 100 * budget.spentCentavos / budget.targetCentavos) : 0
+
+  function openCategory(row: Report['categories'][number], button: HTMLButtonElement) {
+    const expenses = report.periodExpenses.filter(expense =>
+      expense.groupId === row.groupId && expense.categoryId === row.id
+    )
+    onCategory({
+      group: row.groupName, category: row.name, month,
+      through: report.partialMonth ? report.throughDay : undefined, expenses,
+    }, button)
+  }
 
   return (
     <>
@@ -145,7 +167,7 @@ export function FinanceSummary({ today, month, selectedIds }: SummaryProps) {
           <RecentExpenses expenses={report.recentExpenses} />
         </div>
         <div>
-          <SpendingBreakdown by="category" rows={report.categories} />
+          <SpendingBreakdown by="category" rows={report.categories} onSelect={openCategory} />
           <SpendingBreakdown by="merchant" rows={report.merchants} />
         </div>
       </div>

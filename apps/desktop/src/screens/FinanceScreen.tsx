@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import '@fontsource-variable/geist'
 import { getManilaToday, sampleGroups } from '../finance/sampleData'
 import { FinanceSummary } from '../finance/FinanceSummary'
+import { ExpenseHistory, type CategoryHistory } from '../finance/ExpenseHistory'
 import './FinanceScreen.css'
 
 function validMonth(value: string) {
@@ -14,6 +15,24 @@ export function FinanceScreen() {
   const [month, setMonth] = useState(currentMonth)
   const [selectedIds, setSelectedIds] = useState<string[]>([sampleGroups[0].id])
   const included = sampleGroups.filter(group => selectedIds.includes(group.id))
+  const [history, setHistory] = useState<CategoryHistory | null>(null)
+  const origin = useRef<{ button: HTMLButtonElement; scrollTop: number } | null>(null)
+
+  function openCategory(details: CategoryHistory, button: HTMLButtonElement) {
+    origin.current = { button, scrollTop: button.closest('.workspace')?.scrollTop ?? 0 }
+    setHistory(details)
+  }
+
+  useLayoutEffect(() => {
+    if (!origin.current) return
+    const { button, scrollTop } = origin.current
+    const workspace = button.closest('.workspace')
+    if (workspace) workspace.scrollTop = history ? 0 : scrollTop
+    if (!history) {
+      button.focus({ preventScroll: true })
+      origin.current = null
+    }
+  }, [history])
 
   function toggleGroup(id: string, checked: boolean) {
     setSelectedIds(ids => checked ? [...ids, id] : ids.filter(value => value !== id))
@@ -21,7 +40,8 @@ export function FinanceScreen() {
 
   return (
     <main className="finance-screen" aria-label="Finance">
-      <div className="finance-frame">
+      {history && <ExpenseHistory history={history} onBack={() => setHistory(null)} />}
+      <div className="finance-frame" hidden={!!history}>
         <header>
           <h1>Overview</h1>
           <span>Sample data</span>
@@ -72,7 +92,7 @@ export function FinanceScreen() {
               Included groups
               <ul>{included.map(group => <li key={group.id}>{group.name}</li>)}</ul>
             </section>
-            <FinanceSummary today={today} month={month} selectedIds={selectedIds} />
+            <FinanceSummary today={today} month={month} selectedIds={selectedIds} onCategory={openCategory} />
           </>
         )}
       </div>

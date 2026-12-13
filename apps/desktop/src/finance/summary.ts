@@ -63,7 +63,9 @@ export function getSummary(today: string, month: string, selectedIds: string[]) 
     const firstDay = `${day.slice(0, 7)}-01`
     return expenses.filter(expense => firstDay <= expense.date && expense.date <= day)
   }
-  const periodExpenses = expensesThrough(throughDay)
+  const periodExpenses = expensesThrough(throughDay).sort((left, right) =>
+    right.date.localeCompare(left.date) || right.id.localeCompare(left.id)
+  )
   let comparison = null
   if (month <= currentMonth && month > '0001-01') {
     const previousEnd = offsetDay(`${month}-01`, -1)
@@ -109,9 +111,8 @@ export function getSummary(today: string, month: string, selectedIds: string[]) 
     expenseCount: periodExpenses.length,
     categories: spendingBy(periodExpenses, 'category'),
     merchants: spendingBy(periodExpenses, 'merchant'),
-    recentExpenses: [...periodExpenses].sort((left, right) =>
-      right.date.localeCompare(left.date) || right.id.localeCompare(left.id)
-    ).slice(0, summaryLimit),
+    periodExpenses,
+    recentExpenses: periodExpenses.slice(0, summaryLimit),
     comparison, groups, budget, upcoming, attention,
   }
 }

@@ -6,6 +6,8 @@
   font-family: "Geist Variable", Arial, sans-serif;
 }
 
+.finance-frame[hidden] { display: none; }
+
 .finance-frame {
   display: grid;
   gap: 20px;
