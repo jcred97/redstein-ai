@@ -72,7 +72,7 @@ export function RecurringExpenses({ groupId, today, scheduleId, onCategories }: 
     <section className="recurring-expenses" aria-labelledby={id}>
       <div className="recurring-heading">
         <h2 id={id} ref={heading} tabIndex={-1}>Recurring expenses</h2>
-        {rows.length > 0 && <RunDueExpenses key={action ? 'editing' : rows.length} groupId={groupId} />}
+        {rows.length > 0 && <RunDueExpenses key={action ? 'editing' : today + ':' + rows.length} groupId={groupId} />}
       </div>
       {rows.length === 0 ? (
         <div className="categories-empty">

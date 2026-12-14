@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 and 7.1–7.14 are implemented. Step 7.15 is next.** Phase 3 remains open through Step 7.20 following the [parity review](#phase-3-parity-review). The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
+Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 and 7.1–7.15 are implemented. Step 7.16 is next.** Phase 3 remains open through Step 7.20 following the [parity review](#phase-3-parity-review). The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -93,7 +93,7 @@ These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Run the
 | 7.12 | Complete | `af9067c` | **Payment Provider.** Configure bank methods and Pay Later products per group. Switch groups and reopen Finance in the same session. Verify that disabled providers remain searchable in history and existing expenses retain their recorded provider when edited. |
 | 7.13 | Complete | `849bdf0` | **Recurring expenses.** Create, edit, pause, resume and delete schedules. Run due entries twice, reopen Finance and check totals. Verify missed dates, short months, end dates and unavailable banks. Deleting a schedule preserves posted expenses. |
 | 7.14 | Complete | `05fea8f` | **Billing.** The expense preview and Billing share one SPayLater calculator. Group installments by expense group and due date, excluding interest and fees. Check that each installment opens its purchase and that marking a bill paid or unpaid updates Incoming bills without changing spending. The window session retains paid status until the last installment for that bill is removed. |
-| 7.15 | Planned | — | **Dashboard calculations and Manila date fixes.** Reconcile all eleven categories in the group dashboard while keeping Overview’s ten-row limit. Cross Manila midnight with Finance open and verify that the report cutoff advances and newly due expenses post exactly once. |
+| 7.15 | Complete | — | **Dashboard calculations and Manila date fixes.** Reconcile all eleven categories in the group dashboard while keeping Overview’s ten-row limit. Cross Manila midnight with Finance open and verify that the report cutoff advances and newly due expenses post exactly once. |
 | 7.16 | Planned | — | **Navigation, filters and Overview drill-down parity.** Preserve grouped mode across tabs and carry the Expenses month into Dashboard. Open a recent purchase, a merchant’s exact expenses and a group budget from Overview. Verify filters on return. |
 | 7.17 | Planned | — | **Expense group management.** Create, rename, duplicate and delete a sample group. Check that changes to the copy leave the original intact and that the group selector and reports reflect each operation. |
 | 7.18 | Planned | — | **Expense import and export.** Import sample CSV, TSV, XLSX and text-based PDF files into one group. Check invalid rows and reconcile filtered CSV, PDF and XLSX exports with the displayed expenses and totals. |
@@ -115,7 +115,9 @@ In Electron, Personal and Household totaled ₱4,499.75. Personal Groceries open
 | Medium | In Electron, Expenses → Grouped by day → Categories → Expenses reset to Table. By inspection, the month filter in `GroupExpenses.tsx` also stays local when switching to Dashboard. | Preserve grouped mode across tabs and carry the selected expense month into Dashboard. Keep Overview independent. |
 | Medium | `FinanceSummary.tsx` renders recent expenses, merchants and group budgets as static rows. RedTally’s `DashboardReport.tsx` links them to details. | Open the exact purchase, the exact merchant within its group and period, and the corresponding monthly group dashboard. Check the return path. |
 
-**Planned scope.** Steps 7.15–7.16 address the findings above. Steps 7.17–7.19 add group management, expense import and export, and local receipt scanning to the sample preview. Step 7.20 verifies the full Phase 3 workflow before moving to workspace and assistant identities.
+**Step 7.15 verification.** All 86 desktop tests and the production build passed. The Dashboard test reconciled eleven ₱1 categories to ₱11 and opened the last category's expense list. Overview showed ten categories. Simulated Manila midnights advanced the report cutoff and moved an overdue schedule to Needs attention. Running due expenses twice posted one newly due entry.
+
+**Planned scope.** Step 7.16 addresses navigation, filters and Overview links. Steps 7.17–7.19 add group management, expense import and export, and local receipt scanning to the sample preview. Step 7.20 verifies the full Phase 3 workflow before moving to workspace and assistant identities.
 
 **Preview differences.** Budget overrides use local storage while expense records use session storage. Manual recurring runs stop after 500 postings, so a large backlog can delay another schedule until the next run. Check these behaviors separately from the later SQLite work. The review compared source and exercised Redstein with samples. It did not run a live RedTally instance.
 

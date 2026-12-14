@@ -52,7 +52,7 @@ See the [engineering checks and commits](architecture-review.md#step-7-milestone
 | 7.12 | Complete | Payment Provider settings for Banks and Pay Later |
 | 7.13 | Complete | Recurring expenses |
 | 7.14 | Complete | Billing |
-| 7.15 | Planned | Dashboard calculations and Manila date fixes |
+| 7.15 | Complete | Dashboard calculations and Manila date fixes |
 | 7.16 | Planned | Navigation, filters and Overview drill-down parity |
 | 7.17 | Planned | Expense group management |
 | 7.18 | Planned | Expense import and export |
@@ -61,7 +61,7 @@ See the [engineering checks and commits](architecture-review.md#step-7-milestone
 
 ## Build order
 
-Steps 7.1–7.14 are complete. **Step 7.15 is next.** Show every spending category on the group dashboard and refresh the Manila date when Finance stays open overnight. Phase 3 remains open through Step 7.20, which verifies the workflows and fixes from the [December 14 parity review](architecture-review.md#phase-3-parity-review). Engineering Step 8 then introduces workspace and assistant identities before Phase 4.
+Steps 7.1–7.15 are complete. **Step 7.16 is next.** Preserve group filters across tabs and open purchase, merchant and budget details from Overview. Phase 3 remains open through Step 7.20, which verifies the workflows and fixes from the [December 14 parity review](architecture-review.md#phase-3-parity-review). Engineering Step 8 then introduces workspace and assistant identities before Phase 4.
 
 The [architecture review](architecture-review.md) records the proposed chat fixes and refactoring steps for sharing code with the Finance assistant.
 

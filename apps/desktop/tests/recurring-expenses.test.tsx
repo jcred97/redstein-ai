@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { recurringDateOnOrAfter } from '../src/finance/sampleSchedules'
 import { FinanceScreen } from '../src/screens/FinanceScreen'
@@ -17,7 +17,7 @@ function openGroup(name: string) {
 }
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   vi.setSystemTime(new Date('2026-12-13T16:01:00Z'))
 })
 
@@ -94,6 +94,29 @@ test('running twice and reopening Finance never posts a second copy or processes
   click('Expenses')
   expect(region('Expense history')).toHaveTextContent('4 matching expenses · ₱1,336.25 total')
   expect(screen.getByRole('row', { name: /Mobile plan/ })).toHaveTextContent('₱599.00')
+})
+
+test('a schedule becomes due at Manila midnight and posts only once without reopening Finance', () => {
+  vi.setSystemTime(new Date('2026-12-14T15:59:59Z'))
+  openGroup('Personal')
+  click('Edit recurring expense: Mobile plan')
+  change(dialog().getByLabelText('Start date'), '2026-12-15')
+  click('Save changes')
+  click('Run due expenses')
+  expect(region('Recurring expenses')).toHaveTextContent('No expenses due.')
+
+  act(() => { vi.advanceTimersByTime(1000) })
+  expect(region('Recurring expenses')).not.toHaveTextContent('No expenses due.')
+  click('Run due expenses')
+  expect(region('Recurring expenses')).toHaveTextContent('1 expense posted.')
+  expect(card('Mobile plan')).toHaveTextContent('Next due Jan 15, 2027')
+  click('Run due expenses')
+  expect(region('Recurring expenses')).toHaveTextContent('No expenses due.')
+  click('Expenses')
+  expect(screen.getByRole('row', { name: /Mobile plan/ })).toHaveTextContent('Dec 15, 2026')
+  click('Overview')
+  expect(region('Upcoming expenses')).toHaveTextContent('Jan 15, 2027')
+  expect(region('Spent this month')).toHaveTextContent('₱1,336.25')
 })
 
 test.each([false, true])('resuming an overdue schedule with include missed dates set to %s', includeMissed => {

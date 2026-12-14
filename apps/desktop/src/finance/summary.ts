@@ -5,7 +5,7 @@ type ScheduleRow = SampleSchedule & { groupName: string }
 type AttentionRow = ScheduleRow & { reason: 'blocked' | 'overdue' }
 type SpendingRow = { id: string; groupId: string; groupName: string; name: string; totalCentavos: number }
 
-const summaryLimit = 10
+export const summaryLimit = 10
 
 function spendingSeries(throughDay: string, expenses: SampleExpense[]) {
   const dailyCentavos = Array<number>(Number(throughDay.slice(-2))).fill(0)
@@ -37,7 +37,7 @@ function spendingBy(expenses: (SampleExpense & { groupName: string })[], field: 
   return [...rows.values()].sort((left, right) =>
     right.totalCentavos - left.totalCentavos || left.name.localeCompare(right.name) ||
     left.groupId.localeCompare(right.groupId) || left.id.localeCompare(right.id)
-  ).slice(0, summaryLimit)
+  )
 }
 
 export function lastDayOfMonth(month: string): string {

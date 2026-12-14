@@ -23,12 +23,40 @@ function saveTarget(value: string) {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-14T04:00:00Z'))
-  render(<FinanceScreen />)
 })
 
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => {
+  sessionStorage.clear()
+  vi.useRealTimers()
+})
+
+test('Overview limits spending breakdowns while the dashboard reconciles all eleven categories', () => {
+  const expenses = Array.from({ length: 11 }, (_, index) => {
+    const id = String(index + 1).padStart(2, '0')
+    return {
+      id, groupId: 'personal', date: '2026-12-01', title: 'Purchase ' + id,
+      categoryId: id, categoryName: 'Category ' + id, merchant: 'Merchant ' + id,
+      amountCentavos: 100, paymentMethod: 'Cash', paymentProvider: '',
+    }
+  })
+  sessionStorage.setItem('finance.sampleExpenses.v2', JSON.stringify({ expenses, schedules: [], paidBillIds: [] }))
+  render(<FinanceScreen />)
+  expect(region('Spending by category').getAllByRole('listitem')).toHaveLength(10)
+  expect(region('Spending by merchant').getAllByRole('listitem')).toHaveLength(10)
+
+  openGroup('Personal')
+  expect(region('Monthly budget').getByText('₱11.00')).toBeVisible()
+  const categories = region('Spending by category').getAllByRole('listitem')
+  expect(categories).toHaveLength(11)
+  for (const row of categories) expect(row).toHaveTextContent('₱1.00')
+  fireEvent.click(within(categories[10]).getByRole('button', { name: /Category 11/ }))
+  const table = region('Expense history').getByRole('table')
+  expect(within(table).getAllByRole('row')).toHaveLength(2)
+  expect(table).toHaveTextContent('Purchase 11')
+})
 
 test('a dashboard category opens only that group’s expenses through the report cutoff', () => {
+  render(<FinanceScreen />)
   openGroup('Household')
   const categories = region('Spending by category')
   fireEvent.click(categories.getByRole('button', { name: /Groceries/ }))
@@ -40,6 +68,7 @@ test('a dashboard category opens only that group’s expenses through the report
 })
 
 test('incoming bills stay the same across report months and open the group’s Billing tab', () => {
+  render(<FinanceScreen />)
   openGroup('Personal')
   const unpaid = () => region('Incoming bills').getAllByRole('listitem').map(row => row.textContent)
   const december = unpaid()
@@ -57,6 +86,7 @@ test('incoming bills stay the same across report months and open the group’s B
 })
 
 test('a valid budget edit updates Overview and stays scoped to the group and month', () => {
+  render(<FinanceScreen />)
   openGroup('Personal')
   fireEvent.click(region('Monthly budget').getByRole('button', { name: 'Edit budget' }))
   saveTarget('0')
@@ -76,6 +106,7 @@ test('a valid budget edit updates Overview and stays scoped to the group and mon
 })
 
 test('removing a default target keeps the expenses and allows setting a new budget', () => {
+  render(<FinanceScreen />)
   openGroup('Personal')
   fireEvent.click(region('Monthly budget').getByRole('button', { name: 'Remove budget' }))
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Remove budget' }))

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import '@fontsource-variable/geist'
 import { getManilaToday, sampleGroups } from '../finance/sampleData'
 import { useSampleBudgets } from '../finance/sampleBudgets'
@@ -13,7 +13,28 @@ function validMonth(value: string) {
 }
 
 export function FinanceScreen() {
-  const today = getManilaToday()
+  const [today, setToday] = useState(getManilaToday)
+
+  useEffect(() => {
+    let timer: number
+    function refreshDate() {
+      window.clearTimeout(timer)
+      const day = getManilaToday()
+      setToday(day)
+      const nextMidnight = Date.parse(day + 'T00:00:00+08:00') + 24 * 60 * 60 * 1000
+      timer = window.setTimeout(refreshDate, nextMidnight - Date.now())
+    }
+
+    refreshDate()
+    window.addEventListener('focus', refreshDate)
+    document.addEventListener('visibilitychange', refreshDate)
+    return () => {
+      window.clearTimeout(timer)
+      window.removeEventListener('focus', refreshDate)
+      document.removeEventListener('visibilitychange', refreshDate)
+    }
+  }, [])
+
   return (
     <SampleExpensesProvider today={today}>
       <FinanceWorkspace today={today} />

@@ -1,4 +1,4 @@
-import { getSummary } from './summary'
+import { getSummary, summaryLimit } from './summary'
 import type { BudgetOverrides } from './sampleBudgets'
 import { useSampleExpenses } from './sampleExpenses'
 import { amount, date, monthLabel } from './format'
@@ -33,7 +33,7 @@ function SpendingBreakdown({ by, rows, onSelect }: BreakdownProps) {
         </p>
       ) : (
         <ul>
-          {rows.map(row => {
+          {rows.slice(0, summaryLimit).map(row => {
             const key = row.groupId + ':' + row.id
             return onSelect ? (
               <li key={key} className="category-item">
