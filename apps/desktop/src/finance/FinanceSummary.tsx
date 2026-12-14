@@ -5,11 +5,20 @@ import { amount, date, monthLabel } from './format'
 import { SpendingTrend } from './SpendingTrend'
 import './FinanceSummary.css'
 
-function ReportRow({ title, description, centavos }: { title: string; description: string; centavos: number }) {
+type ReportRowProps = {
+  title: string
+  description: string
+  centavos: number
+  onSelect: (button: HTMLButtonElement) => void
+}
+
+function ReportRow({ title, description, centavos, onSelect }: ReportRowProps) {
   return (
-    <li>
-      <div>{title}<small>{description}</small></div>
-      <strong>{amount(centavos)}</strong>
+    <li className="report-item">
+      <button type="button" onClick={event => onSelect(event.currentTarget)}>
+        <span>{title}<small>{description}</small></span>
+        <strong>{amount(centavos)}</strong>
+      </button>
     </li>
   )
 }
@@ -19,7 +28,7 @@ type Report = ReturnType<typeof getSummary>
 type BreakdownProps = {
   by: 'category' | 'merchant'
   rows: Report['categories']
-  onSelect?: (row: Report['categories'][number], button: HTMLButtonElement) => void
+  onSelect: (row: Report['categories'][number], button: HTMLButtonElement) => void
 }
 
 function SpendingBreakdown({ by, rows, onSelect }: BreakdownProps) {
@@ -33,26 +42,20 @@ function SpendingBreakdown({ by, rows, onSelect }: BreakdownProps) {
         </p>
       ) : (
         <ul>
-          {rows.slice(0, summaryLimit).map(row => {
-            const key = row.groupId + ':' + row.id
-            return onSelect ? (
-              <li key={key} className="category-item">
-                <button type="button" onClick={event => onSelect(row, event.currentTarget)}>
-                  <span>{row.name}<small>{row.groupName}</small></span>
-                  <strong>{amount(row.totalCentavos)}</strong>
-                </button>
-              </li>
-            ) : (
-              <ReportRow key={key} title={row.name} description={row.groupName} centavos={row.totalCentavos} />
-            )
-          })}
+          {rows.slice(0, summaryLimit).map(row => (
+            <ReportRow key={row.groupId + ':' + row.id} title={row.name} description={row.groupName}
+              centavos={row.totalCentavos} onSelect={button => onSelect(row, button)} />
+          ))}
         </ul>
       )}
     </section>
   )
 }
 
-function RecentExpenses({ expenses }: { expenses: Report['recentExpenses'] }) {
+function RecentExpenses({ expenses, onPurchase }: {
+  expenses: Report['recentExpenses']
+  onPurchase: SummaryProps['onPurchase']
+}) {
   return (
     <section className="finance-card" aria-labelledby="recent-heading">
       <h2 id="recent-heading">Recent expenses</h2>
@@ -60,6 +63,7 @@ function RecentExpenses({ expenses }: { expenses: Report['recentExpenses'] }) {
         <ul>
           {expenses.map(expense => (
             <ReportRow key={expense.id} title={expense.title} centavos={expense.amountCentavos}
+              onSelect={button => onPurchase(expense.groupId, expense.id, button)}
               description={[expense.groupName, expense.categoryName, expense.merchant, date(expense.date)]
                 .filter(Boolean).join(' · ')} />
           ))}
@@ -74,11 +78,16 @@ type SummaryProps = {
   month: string
   selectedIds: string[]
   overrides: BudgetOverrides
+  onPurchase: (groupId: string, expenseId: string, button: HTMLButtonElement) => void
+  onMerchant: (groupId: string, merchant: string, button: HTMLButtonElement) => void
+  onBudget: (groupId: string, button: HTMLButtonElement) => void
   onCategory: (groupId: string, categoryId: string, button: HTMLButtonElement) => void
   onSchedule: (groupId: string, scheduleId: string, button: HTMLButtonElement) => void
 }
 
-export function FinanceSummary({ today, month, selectedIds, overrides, onCategory, onSchedule }: SummaryProps) {
+export function FinanceSummary({
+  today, month, selectedIds, overrides, onCategory, onSchedule, onPurchase, onMerchant, onBudget,
+}: SummaryProps) {
   const { expenses, schedules } = useSampleExpenses()
   const report = getSummary(today, month, selectedIds, overrides, expenses, schedules)
   const { comparison, budget, groups, upcoming, attention } = report
@@ -87,12 +96,9 @@ export function FinanceSummary({ today, month, selectedIds, overrides, onCategor
 
   function scheduleRow(item: Report['upcoming'][number], action?: string) {
     return (
-      <li key={item.id} className="schedule-item">
-        <button type="button" onClick={event => onSchedule(item.groupId, item.id, event.currentTarget)}>
-          <span>{item.title}<small>{[item.groupName, action, date(item.nextDueDate)].filter(Boolean).join(' · ')}</small></span>
-          <strong>{amount(item.amountCentavos)}</strong>
-        </button>
-      </li>
+      <ReportRow key={item.id} title={item.title} centavos={item.amountCentavos}
+        description={[item.groupName, action, date(item.nextDueDate)].filter(Boolean).join(' · ')}
+        onSelect={button => onSchedule(item.groupId, item.id, button)} />
     )
   }
 
@@ -131,6 +137,7 @@ export function FinanceSummary({ today, month, selectedIds, overrides, onCategor
             <ul>
               {groups.map(group => (
                 <ReportRow key={group.id} title={group.name} centavos={group.totalCentavos}
+                  onSelect={button => onBudget(group.id, button)}
                   description={group.budgetCentavos === null ? 'No target' : 'Target ' + amount(group.budgetCentavos)} />
               ))}
             </ul>
@@ -161,12 +168,13 @@ export function FinanceSummary({ today, month, selectedIds, overrides, onCategor
       <div className="finance-breakdowns">
         <div>
           <SpendingTrend dashboard={report} />
-          <RecentExpenses expenses={report.recentExpenses} />
+          <RecentExpenses expenses={report.recentExpenses} onPurchase={onPurchase} />
         </div>
         <div>
           <SpendingBreakdown by="category" rows={report.categories}
             onSelect={(row, button) => onCategory(row.groupId, row.id, button)} />
-          <SpendingBreakdown by="merchant" rows={report.merchants} />
+          <SpendingBreakdown by="merchant" rows={report.merchants}
+            onSelect={(row, button) => onMerchant(row.groupId, row.name, button)} />
         </div>
       </div>
     </>

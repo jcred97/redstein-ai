@@ -7,6 +7,8 @@ import './ExpenseHistory.css'
 export type ExpenseAction = (mode: 'edit' | 'delete', expense: SampleExpense) => void
 
 type HistoryProps = {
+  grouped: boolean
+  onGroupedChange: (value: boolean) => void
   empty: string
   expenses: SampleExpense[]
   onAction?: ExpenseAction
@@ -150,13 +152,12 @@ function GroupedExpenses({ expenses, visible, period, onAction }: Rows & { visib
   )
 }
 
-function HistoryResults({ history, grouped, onPage }: {
+function HistoryResults({ history, onPage }: {
   history: HistoryProps
-  grouped: boolean
   onPage: () => void
 }) {
   const [requestedPage, setPage] = useState(1)
-  const { expenses, empty, onAction } = history
+  const { expenses, empty, onAction, grouped } = history
   const pages = Math.ceil(expenses.length / pageSize)
   const page = Math.min(requestedPage, pages || 1)
   if (page !== requestedPage) setPage(page)
@@ -187,18 +188,18 @@ function HistoryResults({ history, grouped, onPage }: {
 }
 
 export function ExpenseHistory(history: HistoryProps) {
-  const [grouped, setGrouped] = useState(false)
+  const { grouped, onGroupedChange } = history
   const heading = useRef<HTMLHeadingElement>(null)
   return (
     <section aria-label="Expense history">
       <div className="expense-heading">
         <h2 ref={heading} tabIndex={-1}>Expenses</h2>
         <div role="group" aria-label="Expense history view">
-          <button type="button" aria-pressed={!grouped} onClick={() => setGrouped(false)}>Table</button>
-          <button type="button" aria-pressed={grouped} onClick={() => setGrouped(true)}>Grouped by day</button>
+          <button type="button" aria-pressed={!grouped} onClick={() => onGroupedChange(false)}>Table</button>
+          <button type="button" aria-pressed={grouped} onClick={() => onGroupedChange(true)}>Grouped by day</button>
         </div>
       </div>
-      <HistoryResults key={history.filterKey} history={history} grouped={grouped} onPage={() => {
+      <HistoryResults key={history.filterKey} history={history} onPage={() => {
         heading.current?.focus({ preventScroll: true })
         heading.current?.scrollIntoView?.({ block: 'start' })
       }} />

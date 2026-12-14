@@ -52,9 +52,9 @@ function FinanceWorkspace({ today }: { today: string }) {
   const screen = useRef<HTMLElement>(null)
   const origin = useRef<{ button: HTMLButtonElement; scrollTop: number } | null>(null)
 
-  function openExpenses(groupId: string, button: HTMLButtonElement, categoryId?: string) {
+  function openFromOverview(button: HTMLButtonElement, destination: Omit<GroupView, 'month' | 'fromReport'>) {
     origin.current = { button, scrollTop: button.closest('.workspace')?.scrollTop ?? 0 }
-    setView({ groupId, tab: 'Expenses', month, categoryId, fromReport: true })
+    setView({ ...destination, month, fromReport: true })
   }
 
   useLayoutEffect(() => {
@@ -141,16 +141,18 @@ function FinanceWorkspace({ today }: { today: string }) {
               Included groups
               <ul>{included.map(group => (
                 <li key={group.id}>
-                  <button onClick={event => openExpenses(group.id, event.currentTarget)}>{group.name}</button>
+                  <button onClick={event => openFromOverview(event.currentTarget, { groupId: group.id, tab: 'Expenses' })}>
+                    {group.name}
+                  </button>
                 </li>
               ))}</ul>
             </section>
             <FinanceSummary today={today} month={month} selectedIds={selectedIds} overrides={budgets.overrides}
-              onSchedule={(groupId, scheduleId, button) => {
-                origin.current = { button, scrollTop: button.closest('.workspace')?.scrollTop ?? 0 }
-                setView({ groupId, tab: 'Recurring', month, scheduleId, fromReport: true })
-              }}
-              onCategory={(groupId, categoryId, button) => openExpenses(groupId, button, categoryId)} />
+              onSchedule={(groupId, scheduleId, button) => openFromOverview(button, { groupId, tab: 'Recurring', scheduleId })}
+              onCategory={(groupId, categoryId, button) => openFromOverview(button, { groupId, tab: 'Expenses', categoryId })}
+              onPurchase={(groupId, expenseId, button) => openFromOverview(button, { groupId, tab: 'Expenses', expenseId })}
+              onMerchant={(groupId, merchant, button) => openFromOverview(button, { groupId, tab: 'Expenses', merchant })}
+              onBudget={(groupId, button) => openFromOverview(button, { groupId, tab: 'Dashboard' })} />
           </>
         )}
       </div>

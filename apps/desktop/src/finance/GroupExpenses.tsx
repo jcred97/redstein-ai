@@ -46,25 +46,33 @@ function DateField({ name, value, onChange }: {
   )
 }
 
+function defaultFilters(month: string) {
+  return { month, day: '', through: '', category: '', merchant: '', method: '', provider: '', search: '' }
+}
+
+export type ExpenseFilters = ReturnType<typeof defaultFilters>
+
 type Props = {
   view: GroupView
   today: string
   categories: Map<string, string>
+  grouped: boolean
+  onGroupedChange: (value: boolean) => void
+  setFilters: (filters: ExpenseFilters) => void
   onAction: ExpenseAction
 }
 
-export function GroupExpenses({ view, today, categories, onAction }: Props) {
+export function GroupExpenses({ view, today, categories, grouped, onGroupedChange, setFilters, onAction }: Props) {
   const { expenses: allExpenses, assignedBankNames } = useSampleExpenses()
   const records = allExpenses.filter(row => row.groupId === view.groupId)
   const currentMonth = today.slice(0, 7)
-  const defaults = { month: currentMonth, day: '', through: '', category: '', method: '', provider: '', search: '' }
-  const [customFilters, setFilters] = useState<typeof defaults>()
-  const linkedId = customFilters ? undefined : view.expenseId
+  const defaults = defaultFilters(currentMonth)
+  const linkedId = view.expenseId
   const purchase = linkedId && records.find(row => row.id === linkedId)
-  const filters = customFilters ?? (purchase ? {
+  const filters = view.filters ?? (purchase ? {
+    ...defaults,
     month: purchase.date.slice(0, 7),
     day: purchase.date,
-    through: '',
     category: purchase.categoryId,
     method: purchase.paymentMethod,
     provider: purchase.paymentProvider ? providerKey(purchase) : '',
@@ -74,8 +82,9 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
     month: view.month,
     through: view.fromReport && view.month === currentMonth && offsetDay(today, 1).startsWith(currentMonth) ? today : '',
     category: view.categoryId ?? '',
+    merchant: view.merchant ?? '',
   })
-  const { month, day, through, category, method, provider, search } = filters
+  const { month, day, through, category, merchant, method, provider, search } = filters
   const [typedSearch, setDraft] = useState<string>()
   const draft = typedSearch ?? search
   const [composing, setComposing] = useState(false)
@@ -86,21 +95,23 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
       setFilters({ ...filters, search: draft.trim() })
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [draft, composing, filters, search])
+  }, [draft, composing, filters, search, setFilters])
 
   const banks = assignedBankNames(view.groupId)
   const providers = historyProviders(records, banks, method)
   const query = search.toLowerCase()
+  const merchantKey = merchant.trim().toLowerCase()
   const expenses = records.filter(row =>
     (!linkedId || row.id === linkedId) &&
     row.date.startsWith(day || month) && (!through || row.date <= through) &&
     (!category || row.categoryId === category) &&
+    (!merchantKey || row.merchant.trim().toLowerCase() === merchantKey) &&
     (!method || row.paymentMethod === method) &&
     (!provider || providerKey(row) === provider) &&
     (row.title.toLowerCase().includes(query) || row.merchant.toLowerCase().includes(query))
   ).sort(newestExpenseFirst)
 
-  const filtered = linkedId || month !== currentMonth || day || through || category || method || provider || search
+  const filtered = linkedId || month !== currentMonth || day || through || category || merchant || method || provider || search
   const empty = !records.length ? 'No expenses yet' :
     filtered ? 'No expenses match these filters' : 'No expenses this month'
 
@@ -121,6 +132,7 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
           Category
           <select value={category} onChange={event => setFilters({ ...filters, category: event.target.value })}>
             <option value="">All Categories</option>
+            {category && !categories.has(category) && <option value={category} disabled>Category unavailable</option>}
             {[...categories].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) =>
               <option key={id} value={id}>{name}</option>)}
           </select>
@@ -151,6 +163,12 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
         </label>
         <div>
           {through && <span>Through {date(through)}</span>}
+          {merchant && (
+            <button type="button" aria-label={'Remove merchant filter: ' + merchant}
+              onClick={() => setFilters({ ...filters, merchant: '' })}>
+              Merchant: {merchant} ×
+            </button>
+          )}
           <button type="button" onClick={() => {
             setDraft(search)
             setFilters({ ...filters, day: '', through: '', month: day || through ? month : month ? '' : currentMonth })
@@ -162,6 +180,7 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
         </div>
       </form>
       <ExpenseHistory expenses={expenses} empty={empty} month={month} day={day} through={through}
+        grouped={grouped} onGroupedChange={onGroupedChange}
         filterKey={JSON.stringify(filters)} onAction={onAction} />
     </div>
   )

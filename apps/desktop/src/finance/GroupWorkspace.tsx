@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { GroupExpenses } from './GroupExpenses'
+import { GroupExpenses, type ExpenseFilters } from './GroupExpenses'
 import { GroupDashboard } from './GroupDashboard'
 import { GroupCategories, NewCategoryButton } from './GroupCategories'
 import { PaymentProviders } from './PaymentProviders'
@@ -18,6 +18,8 @@ export type GroupView = {
   tab: Tab
   month: string
   categoryId?: string
+  merchant?: string
+  filters?: ExpenseFilters
   expenseId?: string
   payLater?: boolean
   scheduleId?: string
@@ -34,6 +36,7 @@ type Props = {
 
 export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Props) {
   const [view, setView] = useState(initial)
+  const [grouped, setGrouped] = useState(false)
   const { groupId, tab, month } = view
   const { categoriesFor, providersFor, saveExpense, deleteExpense } = useSampleExpenses()
   const categories = categoriesFor(groupId)
@@ -46,11 +49,12 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
   }, [groupId, tab])
 
   function selectTab(next: Tab) {
-    setView({ groupId, tab: next, month })
+    setView({ ...view, tab: next, scheduleId: undefined, payLater: undefined })
   }
 
   function switchGroup(id: string) {
     if (!id) return onGroups()
+    setGrouped(false)
     setView({ groupId: id, tab, month: tab === 'Dashboard' ? month : today.slice(0, 7) })
   }
 
@@ -84,15 +88,17 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
       </nav>
       {tab === 'Dashboard' ? (
         <GroupDashboard groupId={groupId} today={today} month={month} budgets={budgets}
-          onMonthChange={value => setView({ ...view, month: value })}
+          onMonthChange={value => setView({ groupId, tab, month: value })}
           onExpenses={categoryId => setView({ groupId, month, tab: 'Expenses', categoryId, fromReport: true })}
           onBilling={() => selectTab('Billing')} />
       ) : tab === 'Expenses' ? (
         <GroupExpenses key={groupId} view={view} today={today} categories={categories}
+          grouped={grouped} onGroupedChange={setGrouped}
+          setFilters={filters => setView({ groupId, tab, month: filters.month || month, filters })}
           onAction={(mode, expense) => setEditor({ mode, expense })} />
       ) : tab === 'Billing' ? (
         <BillingTab key={groupId} groupId={groupId} today={today}
-          onExpense={expense => setView({ groupId, month, tab: 'Expenses', expenseId: expense.id })}
+          onExpense={expense => setView({ groupId, month: expense.date.slice(0, 7), tab: 'Expenses', expenseId: expense.id })}
           onPayLater={() => setView({ groupId, month, tab: 'Payment Provider', payLater: true })}
           onPurchase={expense => setEditor({ mode: expense ? 'edit' : 'create', expense })} />
       ) : tab === 'Categories' ? (

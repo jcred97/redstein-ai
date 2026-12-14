@@ -1,10 +1,55 @@
+import { useState, type ComponentProps } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import { ExpenseHistory } from '../src/finance/ExpenseHistory'
 import { getSampleExpenses } from '../src/finance/sampleData'
+import { FinanceScreen } from '../src/screens/FinanceScreen'
 
 const sample = getSampleExpenses('2026-12-14')[0]
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
+
+function History(props: Omit<ComponentProps<typeof ExpenseHistory>, 'grouped' | 'onGroupedChange'>) {
+  const [grouped, setGrouped] = useState(false)
+  return <ExpenseHistory {...props} grouped={grouped} onGroupedChange={setGrouped} />
+}
+
+afterEach(() => { vi.useRealTimers() })
+
+test('group tabs preserve the expense view and use the selected month independently of Overview', () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-14T04:00:00Z'))
+  render(<FinanceScreen />)
+  click('Expense Groups')
+  click('Personal')
+  click('Expenses')
+  const filters = () => within(screen.getByRole('form', { name: 'Expense history filters' }))
+  fireEvent.change(filters().getByLabelText('Month'), { target: { value: '2026-11' } })
+  fireEvent.change(filters().getByLabelText('Category'), { target: { value: 'transport' } })
+  click('Grouped by day')
+  click('Categories')
+  click('Expenses')
+  expect(screen.getByRole('button', { name: 'Grouped by day' })).toHaveAttribute('aria-pressed', 'true')
+  expect(filters().getByLabelText('Month')).toHaveValue('2026-11')
+  expect(filters().getByLabelText('Category')).toHaveDisplayValue('Transport')
+  expect(screen.getByText('Total spent').closest('.expense-period')).toHaveTextContent('₱215.00')
+  click('Dashboard')
+  const dashboardMonth = () => screen.getByRole('navigation', { name: 'Dashboard month' })
+  expect(dashboardMonth()).toHaveTextContent('November 2026')
+  click('Expenses')
+  click('All months')
+  click('Dashboard')
+  expect(dashboardMonth()).toHaveTextContent('November 2026')
+  click('Next month')
+  click('Expenses')
+  expect(filters().getByLabelText('Month')).toHaveValue('2026-12')
+  expect(filters().getByLabelText('Category')).toHaveDisplayValue('All Categories')
+  expect(screen.getByRole('button', { name: 'Grouped by day' })).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.change(filters().getByLabelText(/^Day/), { target: { value: '2026-11-01' } })
+  click('Dashboard')
+  expect(dashboardMonth()).toHaveTextContent('November 2026')
+  click('Overview')
+  expect(screen.getByLabelText('Month')).toHaveValue('2026-12')
+})
 
 test.each([
   ['2026-12', '', '', 'Dec 1, 2026 – Dec 31, 2026'],
@@ -14,7 +59,7 @@ test.each([
   ['', '', '', 'All months'],
 ])('grouped history shows the selected period %s %s %s', (month, day, through, period) => {
   const expense = { ...sample, date: day || (month ? month + '-01' : sample.date), amountCentavos: 12345 }
-  render(<ExpenseHistory expenses={[expense]} empty="" month={month} day={day} through={through} />)
+  render(<History expenses={[expense]} empty="" month={month} day={day} through={through} />)
   click('Grouped by day')
 
   const summary = screen.getByText('Total spent').closest('.expense-period')
@@ -28,12 +73,12 @@ test.each([
 test('removing the only expense on the last page returns to the remaining rows', () => {
   const expenses = Array.from({ length: 26 }, (_, index) => ({ ...sample, id: String(index) }))
   const props = { expenses, empty: '', month: '2026-12', day: '', through: '' }
-  const { rerender } = render(<ExpenseHistory {...props} />)
+  const { rerender } = render(<History {...props} />)
   click('Next')
-  rerender(<ExpenseHistory {...props} expenses={expenses.slice(0, 25)} />)
+  rerender(<History {...props} expenses={expenses.slice(0, 25)} />)
   expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(25)
   expect(screen.queryByText(/Page 2 of/)).toBeNull()
-  rerender(<ExpenseHistory {...props} />)
+  rerender(<History {...props} />)
   expect(screen.getByText('Page 1 of 2')).toBeVisible()
 })
 
@@ -42,7 +87,7 @@ test('table and grouped history keep the same page and full daily totals across 
     ...sample, id: String(index + 1), title: 'Purchase ' + (index + 1), amountCentavos: 1250,
   }))
   const props = { expenses, empty: '', month: '2026-12', day: '', through: '' }
-  const { rerender } = render(<ExpenseHistory {...props} />)
+  const { rerender } = render(<History {...props} />)
   expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled()
   expect(screen.getByRole('table').querySelectorAll('tbody tr')).toHaveLength(25)
   expect(screen.queryByText('Purchase 26')).toBeNull()
@@ -70,6 +115,6 @@ test('table and grouped history keep the same page and full daily totals across 
   click('Table')
   expect(screen.getByText('Page 2 of 2')).toBeVisible()
   expect(screen.getByText('Purchase 26')).toBeVisible()
-  rerender(<ExpenseHistory {...props} filterKey="groceries" />)
+  rerender(<History {...props} filterKey="groceries" />)
   expect(screen.getByText('Page 1 of 2')).toBeVisible()
 })
