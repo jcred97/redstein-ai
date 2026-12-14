@@ -6,31 +6,20 @@ import { PaymentProviders } from './PaymentProviders'
 import { IncomingBills } from './IncomingBills'
 import type { useSampleBudgets } from './sampleBudgets'
 import { GroupSwitcher } from './GroupSwitcher'
-import { amount, date } from './format'
+import { NewRecurringButton, RecurringExpenses } from './RecurringExpenses'
 import { ExpenseEditor } from './ExpenseEditor'
 import { useSampleExpenses } from './sampleExpenses'
-import { getSampleSchedules, type SampleExpense } from './sampleData'
+import type { SampleExpense } from './sampleData'
 
 const tabs = ['Dashboard', 'Expenses', 'Recurring', 'Billing', 'Categories', 'Payment Provider'] as const
 type Tab = typeof tabs[number]
-export type GroupView = { groupId: string; tab: Tab; month: string; categoryId?: string; fromReport?: boolean }
-
-function RecurringExpenses({ groupId, today }: { groupId: string; today: string }) {
-  const schedules = getSampleSchedules(today).filter(row => row.groupId === groupId)
-    .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))
-  return (
-    <section className="finance-card" aria-label="Recurring">
-      <h2>Recurring</h2>
-      {schedules.length ? (
-        <ul>{schedules.map(row => (
-          <li key={row.id}>
-            <div>{row.title}<small>{row.blocked ? 'Needs attention' : row.nextDueDate < today ? 'Overdue' : 'Next due'} · {date(row.nextDueDate)}</small></div>
-            <strong>{amount(row.amountCentavos)}</strong>
-          </li>
-        ))}</ul>
-      ) : <p>No recurring expenses yet</p>}
-    </section>
-  )
+export type GroupView = {
+  groupId: string
+  tab: Tab
+  month: string
+  categoryId?: string
+  scheduleId?: string
+  fromReport?: boolean
 }
 
 type Props = {
@@ -71,7 +60,10 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
       <header>
         <GroupSwitcher groupId={groupId} onChange={switchGroup} />
         <span>Sample data</span>
-        {tab === 'Categories' && <NewCategoryButton key={groupId} groupId={groupId} />}
+        {(tab === 'Categories' || (tab === 'Recurring' && !categories.size)) &&
+          <NewCategoryButton key={groupId} groupId={groupId} />}
+        {tab === 'Recurring' && categories.size > 0 &&
+          <NewRecurringButton key={groupId} groupId={groupId} today={today} />}
         {(tab === 'Dashboard' || tab === 'Expenses') && (
           <div className="new-expense">
             <button disabled={!categories.size} onClick={() => setEditor({ mode: 'create' })}>+ New Expense</button>
@@ -103,7 +95,8 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
       ) : tab === 'Payment Provider' ? (
         <PaymentProviders groupId={groupId} />
       ) : (
-        <RecurringExpenses groupId={groupId} today={today} />
+        <RecurringExpenses key={groupId} groupId={groupId} today={today} scheduleId={view.scheduleId}
+          onCategories={() => selectTab('Categories')} />
       )}
     </div>
   )

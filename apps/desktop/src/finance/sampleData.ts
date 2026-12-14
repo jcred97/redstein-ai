@@ -38,6 +38,7 @@ export type SampleExpense = {
   amountCentavos: number
   paymentMethod: typeof paymentMethods[number] | ''
   paymentProvider: string
+  recurringExpenseId?: string
   spayLaterDueDay?: number
   spayLaterMonths?: number
   spayLaterCompletedOn?: string
@@ -93,12 +94,39 @@ export function getSampleBudgets(today: string) {
   ]
 }
 
-export function getSampleSchedules(today: string) {
+export const frequencies = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'] as const
+
+export type ScheduleDraft = Pick<SampleExpense,
+  'groupId' | 'categoryId' | 'title' | 'amountCentavos' | 'paymentMethod' | 'paymentProvider'
+> & {
+  frequency: typeof frequencies[number]
+  startDate: string
+  endDate: string | null
+}
+
+export type SampleSchedule = ScheduleDraft & {
+  id: string
+  nextDueDate: string
+  status: 'ACTIVE' | 'PAUSED' | 'NEEDS_ATTENTION'
+  lastPosted?: string
+}
+
+export function getSampleSchedules(today: string): SampleSchedule[] {
+  function monthly(id: string, groupId: string, title: string, amountCentavos: number, offset: number): SampleSchedule {
+    const startDate = offsetDay(today, offset)
+    return {
+      id, groupId, title, amountCentavos, startDate, nextDueDate: startDate, endDate: null,
+      categoryId: 'utilities', frequency: 'MONTHLY', status: 'ACTIVE', paymentMethod: '', paymentProvider: '',
+    }
+  }
   return [
-    { id: 'mobile', groupId: 'personal', categoryId: 'utilities', title: 'Mobile plan', amountCentavos: 59900, nextDueDate: today, blocked: false },
-    { id: 'internet', groupId: 'household', categoryId: 'utilities', title: 'Internet', amountCentavos: 129900, nextDueDate: offsetDay(today, 3), blocked: false },
-    { id: 'water', groupId: 'household', categoryId: 'utilities', title: 'Water bill', amountCentavos: 34500, nextDueDate: offsetDay(today, -2), blocked: false },
-    { id: 'insurance', groupId: 'household', categoryId: 'insurance', title: 'Home insurance', amountCentavos: 87500, nextDueDate: offsetDay(today, -1), blocked: true },
+    monthly('mobile', 'personal', 'Mobile plan', 59900, 0),
+    monthly('internet', 'household', 'Internet', 129900, 3),
+    monthly('water', 'household', 'Water bill', 34500, -2),
+    {
+      ...monthly('insurance', 'household', 'Home insurance', 87500, -1),
+      categoryId: 'insurance', status: 'NEEDS_ATTENTION', paymentMethod: 'Debit card', paymentProvider: 'BDO',
+    },
   ]
 }
 

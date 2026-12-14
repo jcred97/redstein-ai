@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { amount, date } from './format'
+import { amount, date, parseAmount } from './format'
 import { paymentMethods, type SampleExpense } from './sampleData'
 import './ExpenseEditor.css'
 
@@ -13,16 +13,6 @@ type Props = {
   onSave: (row: SampleExpense) => void
   onDelete: (id: string) => void
   onClose: () => void
-}
-
-function parseAmount(input: string) {
-  const value = input.trim()
-  if (!/^\d+(\.\d{1,2})?$/.test(value)) return 'Enter a positive peso amount with at most two decimal places.'
-  const [pesos, fraction = ''] = value.split('.')
-  const cents = Number(pesos) * 100 + Number(fraction.padEnd(2, '0'))
-  if (cents === 0) return 'Amount must be greater than zero.'
-  if (cents > 2_147_483_647) return 'Amount must not exceed ₱21,474,836.47.'
-  return cents
 }
 
 function firstPayment(completion: string, dueDay: number, months: number, cents: number | string) {

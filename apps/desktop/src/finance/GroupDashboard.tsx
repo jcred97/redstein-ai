@@ -26,8 +26,8 @@ function adjacentMonth(month: string, offset: number) {
 }
 
 export function GroupDashboard({ groupId, month, today, budgets, onMonthChange, onExpenses, onBilling }: GroupDashboardProps) {
-  const { expenses } = useSampleExpenses()
-  const report = getSummary(today, month, [groupId], budgets.overrides, expenses)
+  const { expenses, schedules } = useSampleExpenses()
+  const report = getSummary(today, month, [groupId], budgets.overrides, expenses, schedules)
   const label = monthLabel.format(new Date(`${month}-01T00:00:00Z`))
   const previous = adjacentMonth(month, -1)
   const next = adjacentMonth(month, 1)

@@ -40,7 +40,8 @@ function FinanceWorkspace({ today }: { today: string }) {
     const workspace = screen.current?.closest('.workspace')
     if (workspace) workspace.scrollTop = view === 'overview' ? origin.current?.scrollTop ?? 0 : 0
     if (view === 'overview' && origin.current) {
-      origin.current.button.focus({ preventScroll: true })
+      const target = origin.current.button.isConnected ? origin.current.button : screen.current?.querySelector('button')
+      target?.focus({ preventScroll: true })
       origin.current = null
     }
   }, [view])
@@ -66,7 +67,7 @@ function FinanceWorkspace({ today }: { today: string }) {
         setView({ groupId, tab: 'Dashboard', month: currentMonth })} />}
       {typeof view === 'object' && (
         <GroupWorkspace initial={view} today={today} budgets={budgets} onGroups={showGroups}
-          onBack={view.tab === 'Expenses' ? () => setView('overview') : undefined} />
+          onBack={view.fromReport ? () => setView('overview') : undefined} />
       )}
       <div className="finance-frame" hidden={view !== 'overview'}>
         <header>
@@ -124,6 +125,10 @@ function FinanceWorkspace({ today }: { today: string }) {
               ))}</ul>
             </section>
             <FinanceSummary today={today} month={month} selectedIds={selectedIds} overrides={budgets.overrides}
+              onSchedule={(groupId, scheduleId, button) => {
+                origin.current = { button, scrollTop: button.closest('.workspace')?.scrollTop ?? 0 }
+                setView({ groupId, tab: 'Recurring', month, scheduleId, fromReport: true })
+              }}
               onCategory={(groupId, categoryId, button) => openExpenses(groupId, button, categoryId)} />
           </>
         )}

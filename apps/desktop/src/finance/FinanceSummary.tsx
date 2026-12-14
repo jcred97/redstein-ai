@@ -75,14 +75,26 @@ type SummaryProps = {
   selectedIds: string[]
   overrides: BudgetOverrides
   onCategory: (groupId: string, categoryId: string, button: HTMLButtonElement) => void
+  onSchedule: (groupId: string, scheduleId: string, button: HTMLButtonElement) => void
 }
 
-export function FinanceSummary({ today, month, selectedIds, overrides, onCategory }: SummaryProps) {
-  const { expenses } = useSampleExpenses()
-  const report = getSummary(today, month, selectedIds, overrides, expenses)
+export function FinanceSummary({ today, month, selectedIds, overrides, onCategory, onSchedule }: SummaryProps) {
+  const { expenses, schedules } = useSampleExpenses()
+  const report = getSummary(today, month, selectedIds, overrides, expenses, schedules)
   const { comparison, budget, groups, upcoming, attention } = report
   const title = month === today.slice(0, 7) ? 'Spent this month' : 'Spent in ' + monthLabel.format(new Date(month + '-01'))
   const percent = budget.targetCentavos > 0 ? Math.min(100, 100 * budget.spentCentavos / budget.targetCentavos) : 0
+
+  function scheduleRow(item: Report['upcoming'][number], action?: string) {
+    return (
+      <li key={item.id} className="schedule-item">
+        <button type="button" onClick={event => onSchedule(item.groupId, item.id, event.currentTarget)}>
+          <span>{item.title}<small>{[item.groupName, action, date(item.nextDueDate)].filter(Boolean).join(' · ')}</small></span>
+          <strong>{amount(item.amountCentavos)}</strong>
+        </button>
+      </li>
+    )
+  }
 
   return (
     <>
@@ -129,12 +141,7 @@ export function FinanceSummary({ today, month, selectedIds, overrides, onCategor
           <h2 id="upcoming-heading">Upcoming expenses</h2>
           <p>Scheduled from {date(today)}.</p>
           {upcoming.length === 0 ? <p className="no-schedule">No upcoming recurring expenses.</p> : (
-            <ul>
-              {upcoming.map(item => (
-                <ReportRow key={item.id} title={item.title} centavos={item.amountCentavos}
-                  description={item.groupName + ' · ' + date(item.nextDueDate)} />
-              ))}
-            </ul>
+            <ul>{upcoming.map(item => scheduleRow(item))}</ul>
           )}
         </section>
       </div>
@@ -145,10 +152,7 @@ export function FinanceSummary({ today, month, selectedIds, overrides, onCategor
           <ul>
             {attention.map(item => {
               const action = item.reason === 'blocked' ? 'Check bank and payment settings, then resume' : 'Run due expenses'
-              return (
-                <ReportRow key={item.id} title={item.title} centavos={item.amountCentavos}
-                  description={[item.groupName, action, date(item.nextDueDate)].join(' · ')} />
-              )
+              return scheduleRow(item, action)
             })}
           </ul>
         </section>

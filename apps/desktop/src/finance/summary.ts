@@ -1,7 +1,7 @@
-import { getSampleBudgets, getSampleSchedules, newestExpenseFirst, offsetDay, sampleGroups, type SampleExpense } from './sampleData'
+import { getSampleBudgets, newestExpenseFirst, offsetDay, sampleGroups, type SampleExpense, type SampleSchedule } from './sampleData'
 import type { BudgetOverrides } from './sampleBudgets'
 
-type ScheduleRow = { id: string; title: string; groupName: string; nextDueDate: string; amountCentavos: number }
+type ScheduleRow = SampleSchedule & { groupName: string }
 type AttentionRow = ScheduleRow & { reason: 'blocked' | 'overdue' }
 type SpendingRow = { id: string; groupId: string; groupName: string; name: string; totalCentavos: number }
 
@@ -52,6 +52,7 @@ function sumExpenses(expenses: { amountCentavos: number }[]): number {
 
 export function getSummary(
   today: string, month: string, selectedIds: string[], overrides: BudgetOverrides, sampleExpenses: SampleExpense[],
+  schedules: SampleSchedule[],
 ) {
   const currentMonth = today.slice(0, 7)
   const monthEnd = lastDayOfMonth(month)
@@ -96,9 +97,11 @@ export function getSummary(
 
   const upcoming: ScheduleRow[] = []
   const attention: AttentionRow[] = []
-  for (const { groupId, blocked, ...schedule } of getSampleSchedules(today)) {
-    const group = groups.find(group => group.id === groupId)
+  for (const schedule of schedules) {
+    if (schedule.status === 'PAUSED' || (schedule.endDate && schedule.nextDueDate > schedule.endDate)) continue
+    const group = groups.find(group => group.id === schedule.groupId)
     if (!group) continue
+    const blocked = schedule.status === 'NEEDS_ATTENTION'
     const row = { ...schedule, groupName: group.name }
     if (blocked || row.nextDueDate < today) {
       attention.push({ ...row, reason: blocked ? 'blocked' : 'overdue' })
@@ -116,6 +119,6 @@ export function getSummary(
     merchants: spendingBy(periodExpenses, 'merchant'),
     periodExpenses,
     recentExpenses: periodExpenses.slice(0, summaryLimit),
-    comparison, groups, budget, upcoming, attention,
+    comparison, groups, budget, upcoming: upcoming.slice(0, summaryLimit), attention: attention.slice(0, summaryLimit),
   }
 }

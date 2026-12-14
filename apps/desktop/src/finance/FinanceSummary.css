@@ -78,7 +78,7 @@
 .finance-card summary:hover { color: white; }
 .finance-card summary:focus-visible { outline: 2px solid #e1a0a2; outline-offset: 2px; }
 
-.finance-card li, .category-item button {
+.finance-card li, :is(.category-item, .schedule-item) button {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -88,8 +88,8 @@
   font-weight: 500;
 }
 
-.finance-card .category-item { padding: 0; }
-.category-item button {
+.finance-card :is(.category-item, .schedule-item) { padding: 0; }
+:is(.category-item, .schedule-item) button {
   width: 100%;
   border: 0;
   border-radius: 8px;
@@ -99,8 +99,9 @@
   text-align: left;
   cursor: pointer;
 }
-.category-item button:hover { background: #19191980; }
-.category-item button:focus-visible { outline-color: #e1a0a2; }
+:is(.category-item, .schedule-item) button:hover { background: #19191980; }
+:is(.category-item, .schedule-item) button:focus-visible { outline-color: #e1a0a2; }
+.schedule-item button > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 .finance-card li + li { border-top: 1px solid #333; }
 .finance-card li div { flex: 1; min-width: 0; }

@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 and 7.1–7.11 are complete. Step 7.12 is in review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
+Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 and 7.1–7.12 are complete. Step 7.13 is in review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -90,8 +90,8 @@ These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Run the
 | 7.9 | Complete | `41875d0` | **Grouped expense summaries and pagination.** Switch between table and daily groups. Check daily totals across a page boundary. |
 | 7.10 | Complete | `6a58dfa` | **Create, edit and delete sample expenses.** Verify validation and cancellation. Check that each change updates history, Dashboard and Overview once. |
 | 7.11 | Complete | `d24d38c` | **Categories and monthly budgets.** Create a category, use it for an expense and rename it. Verify unchanged monthly totals and targets. Only categories without expenses or recurring schedules can be deleted. |
-| 7.12 | In review | — | **Payment Provider.** Configure bank methods and Pay Later products per group. Switch groups and reopen Finance in the same session. Verify that disabled providers remain searchable in history and existing expenses retain their recorded provider when edited. |
-| 7.13 | Planned | — | **Recurring expenses.** Create, edit, pause, resume and delete schedules. Run due entries without duplicates. |
+| 7.12 | Complete | `af9067c` | **Payment Provider.** Configure bank methods and Pay Later products per group. Switch groups and reopen Finance in the same session. Verify that disabled providers remain searchable in history and existing expenses retain their recorded provider when edited. |
+| 7.13 | In review | — | **Recurring expenses.** Create, edit, pause, resume and delete schedules. Run due entries twice, reopen Finance and check totals. Verify missed dates, short months, end dates and unavailable banks. Deleting a schedule preserves posted expenses. |
 | 7.14 | Planned | — | **Billing.** Inspect bill details and mark bills paid or unpaid. Check that incoming bills update. |
 
 For Step 7.10, use one set of sample expenses for history and reports. Edit an amount and verify the difference in both views. Cancel deletion first, then confirm it and check that the original totals return. Keep saved SQLite records untouched.

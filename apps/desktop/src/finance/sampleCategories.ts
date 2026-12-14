@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { getSampleSchedules, sampleCategories, sampleGroups, type SampleCategory, type SampleExpense } from './sampleData'
+import { sampleCategories, sampleGroups, type SampleCategory, type SampleExpense, type SampleSchedule } from './sampleData'
 
 export type CategoryRow = SampleCategory & { expenseCount: number; recurringExpenseCount: number }
 
 const storageKey = 'finance.sampleCategories.v1'
 
-function loadCategories(expenses: SampleExpense[], today: string) {
+function loadCategories(expenses: SampleExpense[], schedules: SampleSchedule[]) {
   let categories = [...sampleCategories]
   try {
     const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
@@ -16,7 +16,7 @@ function loadCategories(expenses: SampleExpense[], today: string) {
     categories = [...sampleCategories]
   }
 
-  for (const record of [...expenses, ...getSampleSchedules(today)]) {
+  for (const record of [...expenses, ...schedules]) {
     const matches = (row: SampleCategory) => row.groupId === record.groupId && row.id === record.categoryId
     if (categories.some(matches)) continue
     const name = 'categoryName' in record ? record.categoryName : sampleCategories.find(matches)?.name
@@ -25,9 +25,8 @@ function loadCategories(expenses: SampleExpense[], today: string) {
   return categories
 }
 
-export function useSampleCategories(records: SampleExpense[], today: string) {
-  const [categories, setCategories] = useState(() => loadCategories(records, today))
-  const schedules = getSampleSchedules(today)
+export function useSampleCategories(records: SampleExpense[], schedules: SampleSchedule[]) {
+  const [categories, setCategories] = useState(() => loadCategories(records, schedules))
 
   function replaceCategories(next: SampleCategory[]) {
     sessionStorage.setItem(storageKey, JSON.stringify(next))

@@ -49,13 +49,13 @@ See the [engineering checks and commits](architecture-review.md#step-7-milestone
 | 7.9 | Complete | Grouped expense summaries and pagination |
 | 7.10 | Complete | Create, edit and delete sample expenses |
 | 7.11 | Complete | Categories and monthly budgets |
-| 7.12 | In review | Payment Provider settings for Banks and Pay Later |
-| 7.13 | Planned | Recurring expenses |
+| 7.12 | Complete | Payment Provider settings for Banks and Pay Later |
+| 7.13 | In review | Recurring expenses |
 | 7.14 | Planned | Billing |
 
 ## Build order
 
-Phase 3 is in progress. Steps 7.1–7.11 are complete. **Step 7.12 is in review.** Enable a bank payment method and a Pay Later product in one group. Check that new expenses offer only eligible providers and that disabling a provider preserves existing expenses. Review each milestone before starting the next.
+Phase 3 is in progress. Steps 7.1–7.12 are complete. **Step 7.13 is in review.** Open a schedule from Overview and select **Run due expenses** in its group. Run it again and verify each due date appears only once in Expenses. The sample preview posts expenses manually and keeps changes for the window session. Review each milestone before starting the next.
 
 The [architecture review](architecture-review.md) records the proposed chat fixes and refactoring steps for sharing code with the Finance assistant.
 

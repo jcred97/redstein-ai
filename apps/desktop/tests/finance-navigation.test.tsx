@@ -29,6 +29,22 @@ test('switching groups keeps the dashboard month independent of Overview', () =>
   expect(screen.getByLabelText('Month')).toHaveValue('2026-12')
 })
 
+test('Overview links focus the matching recurring schedule and preserve the selected report', () => {
+  fireEvent.click(screen.getByText('1 included'))
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Household' }))
+  fireEvent.change(screen.getByLabelText('Month'), { target: { value: '2026-11' } })
+  for (const title of ['Internet', 'Water bill', 'Home insurance']) {
+    const link = screen.getByRole('button', { name: new RegExp(title) })
+    fireEvent.click(link)
+    expect(screen.getByRole('combobox', { name: 'Switch expense group' })).toHaveDisplayValue('Household')
+    expect(screen.getByRole('heading', { name: title }).closest('li')).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Overview' }))
+    expect(link).toHaveFocus()
+    expect(screen.getByLabelText('Month')).toHaveValue('2026-11')
+    expect(screen.getByText('2 included')).toBeVisible()
+  }
+})
+
 test('Expense Groups opens a group dashboard and exposes its six tabs in order', () => {
   expect(workspaceNav().getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
   fireEvent.click(workspaceNav().getByRole('button', { name: 'Expense Groups' }))

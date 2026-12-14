@@ -1,0 +1,55 @@
+.recurring-expenses { color: white; font-size: 14px; line-height: 20px; }
+.recurring-heading, .recurring-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+}
+.recurring-heading { flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.recurring-expenses :is(.run-due, .categories-empty button),
+.recurring-editor footer button[type="button"] {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 8px;
+  background: #362123;
+  color: #efb7b8;
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+.recurring-expenses .categories-empty button { padding: 10px 16px; margin-top: 12px; }
+.recurring-expenses :is(.run-due, .categories-empty button):hover,
+.recurring-editor footer button[type="button"]:hover { background: #452125; }
+.recurring-expenses ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (width >= 1024px) {
+  .recurring-expenses ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.recurring-expenses li {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #333;
+  border-radius: 12px;
+  background: #212121;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 16px;
+}
+.recurring-expenses li:only-child { grid-column: 1 / -1; }
+.recurring-expenses li:focus { border-color: #e1a0a2; }
+.recurring-expenses :focus-visible { outline: 2px solid #e1a0a2; outline-offset: 2px; }
+.recurring-title h3 { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; }
+.recurring-title strong { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+.recurring-expenses :is(li, .recurring-heading) p { margin: 4px 0 0; color: #a3a3a3; }
+.recurring-expenses li .recurring-status { margin-top: 8px; color: #d4d4d4; }
+.recurring-expenses li .recurring-warning, .recurring-expenses .recurring-heading [role="alert"] { color: #efb7b8; }
+.recurring-editor h2 + p { margin: -8px 0 0; color: #a3a3a3; }
+.recurring-editor form { overflow: auto; }
+.recurring-frequency { grid-column: 1 / -1; }
+.recurring-backfill { display: flex; align-items: flex-start; gap: 10px; color: #d4d4d4; }
+.recurring-backfill input { width: 16px; height: 16px; margin: 2px 0 0; accent-color: #b92334; }
