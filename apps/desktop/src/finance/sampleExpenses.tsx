@@ -1,8 +1,10 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { getSampleExpenses, type SampleExpense } from './sampleData'
+import { useSampleCategories } from './sampleCategories'
 
-type SampleExpenses = {
-  expenses: SampleExpense[]
+export type { CategoryRow } from './sampleCategories'
+
+type SampleExpenses = ReturnType<typeof useSampleCategories> & {
   saveExpense: (expense: SampleExpense) => void
   deleteExpense: (id: string) => void
 }
@@ -29,7 +31,9 @@ function loadExpenses(today: string): SampleExpense[] {
 }
 
 export function SampleExpensesProvider({ today, children }: { today: string; children: ReactNode }) {
-  const [expenses, setExpenses] = useState(() => loadExpenses(today))
+  const [records, setExpenses] = useState(() => loadExpenses(today))
+  const categories = useSampleCategories(records, today)
+  const { expenses } = categories
 
   function replaceExpenses(next: SampleExpense[]) {
     sessionStorage.setItem(storageKey, JSON.stringify(next))
@@ -37,6 +41,9 @@ export function SampleExpensesProvider({ today, children }: { today: string; chi
   }
 
   function saveExpense(expense: SampleExpense) {
+    if (!categories.categoriesFor(expense.groupId).has(expense.categoryId)) {
+      throw new TypeError('Category not found in this expense group')
+    }
     const exists = expenses.some(row => row.id === expense.id)
     replaceExpenses(exists
       ? expenses.map(row => row.id === expense.id ? expense : row)
@@ -48,7 +55,7 @@ export function SampleExpensesProvider({ today, children }: { today: string; chi
   }
 
   return (
-    <ExpenseContext.Provider value={{ expenses, saveExpense, deleteExpense }}>
+    <ExpenseContext.Provider value={{ ...categories, saveExpense, deleteExpense }}>
       {children}
     </ExpenseContext.Provider>
   )

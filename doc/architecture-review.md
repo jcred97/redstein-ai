@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 are complete. Steps 7.1–7.9 are complete. Step 7.10 is next.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
+Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 and 7.1–7.10 are complete. Step 7.11 is in review.** The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -88,8 +88,8 @@ These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Run the
 | 7.7 | Complete | `e479eef` | **Group Dashboard.** Change a monthly budget, inspect a category and open incoming bills. |
 | 7.8 | Complete | `be2a94c` | **Expense search and filters.** Combine search, date, category, payment method and provider filters. |
 | 7.9 | Complete | `41875d0` | **Grouped expense summaries and pagination.** Switch between table and daily groups. Check daily totals across a page boundary. |
-| 7.10 | **Next** | — | **Create, edit and delete sample expenses.** Verify validation and cancellation. Check that each change updates history, Dashboard and Overview once. |
-| 7.11 | Planned | — | **Categories and budgets.** Create and rename categories, block deletion of categories in use and verify monthly budgets. |
+| 7.10 | Complete | `6a58dfa` | **Create, edit and delete sample expenses.** Verify validation and cancellation. Check that each change updates history, Dashboard and Overview once. |
+| 7.11 | In review | — | **Categories and monthly budgets.** Create a category, use it for an expense and rename it. Verify unchanged monthly totals and targets. Only categories without expenses or recurring schedules can be deleted. |
 | 7.12 | Planned | — | **Payment Provider.** Configure Banks and Pay Later and check the available choices when entering expenses. |
 | 7.13 | Planned | — | **Recurring expenses.** Create, edit, pause, resume and delete schedules. Run due entries without duplicates. |
 | 7.14 | Planned | — | **Billing.** Inspect bill details and mark bills paid or unpaid. Check that incoming bills update. |

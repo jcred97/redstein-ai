@@ -58,7 +58,7 @@
 .expense-table th, .expense-table td { padding: 16px clamp(10px, 1.5cqi, 16px); }
 .expense-table th { font-size: 12px; font-weight: 500; }
 .expense-table tr > :nth-child(6) { text-align: right; }
-.expense-table td:nth-child(2) { overflow-wrap: anywhere; }
+.expense-table td:nth-child(2), .expense-table td:nth-child(3) { overflow-wrap: anywhere; }
 .expense-table tbody tr { background: #212121; }
 .expense-table tbody tr:hover, .expense-days li:hover { background: #292929; }
 .expense-table td:first-child { border-radius: 12px 0 0 12px; }

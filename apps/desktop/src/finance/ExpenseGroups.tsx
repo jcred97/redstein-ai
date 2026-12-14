@@ -1,11 +1,11 @@
 import { amount } from './format'
 import { GroupSwitcher } from './GroupSwitcher'
-import { getSampleCategories, sampleGroups } from './sampleData'
+import { sampleGroups } from './sampleData'
 import { useSampleExpenses } from './sampleExpenses'
 import './ExpenseGroups.css'
 
 export function ExpenseGroups({ onOpen }: { onOpen: (id: string) => void }) {
-  const { expenses } = useSampleExpenses()
+  const { expenses, categoriesFor } = useSampleExpenses()
 
   return (
     <div className="finance-frame">
@@ -17,7 +17,7 @@ export function ExpenseGroups({ onOpen }: { onOpen: (id: string) => void }) {
         {sampleGroups.map(group => {
           const records = expenses.filter(expense => expense.groupId === group.id)
           const total = records.reduce((sum, expense) => sum + expense.amountCentavos, 0)
-          const categories = getSampleCategories(group.id).size
+          const categories = categoriesFor(group.id).size
           return (
             <li key={group.id}>
               <button type="button" aria-label={group.name} aria-describedby={`group-summary-${group.id}`}

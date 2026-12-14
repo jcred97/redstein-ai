@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExpenseHistory, type ExpenseAction } from './ExpenseHistory'
 import { date } from './format'
 import type { GroupView } from './GroupWorkspace'
-import { getSampleCategories, getSampleProviders, newestExpenseFirst, offsetDay, paymentMethods } from './sampleData'
+import { getSampleProviders, newestExpenseFirst, offsetDay, paymentMethods } from './sampleData'
 import { useSampleExpenses } from './sampleExpenses'
 import './GroupExpenses.css'
 
@@ -29,7 +29,14 @@ function DateField({ name, value, onChange }: {
   )
 }
 
-export function GroupExpenses({ view, today, onAction }: { view: GroupView; today: string; onAction: ExpenseAction }) {
+type Props = {
+  view: GroupView
+  today: string
+  categories: Map<string, string>
+  onAction: ExpenseAction
+}
+
+export function GroupExpenses({ view, today, categories, onAction }: Props) {
   const currentMonth = today.slice(0, 7)
   const defaults = { month: currentMonth, day: '', through: '', category: '', method: '', provider: '', search: '' }
   const [filters, setFilters] = useState(() => ({
@@ -51,7 +58,6 @@ export function GroupExpenses({ view, today, onAction }: { view: GroupView; toda
   }, [draft, composing, search])
 
   const records = useSampleExpenses().expenses.filter(row => row.groupId === view.groupId)
-  const categories = getSampleCategories(view.groupId)
   function providersFor(paymentMethod: string) {
     return getSampleProviders(view.groupId, paymentMethod)
   }

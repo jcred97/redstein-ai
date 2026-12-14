@@ -15,6 +15,17 @@ export function getManilaToday(): string {
 
 export const paymentMethods = ['Cash', 'Debit card', 'Credit card', 'Bank transfer', 'Bank payment', 'Pay Later'] as const
 
+export type SampleCategory = { groupId: string; id: string; name: string }
+
+export const sampleCategories: SampleCategory[] = [
+  { groupId: 'personal', id: 'groceries', name: 'Groceries' },
+  { groupId: 'personal', id: 'transport', name: 'Transport' },
+  { groupId: 'personal', id: 'utilities', name: 'Utilities' },
+  { groupId: 'household', id: 'groceries', name: 'Groceries' },
+  { groupId: 'household', id: 'utilities', name: 'Utilities' },
+  { groupId: 'household', id: 'insurance', name: 'Insurance' },
+]
+
 export type SampleExpense = {
   id: string
   groupId: string
@@ -64,11 +75,6 @@ export function getSampleExpenses(today: string): SampleExpense[] {
 
 const seedExpenses = getSampleExpenses(getManilaToday())
 
-export function getSampleCategories(groupId: string) {
-  const records = seedExpenses.filter(row => row.groupId === groupId)
-  return new Map(records.map(row => [row.categoryId, row.categoryName]))
-}
-
 export function getSampleProviders(groupId: string, method: string) {
   const records = seedExpenses.filter(row => row.groupId === groupId && (!method || row.paymentMethod === method))
   return [...new Set(records.map(row => row.paymentProvider).filter(Boolean))].sort()
@@ -96,10 +102,10 @@ export function getSampleBudgets(today: string) {
 
 export function getSampleSchedules(today: string) {
   return [
-    { id: 'mobile', groupId: 'personal', title: 'Mobile plan', amountCentavos: 59900, nextDueDate: today, blocked: false },
-    { id: 'internet', groupId: 'household', title: 'Internet', amountCentavos: 129900, nextDueDate: offsetDay(today, 3), blocked: false },
-    { id: 'water', groupId: 'household', title: 'Water bill', amountCentavos: 34500, nextDueDate: offsetDay(today, -2), blocked: false },
-    { id: 'insurance', groupId: 'household', title: 'Home insurance', amountCentavos: 87500, nextDueDate: offsetDay(today, -1), blocked: true },
+    { id: 'mobile', groupId: 'personal', categoryId: 'utilities', title: 'Mobile plan', amountCentavos: 59900, nextDueDate: today, blocked: false },
+    { id: 'internet', groupId: 'household', categoryId: 'utilities', title: 'Internet', amountCentavos: 129900, nextDueDate: offsetDay(today, 3), blocked: false },
+    { id: 'water', groupId: 'household', categoryId: 'utilities', title: 'Water bill', amountCentavos: 34500, nextDueDate: offsetDay(today, -2), blocked: false },
+    { id: 'insurance', groupId: 'household', categoryId: 'insurance', title: 'Home insurance', amountCentavos: 87500, nextDueDate: offsetDay(today, -1), blocked: true },
   ]
 }
 
