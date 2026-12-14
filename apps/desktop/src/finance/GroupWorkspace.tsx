@@ -2,42 +2,33 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { GroupExpenses } from './GroupExpenses'
 import { GroupDashboard } from './GroupDashboard'
 import { GroupCategories, NewCategoryButton } from './GroupCategories'
+import { PaymentProviders } from './PaymentProviders'
 import { IncomingBills } from './IncomingBills'
 import type { useSampleBudgets } from './sampleBudgets'
 import { GroupSwitcher } from './GroupSwitcher'
 import { amount, date } from './format'
 import { ExpenseEditor } from './ExpenseEditor'
 import { useSampleExpenses } from './sampleExpenses'
-import { getSampleProviders, getSampleSchedules, type SampleExpense } from './sampleData'
+import { getSampleSchedules, type SampleExpense } from './sampleData'
 
 const tabs = ['Dashboard', 'Expenses', 'Recurring', 'Billing', 'Categories', 'Payment Provider'] as const
 type Tab = typeof tabs[number]
 export type GroupView = { groupId: string; tab: Tab; month: string; categoryId?: string; fromReport?: boolean }
 
-function GroupRecords({ groupId, tab, today }: { groupId: string; tab: Tab; today: string }) {
-  const [payLater, setPayLater] = useState(false)
+function RecurringExpenses({ groupId, today }: { groupId: string; today: string }) {
   const schedules = getSampleSchedules(today).filter(row => row.groupId === groupId)
     .sort((a, b) => a.nextDueDate.localeCompare(b.nextDueDate))
   return (
-    <section className="finance-card" aria-label={tab}>
-      <h2>{tab}</h2>
-      {tab === 'Recurring' && (schedules.length ? (
+    <section className="finance-card" aria-label="Recurring">
+      <h2>Recurring</h2>
+      {schedules.length ? (
         <ul>{schedules.map(row => (
           <li key={row.id}>
             <div>{row.title}<small>{row.blocked ? 'Needs attention' : row.nextDueDate < today ? 'Overdue' : 'Next due'} · {date(row.nextDueDate)}</small></div>
             <strong>{amount(row.amountCentavos)}</strong>
           </li>
         ))}</ul>
-      ) : <p>No recurring expenses yet</p>)}
-      {tab === 'Payment Provider' && (
-        <>
-          <nav className="group-tabs" aria-label="Payment Provider views">
-            <button aria-current={!payLater ? 'page' : undefined} onClick={() => setPayLater(false)}>Banks</button>
-            <button aria-current={payLater ? 'page' : undefined} onClick={() => setPayLater(true)}>Pay Later</button>
-          </nav>
-          <p>{payLater ? 'No Pay Later providers enabled.' : 'No banks yet.'}</p>
-        </>
-      )}
+      ) : <p>No recurring expenses yet</p>}
     </section>
   )
 }
@@ -53,7 +44,7 @@ type Props = {
 export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Props) {
   const [view, setView] = useState(initial)
   const { groupId, tab, month } = view
-  const { categoriesFor, saveExpense, deleteExpense } = useSampleExpenses()
+  const { categoriesFor, providersFor, saveExpense, deleteExpense } = useSampleExpenses()
   const categories = categoriesFor(groupId)
   const [editor, setEditor] = useState<{ mode: 'create' | 'edit' | 'delete'; expense?: SampleExpense } | null>(null)
   const frame = useRef<HTMLDivElement>(null)
@@ -90,7 +81,7 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
       </header>
       {editor && (
         <ExpenseEditor {...editor} groupId={groupId} today={today} categories={categories}
-          providersFor={method => getSampleProviders(groupId, method)}
+          providersFor={method => providersFor(groupId, method)}
           onSave={saveExpense} onDelete={deleteExpense} onClose={() => setEditor(null)} />
       )}
       <nav className="group-tabs" aria-label="Expense group views">
@@ -109,8 +100,10 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
         <IncomingBills groupId={groupId} today={today} />
       ) : tab === 'Categories' ? (
         <GroupCategories key={groupId} groupId={groupId} />
+      ) : tab === 'Payment Provider' ? (
+        <PaymentProviders groupId={groupId} />
       ) : (
-        <GroupRecords key={tab} groupId={groupId} tab={tab} today={today} />
+        <RecurringExpenses groupId={groupId} today={today} />
       )}
     </div>
   )

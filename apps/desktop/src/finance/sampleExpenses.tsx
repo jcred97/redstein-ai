@@ -1,10 +1,11 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { getSampleExpenses, type SampleExpense } from './sampleData'
 import { useSampleCategories } from './sampleCategories'
+import { useSampleProviders } from './sampleProviders'
 
 export type { CategoryRow } from './sampleCategories'
 
-type SampleExpenses = ReturnType<typeof useSampleCategories> & {
+type SampleExpenses = ReturnType<typeof useSampleCategories> & ReturnType<typeof useSampleProviders> & {
   saveExpense: (expense: SampleExpense) => void
   deleteExpense: (id: string) => void
 }
@@ -33,6 +34,7 @@ function loadExpenses(today: string): SampleExpense[] {
 export function SampleExpensesProvider({ today, children }: { today: string; children: ReactNode }) {
   const [records, setExpenses] = useState(() => loadExpenses(today))
   const categories = useSampleCategories(records, today)
+  const providers = useSampleProviders()
   const { expenses } = categories
 
   function replaceExpenses(next: SampleExpense[]) {
@@ -44,8 +46,15 @@ export function SampleExpensesProvider({ today, children }: { today: string; chi
     if (!categories.categoriesFor(expense.groupId).has(expense.categoryId)) {
       throw new TypeError('Category not found in this expense group')
     }
-    const exists = expenses.some(row => row.id === expense.id)
-    replaceExpenses(exists
+    const existing = expenses.find(row => row.id === expense.id)
+    const { groupId, paymentMethod, paymentProvider } = expense
+    const unchanged = existing?.groupId === groupId && existing.paymentMethod === paymentMethod &&
+      existing.paymentProvider === paymentProvider
+    if (!unchanged && (paymentMethod === 'Pay Later' || paymentProvider) &&
+      !providers.providersFor(groupId, paymentMethod).includes(paymentProvider)) {
+      throw new TypeError('Choose an enabled provider for this payment method.')
+    }
+    replaceExpenses(existing
       ? expenses.map(row => row.id === expense.id ? expense : row)
       : [expense, ...expenses])
   }
@@ -55,7 +64,7 @@ export function SampleExpensesProvider({ today, children }: { today: string; chi
   }
 
   return (
-    <ExpenseContext.Provider value={{ ...categories, saveExpense, deleteExpense }}>
+    <ExpenseContext.Provider value={{ ...categories, ...providers, saveExpense, deleteExpense }}>
       {children}
     </ExpenseContext.Provider>
   )

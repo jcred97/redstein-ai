@@ -2,9 +2,26 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExpenseHistory, type ExpenseAction } from './ExpenseHistory'
 import { date } from './format'
 import type { GroupView } from './GroupWorkspace'
-import { getSampleProviders, newestExpenseFirst, offsetDay, paymentMethods } from './sampleData'
+import { newestExpenseFirst, offsetDay, paymentMethods, type SampleExpense } from './sampleData'
 import { useSampleExpenses } from './sampleExpenses'
 import './GroupExpenses.css'
+
+function providerKey(row: SampleExpense) {
+  return (row.paymentMethod === 'Pay Later' ? 'later:' : 'bank:') + row.paymentProvider
+}
+
+function historyProviders(records: SampleExpense[], banks: string[], method: string) {
+  const options = new Map<string, string>()
+  if (!method) {
+    for (const name of banks) options.set('bank:' + name, name)
+  }
+  for (const row of records) {
+    if (row.paymentProvider && (!method || row.paymentMethod === method)) {
+      options.set(providerKey(row), row.paymentProvider)
+    }
+  }
+  return options
+}
 
 function DateField({ name, value, onChange }: {
   name: 'month' | 'day'
@@ -57,17 +74,16 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
     return () => window.clearTimeout(timer)
   }, [draft, composing, search])
 
-  const records = useSampleExpenses().expenses.filter(row => row.groupId === view.groupId)
-  function providersFor(paymentMethod: string) {
-    return getSampleProviders(view.groupId, paymentMethod)
-  }
-  const providers = providersFor(method)
+  const { expenses: allExpenses, assignedBankNames } = useSampleExpenses()
+  const records = allExpenses.filter(row => row.groupId === view.groupId)
+  const banks = assignedBankNames(view.groupId)
+  const providers = historyProviders(records, banks, method)
   const query = search.toLowerCase()
   const expenses = records.filter(row =>
     row.date.startsWith(day || month) && (!through || row.date <= through) &&
     (!category || row.categoryId === category) &&
     (!method || row.paymentMethod === method) &&
-    (!provider || row.paymentProvider === provider) &&
+    (!provider || providerKey(row) === provider) &&
     (row.title.toLowerCase().includes(query) || row.merchant.toLowerCase().includes(query))
   ).sort(newestExpenseFirst)
 
@@ -100,7 +116,8 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
           Payment Method
           <select value={method} onChange={event => {
             const value = event.target.value
-            setFilters({ ...filters, method: value, provider: providersFor(value).includes(provider) ? provider : '' })
+            const keepProvider = historyProviders(records, banks, value).has(provider)
+            setFilters({ ...filters, method: value, provider: keepProvider ? provider : '' })
           }}>
             <option value="">All Payment Methods</option>
             {paymentMethods.map(name => <option key={name}>{name}</option>)}
@@ -108,10 +125,15 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
         </label>
         <label>
           Payment Provider
-          <select value={provider} disabled={!providers.length}
+          <select value={provider} disabled={!providers.size && !provider}
             onChange={event => setFilters({ ...filters, provider: event.target.value })}>
             <option value="">All Providers</option>
-            {providers.map(name => <option key={name}>{name}</option>)}
+            {provider && !providers.has(provider) && <option value={provider} disabled>Provider unavailable</option>}
+            {[...providers].sort((a, b) => a[1].localeCompare(b[1])).map(([key, name]) => (
+              <option key={key} value={key}>
+                {key.startsWith('later:') && providers.has('bank:' + name) ? name + ' (Pay Later)' : name}
+              </option>
+            ))}
           </select>
         </label>
         <div>

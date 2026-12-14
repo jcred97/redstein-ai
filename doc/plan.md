@@ -48,14 +48,14 @@ See the [engineering checks and commits](architecture-review.md#step-7-milestone
 | 7.8 | Complete | Expense search and filters |
 | 7.9 | Complete | Grouped expense summaries and pagination |
 | 7.10 | Complete | Create, edit and delete sample expenses |
-| 7.11 | In review | Categories and monthly budgets |
-| 7.12 | Planned | Payment Provider |
+| 7.11 | Complete | Categories and monthly budgets |
+| 7.12 | In review | Payment Provider settings for Banks and Pay Later |
 | 7.13 | Planned | Recurring expenses |
 | 7.14 | Planned | Billing |
 
 ## Build order
 
-Phase 3 is in progress. Steps 7.1–7.10 are complete. **Step 7.11 is in review.** Verify that renaming a category updates the expense list and reports while keeping the group's monthly budget and spending unchanged. Review each milestone before starting the next.
+Phase 3 is in progress. Steps 7.1–7.11 are complete. **Step 7.12 is in review.** Enable a bank payment method and a Pay Later product in one group. Check that new expenses offer only eligible providers and that disabling a provider preserves existing expenses. Review each milestone before starting the next.
 
 The [architecture review](architecture-review.md) records the proposed chat fixes and refactoring steps for sharing code with the Finance assistant.
 

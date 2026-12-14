@@ -73,13 +73,6 @@ export function getSampleExpenses(today: string): SampleExpense[] {
   ]
 }
 
-const seedExpenses = getSampleExpenses(getManilaToday())
-
-export function getSampleProviders(groupId: string, method: string) {
-  const records = seedExpenses.filter(row => row.groupId === groupId && (!method || row.paymentMethod === method))
-  return [...new Set(records.map(row => row.paymentProvider).filter(Boolean))].sort()
-}
-
 export function newestExpenseFirst(left: SampleExpense, right: SampleExpense) {
   return right.date.localeCompare(left.date) || (right.time ?? '').localeCompare(left.time ?? '')
 }

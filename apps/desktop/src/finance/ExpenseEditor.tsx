@@ -53,6 +53,9 @@ export function ExpenseEditor({ mode, expense, groupId, today, categories, provi
   const payLater = method === 'Pay Later'
   const usesProvider = !!method && method !== 'Cash'
   const providers = usesProvider ? providersFor(method) : []
+  const previous = expense?.paymentMethod === method ? expense.paymentProvider : ''
+  const showPrevious = previous && !providers.includes(previous) && (payLater || provider === previous)
+  const noPayLater = payLater && !providers.length && !showPrevious
   const installments = payLater && provider === 'SPayLater'
   const cents = parseAmount(pesos)
   const estimate = installments && firstPayment(completion || day, dueDay, months, cents)
@@ -141,31 +144,34 @@ export function ExpenseEditor({ mode, expense, groupId, today, categories, provi
               <select value={method} onChange={event => {
                 const next = event.target.value as SampleExpense['paymentMethod']
                 setMethod(next)
-                if (!next || !providersFor(next).includes(provider)) setProvider('')
+                if (!next || payLater || next === 'Pay Later' || !providersFor(next).includes(provider)) setProvider('')
               }}>
                 <option value="">No payment method</option>
                 {paymentMethods.map(name => <option key={name}>{name}</option>)}
               </select>
             </label>
             <label>Payment Provider
-              <select value={provider} disabled={!usesProvider || (payLater && !providers.length)}
+              <select value={provider} disabled={!usesProvider || noPayLater}
                 required={payLater} onChange={event => setProvider(event.target.value)}>
-                <option value="" disabled={payLater}>{payLater ? providers.length ? 'Select a provider' : 'No providers enabled'
-                  : usesProvider ? 'No bank' : 'No provider'}</option>
+                <option value="" disabled={payLater} hidden={payLater && !noPayLater}>
+                  {payLater ? noPayLater ? 'No providers enabled' : 'Select a provider'
+                    : usesProvider ? 'No bank' : 'No provider'}
+                </option>
+                {showPrevious && <option disabled={!payLater} value={previous}>{previous} (previously selected)</option>}
                 {providers.map(name => <option key={name}>{name}</option>)}
               </select>
-              {payLater && !providers.length && <small>Enable a provider in Payment Provider → Pay Later.</small>}
+              {noPayLater && <small>Enable a provider in Payment Provider → Pay Later.</small>}
             </label>
             {installments && <>
               <label>Monthly due day
                 <select required value={dueDay || ''} onChange={event => setDueDay(Number(event.target.value))}>
-                  <option value="" disabled>Select a due day</option>
+                  <option value="" disabled hidden>Select a due day</option>
                   <option value="5">5th</option><option value="15">15th</option>
                 </select>
               </label>
               <label>Payment term
                 <select required value={months || ''} onChange={event => setMonths(Number(event.target.value))}>
-                  <option value="" disabled>Select a payment term</option>
+                  <option value="" disabled hidden>Select a payment term</option>
                   <option value="1">Pay in full on first bill</option>
                   {[3, 6, 12].map(term => <option key={term} value={term}>{term} months</option>)}
                 </select>
