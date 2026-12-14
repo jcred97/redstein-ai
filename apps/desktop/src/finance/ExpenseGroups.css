@@ -7,7 +7,8 @@
   list-style: none;
 }
 
-.finance-group-list button {
+.finance-group-list > li { position: relative; }
+.finance-group-list > li > button {
   display: block;
   width: 100%;
   height: 100%;
@@ -22,15 +23,15 @@
   cursor: pointer;
 }
 
-.finance-group-list button:hover, .finance-group-list button:focus-visible {
+.finance-group-list > li > button:is(:hover, :focus-visible) {
   border-color: #86434a;
   background: #2e2e2e;
 }
 
 .finance-group-list button:focus-visible { outline: 2px solid #e1a0a2; outline-offset: 2px; }
 .finance-group-list button:is(:hover, :focus-visible) .finance-group-name { color: #e1a0a2; }
-.finance-group-name { display: block; margin-bottom: 16px; font-size: 18px; line-height: 1.25; font-weight: 600; }
-.finance-group-list strong {
+.finance-group-name { display: block; padding-right: 40px; margin-bottom: 16px; font-size: 18px; line-height: 1.25; font-weight: 600; }
+.finance-group-list > li > button strong {
   display: block;
   margin-bottom: 16px;
   font-size: 30px;
@@ -39,6 +40,56 @@
   font-variant-numeric: tabular-nums;
 }
 .finance-group-counts { display: flex; flex-wrap: wrap; gap: 4px 12px; color: #a3a3a3; font-size: 14px; line-height: 20px; }
+.group-switcher { overflow-wrap: anywhere; }
+.group-settings { position: relative; }
+.finance-group-list .group-settings { position: absolute; top: 16px; right: 16px; }
+.group-settings button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 40px;
+  min-height: 40px;
+  padding: 8px;
+  border: 0;
+  border-radius: 6px;
+  color: #d4d4d4;
+  background: transparent;
+  font: 500 14px/20px "Geist Variable", Arial, sans-serif;
+  cursor: pointer;
+}
+.group-settings button:is(:hover, :focus-visible, [aria-expanded="true"]) { background: #383838; color: white; }
+.group-settings button:focus-visible { outline: 2px solid #e1a0a2; outline-offset: 1px; }
+.group-settings > div {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 4px);
+  right: 0;
+  width: min(232px, calc(100vw - 96px));
+  padding: 4px;
+  border: 1px solid #424242;
+  border-radius: 10px;
+  background: #212121;
+  box-shadow: 0 8px 24px #0006;
+}
+.group-workspace .group-settings > button { anchor-name: --group-settings; }
+.group-workspace .group-settings > div {
+  position: fixed;
+  position-anchor: --group-settings;
+  position-try-fallbacks: flip-inline, flip-block;
+  position-visibility: anchors-visible;
+  top: anchor(bottom);
+  left: anchor(left);
+  right: auto;
+  margin-top: 4px;
+}
+.group-settings > div button { width: 100%; padding-inline: 12px; justify-content: flex-start; text-align: left; }
+.group-settings > div button:last-child { color: #efb7b8; }
+.expense-editor.group-dialog { width: min(448px, calc(100% - 32px)); }
+.group-dialog form { padding: 24px; overflow-y: auto; gap: 16px; }
+.group-dialog h2 + p { color: #a3a3a3; margin: -12px 0 4px; }
+.group-dialog strong { overflow-wrap: anywhere; font-weight: 500; }
+.group-dialog .expense-fields { flex-shrink: 0; margin: -3px; }
 
 @media (max-width: 1023px) {
   .finance-group-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }

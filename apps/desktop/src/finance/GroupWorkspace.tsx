@@ -6,6 +6,7 @@ import { PaymentProviders } from './PaymentProviders'
 import { BillingTab } from './BillingTab'
 import type { useSampleBudgets } from './sampleBudgets'
 import { GroupSwitcher } from './GroupSwitcher'
+import { GroupSettings } from './ExpenseGroups'
 import { NewRecurringButton, RecurringExpenses } from './RecurringExpenses'
 import { ExpenseEditor } from './ExpenseEditor'
 import { useSampleExpenses } from './sampleExpenses'
@@ -38,7 +39,8 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
   const [view, setView] = useState(initial)
   const [grouped, setGrouped] = useState(false)
   const { groupId, tab, month } = view
-  const { categoriesFor, providersFor, saveExpense, deleteExpense } = useSampleExpenses()
+  const { groups, categoriesFor, providersFor, saveExpense, deleteExpense } = useSampleExpenses()
+  const group = groups.find(row => row.id === groupId)
   const categories = categoriesFor(groupId)
   const [editor, setEditor] = useState<{ mode: 'create' | 'edit' | 'delete'; expense?: SampleExpense } | null>(null)
   const frame = useRef<HTMLDivElement>(null)
@@ -66,6 +68,7 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
       <header>
         <GroupSwitcher groupId={groupId} onChange={switchGroup} />
         <span>Sample data</span>
+        {group && <GroupSettings key={groupId} group={group} onDuplicate={switchGroup} onDelete={onGroups} />}
         {(tab === 'Categories' || (tab === 'Recurring' && !categories.size)) &&
           <NewCategoryButton key={groupId} groupId={groupId} />}
         {tab === 'Recurring' && categories.size > 0 &&

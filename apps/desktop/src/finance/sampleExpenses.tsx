@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { frequencies, getSampleExpenses, getSampleSchedules, type SampleExpense, type SampleSchedule } from './sampleData'
+import { frequencies, getSampleExpenses, getSampleSchedules, sampleGroups, type SampleExpense, type SampleSchedule } from './sampleData'
+import { useSampleBudgets } from './sampleBudgets'
 import { useSampleCategories } from './sampleCategories'
 import { useSampleProviders } from './sampleProviders'
 import { scheduleActions, validScheduleDate } from './sampleSchedules'
@@ -7,8 +8,16 @@ import { getSampleBills, initialPaidBillIds, scheduleForExpense, type SampleBill
 
 export type { CategoryRow } from './sampleCategories'
 
-type SampleExpenses = ReturnType<typeof useSampleCategories> & ReturnType<typeof useSampleProviders> &
+type GroupChanges = 'prepareCopy' | 'prepareDelete'
+type SampleExpenses = Omit<ReturnType<typeof useSampleCategories>, GroupChanges> &
+  Omit<ReturnType<typeof useSampleProviders>, GroupChanges> &
   ReturnType<typeof scheduleActions> & {
+    groups: typeof sampleGroups
+    budgets: ReturnType<typeof useSampleBudgets>
+    createGroup: (name: string) => void
+    renameGroup: (id: string, name: string) => void
+    duplicateGroup: (id: string) => string
+    deleteGroup: (id: string) => void
     saveExpense: (expense: SampleExpense) => void
     deleteExpense: (id: string) => void
     billsFor: (groupId: string) => SampleBill[]
@@ -18,10 +27,44 @@ type SampleExpenses = ReturnType<typeof useSampleCategories> & ReturnType<typeof
 const ExpenseContext = createContext<SampleExpenses | null>(null)
 const storageKey = 'finance.sampleExpenses.v2'
 
-type SampleRecords = { expenses: SampleExpense[]; schedules: SampleSchedule[]; paidBillIds: string[] }
+type SampleRecords = {
+  groups: typeof sampleGroups
+  expenses: SampleExpense[]
+  schedules: SampleSchedule[]
+  paidBillIds: string[]
+}
+
+type SessionChange = { key: string; value: string; apply: () => void }
+
+function saveTogether(changes: SessionChange[]) {
+  const previous = changes.map(change => sessionStorage.getItem(change.key))
+  let saved = 0
+  try {
+    for (const change of changes) {
+      sessionStorage.setItem(change.key, change.value)
+      saved++
+    }
+  } catch (error) {
+    for (let i = saved - 1; i >= 0; i--) {
+      const value = previous[i]
+      if (value === null) sessionStorage.removeItem(changes[i].key)
+      else sessionStorage.setItem(changes[i].key, value)
+    }
+    throw error
+  }
+  for (const change of changes) change.apply()
+}
+
+function groupName(value: string) {
+  const name = value.trim()
+  if (!name) throw new TypeError('Name is required')
+  if (name.length > 100) throw new TypeError('Name must be 100 characters or fewer')
+  return name
+}
 
 function loadRecords(today: string): SampleRecords {
   const defaults = {
+    groups: sampleGroups,
     expenses: getSampleExpenses(today), schedules: getSampleSchedules(today), paidBillIds: initialPaidBillIds(today),
   }
   try {
@@ -47,7 +90,11 @@ function loadRecords(today: string): SampleRecords {
       )) {
         const paidBillIds = Array.isArray(data.paidBillIds) && data.paidBillIds.every((id: unknown) => typeof id === 'string')
           ? data.paidBillIds : defaults.paidBillIds
-        return { expenses: rows, schedules, paidBillIds }
+        const groups = data.groups ?? sampleGroups
+        if (!Array.isArray(groups) || !groups.every(group =>
+          typeof group?.id === 'string' && group.id && typeof group.name === 'string' && group.name.trim()
+        ) || new Set(groups.map(group => group.id)).size !== groups.length) return defaults
+        return { groups, expenses: rows, schedules, paidBillIds }
       }
     }
   } catch {
@@ -58,20 +105,68 @@ function loadRecords(today: string): SampleRecords {
 
 export function SampleExpensesProvider({ today, children }: { today: string; children: ReactNode }) {
   const [records, setRecords] = useState(() => loadRecords(today))
-  const categories = useSampleCategories(records.expenses, records.schedules)
-  const providers = useSampleProviders()
+  const { groups } = records
+  const budgets = useSampleBudgets()
+  const { prepareCopy: copyCategories, prepareDelete: removeCategories, ...categories } =
+    useSampleCategories(records.expenses, records.schedules, groups)
+  const { prepareCopy: copyProviders, prepareDelete: removeProviders, ...providers } = useSampleProviders(groups)
   const { expenses } = categories
   const bills = getSampleBills(expenses, records.paidBillIds)
 
-  function persist(next: SampleRecords) {
-    sessionStorage.setItem(storageKey, JSON.stringify(next))
-    setRecords(next)
+  function persist(next: SampleRecords, ...settings: (SessionChange | undefined)[]) {
+    const changes = settings.filter(change => change !== undefined)
+    changes.push({ key: storageKey, value: JSON.stringify(next), apply: () => setRecords(next) })
+    saveTogether(changes)
+  }
+
+  function findGroup(id: string) {
+    const group = groups.find(row => row.id === id)
+    if (!group) throw new TypeError('Expense group not found')
+    return group
+  }
+
+  function createGroup(name: string) {
+    const group = { id: crypto.randomUUID(), name: groupName(name) }
+    persist({ ...records, groups: [group, ...groups] })
+  }
+
+  function renameGroup(id: string, name: string) {
+    const updated = { ...findGroup(id), name: groupName(name) }
+    persist({ ...records, groups: groups.map(group => group.id === id ? updated : group) })
+  }
+
+  function duplicateGroup(id: string) {
+    const source = findGroup(id)
+    const suffix = ' (copy)'
+    const base = source.name.slice(0, 100 - suffix.length).replace(/[\uD800-\uDBFF]$/, '').trimEnd()
+    const copy = { id: crypto.randomUUID(), name: base + suffix }
+    const purchases = expenses.filter(row => row.groupId === id).map(row => ({
+      ...row, groupId: copy.id, id: crypto.randomUUID(), recurringExpenseId: undefined,
+    }))
+    const paid = billsFor(id).filter(bill => bill.paid).map(bill => copy.id + ':' + bill.dueDate)
+    persist({
+      ...records, groups: [copy, ...groups], expenses: [...purchases, ...expenses],
+      paidBillIds: [...records.paidBillIds, ...paid],
+    }, copyCategories(id, copy.id), copyProviders(id, copy.id), budgets.copyGroup(id, copy.id, today))
+    return copy.id
+  }
+
+  function deleteGroup(id: string) {
+    findGroup(id)
+    if (categories.categoriesFor(id).size || expenses.some(row => row.groupId === id) ||
+      records.schedules.some(row => row.groupId === id)) {
+      throw new TypeError("Remove this expense group's categories and budgets before deleting it.")
+    }
+    persist({
+      ...records, groups: groups.filter(group => group.id !== id),
+      paidBillIds: records.paidBillIds.filter(key => !key.startsWith(id + ':')),
+    }, removeCategories(id), removeProviders(id), budgets.deleteGroup(id, today))
   }
 
   function save(expenses: SampleExpense[], schedules = records.schedules) {
     const previous = bills.filter(bill => bill.paid).map(bill => bill.id)
     const paidBillIds = getSampleBills(expenses, previous).filter(bill => bill.paid).map(bill => bill.id)
-    persist({ expenses, schedules, paidBillIds })
+    persist({ groups, expenses, schedules, paidBillIds })
   }
 
   function billsFor(groupId: string) {
@@ -115,6 +210,7 @@ export function SampleExpensesProvider({ today, children }: { today: string; chi
 
   return (
     <ExpenseContext.Provider value={{
+      groups, budgets, createGroup, renameGroup, duplicateGroup, deleteGroup,
       ...categories, ...providers, ...recurring, saveExpense, deleteExpense, billsFor, setBillPaid,
     }}>
       {children}

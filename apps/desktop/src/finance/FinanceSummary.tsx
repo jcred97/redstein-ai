@@ -88,8 +88,8 @@ type SummaryProps = {
 export function FinanceSummary({
   today, month, selectedIds, overrides, onCategory, onSchedule, onPurchase, onMerchant, onBudget,
 }: SummaryProps) {
-  const { expenses, schedules } = useSampleExpenses()
-  const report = getSummary(today, month, selectedIds, overrides, expenses, schedules)
+  const { expenses, schedules, groups: availableGroups } = useSampleExpenses()
+  const report = getSummary(today, month, selectedIds, overrides, expenses, schedules, availableGroups)
   const { comparison, budget, groups, upcoming, attention } = report
   const title = month === today.slice(0, 7) ? 'Spent this month' : 'Spent in ' + monthLabel.format(new Date(month + '-01'))
   const percent = budget.targetCentavos > 0 ? Math.min(100, 100 * budget.spentCentavos / budget.targetCentavos) : 0

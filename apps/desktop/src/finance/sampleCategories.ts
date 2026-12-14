@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { sampleCategories, sampleGroups, type SampleCategory, type SampleExpense, type SampleSchedule } from './sampleData'
+import { sampleCategories, type sampleGroups, type SampleCategory, type SampleExpense, type SampleSchedule } from './sampleData'
 
 export type CategoryRow = SampleCategory & { expenseCount: number; recurringExpenseCount: number }
 
@@ -25,12 +25,26 @@ function loadCategories(expenses: SampleExpense[], schedules: SampleSchedule[]) 
   return categories
 }
 
-export function useSampleCategories(records: SampleExpense[], schedules: SampleSchedule[]) {
+export function useSampleCategories(records: SampleExpense[], schedules: SampleSchedule[], groups: typeof sampleGroups) {
   const [categories, setCategories] = useState(() => loadCategories(records, schedules))
 
+  function prepare(next: SampleCategory[]) {
+    return { key: storageKey, value: JSON.stringify(next), apply: () => setCategories(next) }
+  }
+
+  function prepareCopy(groupId: string, newId: string) {
+    const copies = categories.filter(row => row.groupId === groupId).map(row => ({ ...row, groupId: newId }))
+    return prepare([...categories, ...copies])
+  }
+
+  function prepareDelete(groupId: string) {
+    return prepare(categories.filter(row => row.groupId !== groupId))
+  }
+
   function replaceCategories(next: SampleCategory[]) {
-    sessionStorage.setItem(storageKey, JSON.stringify(next))
-    setCategories(next)
+    const change = prepare(next)
+    sessionStorage.setItem(change.key, change.value)
+    change.apply()
   }
 
   function categoriesFor(groupId: string) {
@@ -51,7 +65,7 @@ export function useSampleCategories(records: SampleExpense[], schedules: SampleS
   }
 
   function saveCategory(groupId: string, name: string, id?: string) {
-    if (!sampleGroups.some(group => group.id === groupId)) throw new TypeError('Expense group not found')
+    if (!groups.some(group => group.id === groupId)) throw new TypeError('Expense group not found')
     const trimmed = name.trim()
     if (!trimmed) throw new TypeError('Name is required')
     if (trimmed.length > 100) throw new TypeError('Name must be 100 characters or fewer')
@@ -77,5 +91,5 @@ export function useSampleCategories(records: SampleExpense[], schedules: SampleS
     return category && category.name !== record.categoryName ? { ...record, categoryName: category.name } : record
   })
 
-  return { expenses, categoriesFor, categoryRows, saveCategory, deleteCategory }
+  return { expenses, categoriesFor, categoryRows, saveCategory, deleteCategory, prepareCopy, prepareDelete }
 }

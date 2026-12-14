@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import '@fontsource-variable/geist'
-import { getManilaToday, sampleGroups } from '../finance/sampleData'
-import { useSampleBudgets } from '../finance/sampleBudgets'
-import { SampleExpensesProvider } from '../finance/sampleExpenses'
+import { getManilaToday } from '../finance/sampleData'
+import { SampleExpensesProvider, useSampleExpenses } from '../finance/sampleExpenses'
 import { FinanceSummary } from '../finance/FinanceSummary'
 import { ExpenseGroups } from '../finance/ExpenseGroups'
 import { GroupWorkspace, type GroupView } from '../finance/GroupWorkspace'
@@ -43,11 +42,11 @@ export function FinanceScreen() {
 }
 
 function FinanceWorkspace({ today }: { today: string }) {
-  const budgets = useSampleBudgets()
+  const { groups, budgets } = useSampleExpenses()
   const currentMonth = today.slice(0, 7)
   const [month, setMonth] = useState(currentMonth)
-  const [selectedIds, setSelectedIds] = useState<string[]>([sampleGroups[0].id])
-  const included = sampleGroups.filter(group => selectedIds.includes(group.id))
+  const [selectedIds, setSelectedIds] = useState<string[]>(() => groups.slice(0, 1).map(group => group.id))
+  const included = groups.filter(group => selectedIds.includes(group.id))
   const [view, setView] = useState<'overview' | 'groups' | GroupView>('overview')
   const screen = useRef<HTMLElement>(null)
   const origin = useRef<{ button: HTMLButtonElement; scrollTop: number } | null>(null)
@@ -119,7 +118,7 @@ function FinanceWorkspace({ today }: { today: string }) {
                 <span id="finance-count">{included.length} included</span>
               </summary>
               <fieldset aria-label="Expense groups included in the report">
-                {sampleGroups.map(group => (
+                {groups.map(group => (
                   <label key={group.id}>
                     <input type="checkbox" name="group" value={group.id} checked={selectedIds.includes(group.id)}
                       onChange={event => toggleGroup(group.id, event.currentTarget.checked)} />
@@ -132,8 +131,9 @@ function FinanceWorkspace({ today }: { today: string }) {
         </form>
         {included.length === 0 ? (
           <section className="finance-empty">
-            <h2>No expense groups selected</h2>
-            <p>Select at least one group to see spending totals and activity.</p>
+            <h2>{groups.length ? 'No expense groups selected' : 'No expense groups yet'}</h2>
+            <p>{groups.length ? 'Select at least one group to see spending totals and activity.' :
+              'Open Expense Groups to create your first group.'}</p>
           </section>
         ) : (
           <>

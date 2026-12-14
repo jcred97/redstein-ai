@@ -1,5 +1,5 @@
-import { getSampleBudgets, newestExpenseFirst, offsetDay, sampleGroups, type SampleExpense, type SampleSchedule } from './sampleData'
-import type { BudgetOverrides } from './sampleBudgets'
+import { newestExpenseFirst, offsetDay, type SampleExpense, type SampleSchedule } from './sampleData'
+import { effectiveBudgets, type BudgetOverrides } from './sampleBudgets'
 
 type ScheduleRow = SampleSchedule & { groupName: string }
 type AttentionRow = ScheduleRow & { reason: 'blocked' | 'overdue' }
@@ -52,12 +52,12 @@ function sumExpenses(expenses: { amountCentavos: number }[]): number {
 
 export function getSummary(
   today: string, month: string, selectedIds: string[], overrides: BudgetOverrides, sampleExpenses: SampleExpense[],
-  schedules: SampleSchedule[],
+  schedules: SampleSchedule[], availableGroups: { id: string; name: string }[],
 ) {
   const currentMonth = today.slice(0, 7)
   const monthEnd = lastDayOfMonth(month)
   const throughDay = month === currentMonth ? today : monthEnd
-  const selectedGroups = sampleGroups.filter(group => selectedIds.includes(group.id))
+  const selectedGroups = availableGroups.filter(group => selectedIds.includes(group.id))
   const expenses = sampleExpenses.flatMap(expense => {
     const group = selectedGroups.find(group => group.id === expense.groupId)
     return group ? [{ ...expense, groupName: group.name }] : []
@@ -75,13 +75,13 @@ export function getSummary(
     comparison = spendingSeries(cutoff, expensesThrough(cutoff))
   }
 
-  const targets = getSampleBudgets(today).filter(target => target.month === month)
+  const targets = effectiveBudgets(today, overrides)
   const groups = selectedGroups.map(group => {
     const key = group.id + ':' + month
     return {
       ...group,
       totalCentavos: sumExpenses(periodExpenses.filter(expense => expense.groupId === group.id)),
-      budgetCentavos: key in overrides ? overrides[key] : targets.find(target => target.groupId === group.id)?.targetCentavos ?? null,
+      budgetCentavos: targets[key] ?? null,
     }
   })
   const budget = { groupCount: 0, spentCentavos: 0, targetCentavos: 0, unbudgetedCentavos: 0 }

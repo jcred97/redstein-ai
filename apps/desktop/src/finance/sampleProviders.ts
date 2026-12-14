@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { paymentMethods, sampleGroups } from './sampleData'
+import { paymentMethods, type sampleGroups } from './sampleData'
 
 export const bankMethods: string[] = paymentMethods.filter(method => method !== 'Cash' && method !== 'Pay Later')
 
@@ -26,33 +26,53 @@ const defaults: Settings = {
   ],
 }
 
-function validBank(row: BankAssignment) {
-  return sampleGroups.some(group => group.id === row.groupId) && bankNames.includes(row.name) &&
+function validBank(row: BankAssignment, groups: typeof sampleGroups) {
+  return groups.some(group => group.id === row.groupId) && bankNames.includes(row.name) &&
     Array.isArray(row.methods) && new Set(row.methods).size === row.methods.length &&
     row.methods.every(method => bankMethods.includes(method))
 }
 
-function validPayLater(row: Assignment) {
-  return sampleGroups.some(group => group.id === row.groupId) && payLaterNames.includes(row.name)
+function validPayLater(row: Assignment, groups: typeof sampleGroups) {
+  return groups.some(group => group.id === row.groupId) && payLaterNames.includes(row.name)
 }
 
-function loadSettings(): Settings {
+function loadSettings(groups: typeof sampleGroups): Settings {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
-    if (Array.isArray(saved?.banks) && saved.banks.every(validBank) &&
-      Array.isArray(saved.payLater) && saved.payLater.every(validPayLater)) return saved
+    const saved: Settings | null = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null')
+    if (Array.isArray(saved?.banks) && saved.banks.every(row => validBank(row, groups)) &&
+      Array.isArray(saved.payLater) && saved.payLater.every(row => validPayLater(row, groups))) return saved
   } catch {
     return defaults
   }
   return defaults
 }
 
-export function useSampleProviders() {
-  const [settings, setSettings] = useState(loadSettings)
+export function useSampleProviders(groups: typeof sampleGroups) {
+  const [settings, setSettings] = useState(() => loadSettings(groups))
+
+  function prepare(next: Settings) {
+    return { key: storageKey, value: JSON.stringify(next), apply: () => setSettings(next) }
+  }
+
+  function prepareCopy(groupId: string, newId: string) {
+    const banks = settings.banks.filter(row => row.groupId === groupId)
+      .map(row => ({ ...row, groupId: newId, methods: [...row.methods] }))
+    const payLater = settings.payLater.filter(row => row.groupId === groupId)
+      .map(row => ({ ...row, groupId: newId }))
+    return prepare({ banks: [...settings.banks, ...banks], payLater: [...settings.payLater, ...payLater] })
+  }
+
+  function prepareDelete(groupId: string) {
+    return prepare({
+      banks: settings.banks.filter(row => row.groupId !== groupId),
+      payLater: settings.payLater.filter(row => row.groupId !== groupId),
+    })
+  }
 
   function save(next: Settings) {
-    sessionStorage.setItem(storageKey, JSON.stringify(next))
-    setSettings(next)
+    const change = prepare(next)
+    sessionStorage.setItem(change.key, change.value)
+    change.apply()
   }
 
   function banksFor(groupId: string) {
@@ -71,7 +91,7 @@ export function useSampleProviders() {
 
   function saveBank(groupId: string, name: string, methods: string[]) {
     const assignment = { groupId, name, methods }
-    if (!validBank(assignment)) throw new TypeError('The bank settings are invalid.')
+    if (!validBank(assignment, groups)) throw new TypeError('The bank settings are invalid.')
     const banks = settings.banks.filter(row => row.groupId !== groupId || row.name !== name)
     if (methods.length === 0 && banks.length === settings.banks.length) return
     save({ ...settings, banks: [...banks, assignment] })
@@ -79,7 +99,7 @@ export function useSampleProviders() {
 
   function savePayLater(groupId: string, name: string, enabled: boolean) {
     const assignment = { groupId, name }
-    if (!validPayLater(assignment)) throw new TypeError('This Pay Later provider is unavailable.')
+    if (!validPayLater(assignment, groups)) throw new TypeError('This Pay Later provider is unavailable.')
     const payLater = settings.payLater.filter(row => row.groupId !== groupId || row.name !== name)
     if (enabled) payLater.push(assignment)
     save({ ...settings, payLater })
@@ -94,5 +114,5 @@ export function useSampleProviders() {
     return banksFor(groupId).filter(row => row.methods.includes(method)).map(row => row.name)
   }
 
-  return { banksFor, payLaterFor, saveBank, savePayLater, assignedBankNames, providersFor }
+  return { banksFor, payLaterFor, saveBank, savePayLater, assignedBankNames, providersFor, prepareCopy, prepareDelete }
 }
