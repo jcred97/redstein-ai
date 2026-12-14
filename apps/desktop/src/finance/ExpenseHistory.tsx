@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { amount, date } from './format'
 import { lastDayOfMonth } from './summary'
 import type { SampleExpense } from './sampleData'
@@ -7,6 +7,7 @@ import './ExpenseHistory.css'
 export type ExpenseAction = (mode: 'edit' | 'delete', expense: SampleExpense) => void
 
 type HistoryProps = {
+  fileActions?: ReactNode
   grouped: boolean
   onGroupedChange: (value: boolean) => void
   empty: string
@@ -194,6 +195,7 @@ export function ExpenseHistory(history: HistoryProps) {
     <section aria-label="Expense history">
       <div className="expense-heading">
         <h2 ref={heading} tabIndex={-1}>Expenses</h2>
+        {history.fileActions}
         <div role="group" aria-label="Expense history view">
           <button type="button" aria-pressed={!grouped} onClick={() => onGroupedChange(false)}>Table</button>
           <button type="button" aria-pressed={grouped} onClick={() => onGroupedChange(true)}>Grouped by day</button>

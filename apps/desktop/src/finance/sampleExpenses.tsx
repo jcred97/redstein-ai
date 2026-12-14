@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import { frequencies, getSampleExpenses, getSampleSchedules, sampleGroups, type SampleExpense, type SampleSchedule } from './sampleData'
 import { useSampleBudgets } from './sampleBudgets'
+import { maxImportRows, type ImportedExpense } from './importRows'
 import { useSampleCategories } from './sampleCategories'
 import { useSampleProviders } from './sampleProviders'
 import { scheduleActions, validScheduleDate } from './sampleSchedules'
@@ -19,6 +20,7 @@ type SampleExpenses = Omit<ReturnType<typeof useSampleCategories>, GroupChanges>
     duplicateGroup: (id: string) => string
     deleteGroup: (id: string) => void
     saveExpense: (expense: SampleExpense) => void
+    importExpenses: (groupId: string, categoryId: string, rows: ImportedExpense[]) => void
     deleteExpense: (id: string) => void
     billsFor: (groupId: string) => SampleBill[]
     setBillPaid: (groupId: string, id: string, paid: boolean) => void
@@ -204,6 +206,25 @@ export function SampleExpensesProvider({ today, children }: { today: string; chi
       : [expense, ...expenses])
   }
 
+  function importExpenses(groupId: string, categoryId: string, rows: ImportedExpense[]) {
+    findGroup(groupId)
+    const categoryName = categories.categoriesFor(groupId).get(categoryId)
+    if (!categoryName) throw new TypeError('Choose a category from this expense group.')
+    if (!rows.length || rows.length > maxImportRows) throw new TypeError(`Select 1 to ${maxImportRows} expenses.`)
+    const purchases = rows.map(({ title, merchant, amountCentavos, date }): SampleExpense => {
+      if (!title.trim() || title.trim().length > 100 || merchant.trim().length > 100 ||
+        title.includes('\0') || merchant.includes('\0') || !validScheduleDate(date) ||
+        !Number.isSafeInteger(amountCentavos) || amountCentavos < 1 || amountCentavos > 2_147_483_647) {
+        throw new TypeError('Review the selected expenses and correct invalid rows before importing.')
+      }
+      return {
+        id: crypto.randomUUID(), groupId, categoryId, categoryName, title: title.trim(), merchant: merchant.trim(),
+        date, amountCentavos, paymentMethod: '', paymentProvider: '',
+      }
+    })
+    save([...purchases, ...expenses])
+  }
+
   function deleteExpense(id: string) {
     save(expenses.filter(row => row.id !== id))
   }
@@ -211,7 +232,7 @@ export function SampleExpensesProvider({ today, children }: { today: string; chi
   return (
     <ExpenseContext.Provider value={{
       groups, budgets, createGroup, renameGroup, duplicateGroup, deleteGroup,
-      ...categories, ...providers, ...recurring, saveExpense, deleteExpense, billsFor, setBillPaid,
+      ...categories, ...providers, ...recurring, saveExpense, importExpenses, deleteExpense, billsFor, setBillPaid,
     }}>
       {children}
     </ExpenseContext.Provider>

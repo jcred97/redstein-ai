@@ -11,15 +11,22 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
+    "papaparse": "5.7.1",
+    "pdfjs-dist": "6.5.438",
+    "pdfmake": "0.3.14",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-markdown": "^10.1.0"
+    "react-markdown": "^10.1.0",
+    "read-excel-file": "9.3.17",
+    "write-excel-file": "4.1.1"
   },
   "devDependencies": {
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.15",
+    "@types/papaparse": "5.5.2",
+    "@types/pdfmake": "0.3.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "electron": "42.11.18",

@@ -1,0 +1,49 @@
+.expense-import-status { color: #d4d4d4; font-size: 13px; }
+.expense-import .import-fields { gap: 12px 16px; }
+.expense-import .import-fields > label { grid-column: auto; min-width: 0; }
+.expense-import .import-fields .import-wide { grid-column: 1 / -1; min-width: 0; }
+.expense-import :is(p, h3) { margin: 0; }
+.expense-import h3 { font-size: 15px; }
+.expense-import p { color: #d4d4d4; }
+.expense-import input[type="file"]::file-selector-button {
+  margin-right: 12px;
+  border: 1px solid #747474;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: #212121;
+  cursor: pointer;
+  color: white;
+  font: inherit;
+}
+.import-preview {
+  max-height: min(40vh, 320px);
+  margin-top: 8px;
+  border: 1px solid #444;
+  border-radius: 8px;
+  overflow: auto;
+}
+.import-preview table {
+  width: 100%;
+  min-width: 492px;
+  border-spacing: 0;
+  table-layout: fixed;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.import-preview thead { position: sticky; top: 0; background: #333; color: #d4d4d4; }
+.import-preview :is(td, th) { padding: 8px; vertical-align: top; }
+.import-preview td { border-top: 1px solid #393939; }
+.import-preview th:nth-child(-n+2) { width: 40px; }
+.import-preview th:nth-child(4) { width: 90px; }
+.import-preview th:last-child { width: 115px; }
+.import-preview tr > :last-child { text-align: right; font-variant-numeric: tabular-nums; }
+.import-preview input[type="checkbox"] {
+  width: 17px;
+  min-height: 0;
+  height: 17px;
+  margin: 1px 0;
+  accent-color: #b92334;
+}
+.import-preview small { display: block; }
+.expense-import .import-warning { color: #f2c479; }
+.expense-import .import-error { color: #e1a0a2; }

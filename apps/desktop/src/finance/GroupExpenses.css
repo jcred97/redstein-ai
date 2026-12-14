@@ -1,5 +1,26 @@
 .expense-history { container-type: inline-size; }
 
+.expense-file-actions {
+  display: flex;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.expense-file-actions .expense-file-action {
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid #525252;
+  border-radius: 8px;
+  background: #212121;
+  color: #e5e5e5;
+}
+
+.expense-file-action:enabled:hover { background: #333; }
+.expense-file-action:focus-visible { outline: 2px solid #e1a0a2; outline-offset: 2px; }
+.expense-file-action:disabled { opacity: .55; cursor: default; }
+
 .expense-filters {
   display: grid;
   gap: 16px;
@@ -63,5 +84,6 @@
 }
 
 @container (width < 640px) {
+  .expense-file-actions { order: 1; flex-basis: 100%; }
   .expense-filters { grid-template-columns: minmax(0, 1fr); }
 }

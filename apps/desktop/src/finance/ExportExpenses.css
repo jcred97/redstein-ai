@@ -1,0 +1,20 @@
+.expense-editor.export-expenses { width: min(480px, calc(100% - 32px)); }
+.export-expenses form { overflow-y: auto; }
+.export-expenses p { margin: 0; color: #a3a3a3; }
+.export-expenses strong { font-variant-numeric: tabular-nums; }
+.export-expenses fieldset { min-width: 0; border: 0; padding: 0; margin: 0; }
+.export-expenses legend { padding: 0; color: #d4d4d4; }
+.export-expenses label {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid #555;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.export-expenses label:hover { border-color: #747474; }
+.export-expenses label:has(:checked) { background: #b923341a; border-color: #e1a0a2; }
+.export-expenses input { margin: 3px 0 0; accent-color: #b92334; }
+.export-expenses small { display: block; margin-top: 4px; color: #a3a3a3; font-size: 13px; }

@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 and 7.1–7.17 are implemented. Step 7.18 is next.** Phase 3 remains open through Step 7.20 following the [parity review](#phase-3-parity-review). The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
+Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 and 7.1–7.18 are implemented. Step 7.19 is next.** Phase 3 remains open through Step 7.20 following the [parity review](#phase-3-parity-review). The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -96,7 +96,7 @@ These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Run the
 | 7.15 | Complete | — | **Dashboard calculations and Manila date fixes.** Reconcile all eleven categories in the group dashboard while keeping Overview’s ten-row limit. Cross Manila midnight with Finance open and verify that the report cutoff advances and newly due expenses post exactly once. |
 | 7.16 | Complete | — | **Navigation, filters and Overview drill-down parity.** Preserve grouped mode across tabs and carry the Expenses month into Dashboard. Open a recent purchase, a merchant’s exact expenses and a group budget from Overview. Verify filters on return. |
 | 7.17 | Complete | — | **Expense group management.** Create, rename, duplicate and delete a sample group. Check that changes to the copy leave the original intact and that the group selector and reports reflect each operation. |
-| 7.18 | Planned | — | **Expense import and export.** Import sample CSV, TSV, XLSX and text-based PDF files into one group. Check invalid rows and reconcile filtered CSV, PDF and XLSX exports with the displayed expenses and totals. |
+| 7.18 | Complete | — | **Expense import and export.** Import sample CSV, TSV, XLSX and text-based PDF files into one group. Check invalid rows and reconcile filtered CSV, PDF and XLSX exports with the displayed expenses and totals. |
 | 7.19 | Planned | — | **Receipt scanning and OCR.** Select or paste a sample receipt image, review and correct locally recognized fields, then save one expense. Verify that canceling leaves totals unchanged. |
 | 7.20 | Planned | — | **Final regression and parity verification.** Run the desktop tests and build. Recheck the [review findings](#phase-3-parity-review) and all Finance workflows at wide and narrow widths with AI off and RedTally unavailable. Record any remaining differences before closing Phase 3. |
 
@@ -121,7 +121,13 @@ In Electron, Personal and Household totaled ₱4,499.75. Personal Groceries open
 
 **Step 7.17 verification.** All 96 desktop tests passed with four workers, and the production build passed. Create a group from Expense Groups. Open Settings on a group card or inside a group to rename, duplicate or delete it. A copy includes categories, purchases, monthly budgets, payment providers and bill payment status. Recurring schedules stay in the original group. Remove categories and budgets before deleting a group. Tests covered independent edits, Overview totals, reopening Finance and recovery from a failed copy.
 
-**Planned scope.** Steps 7.18–7.19 add expense import and export and local receipt scanning to the sample preview. Step 7.20 verifies the full Phase 3 workflow before moving to workspace and assistant identities.
+**Step 7.18 verification.** The desktop build and all 114 tests passed. In an isolated Electron window, CSV, TSV, XLSX and a selectable-text PDF statement imported into Personal. A filtered export of 500 purchases at ₱1.25 each produced 500 rows totaling ₱625.00 in both CSV and XLSX. The PDF report contained all 500 purchases and the same total.
+
+In a group’s **Expenses** tab, choose **Import Expenses**. Use sample files up to 5 MB with at most 500 expense rows per selected sheet. Map date, description, amount in PHP and optional merchant. Choose a date order for ambiguous dates. Statement PDFs support up to 30 pages with selectable text and separate debit, withdrawal or purchase columns. Scanned images require OCR. Review the selected rows and total, then choose one category. Invalid rows are disabled. Existing matches and repeated occurrences start unchecked. Imported expenses stay in the window session.
+
+**Export Expenses** includes every page matching the applied filters. Use CSV or XLSX for tabular data. The PDF is a printable report with a total, separate from the statement layout used for imports. All file processing runs locally.
+
+**Planned scope.** Step 7.19 adds local receipt scanning to the sample preview. Step 7.20 verifies the full Phase 3 workflow before moving to workspace and assistant identities.
 
 **Preview differences.** Group changes, expenses and budgets for new or duplicated groups use session storage. Budget overrides for the three original groups still use local storage. Manual recurring runs stop after 500 postings, so a large backlog can delay another schedule until the next run. Check these behaviors separately from the later SQLite work. The review compared source and exercised Redstein with samples. It did not run a live RedTally instance.
 

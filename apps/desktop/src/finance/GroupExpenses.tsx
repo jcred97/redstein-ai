@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ExpenseHistory, type ExpenseAction } from './ExpenseHistory'
+import { ImportExpenses } from './ImportExpenses'
+import { ExportExpenses } from './ExportExpenses'
 import { date } from './format'
 import type { GroupView } from './GroupWorkspace'
 import { newestExpenseFirst, offsetDay, paymentMethods, type SampleExpense } from './sampleData'
@@ -180,6 +182,12 @@ export function GroupExpenses({ view, today, categories, grouped, onGroupedChang
         </div>
       </form>
       <ExpenseHistory expenses={expenses} empty={empty} month={month} day={day} through={through}
+        fileActions={
+          <div className="expense-file-actions">
+            <ImportExpenses key={view.groupId} groupId={view.groupId} />
+            <ExportExpenses groupId={view.groupId} expenses={expenses} disabled={composing || draft.trim() !== search} />
+          </div>
+        }
         grouped={grouped} onGroupedChange={onGroupedChange}
         filterKey={JSON.stringify(filters)} onAction={onAction} />
     </div>
