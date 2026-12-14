@@ -1,6 +1,6 @@
 # Desktop and backend architecture review
 
-Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6 and 7.1–7.18 are implemented. Step 7.19 is next.** Phase 3 remains open through Step 7.20 following the [parity review](#phase-3-parity-review). The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
+Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6, 7.1–7.19 and 7.19.1 are implemented. Step 7.20 is next.** Phase 3 remains open through Step 7.20 following the [parity review](#phase-3-parity-review). The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
 
 ## Overall assessment
 
@@ -97,7 +97,8 @@ These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Run the
 | 7.16 | Complete | — | **Navigation, filters and Overview drill-down parity.** Preserve grouped mode across tabs and carry the Expenses month into Dashboard. Open a recent purchase, a merchant’s exact expenses and a group budget from Overview. Verify filters on return. |
 | 7.17 | Complete | — | **Expense group management.** Create, rename, duplicate and delete a sample group. Check that changes to the copy leave the original intact and that the group selector and reports reflect each operation. |
 | 7.18 | Complete | — | **Expense import and export.** Import sample CSV, TSV, XLSX and text-based PDF files into one group. Check invalid rows and reconcile filtered CSV, PDF and XLSX exports with the displayed expenses and totals. |
-| 7.19 | Planned | — | **Receipt scanning and OCR.** Select or paste a sample receipt image, review and correct locally recognized fields, then save one expense. Verify that canceling leaves totals unchanged. |
+| 7.19 | Complete | — | **Receipt scanning and OCR.** Select or paste a sample receipt image, review and correct locally recognized fields, then save one expense. Verify that canceling leaves totals unchanged. |
+| 7.19.1 | Complete | — | **OpenAI receipt scanning.** Choose a compatible receipt model independently of chat. Send the preview only on explicit scan. Keep local OCR available offline. |
 | 7.20 | Planned | — | **Final regression and parity verification.** Run the desktop tests and build. Recheck the [review findings](#phase-3-parity-review) and all Finance workflows at wide and narrow widths with AI off and RedTally unavailable. Record any remaining differences before closing Phase 3. |
 
 For Step 7.10, use one set of sample expenses for history and reports. Edit an amount and verify the difference in both views. Cancel deletion first, then confirm it and check that the original totals return. Keep saved SQLite records untouched.
@@ -127,7 +128,17 @@ In a group’s **Expenses** tab, choose **Import Expenses**. Use sample files up
 
 **Export Expenses** includes every page matching the applied filters. Use CSV or XLSX for tabular data. The PDF is a printable report with a total, separate from the statement layout used for imports. All file processing runs locally.
 
-**Planned scope.** Step 7.19 adds local receipt scanning to the sample preview. Step 7.20 verifies the full Phase 3 workflow before moving to workspace and assistant identities.
+**Step 7.19 verification.** The production build and all 128 desktop tests passed. An isolated Electron test with external network access blocked exercised file selection and paste using a synthetic receipt. Both scans recognized ₱224.00 with zero external requests. Canceling left ₱737.25 unchanged. Correcting the amount to ₱225.25 and saving once brought the total to ₱962.50.
+
+In **New Expense**, choose or paste a PNG, JPEG or WebP receipt up to 8 MB and 16 megapixels. Tesseract uses bundled English data on the device. Review the image and choose **Use** for each suggestion you want to apply. Check the category and correct any recognition errors before saving. The sample expense stores the reviewed fields only. Removing the image stops the scan and keeps the fields already applied.
+
+**Step 7.19.1 verification.** The desktop build, 141 desktop tests and 27 backend tests passed. A network-blocked Electron check simulated a connected provider, selected GPT-6.3 Astra, reopened the editor and switched to Tesseract and back. The model list loaded once, and the selection stayed available. Tesseract ran real offline OCR. OpenAI responses were simulated. Live recognition quality and account access remain unverified.
+
+In **New Expense → Receipt image**, **OpenAI Vision** is the default when a key is connected in **Settings → AI providers**. The app remembers an explicit choice of **Local OCR (Tesseract)**. The receipt picker lists GPT-6 and newer models from the saved key using the chat model names. It initially prefers GPT-6 Luna when available. Switching methods or reopening the dialog reuses the model list. Choose **Refresh models** to check again. Changing or disconnecting the key clears the cache. A successful scan remembers its model separately from chat. If that model disappears, select another or switch to local OCR.
+
+Selecting or pasting an image previews it locally. **Scan with OpenAI** sends a JPEG copy through FastAPI using the encrypted key from Settings. API charges may apply. The request excludes chat history and other Finance records and sets `store` to false. Canceling stops the app from applying a late response. A request already sent may still be processed. Tesseract reads the image automatically on the device. Both methods let you review and correct fields before saving.
+
+**Planned scope.** Step 7.20 verifies the full Phase 3 workflow before moving to workspace and assistant identities.
 
 **Preview differences.** Group changes, expenses and budgets for new or duplicated groups use session storage. Budget overrides for the three original groups still use local storage. Manual recurring runs stop after 500 postings, so a large backlog can delay another schedule until the next run. Check these behaviors separately from the later SQLite work. The review compared source and exercised Redstein with samples. It did not run a live RedTally instance.
 

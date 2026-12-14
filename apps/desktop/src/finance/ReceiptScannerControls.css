@@ -1,0 +1,14 @@
+.receipt-scanner,
+.receipt-scan-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+
+.receipt-scanner > label { flex: 1 1 190px; min-width: 0; }
+.receipt-scanner > p, .receipt-scan-action { flex-basis: 100%; }
+.receipt-scanner > small, .receipt-scan-action small { flex: 1 1 240px; align-self: center; }
+.receipt-scan-action { align-items: center; }
+.receipt-input .receipt-scan-action button { background: #b92334; color: white; border-color: transparent; }
+.receipt-input .receipt-scan-action button:enabled:hover { background: #a51e2d; }

@@ -56,12 +56,13 @@ See the [engineering checks and commits](architecture-review.md#step-7-milestone
 | 7.16 | Complete | Navigation, filters and Overview drill-down parity |
 | 7.17 | Complete | Expense group management |
 | 7.18 | Complete | Expense import and export |
-| 7.19 | Planned | Receipt scanning and OCR |
+| 7.19 | Complete | Receipt scanning and OCR |
+| 7.19.1 | Complete | OpenAI receipt scanning with a separate model picker and offline Tesseract option |
 | 7.20 | Planned | Final regression and parity verification |
 
 ## Build order
 
-Steps 7.1–7.18 are complete. **Step 7.19 is next.** Scan a sample receipt locally, review the fields and save one expense. Phase 3 remains open through Step 7.20, which verifies the workflows and fixes from the [December 14 parity review](architecture-review.md#phase-3-parity-review). Engineering Step 8 then introduces workspace and assistant identities before Phase 4.
+Steps 7.1–7.19 and 7.19.1 are complete. **Step 7.20 is next.** Verify all Finance workflows at wide and narrow widths with AI off and RedTally unavailable. Recheck the fixes from the [December 14 parity review](architecture-review.md#phase-3-parity-review). Engineering Step 8 then introduces workspace and assistant identities before Phase 4.
 
 The [architecture review](architecture-review.md) records the proposed chat fixes and refactoring steps for sharing code with the Finance assistant.
 

@@ -3,10 +3,11 @@ from contextlib import closing
 
 import httpx
 from cryptography.fernet import Fernet, InvalidToken
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, SecretStr
+from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, SecretStr, ValidationError
 
-from app.ai.openai_client import OPENAI_MODEL, is_supported_chat_model, reasoning_efforts
+from app.ai.openai_client import OPENAI_MODEL, OpenAIError, is_supported_chat_model, reasoning_efforts
+from app.ai.receipts import MAX_REQUEST_BYTES, ReceiptScan, scan_receipt
 from app.db.session import get_connection
 
 router = APIRouter(prefix="/api/providers/openai", tags=["providers"])
@@ -29,7 +30,7 @@ def read_openai_key():
             "SELECT encrypted_key FROM provider_credentials WHERE provider = 'openai'"
         ).fetchone()
     if row is None:
-        raise HTTPException(409, "Connect OpenAI in Settings before sending a message.")
+        raise HTTPException(409, "Connect OpenAI in Settings first.")
     try:
         return provider_cipher().decrypt(row["encrypted_key"]).decode()
     except InvalidToken:
@@ -75,22 +76,64 @@ def model_sort_key(model: str):
     return int(major), int(minor or 0), model
 
 
-@router.get("/models")
-async def list_openai_models():
-    result = await fetch_openai_models(read_openai_key())
+async def available_models(key: str) -> set[str]:
+    result = await fetch_openai_models(key)
     try:
         data = result.json()["data"]
         if not isinstance(data, list):
             raise ValueError
-        models = {item["id"] for item in data if is_supported_chat_model(item["id"])}
+        models = {item["id"] for item in data}
+        if not all(isinstance(model, str) for model in models):
+            raise ValueError
+        return models
     except (KeyError, TypeError, ValueError):
         raise HTTPException(502, "OpenAI returned an unreadable model list. Try again.") from None
-    ordered = sorted(models, key=model_sort_key, reverse=True)
+
+
+async def available_chat_models() -> list[str]:
+    available = await available_models(read_openai_key())
+    models = [model for model in available if is_supported_chat_model(model)]
+    return sorted(models, key=model_sort_key, reverse=True)
+
+
+@router.get("/models")
+async def list_openai_models():
+    ordered = await available_chat_models()
     return {
         "models": ordered,
         "default_model": OPENAI_MODEL,
         "reasoning_efforts": {model: reasoning_efforts(model) for model in ordered},
     }
+
+
+@router.get("/receipt-models")
+async def list_receipt_models():
+    return {"models": await available_chat_models()}
+
+
+@router.post("/receipt-scan")
+async def scan_openai_receipt(request: Request):
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Send the receipt as JSON.")
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > MAX_REQUEST_BYTES:
+            raise HTTPException(413, "Choose a receipt image up to 8 MB.")
+        body.extend(chunk)
+    try:
+        scan = ReceiptScan.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(400, "Choose a supported model and a PNG, JPEG or WebP image up to 8 MB.") from None
+
+    key = read_openai_key()
+    if scan.model not in await available_models(key):
+        raise HTTPException(409, "This receipt model is unavailable. Refresh the model list and select another.")
+    if await request.is_disconnected():
+        raise HTTPException(499, "Receipt scan canceled.")
+    try:
+        return {"suggestions": await scan_receipt(key, scan)}
+    except OpenAIError as error:
+        raise HTTPException(error.status, str(error)) from None
 
 
 @router.put("")

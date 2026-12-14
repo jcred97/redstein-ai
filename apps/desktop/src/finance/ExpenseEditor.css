@@ -29,7 +29,37 @@
   overflow-y: auto;
   padding: 3px;
 }
-.expense-fields > label:nth-child(-n+2) { grid-column: 1 / -1; }
+.expense-details, .expense-extras { display: contents; }
+.expense-fields > label:nth-child(-n+2),
+.expense-details > label:nth-child(-n+2) { grid-column: 1 / -1; }
+.new-expense-fields > .expense-details,
+.new-expense-fields > .expense-extras {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+@media (width >= 1024px) {
+  .expense-editor:has(.new-expense-fields > :is(.expense-extras, .receipt-results)) {
+    width: min(1144px, calc(100% - 16px));
+  }
+  .new-expense-fields:has(> :is(.expense-extras, .receipt-results)) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .expense-editor:has(.expense-extras + .receipt-input + .receipt-results) {
+    width: min(1520px, calc(100% - 16px));
+  }
+  .new-expense-fields:has(> .expense-extras + .receipt-input + .receipt-results) {
+    grid-template-columns: 1fr 1fr minmax(292px, 1fr) 1fr;
+  }
+}
+@media (768px <= width < 1024px) {
+  .new-expense-fields > .expense-extras + .receipt-input:last-child,
+  .new-expense-fields > .expense-details + .receipt-input + .receipt-results { grid-column: 1 / -1; }
+}
+@media (width < 768px) {
+  .new-expense-fields { grid-template-columns: minmax(0, 1fr); }
+}
 .expense-fields label { color: #d4d4d4; }
 .expense-fields small { color: #a3a3a3; font-size: 12px; }
 .expense-fields :is(input, select) {

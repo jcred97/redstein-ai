@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
+    "@tesseract.js-data/eng": "1.0.0",
     "papaparse": "5.7.1",
     "pdfjs-dist": "6.5.438",
     "pdfmake": "0.3.14",
@@ -18,6 +19,8 @@
     "react-dom": "19.3.1",
     "react-markdown": "^10.1.0",
     "read-excel-file": "9.3.17",
+    "tesseract.js": "7.0.0",
+    "tesseract.js-core": "7.0.0",
     "write-excel-file": "4.1.1"
   },
   "devDependencies": {

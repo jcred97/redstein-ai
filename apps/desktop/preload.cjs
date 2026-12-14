@@ -9,6 +9,9 @@ contextBridge.exposeInMainWorld('desktopChats', {
 })
 
 contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invoke('openai-models', refresh === true))
+contextBridge.exposeInMainWorld('listReceiptModels', refresh => ipcRenderer.invoke('openai-receipt-models', refresh === true))
+contextBridge.exposeInMainWorld('scanOpenAIReceipt', (model, image) => ipcRenderer.invoke('openai-receipt-scan', model, image))
+contextBridge.exposeInMainWorld('cancelReceiptScan', () => ipcRenderer.invoke('openai-receipt-cancel'))
 contextBridge.exposeInMainWorld('onOpenAIModelsChanged', callback => {
   const listener = () => callback()
   ipcRenderer.on('openai-models-changed', listener)

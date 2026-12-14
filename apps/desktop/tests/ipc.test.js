@@ -11,6 +11,7 @@ const chat = '00000000-0000-4000-8000-000000000001'
 const turn = '00000000-0000-4000-8000-000000000002'
 const model = 'gpt-6-luna'
 const models = { models: [model], reasoning_efforts: { [model]: ['medium'] } }
+const receipt = 'data:image/png;base64,iVBORw0KGgo='
 
 function setupBridge(apiRequest = vi.fn()) {
   const handlers = new Map()
@@ -39,12 +40,114 @@ test('other frames cannot access chat history, sources, replies or provider sett
     bridge.desktopChats.list(), bridge.desktopChats.load(chat), bridge.desktopChats.delete(chat),
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
     bridge.askRedstein('Hi', chat, turn, model), bridge.listOpenAIModels(),
+    bridge.listReceiptModels(), bridge.scanOpenAIReceipt(model, receipt),
     bridge.openAISettings.status(), bridge.openAISettings.testAndSave('test'), bridge.openAISettings.disconnect(),
   ])
   for (const result of results) expect(result.error).toBeTruthy()
   expect(await bridge.openChatSource('https://example.org')).toBe(false)
   expect(shell.openExternal).not.toHaveBeenCalled()
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('receipt requests pass only the selected model and image and return validated suggestions', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const suggestions = { amount: '224.00', merchant: 'Cafe', paymentMethod: 'Cash' }
+  apiRequest.mockResolvedValueOnce({ data: { models: [model] } })
+    .mockResolvedValueOnce({ data: { suggestions, raw: 'ignored' } })
+  expect(await bridge.listReceiptModels()).toEqual({ models: [model] })
+  expect(apiRequest).toHaveBeenCalledWith('providers/openai/receipt-models')
+  expect(await bridge.scanOpenAIReceipt(model, receipt)).toEqual({ suggestions })
+  expect(apiRequest).toHaveBeenLastCalledWith('providers/openai/receipt-scan', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model, image: receipt }), signal: expect.anything(),
+  }, 90000)
+  apiRequest.mockResolvedValueOnce({ data: { models: [null] } })
+    .mockResolvedValueOnce({ data: { suggestions: { amount: 100 } } })
+    .mockResolvedValueOnce({ error: 'Model unavailable.' })
+  expect(await bridge.listReceiptModels(true)).toHaveProperty('error')
+  expect(await bridge.scanOpenAIReceipt(model, receipt)).toHaveProperty('error')
+  expect(await bridge.scanOpenAIReceipt(model, receipt)).toEqual({ error: 'Model unavailable.' })
+})
+
+test('receipt models share requests, cache independently of chat and refresh on demand or key changes', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const original = { models: [model] }
+  const updated = { models: ['gpt-6.3-astra', model] }
+  apiRequest.mockResolvedValueOnce({ data: models })
+    .mockResolvedValueOnce({ data: original })
+    .mockResolvedValueOnce({ data: updated })
+  expect(await bridge.listOpenAIModels()).toEqual(models)
+  expect(await Promise.all([bridge.listReceiptModels(), bridge.listReceiptModels()])).toEqual([original, original])
+  expect(await bridge.listReceiptModels()).toEqual(original)
+  expect(apiRequest).toHaveBeenCalledTimes(2)
+  expect(await bridge.listReceiptModels(true)).toEqual(updated)
+  expect(await bridge.listReceiptModels()).toEqual(updated)
+  expect(await bridge.listOpenAIModels()).toEqual(models)
+  expect(apiRequest).toHaveBeenCalledTimes(3)
+
+  apiRequest.mockResolvedValueOnce({ error: 'Invalid key' })
+    .mockResolvedValueOnce({ data: { key_suffix: '1234' } })
+    .mockResolvedValueOnce({ data: original })
+    .mockResolvedValueOnce({ data: { key_suffix: null } })
+    .mockResolvedValueOnce({ error: 'Disconnected' })
+  await bridge.openAISettings.testAndSave('invalid')
+  expect(await bridge.listReceiptModels()).toEqual(updated)
+  await bridge.openAISettings.testAndSave('test-1234')
+  expect(await bridge.listReceiptModels()).toEqual(original)
+  await bridge.openAISettings.disconnect()
+  expect(await bridge.listReceiptModels()).toEqual({ error: 'Disconnected' })
+})
+
+test('receipt scans reject missing models, malformed images and files exceeding 8 MiB', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  expect(await bridge.scanOpenAIReceipt(' ', receipt)).toHaveProperty('error')
+  for (const image of ['data:image/svg+xml;base64,YWJj', 'data:image/png;base64,!!', 'https://example.org',
+    'data:image/jpeg;base64,' + Buffer.alloc(8 * 1024 * 1024 + 1).toString('base64')]) {
+    expect(await bridge.scanOpenAIReceipt(model, image)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('receipt scan cancellation discards late results and protects a newer scan', async () => {
+  const { bridge, apiRequest, event, webContents } = setupBridge()
+  let finish
+  apiRequest.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    .mockImplementation((_route, { signal }) => new Promise(resolve => {
+      signal.addEventListener('abort', () => resolve({ error: 'Reply stopped.' }))
+    }))
+  const first = bridge.scanOpenAIReceipt(model, receipt)
+  event.senderFrame = {}
+  await bridge.cancelReceiptScan()
+  expect(apiRequest.mock.calls[0][1].signal.aborted).toBe(false)
+  event.senderFrame = webContents.mainFrame
+  await bridge.cancelReceiptScan()
+  expect(apiRequest.mock.calls[0][1].signal.aborted).toBe(true)
+  const second = bridge.scanOpenAIReceipt(model, receipt)
+  finish({ data: { suggestions: { title: 'Stale' } } })
+  expect(await first).toEqual({ error: 'Receipt scan canceled.' })
+  expect(await bridge.scanOpenAIReceipt(model, receipt)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(2)
+  webContents.emit('destroyed')
+  expect(await second).toEqual({ error: 'Receipt scan canceled.' })
+})
+
+test('disconnecting OpenAI cancels the scan and invalidates pending receipt models', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  let finish
+  apiRequest.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    .mockImplementationOnce((_route, { signal }) => new Promise(resolve => {
+      signal.addEventListener('abort', () => resolve({ error: 'Reply stopped.' }))
+    }))
+    .mockResolvedValueOnce({ data: { key_suffix: null } })
+  const listing = bridge.listReceiptModels()
+  const scan = bridge.scanOpenAIReceipt(model, receipt)
+  const disconnect = bridge.openAISettings.disconnect()
+  expect(await bridge.scanOpenAIReceipt(model, receipt)).toHaveProperty('error')
+  await disconnect
+  finish({ data: { models: [model] } })
+  expect(await listing).toHaveProperty('error')
+  expect(await scan).toEqual({ error: 'Receipt scan canceled.' })
+  expect(apiRequest).toHaveBeenCalledTimes(3)
 })
 
 test('model requests share one fetch and saving or removing a key invalidates the cache', async () => {

@@ -1,3 +1,15 @@
+const receiptFields = new Set(['title', 'merchant', 'amount', 'date', 'time', 'paymentMethod', 'bank'])
+const maxImageBytes = 8 * 1024 * 1024
+
+function validReceiptImage(image) {
+  if (typeof image !== 'string' || image.length > 32 + Math.ceil(maxImageBytes / 3) * 4) return false
+  const header = /^data:image\/(png|jpeg|webp);base64,/.exec(image)
+  if (!header) return false
+  const payload = image.slice(header[0].length)
+  return payload.length % 4 === 0 && Buffer.byteLength(payload, 'base64') <= maxImageBytes &&
+    /^[A-Za-z0-9+/]+={0,2}$/.test(payload)
+}
+
 function registerProviderHandlers({ ipcMain, window, apiRequest }) {
   async function providerRequest(options) {
     const result = await apiRequest('providers/openai', options)
@@ -5,17 +17,30 @@ function registerProviderHandlers({ ipcMain, window, apiRequest }) {
   }
 
   let pendingChange
-  let cachedModels
-  let pendingModels
+  const cachedModels = new Map()
+  const pendingModels = new Map()
+  let activeScan
+
+  function cancelScan() {
+    activeScan?.abort()
+    activeScan = undefined
+  }
+
+  window.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) cancelScan()
+  })
+  window.webContents.on('render-process-gone', cancelScan)
+  window.webContents.once('destroyed', cancelScan)
 
   async function changeProvider(options) {
     if (pendingChange) return { error: 'A provider change is already in progress.' }
+    cancelScan()
     pendingChange = providerRequest(options)
     try {
       const result = await pendingChange
       if (!result.error) {
-        cachedModels = undefined
-        pendingModels = undefined
+        cachedModels.clear()
+        pendingModels.clear()
         if (!window.isDestroyed()) window.webContents.send('openai-models-changed')
       }
       return result
@@ -30,6 +55,46 @@ function registerProviderHandlers({ ipcMain, window, apiRequest }) {
     return providerRequest()
   })
 
+  async function fetchReceiptModels() {
+    const result = await apiRequest('providers/openai/receipt-models')
+    if (result.error) return result
+    const models = result.data?.models
+    if (!Array.isArray(models) || !models.every(id => typeof id === 'string' && id.trim())) {
+      return { error: 'Could not read the available receipt models. Try again.' }
+    }
+    return { models }
+  }
+
+  ipcMain.handle('openai-receipt-cancel', event => {
+    if (event.senderFrame === window.webContents.mainFrame) cancelScan()
+  })
+
+  ipcMain.handle('openai-receipt-scan', async (event, model, image) => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid receipt request.' }
+    if (pendingChange) return { error: 'Wait for the OpenAI settings change to finish before scanning.' }
+    if (activeScan) return { error: 'A receipt scan is already in progress.' }
+    if (typeof model !== 'string' || !model.trim()) return { error: 'Select a receipt model.' }
+    if (!validReceiptImage(image)) return { error: 'Choose a PNG, JPEG or WebP image up to 8 MB.' }
+    const controller = new AbortController()
+    activeScan = controller
+    try {
+      const result = await apiRequest('providers/openai/receipt-scan', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model, image }), signal: controller.signal
+      }, 90000)
+      if (controller.signal.aborted) return { error: 'Receipt scan canceled.' }
+      if (result.error) return result
+      const suggestions = result.data?.suggestions
+      if (!suggestions || typeof suggestions !== 'object' || Array.isArray(suggestions) ||
+          !Object.entries(suggestions).every(([field, value]) => receiptFields.has(field) && typeof value === 'string')) {
+        return { error: 'Could not read the receipt suggestions. Try again.' }
+      }
+      return { suggestions }
+    } finally {
+      if (activeScan === controller) activeScan = undefined
+    }
+  })
+
   async function fetchModels() {
     const result = await apiRequest('providers/openai/models')
     if (result.error) return result
@@ -41,22 +106,27 @@ function registerProviderHandlers({ ipcMain, window, apiRequest }) {
     return { models, reasoning_efforts }
   }
 
-  ipcMain.handle('openai-models', async (event, refresh) => {
-    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
-    if (pendingChange) await pendingChange
-    if (pendingModels) return pendingModels
-    if (cachedModels && refresh !== true) return cachedModels
-    cachedModels = undefined
-    const request = fetchModels().then(result => {
-      if (pendingModels !== request) return { error: 'OpenAI settings changed. Reload the model list.' }
-      if (!result.error) cachedModels = result
-      return result
-    }).finally(() => {
-      if (pendingModels === request) pendingModels = undefined
+  function registerModelList(channel, fetchList) {
+    ipcMain.handle(channel, async (event, refresh) => {
+      if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
+      if (pendingChange) await pendingChange
+      if (pendingModels.has(channel)) return pendingModels.get(channel)
+      if (cachedModels.has(channel) && refresh !== true) return cachedModels.get(channel)
+      cachedModels.delete(channel)
+      const request = fetchList().then(result => {
+        if (pendingModels.get(channel) !== request) return { error: 'OpenAI settings changed. Reload the model list.' }
+        if (!result.error) cachedModels.set(channel, result)
+        return result
+      }).finally(() => {
+        if (pendingModels.get(channel) === request) pendingModels.delete(channel)
+      })
+      pendingModels.set(channel, request)
+      return request
     })
-    pendingModels = request
-    return request
-  })
+  }
+
+  registerModelList('openai-models', fetchModels)
+  registerModelList('openai-receipt-models', fetchReceiptModels)
 
   ipcMain.handle('openai-test-save', async (event, key) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof key !== 'string') {
