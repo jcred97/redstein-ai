@@ -50,12 +50,12 @@ See the [engineering checks and commits](architecture-review.md#step-7-milestone
 | 7.10 | Complete | Create, edit and delete sample expenses |
 | 7.11 | Complete | Categories and monthly budgets |
 | 7.12 | Complete | Payment Provider settings for Banks and Pay Later |
-| 7.13 | In review | Recurring expenses |
-| 7.14 | Planned | Billing |
+| 7.13 | Complete | Recurring expenses |
+| 7.14 | In review | Billing |
 
 ## Build order
 
-Phase 3 is in progress. Steps 7.1–7.12 are complete. **Step 7.13 is in review.** Open a schedule from Overview and select **Run due expenses** in its group. Run it again and verify each due date appears only once in Expenses. The sample preview posts expenses manually and keeps changes for the window session. Review each milestone before starting the next.
+Phase 3 is in progress. Steps 7.1–7.13 are complete. **Step 7.14 is in review.** Open **Personal → Billing**, expand an SPayLater bill and follow an installment to its original expense. Mark the bill paid and verify it disappears from **Dashboard → Incoming bills**. Mark it unpaid to restore it. Spending totals should stay the same. The preview uses sample purchases, excludes interest and fees, and keeps changes for the window session.
 
 The [architecture review](architecture-review.md) records the proposed chat fixes and refactoring steps for sharing code with the Finance assistant.
 

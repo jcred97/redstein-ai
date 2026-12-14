@@ -1,11 +1,13 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { amount, date, parseAmount } from './format'
+import { calculateSPayLaterSchedule } from './sampleBilling'
 import { paymentMethods, type SampleExpense } from './sampleData'
 import './ExpenseEditor.css'
 
 type Props = {
   mode: 'create' | 'edit' | 'delete'
   expense?: SampleExpense
+  fromBilling?: boolean
   groupId: string
   today: string
   categories: Map<string, string>
@@ -17,25 +19,18 @@ type Props = {
 
 function firstPayment(completion: string, dueDay: number, months: number, cents: number | string) {
   if (!completion || !dueDay || !months || typeof cents !== 'number') return
-  const start = new Date(completion)
-  const cutoff = dueDay === 5 ? 25 : 5
-  if (start.getUTCDate() < cutoff) start.setUTCMonth(start.getUTCMonth() - 1, cutoff)
-  const first = new Date(start)
-  first.setUTCMonth(first.getUTCMonth() + (dueDay === 5 ? 2 : 1), dueDay)
-  const last = new Date(first)
-  last.setUTCMonth(last.getUTCMonth() + months - 1)
-  if (start.getUTCFullYear() < 1 || last.getUTCFullYear() > 9999) return
-  return `${amount(Math.ceil(cents / months))} due ${date(first.toISOString())}`
+  const first = calculateSPayLaterSchedule({ completedOn: completion, dueDay, months, amountCentavos: cents })?.[0]
+  if (first) return `${amount(first.amountCentavos)} due ${date(first.dueDate)}`
 }
 
-export function ExpenseEditor({ mode, expense, groupId, today, categories, providersFor, onSave, onDelete, onClose }: Props) {
+export function ExpenseEditor({ mode, expense, fromBilling, groupId, today, categories, providersFor, onSave, onDelete, onClose }: Props) {
   const id = useId()
   const dialog = useRef<HTMLDialogElement>(null)
   const [error, setError] = useState('')
   const [pesos, setPesos] = useState(expense ? (expense.amountCentavos / 100).toFixed(2) : '')
   const [day, setDay] = useState(expense?.date ?? today)
-  const [method, setMethod] = useState<SampleExpense['paymentMethod']>(expense?.paymentMethod ?? '')
-  const [provider, setProvider] = useState(expense?.paymentProvider ?? '')
+  const [method, setMethod] = useState<SampleExpense['paymentMethod']>(expense?.paymentMethod ?? (fromBilling ? 'Pay Later' : ''))
+  const [provider, setProvider] = useState(expense?.paymentProvider ?? (fromBilling ? 'SPayLater' : ''))
   const [dueDay, setDueDay] = useState(expense?.spayLaterDueDay ?? 0)
   const [months, setMonths] = useState(expense?.spayLaterMonths ?? 0)
   const [completion, setCompletion] = useState(expense?.spayLaterCompletedOn ?? '')

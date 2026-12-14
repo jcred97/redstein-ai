@@ -54,32 +54,45 @@ type Props = {
 }
 
 export function GroupExpenses({ view, today, categories, onAction }: Props) {
+  const { expenses: allExpenses, assignedBankNames } = useSampleExpenses()
+  const records = allExpenses.filter(row => row.groupId === view.groupId)
   const currentMonth = today.slice(0, 7)
   const defaults = { month: currentMonth, day: '', through: '', category: '', method: '', provider: '', search: '' }
-  const [filters, setFilters] = useState(() => ({
+  const [customFilters, setFilters] = useState<typeof defaults>()
+  const linkedId = customFilters ? undefined : view.expenseId
+  const purchase = linkedId && records.find(row => row.id === linkedId)
+  const filters = customFilters ?? (purchase ? {
+    month: purchase.date.slice(0, 7),
+    day: purchase.date,
+    through: '',
+    category: purchase.categoryId,
+    method: purchase.paymentMethod,
+    provider: purchase.paymentProvider ? providerKey(purchase) : '',
+    search: purchase.title,
+  } : {
     ...defaults,
     month: view.month,
     through: view.fromReport && view.month === currentMonth && offsetDay(today, 1).startsWith(currentMonth) ? today : '',
     category: view.categoryId ?? '',
-  }))
+  })
   const { month, day, through, category, method, provider, search } = filters
-  const [draft, setDraft] = useState('')
+  const [typedSearch, setDraft] = useState<string>()
+  const draft = typedSearch ?? search
   const [composing, setComposing] = useState(false)
 
   useEffect(() => {
     if (composing || draft.trim() === search) return
     const timer = window.setTimeout(() => {
-      setFilters(previous => ({ ...previous, search: draft.trim() }))
+      setFilters({ ...filters, search: draft.trim() })
     }, 300)
     return () => window.clearTimeout(timer)
-  }, [draft, composing, search])
+  }, [draft, composing, filters, search])
 
-  const { expenses: allExpenses, assignedBankNames } = useSampleExpenses()
-  const records = allExpenses.filter(row => row.groupId === view.groupId)
   const banks = assignedBankNames(view.groupId)
   const providers = historyProviders(records, banks, method)
   const query = search.toLowerCase()
   const expenses = records.filter(row =>
+    (!linkedId || row.id === linkedId) &&
     row.date.startsWith(day || month) && (!through || row.date <= through) &&
     (!category || row.categoryId === category) &&
     (!method || row.paymentMethod === method) &&
@@ -87,7 +100,7 @@ export function GroupExpenses({ view, today, categories, onAction }: Props) {
     (row.title.toLowerCase().includes(query) || row.merchant.toLowerCase().includes(query))
   ).sort(newestExpenseFirst)
 
-  const filtered = month !== currentMonth || day || through || category || method || provider || search
+  const filtered = linkedId || month !== currentMonth || day || through || category || method || provider || search
   const empty = !records.length ? 'No expenses yet' :
     filtered ? 'No expenses match these filters' : 'No expenses this month'
 

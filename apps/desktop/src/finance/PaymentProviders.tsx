@@ -91,9 +91,9 @@ function ProviderSettings({ groupId, provider, onClose }: SettingsProps) {
   )
 }
 
-export function PaymentProviders({ groupId }: { groupId: string }) {
+export function PaymentProviders({ groupId, startOnPayLater }: { groupId: string; startOnPayLater?: boolean }) {
   const { banksFor, payLaterFor } = useSampleExpenses()
-  const [view, setView] = useState('Banks')
+  const [view, setView] = useState(startOnPayLater ? 'Pay Later' : 'Banks')
   const [selected, setSelected] = useState<string | null>(null)
   const id = useId()
   const providers: Provider[] = view === 'Banks' ? banksFor(groupId) : payLaterFor(groupId)

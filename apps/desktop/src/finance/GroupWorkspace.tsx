@@ -3,7 +3,7 @@ import { GroupExpenses } from './GroupExpenses'
 import { GroupDashboard } from './GroupDashboard'
 import { GroupCategories, NewCategoryButton } from './GroupCategories'
 import { PaymentProviders } from './PaymentProviders'
-import { IncomingBills } from './IncomingBills'
+import { BillingTab } from './BillingTab'
 import type { useSampleBudgets } from './sampleBudgets'
 import { GroupSwitcher } from './GroupSwitcher'
 import { NewRecurringButton, RecurringExpenses } from './RecurringExpenses'
@@ -18,6 +18,8 @@ export type GroupView = {
   tab: Tab
   month: string
   categoryId?: string
+  expenseId?: string
+  payLater?: boolean
   scheduleId?: string
   fromReport?: boolean
 }
@@ -72,7 +74,7 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
         )}
       </header>
       {editor && (
-        <ExpenseEditor {...editor} groupId={groupId} today={today} categories={categories}
+        <ExpenseEditor {...editor} groupId={groupId} today={today} categories={categories} fromBilling={tab === 'Billing'}
           providersFor={method => providersFor(groupId, method)}
           onSave={saveExpense} onDelete={deleteExpense} onClose={() => setEditor(null)} />
       )}
@@ -89,11 +91,14 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
         <GroupExpenses key={groupId} view={view} today={today} categories={categories}
           onAction={(mode, expense) => setEditor({ mode, expense })} />
       ) : tab === 'Billing' ? (
-        <IncomingBills groupId={groupId} today={today} />
+        <BillingTab key={groupId} groupId={groupId} today={today}
+          onExpense={expense => setView({ groupId, month, tab: 'Expenses', expenseId: expense.id })}
+          onPayLater={() => setView({ groupId, month, tab: 'Payment Provider', payLater: true })}
+          onPurchase={expense => setEditor({ mode: expense ? 'edit' : 'create', expense })} />
       ) : tab === 'Categories' ? (
         <GroupCategories key={groupId} groupId={groupId} />
       ) : tab === 'Payment Provider' ? (
-        <PaymentProviders groupId={groupId} />
+        <PaymentProviders groupId={groupId} startOnPayLater={view.payLater} />
       ) : (
         <RecurringExpenses key={groupId} groupId={groupId} today={today} scheduleId={view.scheduleId}
           onCategories={() => selectTab('Categories')} />

@@ -64,7 +64,7 @@ export function GroupDashboard({ groupId, month, today, budgets, onMonthChange, 
         </section>
         <SpendingTrend dashboard={report} />
       </div>
-      <IncomingBills groupId={groupId} today={today} onBilling={onBilling} />
+      <IncomingBills groupId={groupId} onBilling={onBilling} />
     </div>
   )
 }

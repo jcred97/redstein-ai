@@ -129,17 +129,3 @@ export function getSampleSchedules(today: string): SampleSchedule[] {
     },
   ]
 }
-
-export function getSampleBills(today: string) {
-  const month = today.slice(0, 7)
-  const nextMonthStart = new Date(`${month}-01T00:00:00Z`)
-  nextMonthStart.setUTCMonth(nextMonthStart.getUTCMonth() + 1)
-  const nextMonth = nextMonthStart.toISOString().slice(0, 7)
-  return [
-    { id: 1, groupId: 'personal', dueDate: `${month}-20`, paid: false, installments: [32450, 22775] },
-    { id: 2, groupId: 'personal', dueDate: `${nextMonth}-20`, paid: false, installments: [32450] },
-    { id: 3, groupId: 'household', dueDate: `${month}-15`, paid: false, installments: [159950, 87325] },
-    { id: 4, groupId: 'household', dueDate: `${nextMonth}-15`, paid: false, installments: [159950] },
-    { id: 5, groupId: 'personal', dueDate: `${month}-01`, paid: true, installments: [29800] },
-  ]
-}
