@@ -1,5 +1,6 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
+import { AssistantReply } from '../src/components/chat/AssistantReply'
 import { setupDesktop } from './desktop'
 
 async function startReply() {
@@ -26,6 +27,52 @@ test('Shift+Enter adds a line and only web citations open through the desktop br
   expect(screen.getAllByRole('link')).toHaveLength(1)
   await user.click(screen.getByRole('link', { name: 'Source' }))
   expect(bridge.openChatSource).toHaveBeenCalledWith('https://example.org/')
+})
+
+test('reopening a saved reply renders Markdown options as a table with headers and cells', async () => {
+  const { user, chats, remount } = setupDesktop()
+  const reply = 'Available options\n\n| Plan | Price |\n| --- | ---: |\n| Basic | ₱100 |'
+  chats.set('plans', {
+    id: 'plans', title: 'Compare plans',
+    exchanges: [{ id: 'first', question: 'Compare plans', reply, model: 'gpt-6.2-sol' }],
+  })
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Compare plans' }))
+  const table = within(await screen.findByRole('table'))
+  expect(table.getByRole('columnheader', { name: 'Plan' })).toBeInTheDocument()
+  expect(table.getByRole('columnheader', { name: 'Price' })).toBeInTheDocument()
+  expect(table.getByRole('cell', { name: 'Basic' })).toBeInTheDocument()
+  expect(table.getByRole('cell', { name: '₱100' })).toBeInTheDocument()
+})
+
+test('reply formatting keeps tasks read-only and pipe tables literal inside code fences', () => {
+  const text = [
+    '- [x] ~~Review~~', '- [ ] Publish', '',
+    '```', '| A | B |', '| --- | --- |', '| 1 | 2 |', '```',
+  ].join('\n')
+  render(<AssistantReply assistantName="Redstein" text={text} onOpenSource={() => {}} />)
+  expect(screen.getByText('Review', { selector: 'del' })).toBeInTheDocument()
+  const [done, pending] = screen.getAllByRole('checkbox')
+  expect(done).toBeChecked()
+  expect(done).toBeDisabled()
+  expect(pending).not.toBeChecked()
+  expect(pending).toBeDisabled()
+  expect(screen.queryByRole('table')).toBeNull()
+  expect(screen.getByRole('code')).toHaveTextContent('| A | B | | --- | --- | | 1 | 2 |')
+})
+
+test('reply tables keep raw HTML, remote images and unsafe links inactive', () => {
+  const text = [
+    '| Content |', '| --- |', '| <button>Click</button> |',
+    '| ![Preview](https://example.org/image.png) |', '| [Local](file:///private) |',
+  ].join('\n')
+  render(<AssistantReply assistantName="Redstein" text={text} onOpenSource={() => {}} />)
+  const table = within(screen.getByRole('table'))
+  expect(table.queryByRole('button')).toBeNull()
+  expect(table.queryByRole('img')).toBeNull()
+  expect(table.queryByRole('link')).toBeNull()
+  expect(table.getByText('Preview')).toBeInTheDocument()
+  expect(table.getByText('Local')).toBeInTheDocument()
 })
 
 test('retry reuses the unanswered turn while an intentional repeat creates another turn', async () => {

@@ -75,6 +75,50 @@
   padding-inline-start: 1.5em;
 }
 
+.assistant-reply .task-list-item {
+  list-style: none;
+  margin-inline-start: -1.5em;
+}
+
+.assistant-reply .task-list-item input {
+  margin: 0 .35em 0 0;
+  vertical-align: middle;
+}
+
+.reply-table {
+  margin-block: .75em 1.25em;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.reply-table:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.reply-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .9375rem;
+}
+
+.reply-table :is(th, td) {
+  min-width: 6rem;
+  padding: .65em .9em;
+  text-align: start;
+  vertical-align: top;
+}
+
+.reply-table th {
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.reply-table td { border-top: 1px solid var(--border); }
+.reply-table :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--border); }
+
 .assistant-reply pre {
   overflow-x: auto;
   padding: .75em 1em;

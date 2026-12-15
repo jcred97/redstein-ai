@@ -12,6 +12,10 @@ Review at both narrow and wide window sizes. Send a multiline message, switch to
 
 New and active chats share the same toolbar. Use the dropdowns on the left to choose a model and, when available, an [intelligence level](../setup.md#how-redstein-chooses-intelligence-levels). The arrow on the right brightens when the message is ready to send. It changes to a stop square while Redstein replies.
 
+## Step 8.1.3.1 · Reply formatting
+
+Assistant replies display Markdown tables with a shaded header and bordered cells. Scroll a wide table sideways or focus it and use the arrow keys. Reopen a saved conversation to see the same formatting. Task lists show read-only checkboxes, and double tildes mark strikethrough text. Fenced code keeps its original punctuation.
+
 The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project

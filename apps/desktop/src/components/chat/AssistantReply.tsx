@@ -1,5 +1,6 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 type AssistantReplyProps = {
   text: string
@@ -7,10 +8,19 @@ type AssistantReplyProps = {
   onOpenSource: (href: string) => void
 }
 
+function ReplyTable({ children }: { children?: ReactNode }) {
+  return (
+    <div className="reply-table" role="region" aria-label="Reply table" tabIndex={0}>
+      <table>{children}</table>
+    </div>
+  )
+}
+
 export const AssistantReply = memo(function AssistantReply({ text, assistantName, onOpenSource }: AssistantReplyProps) {
   return (
     <article className="assistant-reply" aria-label={`${assistantName}’s reply`}>
-      <Markdown skipHtml components={{
+      <Markdown skipHtml remarkPlugins={[[remarkGfm, { singleTilde: false }]]} components={{
+        table: ReplyTable,
         img: ({ alt }) => alt || null,
         a: ({ href, children }) => href && /^https?:\/\//i.test(href)
           ? <a href={href} onClick={event => {
