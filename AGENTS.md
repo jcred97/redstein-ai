@@ -43,36 +43,53 @@ Use this file as the operating guide for coding sessions. Follow
 
 ## Local Commands
 
-Windows desktop development from the repository root (run `npm.cmd ci` on first setup)
+Start each block at the repository root. Follow [setup](doc/setup.md#setup)
+to install the backend. Run `npm.cmd ci` inside each app on first setup or
+when its lockfile changes.
+
+Windows desktop development
 
 ```powershell
-cd apps\desktop
+Set-Location apps\desktop
 npm.cmd run dev
 ```
 
-To check TypeScript and build the desktop preview, run `npm.cmd run build` from
-`apps/desktop`. Run `npm.cmd start` there to open the built preview.
-
-Backend from repo root:
+Desktop regression tests and TypeScript production build
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn app.main:app --app-dir services\api --reload --host 127.0.0.1 --port 8000
+Set-Location apps\desktop
+npm.cmd test -- --maxWorkers=4
+npm.cmd run build
 ```
 
-Frontend:
+Run `npm.cmd start` from `apps/desktop` to open the built preview.
+
+Manual backend with auto-reload
 
 ```powershell
-cd apps\web
-npm run dev
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir services\api --reload --host 127.0.0.1 --port 8000
 ```
 
-Checks:
+Backend regression tests
 
 ```powershell
-cd apps\web
-npm run lint
-npm run build
+Set-Location services\api
+..\..\.venv\Scripts\python.exe -m unittest discover -s tests
+```
+
+Browser app development
+
+```powershell
+Set-Location apps\web
+npm.cmd run dev
+```
+
+Browser app checks
+
+```powershell
+Set-Location apps\web
+npm.cmd run lint
+npm.cmd run build
 ```
 
 ## Git Rules
@@ -90,5 +107,6 @@ npm run build
 - Frontend: keep UI practical and focused on the working assistant, not a
   marketing page.
 - SQLite is enough for the current MVP.
-- Ollama is the local model runtime.
+- Ollama powers browser chat. Desktop chat uses OpenAI. Manual Finance and
+  Tesseract receipt scanning work without a provider key.
 - Prefer clear names over clever abstractions.

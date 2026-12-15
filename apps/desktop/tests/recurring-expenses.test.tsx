@@ -161,6 +161,36 @@ test('daily catch-up includes the end date and stops posting after completion', 
   expect(region('Expense history')).toHaveTextContent('6 matching expenses · ₱797.40 total')
 })
 
+test('the next run finishes a 501-day backlog and posts a waiting schedule exactly once', () => {
+  openGroup('Travel')
+  click('Go to Categories')
+  click('+ New Category')
+  change(dialog().getByLabelText('Name'), 'Transit')
+  click('Create')
+  click('Recurring')
+  for (const [title, start, amount] of [['Daily fare', '2025-08-01', '1'], ['Shuttle', '2026-12-14', '25']]) {
+    click('+ New Recurring Expense')
+    change(dialog().getByLabelText('Title'), title)
+    change(dialog().getByLabelText(/^Amount/), amount)
+    change(dialog().getByLabelText('Frequency'), 'DAILY')
+    change(dialog().getByLabelText('Start date'), start)
+    click('Create schedule')
+  }
+
+  click('Run due expenses')
+  expect(region('Recurring expenses')).toHaveTextContent('500 expenses posted. Due expenses remain. Run again to continue.')
+  expect(card('Daily fare')).toHaveTextContent('Next due Dec 14, 2026')
+  expect(card('Shuttle')).toHaveTextContent('Next due Dec 14, 2026')
+  click('Run due expenses')
+  expect(region('Recurring expenses')).toHaveTextContent('2 expenses posted.')
+  click('Run due expenses')
+  expect(region('Recurring expenses')).toHaveTextContent('No expenses due.')
+  click('Expenses')
+  click('All months')
+  expect(region('Expense history')).toHaveTextContent('502 matching expenses · ₱526.00 total')
+  expect(screen.getAllByRole('row', { name: /Shuttle/ })).toHaveLength(1)
+})
+
 test('a blocked schedule cannot resume until its bank choice is fixed', () => {
   openGroup('Household')
   click('Resume recurring expense: Home insurance')

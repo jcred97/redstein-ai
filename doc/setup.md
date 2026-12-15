@@ -1,184 +1,151 @@
-# Redstein AI
+# Redstein AI setup
 
-Redstein AI is a local-first personal AI assistant, growing toward a second brain
-for capturing and recalling useful knowledge. The current MVP provides chat and
-saved memories using Next.js, FastAPI, SQLite, Ollama, and `llama3.1`.
+Run each PowerShell block from the repository root. Start with [Setup](#setup), then follow the guide for the app you want to use.
+
+| What you want to do | What you need |
+|---|---|
+| [Try Finance with sample data](#finance-with-sample-data) | Windows desktop preview. Manual entry, reports, file processing and local receipt scanning work without an AI key or RedTally. |
+| [Chat with Ask Redstein](#ask-redstein) or scan receipts with OpenAI | Windows desktop preview and a [connected OpenAI API key](#configure-openai). API charges may apply. |
+| [Use the browser app](#run-locally) | FastAPI and Next.js. Ollama supplies chat replies. You can manage memories while Ollama is stopped. |
+
+## Setup
+
+Use Python 3.14, Node.js and npm. The Windows preview was tested with Node.js 24.14.1 and npm 11.11.0. Install the shared FastAPI backend once. The commands use the virtual environment's Python directly so you can skip activation.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r services\api\requirements.txt
+```
+
+If you plan to use OpenAI, [configure encryption](#configure-openai) before starting FastAPI for the first time.
 
 ## Windows desktop preview
 
-The Electron window opens on a blank **Ask Redstein** chat. The first message
-saves the chat in local SQLite and appears as its temporary title in **Recents**.
-After the first completed exchange in a new chat, Redstein sends a short excerpt
-of the question and reply to OpenAI for a topic title. If that request fails,
-the first message stays as the title. Choose a
-title to reopen that conversation, or select **New chat** to start another.
-Restarting the app opens a fresh chat and keeps your saved conversations in Recents.
-
-While Redstein replies, you can switch chats or select **New chat** and send
-another question. Each busy chat shows a spinner in **Recents**. **Stop**
-ends only the open chat's response. Drafts stay with their chats while the
-desktop app is open.
-
-To permanently remove a chat, hover over its title in **Recents**, open **More**
-(…), choose **Delete chat**, and confirm. This also removes the messages and
-saved summaries from SQLite. Deleting the open chat starts a new one.
-
-Open **JR → Settings** to configure OpenAI. After installing the backend requirements,
-run this one-time command from the repository root in PowerShell:
+Install the desktop dependencies on first use and again when the lockfile changes.
 
 ```powershell
-$env:PYTHONPATH = 'services/api'
-.\.venv\Scripts\python.exe -m app.core.setup_encryption
-```
-
-Choose **OpenAI**, enter the key and select **Test & Save**. FastAPI verifies
-access to OpenAI’s model list and stores the encrypted key in SQLite.
-The connected card shows the provider and the last four characters of the key.
-Use **Replace key** to test a replacement, **Cancel** to keep the current key,
-or **Disconnect** to remove the local credential. The encryption secret lives in the root `.env`; preserve
-it when backing up the database. Ollama is optional for this test.
-With FastAPI running and OpenAI connected, select **Ask Redstein**, type a
-question, and select **Send**. FastAPI reads the active chat from SQLite and
-sends the full conversation to OpenAI while it fits the app's 64,000-character
-budget, which includes the new question and an allowance per message. For
-longer chats, OpenAI summarizes older turns and receives recent turns in full.
-The original messages remain in SQLite. Redstein saves summaries there too and
-reuses them when the same portion of the chat is needed again.
-
-Reopening a chat restores its context. **New chat** starts with an empty
-history. For current facts or an explicit research request, Ask Redstein can
-search the public web using the connected OpenAI account. Web searches can
-incur additional OpenAI charges. Source links in the reply open in your
-default browser and stay with the saved chat.
-
-The [web app](web.md) uses Ollama for memory-aware chat.
-
-For the first launch, use PowerShell from the repository root. The preview was
-built with Node.js 24.14.1 and npm 11.11.0.
-
-```powershell
-cd apps\desktop
+Set-Location apps\desktop
 npm.cmd ci
 npm.cmd run dev
 ```
 
-For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens
-the desktop window and checks for Redstein's API on port 8000. If the API is
-already running, the desktop uses it. Otherwise, the desktop starts FastAPI
-from the repository's Python virtual environment. On Windows, quitting Redstein
-also stops this project's API, including a server started manually with the
-PowerShell command below. Any browser session using that local API will need
-the API running again.
-This also applies to the built preview. To develop the backend with automatic
-reload, start FastAPI manually before opening the desktop.
+For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens **Ask Redstein**. Choose **Finance** in the main rail to explore the sample workspace.
 
-Save a file under `src` to see the window update.
-CSS updates in place, and React component edits reload the page. Close the
-window to stop the server. Restart dev mode after editing Electron's `main.cjs`,
-`preload.cjs` or modules under `ipc/`.
+Electron checks `127.0.0.1:8000` and starts FastAPI from the root `.venv` if needed. To use backend auto-reload, start the [manual API command](#run-locally) before opening Electron. On Windows, closing the desktop app stops this project's API, including a verified instance started manually. Restart the API if you are still using the browser app.
 
-For a built preview, run `npm.cmd run build` and then `npm.cmd start`.
-The build checks TypeScript and bundles the screen so it can open from disk.
-
-## Current Features
-
-- Browser chat UI in `apps/web`
-- FastAPI backend in `services/api`
-- Ollama chat integration
-- Redstein AI identity prompt
-- SQLite-backed memory storage
-- Memory save, list, delete, and memory-aware replies
-- SQLite-backed conversation history and recent conversation context
-
-## Web app and API requirements
-
-- Python 3.14
-- Node.js and npm
-- Ollama with `llama3.1`
-
-## Setup
-
-From the repo root:
+Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing `main.cjs`, `preload.cjs` or modules under `ipc/`. Close the development window before testing the built preview.
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-pip install -r services\api\requirements.txt
+Set-Location apps\desktop
+npm.cmd run build
+npm.cmd start
 ```
 
-Install the local model:
+The build checks TypeScript and bundles the renderer into `apps/desktop/out`. The built preview uses the same local API launcher.
+
+### Finance with sample data
+
+Finance uses Philippine pesos and Manila dates. Try these checks with sample files and amounts.
+
+1. In **Overview**, select **Personal** and **Household**. Open a category total, compare the matching expenses and return to the same month and groups.
+2. In **Expense Groups**, open **Personal**. Use **Dashboard** for monthly budgets and **Expenses** to add, edit, filter, group or delete purchases. **Categories** and **Payment Provider** manage the choices available to that group.
+3. In **Recurring**, choose **Run due expenses** to post up to 500 entries per run. Repeat while the app reports that due expenses remain. In **Billing**, review SPayLater installments and mark bills paid or unpaid.
+4. In **Expenses**, choose **Import Expenses** to review CSV, TSV, XLSX or selectable-text PDF rows before saving. **Export Expenses** includes all pages matching the applied filters in CSV, XLSX or PDF. Import and export run locally.
+
+For an image of a single receipt, use [receipt scanning](#receipt-scanning). See the [Finance milestones](plan.md#step-7-milestones) and [verification results](architecture-review.md#step-720-verification) for coverage and preview limitations.
+
+### Receipt scanning
+
+Open **Expenses → + New Expense**. Under **Receipt image**, choose or paste a PNG, JPEG or WebP image up to 8 MB and 16 megapixels.
+
+- **Local OCR (Tesseract)** reads the image automatically using bundled English data. This works offline and is the default without a connected key.
+- **OpenAI Vision** is the default with a connected key unless you chose local OCR. Select a **Receipt model** independently of chat. **Refresh models** updates the available choices. Only **Scan with OpenAI** sends a JPEG copy through FastAPI to OpenAI. The request excludes chat history and other Finance records.
+
+Choose **Use** for each suggestion you want, correct any errors, check the category and select **Save expense**. The app saves the reviewed fields without attaching the receipt. **Remove** clears the image and suggestions while keeping fields already applied. **Cancel** discards the draft.
+
+At widths of 1024 pixels or more, choosing **Pay Later → SPayLater** and scanning a receipt with results gives four columns for expense details, installments, the scanner and suggestions. Other methods omit the installment column. The results list scrolls independently when needed. Narrower windows stack panels.
+
+### Configure OpenAI
+
+After installing the backend, run this once to generate or validate the encryption key. The helper reads the repository's root `.env` and creates `PROVIDER_ENCRYPTION_KEY` there if no key is configured.
+
+```powershell
+Push-Location services\api
+try {
+    ..\..\.venv\Scripts\python.exe -m app.core.setup_encryption
+} finally {
+    Pop-Location
+}
+```
+
+If FastAPI was already running, restart it to load the new setting. In the desktop app, open **JR → Settings → AI providers**, choose **OpenAI**, enter the API key and select **Test & Save**. FastAPI checks access to the model list and saves the encrypted key in SQLite. The connected card shows the last four characters. Use **Replace key** to test a replacement or **Disconnect** to remove the locally saved key.
+
+### Ask Redstein
+
+Select a model, enter a question and choose **Send**. The first message appears in **Recents** as a temporary title. After the first completed exchange, Redstein asks OpenAI for a title using a short excerpt of the question and reply. If that fails, the first message stays as the title.
+
+- Reopen a conversation in **Recents** or select **New chat** for an empty history. Restarting the app opens a fresh chat and keeps saved conversations.
+- Switch chats while a reply is in progress. A spinner marks busy chats. **Stop** ends the open chat's reply. Drafts stay with their chats while the app is open.
+- To delete a conversation permanently, hover over its title in **Recents**, open **More** (…), choose **Delete chat** and confirm. This removes the chat's messages and summaries from SQLite.
+
+FastAPI sends the active conversation to OpenAI within a 64,000-character budget that includes the question and per-message overhead. For longer chats, OpenAI summarizes earlier turns. Redstein keeps the original messages and reuses saved summaries. Ask Redstein can search the public web for current facts or research requests. Searches may incur extra charges. Source links open in the default browser and remain with the saved chat.
+
+## Run locally
+
+For [browser chat and memory](web.md), install and start Ollama and download the default model for chat. Install the web dependencies once.
 
 ```powershell
 ollama pull llama3.1
+Set-Location apps\web
+npm.cmd ci
 ```
 
-Install frontend dependencies:
+In the first terminal, start FastAPI if it is not already running.
 
 ```powershell
-cd apps\web
-npm install
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir services\api --reload --host 127.0.0.1 --port 8000
 ```
 
-## Run Locally
-
-Terminal 1, from the repo root:
+In a second terminal, start Next.js and open [localhost:3000](http://localhost:3000).
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-python -m uvicorn app.main:app --app-dir services\api --reload --host 127.0.0.1 --port 8000
+Set-Location apps\web
+npm.cmd run dev
 ```
 
-Terminal 2:
+## Local data
+
+- FastAPI creates `data/sqlite/redstein.db` on startup. It holds web conversations and memories, desktop chats and summaries, and the encrypted provider key when configured. Keep the database and root `.env` private and out of Git. Preserve the encryption key separately when backing up the database.
+- Finance uses sample data. Expense and group changes, imported purchases, categories, payment providers, recurring schedules, paid status and budgets for new or copied groups last for the window session. Export any sample purchases you want to keep before closing the window.
+- Budget overrides for **Personal**, **Household** and **Travel**, the scanning method and the last successful OpenAI receipt model use local storage and can survive restarts.
+
+## Useful checks
+
+Run the desktop tests from the repository root after installing the desktop dependencies. Vitest uses jsdom and a simulated Electron bridge. The offline suite also exercises the preload and IPC handlers with simulated events.
 
 ```powershell
-cd apps\web
-npm run dev
+Set-Location apps\desktop
+npm.cmd test -- --maxWorkers=4
+npm.cmd run build
 ```
 
-Open:
-
-```text
-http://localhost:3000
-```
-
-## Local Data
-
-Redstein AI stores local memory in SQLite:
-
-```text
-data/sqlite/redstein.db
-```
-
-This file is created automatically when the FastAPI backend starts. It is
-ignored by Git because it may contain personal user data.
-
-Each developer or user gets their own local database.
-
-## Useful Checks
-
-Run the desktop regression suite from the repository root after installing the
-desktop dependencies with `npm.cmd ci` in `apps\desktop`.
+Run backend tests with an in-memory database and simulated provider responses.
 
 ```powershell
-cd apps\desktop
-npm.cmd test
+Set-Location services\api
+..\..\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
-Vitest runs the React interface in jsdom with a simulated Electron bridge.
-Separate tests connect the real preload functions to the chat and provider
-handlers using simulated Electron events. The suite runs offline without an
-API key, FastAPI server or Electron window.
-
-Backend health:
+Check a running API. Expect `ok` to be true and `service` to be `redstein-api`.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/api/health
 ```
 
-Frontend checks:
+Check the web app. Next.js may need network access to fetch fonts during the build.
 
 ```powershell
-cd apps\web
-npm run lint
-npm run build
+Set-Location apps\web
+npm.cmd run lint
+npm.cmd run build
 ```

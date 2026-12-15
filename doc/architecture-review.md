@@ -1,14 +1,14 @@
 # Desktop and backend architecture review
 
-Originally reviewed on December 10, 2026 at commit `6490b50`. **Steps 1–6, 7.1–7.19 and 7.19.1 are implemented. Step 7.20 is next.** Phase 3 remains open through Step 7.20 following the [parity review](#phase-3-parity-review). The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
+Originally reviewed on December 10, 2026 at commit `6490b50`. **Engineering Steps 1–7 are complete. Step 8 is next.** The [final Finance verification](#step-720-verification) closed Phase 3 on December 15. The [desktop plan](plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
 
 ## Overall assessment
 
-Keep the existing React, Electron, FastAPI and SQLite architecture. The main opportunity for reuse is to separate the chat interface, conversation state and data access before a second assistant needs them. The manual Finance overview can proceed independently of the chat refactoring.
+React components, chat sessions and SQLite access now have separate responsibilities. The desktop Finance workspace runs on sample data with AI turned off. Step 8 will scope desktop chats to a workspace and assistant before Step 9 adds the Finance chat panel.
 
 The desktop already has a narrow [Electron bridge](../apps/desktop/preload.cjs), a separate [local API launcher](../apps/desktop/local-api.cjs) and shared [model controls](../apps/desktop/src/components/chat/ModelPicker.tsx). The backend separates [application setup](../services/api/app/main.py), [history compaction](../services/api/app/ai/chat_context.py), [citation handling](../services/api/app/ai/search_citations.py) and [SQLite migrations](../services/api/app/db/session.py). Keep these boundaries and preserve the browser app's Ollama conversations and memories.
 
-At review time, the desktop TypeScript check and all 15 backend tests passed. The desktop had no automated test suite checked into the repository. The review reproduced the delayed-save issue below with an in-memory database.
+**December 10 baseline.** The desktop TypeScript check and all 15 backend tests passed. The first review reproduced the delayed-save issue below with an in-memory database. Step 2 added the desktop regression suite. See [Step 7.20](#step-720-verification) for the latest test counts.
 
 ## Step 1 — Protect conversation history
 
@@ -16,23 +16,23 @@ The findings below describe the original behavior. The desktop now reuses the fa
 
 ### Retrying a failed message can repeat the question
 
-[ChatScreen.tsx](../apps/desktop/src/screens/ChatScreen.tsx) saves the question before requesting a reply. If the request fails before any text arrives, the composer restores the draft. Sending it again creates a new turn ID. The history query in [ask.py](../services/api/app/api/ask.py) includes the earlier unanswered question, so the model can receive the same question twice.
+Originally, the desktop saved the question before requesting a reply. If the request failed before any text arrived, resending the restored draft created a new turn ID. History included the earlier unanswered question, so the model could receive the same question twice.
 
 **Review check.** Simulate failure before the first reply, retry and reopen the chat. Verify one logical question in both the transcript and the provider request. Send identical text intentionally in two separate turns and verify both survive. Test interrupted partial replies separately.
 
 ### A delayed save can recreate a deleted chat
 
-The desktop blocks deletion during active saves. At the API level, [save_turn](../services/api/app/api/desktop_chats.py) creates a conversation whenever the supplied chat ID is missing. An isolated test counted zero chats after deletion and one after replaying a delayed save.
+The desktop blocked deletion during active saves, but the original API created a conversation whenever the supplied chat ID was missing. An isolated test counted zero chats after deletion and one after replaying a delayed save.
 
 **Review check.** Delete a chat, then replay its initial save, partial reply, final reply and summary. Confirm the chat stays out of Recents and its messages and summaries stay deleted. A new chat with a fresh ID must still save successfully.
 
 ### The recorded model can differ from the requested model
 
-The desktop normally supplies the same model for saving and sending. The backend stores the model on the user message, but [active_history](../services/api/app/api/ask.py) checks only the question against the saved turn. A conflicting request could make a model-change notice inaccurate.
+The original backend stored the model on the user message but checked only the question against the saved turn. A conflicting request could make a model-change notice inaccurate.
 
 **Review check.** Save a turn with one model and request a reply with another. Reject the mismatch before contacting the provider. Preserve older turns with no recorded model. Repeated saves must preserve the original model and the longest valid reply.
 
-## Proposed work after Step 1
+## Engineering sequence
 
 The [desktop regression suite](../apps/desktop/tests/) covers retries, streaming, cancellation, concurrent chats, drafts, reopening, deletion, model selection, intelligence levels and model-change notices. [Run the tests](setup.md#useful-checks) when changing the chat components.
 
@@ -46,7 +46,7 @@ Run `..\..\.venv\Scripts\python.exe -m unittest discover -s tests` from `service
 
 [Electron startup](../apps/desktop/main.cjs) registers the [chat handlers](../apps/desktop/ipc/chat-handlers.cjs) and [provider settings handlers](../apps/desktop/ipc/provider-handlers.cjs) for the desktop window. Both use the same [local API client](../apps/desktop/ipc/api-client.cjs). The [bridge tests](../apps/desktop/tests/ipc.test.js) exercise the existing preload functions with simulated Electron events and local API responses.
 
-Review each change separately. Steps 2–6 prepare the existing chat for reuse. Steps 7–9 connect that work to the product phases.
+Steps 2–6 prepared chat for reuse. Step 7 completed manual Finance. Steps 8 and 9 remain planned.
 
 | Step | Change | How to verify it |
 |---|---|---|
@@ -61,7 +61,7 @@ Review each change separately. Steps 2–6 prepare the existing chat for reuse. 
 
 ## Step 7 — Finance implementation reference
 
-Finance is a standalone replica of the current RedTally. Use its repository only to compare layout, navigation, workflows, validation and reporting rules during development. Redstein must build and run without the RedTally repository, services or credentials. It never calls RedTally APIs, shares its database or synchronizes records with it.
+Finance uses RedTally as a development reference for layout, navigation, workflows, validation and reporting rules. Redstein builds and runs without the RedTally repository, services or credentials. It never calls RedTally APIs, shares its database or synchronizes records with it.
 
 The paths below are relative to the RedTally repository.
 
@@ -75,7 +75,7 @@ Keep sample data local to the desktop preview. Test two groups with identically 
 
 ### Step 7 milestones
 
-These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Run them with AI off and local sample data.
+These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Use local sample data with AI off. For Step 7.19.1, simulate a connected provider to exercise the optional OpenAI controls. Steps 7.19 and 7.19.1 shipped together. Step 7.20 records the application revision tested.
 
 | Step | Status | Commit | Review check |
 |---|---|---|---|
@@ -93,15 +93,13 @@ These checks follow the [Phase 3 milestones](plan.md#step-7-milestones). Run the
 | 7.12 | Complete | `af9067c` | **Payment Provider.** Configure bank methods and Pay Later products per group. Switch groups and reopen Finance in the same session. Verify that disabled providers remain searchable in history and existing expenses retain their recorded provider when edited. |
 | 7.13 | Complete | `849bdf0` | **Recurring expenses.** Create, edit, pause, resume and delete schedules. Run due entries twice, reopen Finance and check totals. Verify missed dates, short months, end dates and unavailable banks. Deleting a schedule preserves posted expenses. |
 | 7.14 | Complete | `05fea8f` | **Billing.** The expense preview and Billing share one SPayLater calculator. Group installments by expense group and due date, excluding interest and fees. Check that each installment opens its purchase and that marking a bill paid or unpaid updates Incoming bills without changing spending. The window session retains paid status until the last installment for that bill is removed. |
-| 7.15 | Complete | — | **Dashboard calculations and Manila date fixes.** Reconcile all eleven categories in the group dashboard while keeping Overview’s ten-row limit. Cross Manila midnight with Finance open and verify that the report cutoff advances and newly due expenses post exactly once. |
-| 7.16 | Complete | — | **Navigation, filters and Overview drill-down parity.** Preserve grouped mode across tabs and carry the Expenses month into Dashboard. Open a recent purchase, a merchant’s exact expenses and a group budget from Overview. Verify filters on return. |
-| 7.17 | Complete | — | **Expense group management.** Create, rename, duplicate and delete a sample group. Check that changes to the copy leave the original intact and that the group selector and reports reflect each operation. |
-| 7.18 | Complete | — | **Expense import and export.** Import sample CSV, TSV, XLSX and text-based PDF files into one group. Check invalid rows and reconcile filtered CSV, PDF and XLSX exports with the displayed expenses and totals. |
-| 7.19 | Complete | — | **Receipt scanning and OCR.** Select or paste a sample receipt image, review and correct locally recognized fields, then save one expense. Verify that canceling leaves totals unchanged. |
-| 7.19.1 | Complete | — | **OpenAI receipt scanning.** Choose a compatible receipt model independently of chat. Send the preview only on explicit scan. Keep local OCR available offline. |
-| 7.20 | Planned | — | **Final regression and parity verification.** Run the desktop tests and build. Recheck the [review findings](#phase-3-parity-review) and all Finance workflows at wide and narrow widths with AI off and RedTally unavailable. Record any remaining differences before closing Phase 3. |
-
-For Step 7.10, use one set of sample expenses for history and reports. Edit an amount and verify the difference in both views. Cancel deletion first, then confirm it and check that the original totals return. Keep saved SQLite records untouched.
+| 7.15 | Complete | `37c0860` | **Dashboard calculations and Manila date fixes.** Reconcile all eleven categories in the group dashboard while keeping Overview’s ten-row limit. Cross Manila midnight with Finance open and verify that the report cutoff advances and newly due expenses post exactly once. |
+| 7.16 | Complete | `b631ee9` | **Navigation, filters and Overview drill-down parity.** Preserve grouped mode across tabs and carry the Expenses month into Dashboard. Open a recent purchase, a merchant’s exact expenses and a group budget from Overview. Verify filters on return. |
+| 7.17 | Complete | `ec32b5f` | **Expense group management.** Create, rename, duplicate and delete a sample group. Check that changes to the copy leave the original intact and that the group selector and reports reflect each operation. |
+| 7.18 | Complete | `59cb580` | **Expense import and export.** Import sample CSV, TSV, XLSX and text-based PDF files into one group. Check invalid rows and reconcile filtered CSV, PDF and XLSX exports with the displayed expenses and totals. |
+| 7.19 | Complete | `7d86321` | **Receipt scanning and OCR.** Select or paste a sample receipt image, review and correct locally recognized fields, then save one expense. Verify that canceling leaves totals unchanged. |
+| 7.19.1 | Complete | `7d86321` | **OpenAI receipt scanning.** Choose a compatible receipt model independently of chat. Send the preview only on explicit scan. Keep local OCR available offline. |
+| 7.20 | Complete | Tested `7d86321` | **[Final regression and parity verification](#step-720-verification).** Recheck all Finance workflows and the December 14 findings at wide and narrow widths with AI off and RedTally unavailable. |
 
 ### Phase 3 parity review
 
@@ -109,18 +107,20 @@ On December 14, 2026, we compared Redstein `05fea8f` with the local RedTally sou
 
 In Electron, Personal and Household totaled ₱4,499.75. Personal Groceries opened two expenses totaling ₱552.25 at desktop width. At 610 pixels, Household Groceries opened one expense for ₱1,599.50. Returning preserved both groups and the report total.
 
-| Priority | Finding and evidence | Check before closing |
+Steps 7.15 and 7.16 addressed all four findings below. [Step 7.20](#step-720-verification) repeated the checks at wide and narrow widths.
+
+| Priority | Original finding at `05fea8f` | Regression check |
 |---|---|---|
-| High | The group dashboard reuses the Overview limit in `summary.ts`. An isolated run with eleven ₱1 categories produced ₱11 spent but only ten visible categories totaling ₱10. | Keep Overview limited and show all eleven categories on the group dashboard. Reconcile their sum and open the last category. |
-| High | Code inspection found that `FinanceScreen.tsx` supplies a render-time date to `sampleSchedules.ts`. A window left open across Manila midnight can miss newly due entries. | Advance the clock past midnight without reopening Finance. Verify the report cutoff and due list refresh, then run twice and check for one posting. |
-| Medium | In Electron, Expenses → Grouped by day → Categories → Expenses reset to Table. By inspection, the month filter in `GroupExpenses.tsx` also stays local when switching to Dashboard. | Preserve grouped mode across tabs and carry the selected expense month into Dashboard. Keep Overview independent. |
-| Medium | `FinanceSummary.tsx` renders recent expenses, merchants and group budgets as static rows. RedTally’s `DashboardReport.tsx` links them to details. | Open the exact purchase, the exact merchant within its group and period, and the corresponding monthly group dashboard. Check the return path. |
+| High | The group dashboard reused the Overview limit in `summary.ts`. An isolated run with eleven ₱1 categories produced ₱11 spent but only ten visible categories totaling ₱10. | Keep Overview limited and show all eleven categories on the group dashboard. Reconcile their sum and open the last category. |
+| High | `FinanceScreen.tsx` supplied a render-time date to `sampleSchedules.ts`. A window left open across Manila midnight could miss newly due entries. | Advance the clock past midnight without reopening Finance. Verify the report cutoff and due list refresh, then run twice and check for one posting. |
+| Medium | In Electron, Expenses → Grouped by day → Categories → Expenses reset to Table. The month filter in `GroupExpenses.tsx` also stayed local when switching to Dashboard. | Preserve grouped mode across tabs and carry the selected expense month into Dashboard. Keep Overview independent. |
+| Medium | `FinanceSummary.tsx` rendered recent expenses, merchants and group budgets as static rows. RedTally’s `DashboardReport.tsx` linked them to details. | Open the exact purchase, the exact merchant within its group and period, and the corresponding monthly group dashboard. Check the return path. |
 
 **Step 7.15 verification.** All 86 desktop tests and the production build passed. The Dashboard test reconciled eleven ₱1 categories to ₱11 and opened the last category's expense list. Overview showed ten categories. Simulated Manila midnights advanced the report cutoff and moved an overdue schedule to Needs attention. Running due expenses twice posted one newly due entry.
 
 **Step 7.16 verification.** All 90 desktop tests passed with four workers, and the production build passed. Group tabs retain the applied filters and grouped view. Dashboard follows the selected Expenses month and keeps the last valid month when All months is selected. Overview links open one purchase by ID, exact merchant matches within the group and period, or the group’s monthly Dashboard. Returning restores focus and preserves the Overview month and groups.
 
-**Step 7.17 verification.** All 96 desktop tests passed with four workers, and the production build passed. Create a group from Expense Groups. Open Settings on a group card or inside a group to rename, duplicate or delete it. A copy includes categories, purchases, monthly budgets, payment providers and bill payment status. Recurring schedules stay in the original group. Remove categories and budgets before deleting a group. Tests covered independent edits, Overview totals, reopening Finance and recovery from a failed copy.
+**Step 7.17 verification.** All 96 desktop tests passed with four workers, and the production build passed. Create a group from Expense Groups. Open Settings on a group card or inside a group to rename, duplicate or delete it. A copy includes categories, purchases, monthly budgets, payment providers and bill payment status. Recurring schedules stay in the original group. Deletion requires an empty group with no categories, expenses, recurring schedules or active budgets. Tests covered independent edits, Overview totals, reopening Finance and recovery from a failed copy.
 
 **Step 7.18 verification.** The desktop build and all 114 tests passed. In an isolated Electron window, CSV, TSV, XLSX and a selectable-text PDF statement imported into Personal. A filtered export of 500 purchases at ₱1.25 each produced 500 rows totaling ₱625.00 in both CSV and XLSX. The PDF report contained all 500 purchases and the same total.
 
@@ -132,15 +132,41 @@ In a group’s **Expenses** tab, choose **Import Expenses**. Use sample files up
 
 In **New Expense**, choose or paste a PNG, JPEG or WebP receipt up to 8 MB and 16 megapixels. Tesseract uses bundled English data on the device. Review the image and choose **Use** for each suggestion you want to apply. Check the category and correct any recognition errors before saving. The sample expense stores the reviewed fields only. Removing the image stops the scan and keeps the fields already applied.
 
+The [expense editor](../apps/desktop/src/finance/ExpenseEditor.css) places the [suggestions panel](../apps/desktop/src/finance/ReceiptImageInput.css) after the scanner when a scan returns fields. The preview and scanner controls stay visible. Long suggestion lists scroll independently.
+
+| Window width | New Expense layout |
+|---|---|
+| 1024 px and wider | Expense details, optional SPayLater fields, receipt scanner and suggestions share one row. Suggestions occupy column four with SPayLater and column three otherwise. |
+| 768–1023 px | Two columns. With SPayLater, the scanner and suggestions share the second row. Otherwise suggestions span the second row. |
+| Below 768 px | The same panels stack in one column. |
+
 **Step 7.19.1 verification.** The desktop build, 141 desktop tests and 27 backend tests passed. A network-blocked Electron check simulated a connected provider, selected GPT-6.3 Astra, reopened the editor and switched to Tesseract and back. The model list loaded once, and the selection stayed available. Tesseract ran real offline OCR. OpenAI responses were simulated. Live recognition quality and account access remain unverified.
 
 In **New Expense → Receipt image**, **OpenAI Vision** is the default when a key is connected in **Settings → AI providers**. The app remembers an explicit choice of **Local OCR (Tesseract)**. The receipt picker lists GPT-6 and newer models from the saved key using the chat model names. It initially prefers GPT-6 Luna when available. Switching methods or reopening the dialog reuses the model list. Choose **Refresh models** to check again. Changing or disconnecting the key clears the cache. A successful scan remembers its model separately from chat. If that model disappears, select another or switch to local OCR.
 
 Selecting or pasting an image previews it locally. **Scan with OpenAI** sends a JPEG copy through FastAPI using the encrypted key from Settings. API charges may apply. The request excludes chat history and other Finance records and sets `store` to false. Canceling stops the app from applying a late response. A request already sent may still be processed. Tesseract reads the image automatically on the device. Both methods let you review and correct fields before saving.
 
-**Planned scope.** Step 7.20 verifies the full Phase 3 workflow before moving to workspace and assistant identities.
+### Step 7.20 verification
 
-**Preview differences.** Group changes, expenses and budgets for new or duplicated groups use session storage. Budget overrides for the three original groups still use local storage. Manual recurring runs stop after 500 postings, so a large backlog can delay another schedule until the next run. Check these behaviors separately from the later SQLite work. The review compared source and exercised Redstein with samples. It did not run a live RedTally instance.
+On December 15, 2026, the production desktop build passed against application code at `7d86321`. All 144 desktop tests and 27 backend tests passed. Vite warned about bundles larger than 500 kB. Isolated Electron windows used sample data with no provider key, HTTP(S) blocked and no RedTally service. The checks recorded zero external requests. The comparison used the [December 14 findings](#phase-3-parity-review) and expected sample results. Live OpenAI recognition was outside this offline check.
+
+| Workflow | Window widths in pixels | Results |
+|---|---|---|
+| Overview and Dashboard | 1380, 610 | Personal and Household totaled ₱4,499.75. Groceries opened ₱552.25 and ₱1,599.50 respectively. The group Dashboard reconciled eleven ₱1 categories and opened the last one. Overview kept its ten-row limit. |
+| Navigation and groups | 1380, 610 | Purchase, merchant and budget links returned to the saved selection and focus. Grouped November expenses retained ₱215 across tabs. Dashboard followed November while Overview stayed in December. Creating, renaming, deleting and copying groups preserved the original. Including the Personal copy brought the total to ₱5,237.00. |
+| Expenses and offline receipts | 1366, 610 | Selecting and pasting a synthetic receipt each produced ₱224.00 with Tesseract. Cancel preserved ₱737.25. Saving ₱225.25 raised spending to ₱962.50. Editing to ₱72.75 gave ₱810.00 and deletion restored ₱737.25. Combined filters, grouped history, the separate suggestions panel and the unsent Ask Redstein draft passed. |
+| Categories, budgets and providers | 1440, 610 | Created and renamed a category, checked the deletion guard, changed and removed a budget, and enabled a bank transfer provider and a Pay Later product. |
+| Recurring and Billing | 1440, 610 | With Finance open across simulated Manila midnight, two runs posted one ₱250.25 expense. A ₱1,000 SPayLater purchase split into ₱333.34, ₱333.33 and ₱333.33. Paid and unpaid toggles worked. An independent calendar check matched all 1,056 installments across 192 cases. |
+| Import and export | 1280, 390 | CSV accepted 27 of 29 rows, disabling a negative amount and leaving a duplicate unchecked. TSV, XLSX and a selectable-text PDF brought the filtered count to 30. From grouped page two, CSV, XLSX and PDF exports each contained the same 30 titles and ₱45.50 total. |
+
+The [recurring regression test](../apps/desktop/tests/recurring-expenses.test.tsx) covers a 501-day backlog with a second schedule waiting. The first run posted 500 entries and prompted another run. The next posted both remaining entries. A third posted none. History showed 502 expenses totaling ₱526.00.
+
+**Preview limitations.** The comparison used source code and sample records without a live RedTally instance. Each manual recurring run stops at 500 postings, so a large backlog can delay another schedule until the next run. Finance records still use browser storage inside Electron. Phase 5 will introduce SQLite reporting.
+
+| Storage | What survives |
+|---|---|
+| Window session (`sessionStorage`) | Group changes, categories, expenses including imports, payment providers, recurring schedules, bill payment status and budgets for new or copied groups survive a reload in the same window. Closing the window ends the session. |
+| Local preferences (`localStorage`) | Monthly budget overrides for the original Personal, Household and Travel groups, the chosen scanning method and the last successful OpenAI receipt model persist between launches of the same preview. |
 
 ## Reuse across workspaces
 

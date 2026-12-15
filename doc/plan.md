@@ -1,36 +1,38 @@
 # Redstein desktop plan
 
-Redstein is one desktop app with workspaces you can use by hand or with an assistant. The app launches into a new **Ask Redstein** chat, with saved chats in **Recents** and **My desk** available in the rail. Each workspace has its own screens, business records, and a specialist whose name you choose.
+**Phase 3 is complete.** The Windows preview includes **Ask Redstein** and a manual **Finance** workspace with sample data. [Engineering Step 8](#build-order) prepares separate conversation histories for future workspace assistants.
 
-## Starting point
+## Available today
 
-The Windows app has a navigation rail and an Ask Redstein chat screen that uses the OpenAI key saved through Settings. FastAPI stores the key encrypted in local SQLite. The browser app uses Ollama for chat and stores its conversations, messages, and memories in SQLite. [Run the desktop preview](setup.md#windows-desktop-preview) · [Use the browser app](web.md)
+- [The Windows preview](setup.md#windows-desktop-preview) opens a new **Ask Redstein** chat. **Recents** reopens saved chats. Connect OpenAI in **JR → Settings** to send a message. You can switch to Finance and return to your draft. **My desk** is a placeholder.
+- **Finance** works without a provider key. Its sample reports, expense entry, file tools and local receipt scanner run on the desktop. RedTally is a design and calculation reference only. Redstein does not connect to it or share its database.
+- [The browser app](web.md) uses Ollama for replies and supports saved memories. Desktop and browser chat have separate interfaces and conversation histories.
 
 ## A day in Finance
 
-Finance is a standalone replica of the current RedTally inside Redstein. Match its interface, workflows, business rules and calculations. RedTally serves only as a development reference. Finance has no RedTally integration, API calls, shared database or synchronization.
+Select **Finance** in the main rail to see [Overview](#finance-overview-phase-3). Open **Expense Groups** to create a group or choose one such as **Personal**. Each group has six tabs.
 
-Select **Finance** in Redstein’s main rail to open **Overview**. The Finance rail has two destinations.
+| Tab | What you can do |
+|---|---|
+| Dashboard | Review the selected month, adjust the budget, open a category and inspect incoming bills. |
+| Expenses | Search, filter, group by day, import or export purchases, and add, edit or delete an expense. |
+| Recurring | Create, edit, pause or resume schedules. Select **Run due expenses** to post due entries. |
+| Billing | Review SPayLater installments, open the purchase and mark a bill paid or unpaid. Estimates exclude interest and fees. |
+| Categories | Create or rename a category. Move or remove its purchases and schedules before deleting it. |
+| Payment Provider | Choose the banks and Pay Later providers available to the group. |
 
-- **Overview** reports spending across the selected expense groups.
-- **Expense Groups** opens individual groups. Within a group, follow RedTally’s tab order of **Dashboard**, **Expenses**, **Recurring**, **Billing**, **Categories**, and **Payment Provider**.
+To try a receipt, select **+ New Expense** in **Dashboard** or **Expenses**. Enter details manually or [scan a receipt](setup.md#receipt-scanning). Review the suggestions and choose **Use** for each field you want. With SPayLater selected, a wide window shows expense details, installment fields, the scanner and suggestions in four columns. The layout stacks on smaller screens.
 
-Phase 3 covers [Overview and the expense group workflows](#step-7-milestones). Keep Finance usable with AI turned off.
-
-In Phase 4, a lower-right chat button opens the named Finance assistant over the current screen. It receives the selected expense groups, period, and filters. Minimizing it preserves the draft, conversation, and page position. Returning to **Ask Redstein** restores the main assistant’s separate thread.
-
-Redstein owns all Finance records and reporting calculations. Ask Redstein and the Finance assistant can request data through Redstein’s backend, which enforces access to the selected groups. The Finance screen and both assistants use the same reporting query. An answer gives the currency, period and a way to inspect the underlying records. A failed lookup is reported as unavailable. Zero spending is a successful result.
+Use sample records for this workflow. See [Storage decisions](#storage-decisions) for what survives a restart.
 
 ## Finance Overview (Phase 3)
 
-Engineering Step 7 builds a working Overview with clearly labeled **Sample data**. Use RedTally’s desktop layout as the visual reference. Keep Redstein’s window controls and main rail. Inside Finance, match RedTally’s dark background, rounded bordered panels, red accents, spacing, labeled controls and right-aligned Philippine peso amounts.
+The **Sample data** label identifies the preview. The desktop layout keeps Redstein’s main rail and window controls and follows RedTally’s dark panels, red accents and right-aligned peso amounts. The cumulative chart and recent expenses sit beside the category and merchant breakdowns on wide screens. The panels stack as the window narrows.
 
-1. **Choose the scope.** Start with the current month in Manila and the first expense group. Let users select multiple groups and show the included groups above the report. Clearing all groups prompts the user to select one. A selected group with no spending shows ₱0.00.
-2. **Review spending.** Start with RedTally’s three summary cards. Show spending, expense count and the prior-period comparison in the first card. Follow with **Budget progress** and **Upcoming expenses**. Upcoming expenses start from today regardless of the reporting month. Show **Needs attention** when relevant.
-3. **Compare trends.** Place the cumulative spending chart and **Recent expenses** on the left, with **Spending by category** and **Spending by merchant** on the right. Use a solid red line for the selected period and a dashed gray line for the previous one. Stack panels as the window narrows.
-4. **Inspect a category.** Show the group name beside each category. Selecting a total opens the matching expenses for that group, category and period. The rows must add up to the selected amount. Returning to Overview preserves the month and group selections.
-
-Use the same sample records for totals and details. In Step 7.10, add an expense, change its amount and confirm deletion. Verify that the original totals return. Phase 5 introduces local SQLite reporting and Phase 7 saves real expense entries.
+1. **Choose the scope.** Overview starts with the current Manila month and the first expense group. Select multiple groups to combine them. Clearing all groups prompts you to select one. A group with no spending shows ₱0.00.
+2. **Read the totals.** The current month includes spending through today in Manila. The comparison uses the equivalent part of the previous month, ending at its last day if necessary. Future months omit the comparison. **Budget progress** separates spending in groups without a target.
+3. **Check schedules.** **Upcoming expenses** starts from today regardless of the report month. Blocked or overdue schedules appear under **Needs attention**. The date refreshes at Manila midnight and when the window regains focus.
+4. **Inspect a charge.** Follow a recent purchase, merchant or category to the matching expenses. Overview shows up to ten categories. The group Dashboard shows the full breakdown. Returning to Overview restores the month and groups. In **Budgets by group**, select a group to open its Dashboard for the report month.
 
 ### Step 7 milestones
 
@@ -58,19 +60,21 @@ See the [engineering checks and commits](architecture-review.md#step-7-milestone
 | 7.18 | Complete | Expense import and export |
 | 7.19 | Complete | Receipt scanning and OCR |
 | 7.19.1 | Complete | OpenAI receipt scanning with a separate model picker and offline Tesseract option |
-| 7.20 | Planned | Final regression and parity verification |
+| 7.20 | Complete | Final regression and parity verification |
 
 ## Build order
 
-Steps 7.1–7.19 and 7.19.1 are complete. **Step 7.20 is next.** Verify all Finance workflows at wide and narrow widths with AI off and RedTally unavailable. Recheck the fixes from the [December 14 parity review](architecture-review.md#phase-3-parity-review). Engineering Step 8 then introduces workspace and assistant identities before Phase 4.
+The [Step 7.20 review](architecture-review.md#step-720-verification) closed Phase 3. Product phases describe what users can do. The [engineering sequence](architecture-review.md#engineering-sequence) lists the implementation steps.
 
-The [architecture review](architecture-review.md) records the proposed chat fixes and refactoring steps for sharing code with the Finance assistant.
+**Engineering Step 8 is next.** Before Phase 4, assign stable workspace and assistant IDs to conversations. Existing desktop chats belong to Ask Redstein. Scope list, open, save, delete and history operations on the server. Verify that renaming an assistant preserves its threads and that one workspace cannot read or change another workspace’s chats.
+
+**Engineering Step 9** will add the Phase 4 Finance assistant panel. The lower-right launcher will open it over the current Finance screen with the selected groups, period and filters. Minimizing it should preserve the conversation, draft and page position. Ask Redstein will keep its own thread. The long-term goal is a specialist for each workspace whose display name the user can choose.
 
 | Phase | Deliverable | Review check |
 |---|---|---|
-| 1. Local provider setup | Connect the existing Settings field to FastAPI. Test the OpenAI key and save it encrypted in SQLite with the encryption secret in the backend environment. | Reopen Settings and see the key suffix. A failed replacement preserves the working key. Disconnect removes it. |
-| 2. Ask Redstein | Answer using the active chat, summarizing older messages when the conversation grows long. | Reopen a chat and ask a follow-up about an early message. Start a new chat and verify it has its own context. |
-| 3. Manual Finance workspace | Replicate [Finance workflows](#step-7-milestones) with labeled sample data. | With AI off, select a month and multiple groups. Open a category, reconcile the expenses to its total, then return with the filters intact. Check each group workflow against the sample records. |
+| 1. Local provider setup · Complete | FastAPI tests the OpenAI key and saves it encrypted in SQLite. | Reopen Settings and see the key suffix. A failed replacement preserves the working key. Disconnect removes it. |
+| 2. Ask Redstein · Complete | The active chat supplies conversation context. Older messages are summarized as the conversation grows. | Reopen a chat and ask a follow-up about an early message. Start a new chat and verify it has its own context. |
+| 3. Manual Finance workspace · Complete | [Finance workflows](#step-7-milestones) use labeled sample data. | With AI off, select a month and multiple groups. Open a category, reconcile the expenses to its total, then return with the filters intact. |
 | 4. Finance chat panel | Add the lower-right launcher and specialist panel with a temporary display name. | Type a draft, minimize, and reopen. The draft and selected Finance view survive. The main Redstein chat retains its own draft. |
 | 5. Local Finance records | Store Finance records in Redstein’s SQLite database. Use Redstein’s FastAPI backend for Overview and expense details. | With RedTally unavailable, restart Redstein and verify that saved test expenses still add up to the Overview total for the selected group and month. Verify an inaccessible group returns no private records. |
 | 6. Answers backed by records | Give the Finance assistant and Redstein access to that report. Scope conversation history and memory retrieval to the active context. | Ask both assistants for the total shown on screen and follow each answer to its records. Check an unavailable report separately from an empty period. |
@@ -79,6 +83,8 @@ The [architecture review](architecture-review.md) records the proposed chat fixe
 
 ## Storage decisions
 
-Keep Redstein’s own data in SQLite initially. Add provider credentials when Settings needs persistence. Introduce workspace and assistant identities as specialist conversations come online. Use stable identifiers so renaming an assistant preserves its threads. Preserve existing messages and memories during schema changes.
+**Current storage.** FastAPI stores desktop chats, the encrypted OpenAI key, browser conversations and memories in [local SQLite](setup.md#local-data). Keep the encryption secret with your private backups. Preserve messages and memories during schema changes.
 
-Keep Finance records in Redstein’s local database, separate from the preview’s sample data. Health and Fitness can define their own records when their first workflows are chosen. A later move of Redstein storage to Supabase can sit behind FastAPI so desktop screens keep the same API.
+**Finance preview.** The window session holds sample group changes, expenses, imports, schedules, categories, payment providers and bill status. Budget changes for new or copied groups also last for the session. Budget overrides for the three original groups and receipt scanner preferences use local storage. Export expenses before closing the window to retain a copy.
+
+**Planned storage.** Phase 5 introduces SQLite Finance records separate from the sample data. In Phase 6, both assistants and the Finance screen will share the same authorized reporting query. Answers should show currency, period and a way to inspect the records. A failed lookup must remain distinguishable from zero spending. Phase 7 connects expense entry to persistent records. Future workspaces can define their own records. A later move to Supabase could stay behind FastAPI to preserve the desktop API.
