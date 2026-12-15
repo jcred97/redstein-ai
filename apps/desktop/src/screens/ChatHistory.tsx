@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useRef, useState } from 'react'
 import './ChatHistory.css'
 
 type ChatHistoryProps = {
@@ -36,6 +36,11 @@ function ChatActions({ chat, onDelete }: {
 
 export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, disabled }: ChatHistoryProps) {
   const selected = chats.find(chat => chat.id === selectedId)
+  const [search, setSearch] = useState<string | null>(null)
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
+  const query = search?.trim().toLowerCase()
+  const matches = query ? chats.filter(chat => chat.title.toLowerCase().includes(query)) : chats
 
   function chatControl(chat: ChatHistoryProps['chats'][number]) {
     if (busyIds.has(chat.id)) {
@@ -47,13 +52,39 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
 
   return (
     <nav className="chat-history" aria-label="Chat history">
-      <button className="new-chat" type="button" onClick={onNew} disabled={disabled}>
+      <button className="new-chat" type="button" onClick={() => {
+        setSearch(null)
+        onNew()
+      }} disabled={disabled}>
         <span aria-hidden="true">{'\uE70F'}</span>
         New chat
       </button>
+      <button className="search-chats" type="button" ref={searchButton} aria-expanded={search !== null}
+        onClick={() => setSearch(search === null ? '' : null)}>
+        <span aria-hidden="true">{'\uE721'}</span>
+        Search chats
+      </button>
+      {search !== null && (
+        <div className="chat-search" onKeyDown={event => {
+          if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
+            setSearch(null)
+            searchButton.current?.focus()
+          }
+        }}>
+          <input type="search" aria-label="Search chats" placeholder="Filter by title" autoFocus
+            ref={searchInput} value={search} onChange={event => setSearch(event.target.value)} />
+          {search && (
+            <button type="button" aria-label="Clear search" onClick={() => {
+              setSearch('')
+              searchInput.current?.focus()
+            }}>×</button>
+          )}
+        </div>
+      )}
       <h2>Recents</h2>
+      {query && !matches.length && <p role="status">No matching chats</p>}
       <ul>
-        {chats.map(chat => (
+        {matches.map(chat => (
           <li key={chat.id}>
             <button className="chat-name" type="button" title={chat.title} disabled={disabled}
               aria-current={selectedId === chat.id ? 'page' : undefined}

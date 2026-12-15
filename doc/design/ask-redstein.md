@@ -1,8 +1,10 @@
 # Ask Redstein workspace proposal
 
-**Status · Proposed for review.** The [desktop plan](../plan.md#build-order) still assigns Step 8 to conversation isolation and Step 9 to the Finance panel. This proposal does not change those milestones.
+**Step 8.1.1 · Shell and sidebar ready for review.** The desktop preview keeps the Redstein title bar and navigation rail. [Search chats](../setup.md#ask-redstein) filters recent titles locally. The selected chat has a burgundy highlight. Collapse and reopen the sidebar with a draft in progress to check that the text stays in place.
 
-## First visual change
+The remaining design is proposed. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
+
+## Proposed new chat layout
 
 Open a new chat to a compact dark sidebar and a wide, multiline composer near the top of the window. Center the Redstein name above the composer and use a subtle red accent for the active item. Keep **New chat**, **Recents**, **Finance** and **Settings** easy to reach.
 

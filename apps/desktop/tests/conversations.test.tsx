@@ -95,6 +95,53 @@ test('unsent model and effort changes do not become the next chat’s preference
   expect(composer()).toHaveValue('Unsent draft')
 })
 
+test('collapsing and expanding the chat sidebar preserves the composer draft', async () => {
+  const { user } = setupDesktop()
+  await user.type(composer(), 'Keep this draft')
+  await user.click(screen.getByRole('button', { name: 'Collapse chat sidebar', expanded: true }))
+  expect(composer()).toHaveValue('Keep this draft')
+  await user.click(screen.getByRole('button', { name: 'Expand chat sidebar', expanded: false }))
+  expect(screen.getByRole('button', { name: 'Collapse chat sidebar', expanded: true })).toBeInTheDocument()
+  expect(composer()).toHaveValue('Keep this draft')
+})
+
+test('Search chats filters recent titles regardless of case and Escape resets the search', async () => {
+  const { user, requests, finish } = await savedChat()
+  await user.click(newChat())
+  await user.type(composer(), 'Travel plans{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(2))
+  await act(async () => finish(1, 'First destination'))
+
+  const search = screen.getByRole('button', { name: 'Search chats' })
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  await user.click(search)
+  const input = screen.getByRole('searchbox', { name: 'Search chats' })
+  await user.type(input, 'fIRSt')
+  expect(recents().getByRole('button', { name: 'First question' })).toBeInTheDocument()
+  expect(recents().queryByRole('button', { name: 'Travel plans' })).toBeNull()
+
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('searchbox')).toBeNull()
+  expect(search).toHaveFocus()
+  expect(recents().getByRole('button', { name: 'Travel plans' })).toBeInTheDocument()
+  await user.click(search)
+  expect(screen.getByRole('searchbox')).toHaveValue('')
+})
+
+test('filtering out the active chat and clearing search preserves its unsent draft', async () => {
+  const { user, requests } = await savedChat()
+  await user.type(composer(), 'Unsent follow-up')
+  await user.click(screen.getByRole('button', { name: 'Search chats' }))
+  await user.type(screen.getByRole('searchbox'), 'missing')
+  expect(screen.getByText('No matching chats')).toBeInTheDocument()
+  expect(composer()).toHaveValue('Unsent follow-up')
+  await user.click(screen.getByRole('button', { name: 'Clear search' }))
+  expect(screen.getByRole('searchbox')).toHaveValue('')
+  expect(recents().getByRole('button', { name: 'First question' })).toHaveAttribute('aria-current', 'page')
+  expect(composer()).toHaveValue('Unsent follow-up')
+  expect(requests).toHaveLength(1)
+})
+
 test('a follow-up draft and a new-chat draft survive switching independently', async () => {
   const { user, requests, chats, bridge } = await savedChat()
   await user.type(composer(), 'Follow up')
