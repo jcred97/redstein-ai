@@ -3,7 +3,7 @@ import { IntelligencePicker, ModelPicker, type useChatModel } from './ModelPicke
 import './ChatComposer.css'
 
 type ChatComposerProps = {
-  compact?: boolean
+  placeholder?: string
   assistantName?: string
   inputRef: Ref<HTMLTextAreaElement>
   question: string
@@ -22,7 +22,7 @@ type ChatComposerProps = {
 }
 
 export function ChatComposer({
-  compact, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
+  placeholder, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave,
 }: ChatComposerProps) {
   const hasDraft = Boolean(question.trim())
@@ -31,13 +31,13 @@ export function ChatComposer({
   const label = `Message ${assistantName}`
 
   return (
-    <form className={compact ? 'chat-composer compact' : 'chat-composer'} onSubmit={event => {
+    <form className="chat-composer" onSubmit={event => {
       event.preventDefault()
       if (canSend) onSend()
     }}>
       <textarea
         aria-label={label}
-        placeholder={`${label}…`}
+        placeholder={placeholder ?? `${label}…`}
         ref={inputRef}
         readOnly={pending || historyBusy}
         rows={1}

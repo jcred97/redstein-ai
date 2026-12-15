@@ -74,25 +74,7 @@
   background: currentColor;
 }
 
-.chat-composer.compact {
-  max-width: 40rem;
-  align-items: end;
-  gap: 8px;
-  padding: 12px;
-}
-
 .chat-composer > small {
   grid-column: 1 / -1;
   overflow-wrap: anywhere;
-}
-
-@container (width > 590px) {
-  .chat-composer.compact {
-    grid-template-columns: minmax(0, 1fr) auto;
-    padding: 6px 8px 6px 12px;
-  }
-
-  .chat-composer.compact .composer-actions {
-    grid-area: 1 / 2;
-  }
 }

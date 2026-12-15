@@ -21,6 +21,20 @@ async function savedChat() {
   return desktop
 }
 
+test('the heading shows the conversation title after sending and resets on New chat', async () => {
+  const { user, finish } = setupDesktop()
+  expect(screen.getByRole('heading', { name: 'Ask Redstein' })).toBeInTheDocument()
+  expect(composer()).toHaveAttribute('placeholder', 'What would you like to work on?')
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  await user.type(composer(), 'Travel plans{Enter}')
+  expect(await screen.findByRole('heading', { name: 'Travel plans' })).toBeInTheDocument()
+  expect(composer()).toHaveAttribute('placeholder', 'Message Redstein…')
+  await act(async () => finish(0, 'Where would you like to go?'))
+  await user.click(newChat())
+  expect(screen.getByRole('heading', { name: 'Ask Redstein' })).toBeInTheDocument()
+  expect(composer()).toHaveAttribute('placeholder', 'What would you like to work on?')
+})
+
 test('a background reply finishes in its own chat while another reply is streaming', async () => {
   const { user, requests, emit, finish, chats, bridge } = await startChat()
   const first = requests[0].chatId

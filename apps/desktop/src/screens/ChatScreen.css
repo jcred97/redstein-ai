@@ -23,15 +23,41 @@
 }
 
 .chat-layout > .new-chat-screen {
-  align-content: safe center;
+  --chat-column-width: min(66rem, 100cqw - 32px, max(36rem, 83cqw));
+  align-content: start;
   grid-template-rows: auto auto;
-  gap: 20px;
+  padding-block-start: clamp(20px, 6vh, 56px);
+  gap: clamp(16px, 3.5vh, 32px);
   overflow-y: auto;
 }
 
 .new-chat-screen h1 {
   place-self: center;
-  margin: 0;
-  font-size: 1.625rem;
-  font-weight: 500;
+  font-size: clamp(1.5rem, 3.5cqw, 1.875rem);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+
+.new-chat-screen textarea {
+  min-height: min(11vh, 108px);
+  max-height: clamp(6rem, 100vh - 17rem, 40vh);
+  font-size: clamp(1rem, 1.65cqw, 1.25rem);
+}
+
+.new-chat-screen .composer-actions > button {
+  margin-inline-start: auto;
+}
+
+.new-chat-screen .model-menu {
+  position-area: bottom span-right;
+  place-self: start;
+  margin: 6px 0;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  position-try-order: most-height;
+}
+
+@container (width <= 640px) {
+  .new-chat-screen .chat-composer {
+    padding: 12px;
+  }
 }

@@ -256,7 +256,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
         }}
       />
       <ChatComposer
-        compact={isNewChat}
+        placeholder={isNewChat ? 'What would you like to work on?' : undefined}
         inputRef={input}
         question={question}
         pending={!!pending}

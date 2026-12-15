@@ -1,16 +1,14 @@
 # Ask Redstein workspace proposal
 
-**Step 8.1.1 · Shell and sidebar ready for review.** The desktop preview keeps the Redstein title bar and navigation rail. [Search chats](../setup.md#ask-redstein) filters recent titles locally. The selected chat has a burgundy highlight. Collapse and reopen the sidebar with a draft in progress to check that the text stays in place.
+**Step 8.1.1 · Shell and sidebar.** The desktop preview keeps the Redstein title bar and navigation rail. [Search chats](../setup.md#ask-redstein) filters recent titles locally. The selected chat has a burgundy highlight. Collapse and reopen the sidebar with a draft in progress to check that the text stays in place.
 
-The remaining design is proposed. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
+## Step 8.1.2 · New chat layout and branding
 
-## Proposed new chat layout
-
-Open a new chat to a compact dark sidebar and a wide, multiline composer near the top of the window. Center the Redstein name above the composer and use a subtle red accent for the active item. Keep **New chat**, **Recents**, **Finance** and **Settings** easy to reach.
-
-Use “What would you like to work on?” as the empty prompt. Keep the existing model, intelligence, send and stop controls. After the first message, move the composer below the conversation. Leave the right panel closed until there is a document or result to display.
+Choose **New chat** to see the **Ask Redstein** heading above a wide multiline input near the top of the chat area. The prompt reads “What would you like to work on?” The model and intelligence controls sit at the lower left when available. Sending the first message replaces the heading with the conversation title and moves the composer below the conversation.
 
 Review at both narrow and wide window sizes. Send a multiline message, switch to Finance while the reply streams, then return. Check that the response, draft, keyboard focus and saved conversation still work. Keep the [current chat controls](../setup.md#ask-redstein) available throughout.
+
+The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project
 
