@@ -2,6 +2,7 @@ import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from '../src/App'
+import type { ReplyStatus } from '../src/hooks/useChatSession'
 
 type Turn = { id: string; question: string; reply: string; model: string }
 type Chat = { id: string; title: string; exchanges: Turn[] }
@@ -67,6 +68,9 @@ export function setupDesktop() {
     user: userEvent.setup(), bridge, requests, chats,
     emit(index: number, delta: string) {
       for (const listener of listeners) listener(requests[index].id, { delta })
+    },
+    emitStatus(index: number, status: ReplyStatus) {
+      for (const listener of listeners) listener(requests[index].id, { status })
     },
     finish(index: number, reply: string) { requests[index].resolve({ reply }) },
     fail(index: number, error: string) { requests[index].resolve({ error }) },

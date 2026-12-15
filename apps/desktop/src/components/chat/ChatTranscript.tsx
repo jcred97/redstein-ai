@@ -1,19 +1,13 @@
 import type { Ref, UIEventHandler } from 'react'
-import type { Exchange, ReplyStatus } from '../../hooks/useChatSession'
+import type { Exchange } from '../../hooks/useChatSession'
+import { ReplyActivity } from './ReplyActivity'
 import { AssistantReply } from './AssistantReply'
 import { ModelChangeNotice } from './ModelChangeNotice'
 import './ChatTranscript.css'
 
-const statusLabels = {
-  thinking: 'Thinking…',
-  compacting: 'Compacting conversation…',
-  searching: 'Searching the web…',
-}
-
 type ChatTranscriptProps = {
   exchanges: Exchange[]
   pending: string
-  replyStatus: ReplyStatus
   ref: Ref<HTMLDivElement>
   onScroll: UIEventHandler<HTMLDivElement>
   onOpenSource: (href: string) => void
@@ -21,7 +15,7 @@ type ChatTranscriptProps = {
 }
 
 export function ChatTranscript({
-  exchanges, pending, replyStatus, ref, onScroll, onOpenSource, assistantName = 'Redstein',
+  exchanges, pending, ref, onScroll, onOpenSource, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
   let previousModel: string | null | undefined
   return (
@@ -37,9 +31,9 @@ export function ChatTranscript({
             {showChange && from && exchange.model && from !== exchange.model &&
               <ModelChangeNotice from={from} to={exchange.model} />}
             <article className="user-message" aria-label="Your message">{exchange.question}</article>
-            {(hasReply || pending === exchange.id) && (
-              <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource}
-                status={hasReply ? undefined : statusLabels[replyStatus]} />
+            {exchange.activity && <ReplyActivity events={exchange.activity} />}
+            {hasReply && (
+              <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />
             )}
           </div>
         )

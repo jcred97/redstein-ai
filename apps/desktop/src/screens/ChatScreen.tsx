@@ -3,6 +3,8 @@ import { ChatComposer } from '../components/chat/ChatComposer'
 import { ChatTranscript } from '../components/chat/ChatTranscript'
 import { useChatModel } from '../components/chat/ModelPicker'
 import { useChatSession, type Exchange, type SavedTurn } from '../hooks/useChatSession'
+import { motionEnabled } from '../hooks/useMotionPreference'
+import { playComposerTransition } from '../chatMotion'
 import { ChatActions, ChatHistory } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
@@ -214,7 +216,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDel
   }, [active, draftModel, selection.list])
 
   const {
-    question, changeQuestion, exchanges, pending, replyStatus, historyBusy, error,
+    question, changeQuestion, exchanges, pending, historyBusy, error,
     send, stop, retrySave,
   } = useChatSession({ chatId, initialExchanges, saveTurn })
   const input = useRef<HTMLTextAreaElement>(null)
@@ -245,11 +247,8 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDel
   const isNewChat = exchanges.length === 0
   const wasNew = useRef(false)
   useLayoutEffect(() => {
-    if (active && wasNew.current && !isNewChat && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
-      input.current?.form?.animate([
-        { transform: 'translateY(-14px)', opacity: 0.6 },
-        { transform: 'translateY(0)', opacity: 1 },
-      ], { duration: 180, easing: 'ease-out' })
+    if (active && wasNew.current && !isNewChat && motionEnabled()) {
+      playComposerTransition(input.current?.form ?? null)
     }
     wasNew.current = active && isNewChat
   }, [active, isNewChat])
@@ -268,7 +267,6 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDel
         ref={transcript}
         exchanges={exchanges}
         pending={pending}
-        replyStatus={replyStatus}
         onOpenSource={window.openChatSource}
         onScroll={event => {
           const log = event.currentTarget

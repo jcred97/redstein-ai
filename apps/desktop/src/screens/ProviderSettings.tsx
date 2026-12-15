@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { AnimationPreviews } from './AnimationPreviews'
+import type { MotionPreference } from '../hooks/useMotionPreference'
 import '@fontsource-variable/geist'
 import './ProviderSettings.css'
 
@@ -15,24 +17,49 @@ declare global {
   }
 }
 
-export function ProviderSettings() {
-  const [section, setSection] = useState<'Profile' | 'AI providers'>('AI providers')
+const sections = ['Profile', 'AI providers', 'Appearance'] as const
+
+type SettingsProps = {
+  motion: MotionPreference
+  animationsEnabled: boolean
+  onMotionChange: (value: MotionPreference) => void
+}
+
+export function ProviderSettings({ motion, onMotionChange, animationsEnabled }: SettingsProps) {
+  const [section, setSection] = useState<typeof sections[number]>('AI providers')
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [section])
 
   return (
     <main className="settings-layout" aria-labelledby="settings-title">
       <nav className="settings-sections" aria-label="Settings sections">
-        {(['Profile', 'AI providers'] as const).map(item => (
+        {sections.map(item => (
           <button key={item} type="button" aria-current={section === item ? 'page' : undefined}
             onClick={() => setSection(item)}>{item}</button>
         ))}
       </nav>
       <section className="provider-settings">
         <h1 id="settings-title" tabIndex={-1} ref={heading}>{section}</h1>
-        {section === 'AI providers' ? <ProviderCard /> : (
+        {section === 'AI providers' && <ProviderCard />}
+        {section === 'Profile' && (
           <div className="provider-card">
             <dl className="provider-summary"><div><dt>Name</dt><dd>John Carlo Red</dd></div></dl>
+          </div>
+        )}
+        {section === 'Appearance' && (
+          <div className="provider-card">
+            <div>
+              <label>Animations
+                <select value={motion} aria-describedby="motion-hint"
+                  onChange={event => onMotionChange(event.target.value as MotionPreference)}>
+                  <option value="enabled">Enabled</option>
+                  <option value="system">System default</option>
+                  <option value="disabled">Disabled</option>
+                </select>
+              </label>
+              <small id="motion-hint">System default follows the Windows animation setting. Changes apply immediately in Redstein.</small>
+            </div>
+            <AnimationPreviews enabled={animationsEnabled} />
           </div>
         )}
       </section>

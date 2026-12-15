@@ -1,5 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { AssistantReply } from '../src/components/chat/AssistantReply'
 import { setupDesktop } from './desktop'
 
@@ -11,6 +11,39 @@ async function startReply() {
   await waitFor(() => expect(desktop.requests).toHaveLength(1))
   return { ...desktop, input }
 }
+
+test('reply activity tracks elapsed time and exposes only reported work', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  try {
+    const { user, emitStatus, emit, finish } = await startReply()
+    const working = screen.getByRole('button', { name: /Working…/ })
+    expect(working).toHaveAttribute('aria-expanded', 'false')
+    await user.click(working)
+    expect(working).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByText('Request started')).toBeVisible()
+    expect(screen.queryByText('Searching the web')).toBeNull()
+    await user.click(working)
+
+    act(() => emitStatus(0, 'compacting'))
+    expect(screen.getByRole('button', { name: /Compacting conversation…/ })).toBeVisible()
+    act(() => emitStatus(0, 'searching'))
+    act(() => { vi.advanceTimersByTime(2000) })
+    expect(screen.getByRole('button', { name: /Searching the web…/ })).toHaveTextContent('2s')
+    act(() => emit(0, 'Hi'))
+    act(() => { vi.advanceTimersByTime(50) })
+    expect(screen.getByRole('button', { name: /Writing reply…/ })).toBeVisible()
+    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Hi$/)
+
+    await act(async () => finish(0, 'Hi'))
+    await act(async () => { vi.advanceTimersByTime(3000) })
+    await user.click(screen.getByRole('button', { name: /Worked for 2s/ }))
+    for (const event of ['Request started', 'Compacting conversation', 'Searching the web', 'Writing reply', 'Reply received']) {
+      expect(screen.getByText(event)).toBeVisible()
+    }
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 test('Shift+Enter adds a line and only web citations open through the desktop bridge', async () => {
   const { user, requests, finish, bridge } = setupDesktop()
@@ -39,6 +72,7 @@ test('reopening a saved reply renders Markdown options as a table with headers a
   remount()
   await user.click(await screen.findByRole('button', { name: 'Compare plans' }))
   const table = within(await screen.findByRole('table'))
+  expect(screen.queryByRole('button', { name: /Worked for/ })).toBeNull()
   expect(table.getByRole('columnheader', { name: 'Plan' })).toBeInTheDocument()
   expect(table.getByRole('columnheader', { name: 'Price' })).toBeInTheDocument()
   expect(table.getByRole('cell', { name: 'Basic' })).toBeInTheDocument()
@@ -76,13 +110,17 @@ test('reply tables keep raw HTML, remote images and unsafe links inactive', () =
 })
 
 test('retry reuses the unanswered turn while an intentional repeat creates another turn', async () => {
-  const { user, input, requests, fail, finish, chats } = await startReply()
+  const { user, input, requests, fail, finish, chats, emitStatus } = await startReply()
+  act(() => emitStatus(0, 'searching'))
   await act(async () => fail(0, 'Connection interrupted'))
+  expect(screen.queryByRole('button', { name: /Searching the web…|Worked for/ })).toBeNull()
   expect(screen.getByRole('alert')).toHaveTextContent('Connection interrupted')
   expect(input).toHaveValue('Check my plan')
   await user.type(input, '{Enter}')
   await waitFor(() => expect(requests).toHaveLength(2))
   expect(requests[1].id).toBe(requests[0].id)
+  await user.click(screen.getByRole('button', { name: /Working…/ }))
+  expect(screen.queryByText('Searching the web')).toBeNull()
   await act(async () => finish(1, 'Looks good'))
   await screen.findByText('Looks good')
   expect(screen.getAllByLabelText('Your message')).toHaveLength(1)
@@ -134,6 +172,7 @@ test('Stop keeps the visible partial answer and ignores late chunks', async () =
   act(() => emit(0, 'Partial'))
   await screen.findByText('Partial')
   await user.click(screen.getByRole('button', { name: 'Stop response' }))
+  expect(screen.queryByRole('button', { name: /Writing reply…|Worked for/ })).toBeNull()
   expect(bridge.stopRedstein).toHaveBeenCalledWith(requests[0].id)
   act(() => emit(0, ' late'))
   expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Partial$/)

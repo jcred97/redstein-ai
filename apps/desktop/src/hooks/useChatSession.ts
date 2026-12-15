@@ -1,10 +1,12 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { motionEnabled } from './useMotionPreference'
+import { CHARACTER_DELAY_MS } from '../chatMotion'
 
-export type Exchange = { id: string; question: string; reply: string; model?: string | null }
 export type ReplyStatus = 'thinking' | 'compacting' | 'searching'
+export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received'; at: number }
+export type Exchange = { id: string; question: string; reply: string; model?: string | null; activity?: ActivityEvent[] }
 export type SavedTurn = Exchange & { chatId: string; model: string; completed?: boolean }
 type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean }
-const CHARACTER_DELAY_MS = 6
 const CHECKPOINT_INTERVAL_MS = 1500
 
 function visibleTurn(reply: IncomingReply): SavedTurn {
@@ -30,7 +32,6 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   const [historyBusy, setHistoryBusy] = useState(false)
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
-  const [replyStatus, setReplyStatus] = useState<ReplyStatus>('thinking')
   const [error, setError] = useState('')
   const [exchanges, setExchanges] = useState(initialExchanges)
   const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
@@ -54,11 +55,24 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
 
   const saveCompletedReply = useEffectEvent(saveVisibleReply)
 
+  function updateActivity(id: string, stage: ActivityEvent['stage'] | null) {
+    const at = Date.now()
+    setExchanges(previous => previous.map(exchange => {
+      if (exchange.id !== id) return exchange
+      if (!stage) return { ...exchange, activity: undefined }
+      const events = exchange.activity ?? []
+      if (events.at(-1)?.stage === stage) return exchange
+      return { ...exchange, activity: [...events, { stage, at }] }
+    }))
+  }
+
   useEffect(() => window.onRedsteinUpdate((requestId, update) => {
     const reply = incoming.current
     if (reply?.id !== requestId || reply.complete) return
-    if ('delta' in update) reply.text += update.delta
-    else setReplyStatus(update.status)
+    if ('delta' in update) {
+      if (!reply.text && update.delta) updateActivity(requestId, 'writing')
+      reply.text += update.delta
+    } else updateActivity(requestId, update.status)
   }), [])
 
   useEffect(() => {
@@ -70,7 +84,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       if (!reply || reply.id !== pending) return
       const next = reply.text.codePointAt(reply.shown)
       if (next !== undefined) {
-        reply.shown += String.fromCodePoint(next).length
+        reply.shown = motionEnabled() ? reply.shown + String.fromCodePoint(next).length : reply.text.length
         const visible = reply.text.slice(0, reply.shown)
         setExchanges(previous => previous.map(exchange =>
           exchange.id === pending ? { ...exchange, reply: visible } : exchange
@@ -104,10 +118,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     incoming.current = reply
     setQuestion('')
     setPending(requestId)
-    setReplyStatus('thinking')
-    if (!alreadyVisible) {
-      setExchanges(previous => [...previous, { id: requestId, question: submitted, reply: '' }])
-    }
+    const exchange: Exchange = { id: requestId, question: submitted, reply: '', activity: [{ stage: 'started', at: Date.now() }] }
+    setExchanges(previous => alreadyVisible
+      ? previous.map(item => item.id === requestId ? exchange : item)
+      : [...previous, exchange])
     setError('')
     setHistoryBusy(true)
     try {
@@ -117,6 +131,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       setError(failure instanceof Error ? failure.message : 'Could not save this question.')
       retryTurn.current = { id: requestId, question: submitted, model, reply: '' }
       if (!alreadyVisible) setExchanges(current => current.filter(exchange => exchange.id !== requestId))
+      else updateActivity(requestId, null)
       incoming.current = null
       setPending('')
       setQuestion(submitted)
@@ -133,8 +148,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       }
       reply.text = result.reply
       reply.complete = true
+      updateActivity(requestId, 'received')
     } catch (failure) {
       if (incoming.current !== reply) return
+      updateActivity(requestId, null)
       incoming.current = null
       setPending('')
       if (!reply.shown) {
@@ -149,6 +166,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   async function stop() {
     const reply = incoming.current
     if (!reply || historyBusy) return
+    updateActivity(reply.id, null)
     incoming.current = null
     setPending('')
     setHistoryBusy(true)
@@ -177,7 +195,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   }
 
   return {
-    question, changeQuestion, exchanges, pending, replyStatus, historyBusy, error,
+    question, changeQuestion, exchanges, pending, historyBusy, error,
     send, stop, retrySave: unsavedTurn ? retrySave : undefined,
   }
 }

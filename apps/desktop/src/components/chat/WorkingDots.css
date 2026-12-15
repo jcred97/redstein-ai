@@ -1,0 +1,23 @@
+.working-dots {
+  display: inline-grid;
+  flex: none;
+  grid-template-columns: repeat(3, 3px);
+  gap: 3px;
+}
+
+.working-dots > span {
+  height: 3px;
+  border-radius: 50%;
+  background: var(--focus);
+  animation: working-wave 1.7s ease-in-out infinite backwards;
+}
+
+.working-dots > :is(:nth-child(2), :nth-child(4)) { animation-delay: 160ms; }
+.working-dots > :is(:nth-child(3), :nth-child(5), :nth-child(7)) { animation-delay: 320ms; }
+.working-dots > :is(:nth-child(6), :nth-child(8)) { animation-delay: 480ms; }
+.working-dots > :nth-child(9) { animation-delay: 640ms; }
+
+@keyframes working-wave {
+  0%, 40%, 100% { opacity: .22; }
+  16% { opacity: 1; background: #ffd1d6; }
+}

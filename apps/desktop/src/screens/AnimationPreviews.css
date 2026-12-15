@@ -1,0 +1,130 @@
+.animation-previews {
+  min-width: 0;
+  border-top: 1px solid #333;
+  padding-top: 16px;
+}
+
+.animation-previews > header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #212121;
+  padding-block: 8px;
+  margin-top: -8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.animation-previews h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+}
+
+.animation-previews > header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border: 1px solid #62363d;
+  border-radius: 8px;
+  background: #371f23;
+  color: #efb7b8;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.animation-previews > header button:hover:enabled { background: #49282e; }
+.animation-previews > header button:disabled { opacity: .55; cursor: not-allowed; }
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 16px 12px;
+}
+
+.preview-label {
+  display: block;
+  margin-bottom: 6px;
+  color: #d4d4d4;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.preview-stage {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 78px;
+  padding-inline: 12px;
+  border: 1px solid #333;
+  border-radius: 10px;
+  background: #191919;
+  color: var(--muted);
+  font: 14px/20px "Segoe UI", sans-serif;
+}
+
+.preview-working,
+.preview-composer,
+.preview-recent {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 7px 12px;
+}
+
+.preview-composer,
+.preview-recent {
+  box-sizing: border-box;
+  width: min(100%, 15rem);
+  justify-content: space-between;
+}
+
+.preview-composer {
+  border: 1px solid var(--border);
+  padding-right: 7px;
+}
+
+.preview-composer span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  background: var(--crimson);
+  border-radius: 50%;
+  color: white;
+  font-size: 18px;
+}
+
+.preview-recent {
+  background: #562a34;
+  color: white;
+  border-radius: 7px;
+}
+
+.preview-reply {
+  width: min(100%, 15rem);
+  min-height: 40px;
+  color: #f4f2f2;
+}
+
+.preview-transcript {
+  width: min(100%, 15rem);
+  height: 60px;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  color: #f4f2f2;
+}

@@ -30,6 +30,20 @@ Your messages appear on the right. Assistant replies stream on the left without 
 
 For a saved chat, use the menu beside the title to open the delete confirmation. In narrow windows, use the same menu in **Recents**.
 
+## Step 8.1.6 · Reply activity
+
+Send a message and expand **Working…** to see elapsed time and the steps reported for this request. The dots stay still when reduced motion is enabled. Web search and conversation compaction appear only when reported. **Writing reply…** appears when text starts streaming.
+
+**Worked for** measures the time from sending the message until the full response arrives. The text can finish appearing afterward. Expand the row to see when each step started. Stopping a reply or encountering a request error clears its activity. The timeline is temporary and stays out of saved messages. Reopening a chat from disk shows the replies without activity rows.
+
+## Step 8.1.6.1 · Animation preferences
+
+Open **JR → Settings → Appearance → Animations**. **System default** follows Windows, including changes while Redstein is open. Choose **Enabled** to see the diagonal wave across the nine dots even when Windows animation effects are off. The preview updates immediately. Redstein remembers the choice locally without changing Windows settings.
+
+The setting applies throughout the desktop app. **Disabled** keeps the dots and Recents spinner still, skips the first-send transition and transcript fade, and shows model loading status immediately. Replies still stream. Each chunk appears as it arrives without the letter-by-letter effect. Elapsed time and progress updates continue in every mode.
+
+**Live previews** shows all six effects using local examples. Choose **Replay all** to restart the short animations. With motion off, the examples stay still and replay is disabled. Previewing does not send a message, load models or save a conversation.
+
 The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project

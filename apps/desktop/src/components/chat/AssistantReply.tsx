@@ -4,7 +4,6 @@ import remarkGfm from 'remark-gfm'
 
 type AssistantReplyProps = {
   text: string
-  status?: string
   assistantName: string
   onOpenSource: (href: string) => void
 }
@@ -17,10 +16,10 @@ function ReplyTable({ children }: { children?: ReactNode }) {
   )
 }
 
-export const AssistantReply = memo(function AssistantReply({ text, status, assistantName, onOpenSource }: AssistantReplyProps) {
+export const AssistantReply = memo(function AssistantReply({ text, assistantName, onOpenSource }: AssistantReplyProps) {
   return (
     <article className="assistant-reply" aria-label={`${assistantName}’s reply`}>
-      {status ? <p className="thinking">{status}</p> : <Markdown skipHtml remarkPlugins={[[remarkGfm, { singleTilde: false }]]} components={{
+      <Markdown skipHtml remarkPlugins={[[remarkGfm, { singleTilde: false }]]} components={{
         table: ReplyTable,
         img: ({ alt }) => alt || null,
         a: ({ href, children }) => href && /^https?:\/\//i.test(href)
@@ -29,7 +28,7 @@ export const AssistantReply = memo(function AssistantReply({ text, status, assis
             onOpenSource(href)
           }}>{children}</a>
           : <>{children}</>
-      }}>{text}</Markdown>}
+      }}>{text}</Markdown>
     </article>
   )
 })

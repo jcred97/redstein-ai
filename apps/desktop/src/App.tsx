@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMotionPreference } from './hooks/useMotionPreference'
 import { NavigationRail, type Screen } from './components/NavigationRail'
 import { ChatScreen } from './screens/ChatScreen'
 import { FinanceScreen } from './screens/FinanceScreen'
@@ -6,6 +7,7 @@ import { ProviderSettings } from './screens/ProviderSettings'
 import './App.css'
 
 export function App() {
+  const [motion, setMotion, animationsEnabled] = useMotionPreference()
   const [screen, setScreen] = useState<Screen>('chat')
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const toggleLabel = sidebarOpen ? 'Collapse chat sidebar' : 'Expand chat sidebar'
@@ -30,7 +32,7 @@ export function App() {
         {screen === 'desk' && <main><h1>My desk</h1></main>}
         <ChatScreen active={screen === 'chat'} />
         {screen === 'finance' && <FinanceScreen />}
-        {screen === 'settings' && <ProviderSettings />}
+        {screen === 'settings' && <ProviderSettings motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled} />}
       </div>
     </>
   )

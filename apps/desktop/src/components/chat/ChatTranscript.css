@@ -209,16 +209,55 @@
   pointer-events: none;
 }
 
-.transcript .thinking {
+.reply-activity {
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 12px;
+  border-radius: 12px;
+  background: var(--surface);
   color: var(--muted);
-  font-size: .875rem;
+  font-size: .84375rem;
+  line-height: 1.5;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .transcript .thinking { animation: thinking-pulse 1.4s ease-in-out infinite alternate; }
+.reply-activity button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
-@keyframes thinking-pulse {
-  from { opacity: 1; }
-  to { opacity: .5; }
+.reply-activity button:hover {
+  color: white;
+  background: #ffffff08;
+}
+
+.activity-chevron { margin-left: auto; }
+.reply-activity [aria-expanded="true"] .activity-chevron { transform: rotate(180deg); }
+
+.activity-time {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: .8125rem;
+}
+
+.reply-activity ol {
+  margin: 0 12px;
+  padding: 6px 0 8px;
+  border-top: 1px solid var(--border);
+}
+
+.reply-activity li {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  padding-block: 2px;
 }
