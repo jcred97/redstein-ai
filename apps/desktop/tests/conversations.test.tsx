@@ -35,6 +35,24 @@ test('the heading shows the conversation title after sending and resets on New c
   expect(composer()).toHaveAttribute('placeholder', 'What would you like to work on?')
 })
 
+test('Send requires a nonblank draft and switches to Stop while the reply streams', async () => {
+  const { user, requests, emit, finish } = setupDesktop()
+  const send = () => screen.getByRole('button', { name: 'Send message' })
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  await user.type(composer(), '   ')
+  expect(send()).toBeDisabled()
+  await user.type(composer(), 'Hello')
+  expect(send()).toBeEnabled()
+  await user.click(send())
+  await waitFor(() => expect(requests).toHaveLength(1))
+  act(() => emit(0, 'Hi'))
+  expect(screen.getByRole('button', { name: 'Stop response' })).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Send message' })).toBeNull()
+  await act(async () => finish(0, 'Hi there'))
+  expect(await screen.findByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Stop response' })).toBeNull()
+})
+
 test('a background reply finishes in its own chat while another reply is streaming', async () => {
   const { user, requests, emit, finish, chats, bridge } = await startChat()
   const first = requests[0].chatId

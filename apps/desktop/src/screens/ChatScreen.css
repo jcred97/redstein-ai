@@ -44,20 +44,7 @@
   font-size: clamp(1rem, 1.65cqw, 1.25rem);
 }
 
-.new-chat-screen .composer-actions > button {
-  margin-inline-start: auto;
-}
-
 .new-chat-screen .model-menu {
   position-area: bottom span-right;
-  place-self: start;
-  margin: 6px 0;
-  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
-  position-try-order: most-height;
-}
-
-@container (width <= 640px) {
-  .new-chat-screen .chat-composer {
-    padding: 12px;
-  }
+  align-self: start;
 }

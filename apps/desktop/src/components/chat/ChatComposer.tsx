@@ -67,12 +67,10 @@ export function ChatComposer({
           </button>
         ) : (
           <button type="submit" aria-label="Send message" title="Send message" disabled={!canSend}>
-            {hasDraft ? '↑' : (
-              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20">
-                <path d="M4 8v4 M8 3v14 M12 6v8 M16 7v6"
-                  fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-            )}
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+              <path d="M12 20V4 M5 11l7-7 7 7" fill="none" stroke="currentColor"
+                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </button>
         )}
       </div>

@@ -8,6 +8,10 @@ Choose **New chat** to see the **Ask Redstein** heading above a wide multiline i
 
 Review at both narrow and wide window sizes. Send a multiline message, switch to Finance while the reply streams, then return. Check that the response, draft, keyboard focus and saved conversation still work. Keep the [current chat controls](../setup.md#ask-redstein) available throughout.
 
+## Step 8.1.3 · Composer toolbar
+
+New and active chats share the same toolbar. Use the dropdowns on the left to choose a model and, when available, an [intelligence level](../setup.md#how-redstein-chooses-intelligence-levels). The arrow on the right brightens when the message is ready to send. It changes to a stop square while Redstein replies.
+
 The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project
