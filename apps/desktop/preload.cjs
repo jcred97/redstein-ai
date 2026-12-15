@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('desktopChats', {
   load: chatId => ipcRenderer.invoke('desktop-chat-load', chatId),
   delete: chatId => ipcRenderer.invoke('desktop-chat-delete', chatId),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
+  branch: (chatId, turnId, question, model) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model),
   save: (chatId, turnId, question, reply, model) => ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model)
 })
 

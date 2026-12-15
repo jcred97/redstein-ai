@@ -19,22 +19,30 @@ type ChatComposerProps = {
   onSend: () => void
   onStop: () => void
   onRetrySave?: () => void
+  onCancelEdit?: () => void
 }
 
 export function ChatComposer({
   placeholder, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
-  selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave,
+  selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
 }: ChatComposerProps) {
   const hasDraft = Boolean(question.trim())
   const canSend = hasDraft && !pending && !historyBusy && !onRetrySave && !!model
   const efforts = selection.list?.reasoning_efforts[model] ?? []
   const label = `Message ${assistantName}`
+  const sendLabel = onCancelEdit ? 'Send in new chat' : 'Send message'
 
   return (
     <form className="chat-composer" onSubmit={event => {
       event.preventDefault()
       if (canSend) onSend()
     }}>
+      {onCancelEdit && (
+        <div className="editing-message">
+          Editing message · Sends in a new chat
+          <button type="button" disabled={historyBusy} onClick={onCancelEdit}>Cancel edit</button>
+        </div>
+      )}
       <textarea
         aria-label={label}
         placeholder={placeholder ?? `${label}…`}
@@ -43,6 +51,7 @@ export function ChatComposer({
         rows={1}
         value={question}
         onKeyDown={event => {
+          if (event.key === 'Escape' && !historyBusy && !event.nativeEvent.isComposing) onCancelEdit?.()
           if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
           event.preventDefault()
           if (!event.repeat && canSend) event.currentTarget.form?.requestSubmit()
@@ -66,7 +75,7 @@ export function ChatComposer({
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (
-          <button type="submit" aria-label="Send message" title="Send message" disabled={!canSend}>
+          <button type="submit" aria-label={sendLabel} title={sendLabel} disabled={!canSend}>
             <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
               <path d="M12 20V4 M5 11l7-7 7 7" fill="none" stroke="currentColor"
                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

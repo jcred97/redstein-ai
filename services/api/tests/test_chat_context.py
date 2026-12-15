@@ -4,7 +4,7 @@ import sqlite3
 import unittest
 from contextlib import closing
 from unittest.mock import AsyncMock, patch
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 from fastapi import FastAPI, HTTPException
@@ -92,6 +92,59 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         desktop_chats.save_turn(chat_id, turn_id, desktop_chats.DesktopTurn(question=question, reply=reply))
         return turn_id
 
+    async def test_branch_copies_only_earlier_context_and_keeps_original(self):
+        chat = uuid4()
+        first = uuid4()
+        conversation_repository.save_turn(chat, first, "Plan?", "Travel", "gpt-6-luna")
+        selected = self.save(chat, "Old question", "Old answer")
+        self.save(chat, "Later", "Later answer")
+        with self.db:
+            self.db.execute("UPDATE messages SET created_at = '2024-01-02 03:04:05' WHERE desktop_turn_id = ?", (str(first),))
+        original = conversation_repository.open_chat(chat)
+        self.assertEqual(original[0]["replyAt"], "2024-01-02T03:04:05Z")
+        conversation_repository.save_summary(chat, "hash", "Original summary")
+        path = f"/api/desktop/chats/{chat}/turns/{selected}/branch"
+        response = await self.client.post(path, json={"question": " New question ", "model": "gpt-6.2-sol"})
+        self.assertEqual(response.status_code, 200)
+        branch = response.json()
+        branch_id = UUID(branch["id"])
+        new_turn = UUID(branch["exchanges"][-1]["id"])
+        self.assertNotEqual(branch_id, chat)
+        self.assertNotEqual(new_turn, selected)
+        self.assertEqual(branch["title"], "Branch · New question")
+        self.assertEqual(branch["updatedAt"], conversation_repository.list_chats()[0]["updatedAt"])
+        self.assertEqual(branch["exchanges"], [
+            original[0],
+            {"id": str(new_turn), "question": "New question", "model": "gpt-6.2-sol", "reply": "",
+             "questionAt": branch["exchanges"][-1]["questionAt"]},
+        ])
+        self.assertEqual(conversation_repository.open_chat(branch_id), branch["exchanges"])
+        self.assertIsNone(conversation_repository.get_summary(branch_id, "hash"))
+        self.assertEqual(conversation_repository.active_history(branch_id, new_turn, "New question", "gpt-6.2-sol"), [
+            {"role": "user", "content": "Plan?"}, {"role": "assistant", "content": "Travel"},
+        ])
+        result = conversation_repository.save_turn(branch_id, new_turn, "New question", "New answer", "gpt-6.2-sol")
+        self.assertFalse(result["needs_title"])
+        self.assertEqual(conversation_repository.open_chat(chat), original)
+        self.assertEqual(conversation_repository.get_summary(chat, "hash"), "Original summary")
+
+    async def test_branch_rejects_invalid_input_and_foreign_turns_without_creating_chats(self):
+        chat, other = uuid4(), uuid4()
+        turn = self.save(chat, "Question", "Reply")
+        self.save(other, "Other")
+        before = conversation_repository.list_chats()
+        body = {"question": "Question", "model": "gpt-6-luna"}
+        path = f"/api/desktop/chats/{chat}/turns/{turn}/branch"
+        for payload in [{**body, "question": " "}, {**body, "model": "invalid"}]:
+            self.assertEqual((await self.client.post(path, json=payload)).status_code, 400)
+        self.assertEqual((await self.client.post(path, json={})).status_code, 422)
+        for source, selected in [(other, turn), (uuid4(), turn), (chat, uuid4())]:
+            url = f"/api/desktop/chats/{source}/turns/{selected}/branch"
+            self.assertEqual((await self.client.post(url, json=body)).status_code, 404)
+        self.assertEqual(conversation_repository.list_chats(), before)
+        response = await self.client.post(path, json=body)
+        self.assertEqual(len(response.json()["exchanges"]), 1)
+
     async def test_title_waits_for_a_reply_and_is_generated_once(self):
         chat = uuid4()
         turn = self.save(chat, "My question")
@@ -149,8 +202,13 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             saved = await self.client.put(f"{path}/turns/{turn}", json={"question": "Hi", **update})
             self.assertEqual(saved.status_code, 200)
             opened = await self.client.get(path)
+            times = saved.json()
+            self.assertTrue(times["questionAt"].endswith("Z"))
+            self.assertEqual(times["updatedAt"], conversation_repository.list_chats()[0]["updatedAt"])
+            self.assertEqual("replyAt" in times, bool(update["reply"]))
             self.assertEqual(opened.json()["exchanges"], [
-                {"id": str(turn), "question": "Hi", "reply": update["reply"], "model": "gpt-6.2-sol"},
+                {"id": str(turn), "question": "Hi", "reply": update["reply"], "model": "gpt-6.2-sol",
+                 **{key: times[key] for key in ("questionAt", "replyAt") if key in times}},
             ])
         self.assertIsNone(self.db.execute("SELECT desktop_model FROM messages WHERE role = 'assistant'").fetchone()[0])
 
@@ -172,7 +230,8 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             saved = await self.client.put(url, json={**message, "reply": reply})
             self.assertEqual(saved.status_code, 200)
         turns = (await self.client.get(path)).json()["exchanges"]
-        self.assertEqual(turns, [{**message, "id": str(turn), "reply": "Verified"}])
+        self.assertEqual(turns, [{**message, "id": str(turn), "reply": "Verified",
+                                  "questionAt": saved.json()["questionAt"], "replyAt": saved.json()["replyAt"]}])
         self.save(chat, "Hi", "Partial")
         turns = (await self.client.get(path)).json()["exchanges"]
         self.assertEqual([t["reply"] for t in turns], ["Verified", "Partial"])
@@ -193,6 +252,8 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         chat = uuid4()
         turn = self.save(chat, "Old", "Answer")
         with self.db:
+            self.db.execute("UPDATE messages SET created_at = '2024-06-03 10:20:30' WHERE role = 'user'")
+            self.db.execute("UPDATE messages SET created_at = '2024-06-03 10:21:31' WHERE role = 'assistant'")
             web_id = self.db.execute("INSERT INTO conversations(title) VALUES ('Web')").lastrowid
             self.db.execute(
                 "INSERT INTO messages(conversation_id, role, content) VALUES (?, 'user', 'Web question')", (web_id,),
@@ -202,7 +263,8 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         session.init_db()
         session.init_db()
         self.assertEqual(desktop_chats.open_chat(chat)["exchanges"], [
-            {"id": str(turn), "question": "Old", "reply": "Answer"},
+            {"id": str(turn), "question": "Old", "reply": "Answer",
+             "questionAt": "2024-06-03T10:20:30Z", "replyAt": "2024-06-03T10:21:31Z"},
         ])
         web = self.db.execute("SELECT content, desktop_model FROM messages WHERE conversation_id = ?", (web_id,))
         self.assertEqual(tuple(web.fetchone()), ("Web question", None))
@@ -227,7 +289,9 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             result = await self.client.delete(path)
             self.assertEqual(result.json(), {"deleted": True})
         self.assertEqual((await self.client.get(path)).status_code, 404)
-        self.assertEqual(desktop_chats.list_chats()["chats"], [{"id": str(other), "title": "Keep"}])
+        remaining, = desktop_chats.list_chats()["chats"]
+        self.assertTrue(remaining.pop("updatedAt").endswith("Z"))
+        self.assertEqual(remaining, {"id": str(other), "title": "Keep"})
         self.assertEqual([row[0] for row in self.db.execute("SELECT content FROM messages ORDER BY id")],
                          ["Keep", "Also keep", "Web message"])
         self.assertEqual([row[0] for row in self.db.execute("SELECT chat_id FROM desktop_chat_summaries")],
@@ -251,7 +315,9 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM messages").fetchone()[0], 0)
         fresh = uuid4()
         self.save(fresh, "Question", "Answer")
-        self.assertEqual(desktop_chats.list_chats()["chats"], [{"id": str(fresh), "title": "Question"}])
+        remaining, = desktop_chats.list_chats()["chats"]
+        self.assertTrue(remaining.pop("updatedAt").endswith("Z"))
+        self.assertEqual(remaining, {"id": str(fresh), "title": "Question"})
 
     async def test_summary_finishing_after_delete_cannot_recreate_chat_data(self):
         chat = uuid4()

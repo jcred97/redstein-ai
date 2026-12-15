@@ -1,0 +1,60 @@
+.message-block:has(> .message-actions) > article {
+  margin-bottom: 0;
+}
+
+.message-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding-block: 4px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.message-actions.question-actions { justify-content: flex-end; }
+.message-actions.question-actions span { order: -1; }
+.message-actions span:not(:empty) { margin-inline: 6px; }
+
+.message-actions time {
+  margin-inline: 6px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.question-actions time { order: -2; }
+
+.message-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 5px 7px;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.message-actions button:is(:hover, :focus-visible) {
+  color: white;
+  background: var(--surface);
+}
+
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
+  .message-block:not(:hover, :focus-within) .message-actions:not([data-visible]),
+  .message-block:not(:hover, :focus-within) .message-actions time {
+    opacity: 0;
+  }
+}
+
+@media (any-pointer: coarse) {
+  .message-actions button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

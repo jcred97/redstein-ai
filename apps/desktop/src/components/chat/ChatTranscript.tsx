@@ -3,6 +3,7 @@ import type { Exchange } from '../../hooks/useChatSession'
 import { ReplyActivity } from './ReplyActivity'
 import { AssistantReply } from './AssistantReply'
 import { ModelChangeNotice } from './ModelChangeNotice'
+import { MessageActions } from './MessageActions'
 import './ChatTranscript.css'
 
 type ChatTranscriptProps = {
@@ -11,11 +12,14 @@ type ChatTranscriptProps = {
   ref: Ref<HTMLDivElement>
   onScroll: UIEventHandler<HTMLDivElement>
   onOpenSource: (href: string) => void
+  onEdit?: (exchange: Exchange) => void
+  onRetry?: (exchange: Exchange) => void
+  onRegenerate?: (exchange: Exchange) => void
   assistantName?: string
 }
 
 export function ChatTranscript({
-  exchanges, pending, ref, onScroll, onOpenSource, assistantName = 'Redstein',
+  exchanges, pending, ref, onScroll, onOpenSource, onEdit, onRetry, onRegenerate, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
   let previousModel: string | null | undefined
   return (
@@ -30,10 +34,21 @@ export function ChatTranscript({
           <div key={exchange.id}>
             {showChange && from && exchange.model && from !== exchange.model &&
               <ModelChangeNotice from={from} to={exchange.model} />}
-            <article className="user-message" aria-label="Your message">{exchange.question}</article>
+            <div className="message-block">
+              <article className="user-message" aria-label="Your message">{exchange.question}</article>
+              <MessageActions kind="question" text={exchange.question} timestamp={exchange.questionAt}
+                onEdit={onEdit && (() => onEdit(exchange))}
+                onRetry={!hasReply && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />
+            </div>
             {exchange.activity && <ReplyActivity events={exchange.activity} />}
             {hasReply && (
-              <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />
+              <div className="message-block">
+                <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />
+                {pending !== exchange.id && (
+                  <MessageActions kind="reply" text={exchange.reply} timestamp={exchange.replyAt}
+                    onRegenerate={onRegenerate && (() => onRegenerate(exchange))} />
+                )}
+              </div>
             )}
           </div>
         )

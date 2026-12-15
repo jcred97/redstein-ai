@@ -39,6 +39,7 @@ test('other frames cannot access chat history, sources, replies or provider sett
   const results = await Promise.all([
     bridge.desktopChats.list(), bridge.desktopChats.load(chat), bridge.desktopChats.delete(chat),
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
+    bridge.desktopChats.branch(chat, turn, 'Hi', model),
     bridge.askRedstein('Hi', chat, turn, model), bridge.listOpenAIModels(),
     bridge.listReceiptModels(), bridge.scanOpenAIReceipt(model, receipt),
     bridge.openAISettings.status(), bridge.openAISettings.testAndSave('test'), bridge.openAISettings.disconnect(),
@@ -46,6 +47,33 @@ test('other frames cannot access chat history, sources, replies or provider sett
   for (const result of results) expect(result.error).toBeTruthy()
   expect(await bridge.openChatSource('https://example.org')).toBe(false)
   expect(shell.openExternal).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('branching forwards the edited question and selected model and returns the new chat', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const branch = {
+    id: crypto.randomUUID(), title: 'Branch · Edited',
+    exchanges: [{ id: crypto.randomUUID(), question: 'Edited', reply: '', model }],
+  }
+  apiRequest.mockResolvedValueOnce({ data: branch })
+  expect(await bridge.desktopChats.branch(chat, turn, ' Edited ', model)).toEqual(branch)
+  expect(apiRequest).toHaveBeenCalledWith(`desktop/chats/${chat}/turns/${turn}/branch`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question: 'Edited', model }),
+  }, undefined)
+  apiRequest.mockResolvedValueOnce({ error: 'Chat unavailable.' })
+  expect(await bridge.desktopChats.branch(chat, turn, 'Edited', model)).toEqual({ error: 'Chat unavailable.' })
+})
+
+test('branching requires valid chat and turn IDs, a question and a model', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  for (const args of [
+    ['bad', turn, 'Hi', model], [chat, 'bad', 'Hi', model], [chat, turn, ' ', model],
+    [chat, turn, null, model], [chat, turn, 'Hi', ' '], [chat, turn, 'Hi', undefined],
+  ]) {
+    expect(await bridge.desktopChats.branch(...args)).toHaveProperty('error')
+  }
   expect(apiRequest).not.toHaveBeenCalled()
 })
 

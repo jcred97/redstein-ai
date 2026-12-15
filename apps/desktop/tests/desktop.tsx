@@ -2,9 +2,9 @@ import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from '../src/App'
-import type { ReplyStatus } from '../src/hooks/useChatSession'
+import type { MessageTimes, ReplyStatus } from '../src/hooks/useChatSession'
 
-type Turn = { id: string; question: string; reply: string; model: string }
+type Turn = MessageTimes & { id: string; question: string; reply: string; model: string }
 type Chat = { id: string; title: string; exchanges: Turn[] }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
 type Result = Awaited<ReturnType<Window['askRedstein']>>
@@ -25,6 +25,17 @@ export function setupDesktop() {
   const bridge = {
     openChatSource: vi.fn<Window['openChatSource']>().mockResolvedValue(true),
     desktopChats: {
+      branch: vi.fn<Window['desktopChats']['branch']>(async (chatId, turnId, question, model) => {
+        const source = chats.get(chatId)
+        const index = source?.exchanges.findIndex(turn => turn.id === turnId) ?? -1
+        if (!source || index < 0) return { error: 'Message missing' }
+        const branch = {
+          id: 'branch-1', title: 'Branch · ' + question,
+          exchanges: [...source.exchanges.slice(0, index), { id: 'new-turn', question, reply: '', model }],
+        }
+        chats.set(branch.id, structuredClone(branch))
+        return branch
+      }),
       list: vi.fn(async () => ({
         chats: Array.from(chats.values(), ({ id, title }) => ({ id, title })),
       })),

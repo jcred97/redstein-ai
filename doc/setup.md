@@ -79,7 +79,8 @@ Select a model, enter a question and choose **Send**. The first message appears 
 
 - Press **Enter** to send or **Shift+Enter** for a new line. If the model supports it, choose an **Intelligence level** before sending.
 - For GPT-6.3 Astra, choose **Low**, **Medium**, **High**, **Extra High** or **Max**. Redstein remembers your last sent level per model. If the picker is missing after an update, restart FastAPI and choose **Refresh** in the model menu.
-- If a reply appears but fails to save, select **Retry saving reply** to save it without asking the question again.
+- Hover over a message or press **Tab** to find **Copy**, **Edit message** and **Regenerate reply**. Sending an edit or regenerating creates a separate chat in **Recents** with the earlier context. Deleting the original leaves the copied messages in that chat. Press **Escape** to cancel an edit and restore your draft.
+- **Retry** sends an unanswered question again. With a different model it opens a separate chat. If a reply appears but fails to save, select **Retry saving reply** to save it without asking the question again.
 - Reopen a conversation in **Recents** or select **New chat** for an empty history. Restarting the app opens a fresh chat and keeps saved conversations.
 - Use **Search chats** to filter recent titles locally. Press **Escape** to close search. The button beside the Redstein name collapses or expands the sidebar without losing your draft. At 720 pixels or narrower, use the **Recents** dropdown instead.
 - Switch chats while a reply is in progress. A spinner marks busy chats. **Stop** ends the open chat's reply. Drafts stay with their chats while the app is open.

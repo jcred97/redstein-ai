@@ -41,6 +41,16 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
       body: JSON.stringify({ turn_id: turnId })
     }, 90000)
   })
+  ipcMain.handle('desktop-chat-branch', (event, chatId, turnId, question, model) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
+        || typeof question !== 'string' || !question.trim() || typeof model !== 'string' || !model.trim()) {
+      return { error: 'Invalid chat message.' }
+    }
+    return historyRequest(`/${chatId}/turns/${turnId}/branch`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question: question.trim(), model })
+    })
+  })
   ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
         || typeof question !== 'string' || typeof reply !== 'string'

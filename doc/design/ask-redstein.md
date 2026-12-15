@@ -44,6 +44,16 @@ The setting applies throughout the desktop app. **Disabled** keeps the dots and 
 
 **Live previews** shows all six effects using local examples. Choose **Replay all** to restart the short animations. With motion off, the examples stay still and replay is disabled. Previewing does not send a message, load models or save a conversation.
 
+## Step 8.1.7 · Message actions
+
+Hover over a message or use **Tab** to see its saved date and time alongside the actions. Touchscreens show both directly. Times use your device’s local time zone. In **Recents**, hover over a chat title to see when it was last updated. **Copy message** copies your question. **Copy reply** preserves Markdown, including tables and code. Neither includes the timestamp.
+
+**Edit message** opens the question in the composer. **Cancel edit** or **Escape** restores your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
+
+Both actions create a separate local conversation labeled **Branch ·** in Recents. It contains only the history before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
+
+**Retry** appears on the latest unanswered question after a failure or stop. It reuses that turn with the same model. Choosing a different model starts a separate chat. For a partial reply, use **Regenerate reply** to keep the partial answer in the original chat.
+
 The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project

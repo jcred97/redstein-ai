@@ -23,6 +23,28 @@
 
 .chat-composer [role="alert"] { color: #ffaaaa; }
 
+.editing-message {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 4px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.editing-message button {
+  flex: none;
+  background: transparent;
+  border: 0;
+  color: var(--focus);
+  font: inherit;
+  cursor: pointer;
+}
+
+.editing-message button:hover { text-decoration: underline; }
+
 .chat-composer textarea {
   field-sizing: content;
   box-sizing: border-box;

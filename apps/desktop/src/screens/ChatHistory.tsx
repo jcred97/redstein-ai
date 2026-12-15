@@ -1,8 +1,16 @@
 import { useId, useRef, useState } from 'react'
+import { formatChatTime } from '../components/chat/chatTime'
 import './ChatHistory.css'
 
+export type ChatSummary = { id: string; title: string; updatedAt?: string }
+
+function chatTooltip(chat: ChatSummary) {
+  const time = formatChatTime(chat.updatedAt)
+  return time ? `${chat.title}\nLast updated ${time}` : chat.title
+}
+
 type ChatHistoryProps = {
-  chats: { id: string; title: string }[]
+  chats: ChatSummary[]
   selectedId: string | null
   busyIds: ReadonlySet<string>
   protectedIds: ReadonlySet<string>
@@ -86,7 +94,7 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
       <ul>
         {matches.map(chat => (
           <li key={chat.id}>
-            <button className="chat-name" type="button" title={chat.title} disabled={disabled}
+            <button className="chat-name" type="button" title={chatTooltip(chat)} disabled={disabled}
               aria-current={selectedId === chat.id ? 'page' : undefined}
               onClick={() => onOpen(chat.id)}>
               {chat.title}
@@ -96,7 +104,7 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
         ))}
       </ul>
       <div className="compact-history">
-        <select aria-label="Recent chats" value={selectedId ?? ''} disabled={disabled || !chats.length}
+        <select aria-label="Recent chats" title={selected && chatTooltip(selected)} value={selectedId ?? ''} disabled={disabled || !chats.length}
           onChange={event => onOpen(event.target.value)}>
           <option value="" disabled>Recents</option>
           {chats.map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}

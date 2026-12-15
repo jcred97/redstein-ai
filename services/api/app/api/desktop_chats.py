@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from app.ai.openai_client import generate_chat_title
+from app.ai.openai_client import generate_chat_title, is_supported_chat_model
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
 
@@ -18,6 +18,11 @@ class DesktopTurn(BaseModel):
 
 class TitleRequest(BaseModel):
     turn_id: UUID
+
+
+class BranchRequest(BaseModel):
+    question: str
+    model: str
 
 
 @router.get("")
@@ -51,6 +56,19 @@ def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
         raise HTTPException(410, str(error)) from None
     except conversations.TurnConflict as error:
         raise HTTPException(409, str(error)) from None
+
+
+@router.post("/{chat_id}/turns/{turn_id}/branch")
+def branch_chat(chat_id: UUID, turn_id: UUID, request: BranchRequest):
+    question = request.question.strip()
+    if not question:
+        raise HTTPException(400, "Enter a message to save.")
+    if not is_supported_chat_model(request.model):
+        raise HTTPException(400, "Choose a supported chat model.")
+    try:
+        return conversations.branch_chat(chat_id, turn_id, question, request.model)
+    except conversations.ChatNotFound as error:
+        raise HTTPException(404, str(error)) from None
 
 
 @router.post("/{chat_id}/title")

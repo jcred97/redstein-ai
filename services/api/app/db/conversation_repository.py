@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from app.db.session import get_connection
 
@@ -19,10 +19,27 @@ class TurnConflict(Exception):
 def list_chats():
     with get_connection() as connection:
         rows = connection.execute(
-            """SELECT desktop_id AS id, title FROM conversations
+            """SELECT desktop_id AS id, title, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) AS updatedAt
+               FROM conversations
                WHERE desktop_id IS NOT NULL ORDER BY updated_at DESC, id DESC"""
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def _exchanges(connection, conversation_id: int):
+    turns = connection.execute(
+        """SELECT q.desktop_turn_id AS id, q.content AS question, COALESCE(r.content, '') AS reply,
+                  q.desktop_model AS model,
+                  strftime('%Y-%m-%dT%H:%M:%SZ', q.created_at) AS questionAt,
+                  strftime('%Y-%m-%dT%H:%M:%SZ', r.created_at) AS replyAt
+           FROM messages q LEFT JOIN messages r
+             ON r.conversation_id = q.conversation_id AND r.desktop_turn_id = q.desktop_turn_id
+             AND r.role = 'assistant'
+           WHERE q.conversation_id = ? AND q.role = 'user'
+           ORDER BY q.id""",
+        (conversation_id,),
+    ).fetchall()
+    return [{key: row[key] for key in row.keys() if row[key] is not None} for row in turns]
 
 
 def open_chat(chat_id: UUID):
@@ -32,21 +49,44 @@ def open_chat(chat_id: UUID):
         ).fetchone()
         if chat is None:
             raise ChatNotFound("This chat could not be found.")
-        turns = connection.execute(
-            """SELECT q.desktop_turn_id AS id, q.content AS question, COALESCE(r.content, '') AS reply,
-                      q.desktop_model AS model
-               FROM messages q LEFT JOIN messages r
-                 ON r.conversation_id = q.conversation_id AND r.desktop_turn_id = q.desktop_turn_id
-                 AND r.role = 'assistant'
-               WHERE q.conversation_id = ? AND q.role = 'user'
-               ORDER BY q.id""",
-            (chat["id"],),
-        ).fetchall()
-    exchanges = [dict(row) for row in turns]
-    for exchange in exchanges:
-        if exchange["model"] is None:
-            del exchange["model"]
-    return exchanges
+        return _exchanges(connection, chat["id"])
+
+
+def _short_title(text: str) -> str:
+    title = " ".join(text.split())
+    return title if len(title) <= 60 else title[:59].rstrip() + "…"
+
+
+def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str):
+    branch_id = str(uuid4())
+    title = _short_title("Branch · " + question)
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        selected = connection.execute(
+            """SELECT m.id, m.conversation_id FROM messages m
+               JOIN conversations c ON c.id = m.conversation_id
+               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'""",
+            (str(chat_id), str(turn_id)),
+        ).fetchone()
+        if selected is None:
+            raise ChatNotFound("This message could not be found in the selected chat.")
+        branch, updated_at = connection.execute(
+            "INSERT INTO conversations(desktop_id, title, title_pending, updated_at) VALUES (?, ?, 0, ?)"
+            " RETURNING id, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at)",
+            (branch_id, title, datetime.now(timezone.utc).isoformat()),
+        ).fetchone()
+        connection.execute(
+            """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at)
+               SELECT ?, desktop_turn_id, role, content, desktop_model, created_at FROM messages
+               WHERE conversation_id = ? AND id < ? AND role IN ('user', 'assistant') ORDER BY id""",
+            (branch, selected["conversation_id"], selected["id"]),
+        )
+        connection.execute(
+            "INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model)"
+            " VALUES (?, ?, 'user', ?, ?)",
+            (branch, str(uuid4()), question, model),
+        )
+        return {"id": branch_id, "title": title, "updatedAt": updated_at, "exchanges": _exchanges(connection, branch)}
 
 
 def delete_chat(chat_id: UUID):
@@ -61,11 +101,27 @@ def delete_chat(chat_id: UUID):
         connection.execute("DELETE FROM conversations WHERE desktop_id = ?", (str(chat_id),))
 
 
+def _saved_turn(connection, identifiers):
+    row = connection.execute(
+        """SELECT c.title, c.title_pending, strftime('%Y-%m-%dT%H:%M:%fZ', c.updated_at) AS updatedAt,
+                  strftime('%Y-%m-%dT%H:%M:%SZ', q.created_at) AS questionAt,
+                  strftime('%Y-%m-%dT%H:%M:%SZ', r.created_at) AS replyAt
+           FROM conversations c JOIN messages q ON c.id = q.conversation_id
+           LEFT JOIN messages r ON r.conversation_id = c.id AND r.desktop_turn_id = q.desktop_turn_id
+             AND r.role = 'assistant'
+           WHERE c.id = ? AND q.desktop_turn_id = ? AND q.role = 'user'""",
+        identifiers,
+    ).fetchone()
+    result = {key: row[key] for key in row.keys() if row[key] is not None}
+    result["needs_title"] = bool(result.pop("title_pending"))
+    return result
+
+
 def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: str | None):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
-            "SELECT id, title, title_pending FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            "SELECT id FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
         if chat is None:
             deleted = connection.execute(
@@ -73,16 +129,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             ).fetchone()
             if deleted:
                 raise ChatDeleted("This chat has been deleted.")
-            title = " ".join(question.split())
-            if len(title) > 60:
-                title = title[:59].rstrip() + "…"
+            title = _short_title(question)
             chat = connection.execute(
                 "INSERT INTO conversations(desktop_id, title, title_pending) VALUES (?, ?, 1)"
-                " RETURNING id, title, title_pending",
+                " RETURNING id",
                 (str(chat_id), title),
             ).fetchone()
 
-        summary = {"title": chat["title"], "needs_title": bool(chat["title_pending"])}
         identifiers = (chat["id"], str(turn_id))
         saved = dict(connection.execute(
             "SELECT role, content FROM messages WHERE conversation_id = ? AND desktop_turn_id = ?",
@@ -92,7 +145,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("This turn already contains a different question.")
         old_reply = saved.get("assistant", "")
         if saved and old_reply.startswith(reply):
-            return summary
+            return _saved_turn(connection, identifiers)
         if not reply.startswith(old_reply):
             raise TurnConflict("This turn already contains a different reply.")
 
@@ -117,7 +170,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             "UPDATE conversations SET updated_at = ? WHERE id = ?",
             (datetime.now(timezone.utc).isoformat(), chat["id"]),
         )
-    return summary
+        return _saved_turn(connection, identifiers)
 
 
 def claim_title(chat_id: UUID, turn_id: UUID):

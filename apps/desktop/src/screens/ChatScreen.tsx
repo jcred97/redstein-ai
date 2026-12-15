@@ -2,22 +2,23 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { ChatTranscript } from '../components/chat/ChatTranscript'
 import { useChatModel } from '../components/chat/ModelPicker'
-import { useChatSession, type Exchange, type SavedTurn } from '../hooks/useChatSession'
+import { useChatSession, type Exchange, type MessageTimes, type SavedTurn } from '../hooks/useChatSession'
 import { motionEnabled } from '../hooks/useMotionPreference'
 import { playComposerTransition } from '../chatMotion'
-import { ChatActions, ChatHistory } from './ChatHistory'
+import { ChatActions, ChatHistory, type ChatSummary } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
 
-type ChatSummary = { id: string; title: string }
+type BranchStart = { turn: Exchange; model: string; effort?: string }
 
 declare global {
   interface Window {
     desktopChats: {
+      branch(chatId: string, turnId: string, question: string, model: string): Promise<(ChatSummary & { exchanges: Exchange[] }) | { error: string }>
       list(): Promise<{ chats: ChatSummary[] } | { error: string }>
       load(chatId: string): Promise<{ exchanges: Exchange[] } | { error: string }>
       delete(chatId: string): Promise<{ deleted: boolean } | { error: string }>
-      save(chatId: string, requestId: string, question: string, reply: string, model?: string): Promise<{ title: string; needs_title: boolean } | { error: string }>
+      save(chatId: string, requestId: string, question: string, reply: string, model?: string): Promise<(MessageTimes & { title: string; needs_title: boolean; updatedAt?: string }) | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
     openChatSource(href: string): Promise<boolean>
@@ -34,7 +35,7 @@ type SessionStatus = {
 export function ChatScreen({ active }: { active: boolean }) {
   const selection = useChatModel(active)
 
-  const [current, setCurrent] = useState<{ id: string; exchanges: Exchange[] }>(
+  const [current, setCurrent] = useState<{ id: string; exchanges: Exchange[]; start?: BranchStart }>(
     () => ({ id: crypto.randomUUID(), exchanges: [] })
   )
   const [retained, setRetained] = useState<Record<string, SessionStatus>>({})
@@ -79,7 +80,11 @@ export function ChatScreen({ active }: { active: boolean }) {
     historyRevision.current++
     setChats(current => {
       const existing = current.find(chat => chat.id === turn.chatId)
-      const summary = historyChanged && existing ? existing : { id: turn.chatId, title: result.title }
+      const summary = {
+        id: turn.chatId,
+        title: historyChanged && existing ? existing.title : result.title,
+        updatedAt: result.updatedAt ?? existing?.updatedAt,
+      }
       return [summary, ...current.filter(chat => chat.id !== turn.chatId)]
     })
     if (turn.completed && result.needs_title && !titleRequests.current.has(turn.chatId)) {
@@ -90,6 +95,7 @@ export function ChatScreen({ active }: { active: boolean }) {
         setChats(current => current.map(chat => chat.id === turn.chatId ? { ...chat, title: response.title } : chat))
       }).catch(() => {}).finally(() => titleRequests.current.delete(turn.chatId))
     }
+    return { questionAt: result.questionAt, replyAt: result.replyAt }
   }, [])
 
   const updateSession = useCallback((id: string, status: SessionStatus | null) => {
@@ -127,6 +133,22 @@ export function ChatScreen({ active }: { active: boolean }) {
         setHistoryError(failure instanceof Error ? failure.message : 'Could not open this chat.')
       }
     }
+  }
+
+  async function branchChat(turnId: string, question: string, model: string, effort?: string) {
+    const revision = ++navigation.current
+    setHistoryError('')
+    const result = await window.desktopChats.branch(current.id, turnId, question, model)
+    if ('error' in result) throw new Error(result.error)
+    const { id, title, exchanges } = result
+    const turn = exchanges.at(-1)
+    if (!turn || turn.reply || turn.question !== question || turn.model !== model) {
+      throw new Error('Could not open the new chat.')
+    }
+    historyRevision.current++
+    setChats(previous => [{ id, title, updatedAt: result.updatedAt }, ...previous.filter(chat => chat.id !== id)])
+    if (revision !== navigation.current) return
+    setCurrent({ id, exchanges, start: { turn, model, effort } })
   }
 
   async function deleteChat(id: string) {
@@ -180,6 +202,7 @@ export function ChatScreen({ active }: { active: boolean }) {
       {Array.from(sessionIds, id => (
         <ChatSession key={id} chatId={id} active={active && id === current.id}
           selection={selection}
+          start={id === current.id ? current.start : undefined} onBranch={branchChat}
           initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
           onDelete={selected?.id === id && !deleting && !protectedIds.has(id) ? confirmDelete : undefined}
           saveTurn={saveTurn} updateSession={updateSession} historyError={historyError} />
@@ -189,6 +212,8 @@ export function ChatScreen({ active }: { active: boolean }) {
 }
 
 type ChatSessionProps = {
+  start?: BranchStart
+  onBranch: (turnId: string, question: string, model: string, effort?: string) => Promise<void>
   selection: ReturnType<typeof useChatModel>
   chatId: string
   active: boolean
@@ -196,11 +221,14 @@ type ChatSessionProps = {
   title?: string
   onDelete?: (id: string) => void
   historyError: string
-  saveTurn: (turn: SavedTurn) => Promise<void>
+  saveTurn: (turn: SavedTurn) => Promise<MessageTimes>
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDelete, historyError, saveTurn, updateSession, selection }: ChatSessionProps) {
+function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDelete, historyError, saveTurn, updateSession, selection, start, onBranch }: ChatSessionProps) {
+  const [edit, setEdit] = useState<{ id: string; text: string } | null>(null)
+  const [branching, setBranching] = useState(false)
+  const [branchError, setBranchError] = useState('')
   const [draftModel, setDraftModel] = useState<string | null>(null)
   const [draftEffort, setDraftEffort] = useState('')
   const choice = draftModel ?? selection.lastSent
@@ -224,11 +252,44 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDel
   const followLatest = useRef(true)
 
   const firstQuestion = exchanges[0]?.question
-  const keepDraft = Boolean(question || error)
+  const keepDraft = Boolean(question || error || edit || branchError)
   const draftTitle = !active && !firstQuestion && question.trim()
     ? `Draft · ${question.trim().slice(0, 60)}`
     : undefined
-  const saving = historyBusy || !!retrySave
+  const saving = historyBusy || !!retrySave || branching
+  const canAct = !pending && !saving && !edit
+  const launch = useRef(start)
+  useEffect(() => {
+    const request = launch.current
+    if (!request) return
+    launch.current = undefined
+    void send(request.model, request.effort, () => selection.rememberModel(request.model, request.effort), request.turn)
+  }, [send, selection])
+
+  async function branch(id: string, text: string) {
+    if (!model || pending || saving || !text.trim()) return
+    setBranching(true)
+    setBranchError('')
+    try {
+      await onBranch(id, text.trim(), model, effort)
+      setEdit(null)
+    } catch (failure) {
+      setBranchError(failure instanceof Error ? failure.message : 'Could not create a new chat.')
+    } finally {
+      setBranching(false)
+    }
+  }
+
+  function submit(saved?: Exchange) {
+    setBranchError('')
+    followLatest.current = true
+    void send(model, effort, () => {
+      selection.rememberModel(model, effort)
+      setDraftModel(null)
+      setDraftEffort('')
+    }, saved)
+  }
+
   useLayoutEffect(() => {
     updateSession(chatId, pending || saving || keepDraft
       ? { replying: !!pending, saving, firstQuestion, draftTitle }
@@ -267,6 +328,16 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDel
         ref={transcript}
         exchanges={exchanges}
         pending={pending}
+        onEdit={canAct ? exchange => {
+          setBranchError('')
+          setEdit({ id: exchange.id, text: exchange.question })
+          input.current?.focus()
+        } : undefined}
+        onRetry={canAct && model ? exchange => {
+          if (exchange.model && exchange.model !== model) void branch(exchange.id, exchange.question)
+          else submit(exchange)
+        } : undefined}
+        onRegenerate={canAct && model ? exchange => void branch(exchange.id, exchange.question) : undefined}
         onOpenSource={window.openChatSource}
         onScroll={event => {
           const log = event.currentTarget
@@ -276,24 +347,29 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDel
       <ChatComposer
         placeholder={isNewChat ? 'What would you like to work on?' : undefined}
         inputRef={input}
-        question={question}
+        question={edit?.text ?? question}
         pending={!!pending}
-        historyBusy={historyBusy}
-        error={error || historyError}
+        historyBusy={historyBusy || branching}
+        error={branchError || (edit ? '' : error) || historyError}
         selection={selection}
         model={model}
         effort={effort}
-        onQuestionChange={changeQuestion}
+        onQuestionChange={value => {
+          setBranchError('')
+          if (edit) setEdit({ ...edit, text: value })
+          else changeQuestion(value)
+        }}
+        onCancelEdit={edit ? () => {
+          setEdit(null)
+          setBranchError('')
+          input.current?.focus()
+        } : undefined}
         onModelChange={value => {
           if (value !== model) setDraftEffort('')
           setDraftModel(value)
         }}
         onEffortChange={value => { setDraftModel(model); setDraftEffort(value) }}
-        onSend={() => send(model, effort, () => {
-          selection.rememberModel(model, effort)
-          setDraftModel(null)
-          setDraftEffort('')
-        })}
+        onSend={() => edit ? void branch(edit.id, edit.text) : submit()}
         onStop={() => {
           void stop()
           input.current?.focus()

@@ -4,7 +4,8 @@ import { CHARACTER_DELAY_MS } from '../chatMotion'
 
 export type ReplyStatus = 'thinking' | 'compacting' | 'searching'
 export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received'; at: number }
-export type Exchange = { id: string; question: string; reply: string; model?: string | null; activity?: ActivityEvent[] }
+export type MessageTimes = { questionAt?: string; replyAt?: string }
+export type Exchange = MessageTimes & { id: string; question: string; reply: string; model?: string | null; activity?: ActivityEvent[] }
 export type SavedTurn = Exchange & { chatId: string; model: string; completed?: boolean }
 type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean }
 const CHECKPOINT_INTERVAL_MS = 1500
@@ -25,7 +26,7 @@ declare global {
 type ChatSessionOptions = {
   chatId: string
   initialExchanges: Exchange[]
-  saveTurn: (turn: SavedTurn) => Promise<void>
+  saveTurn: (turn: SavedTurn) => Promise<MessageTimes>
 }
 
 export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessionOptions) {
@@ -43,7 +44,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     setHistoryBusy(true)
     try {
       await checkpoint.current
-      await saveTurn(turn)
+      const { replyAt } = await saveTurn(turn)
+      if (replyAt) setExchanges(previous => previous.map(item =>
+        item.id === turn.id ? { ...item, replyAt } : item
+      ))
       setUnsavedTurn(null)
     } catch (failure) {
       setUnsavedTurn(turn)
@@ -106,27 +110,30 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     return () => window.clearInterval(timer)
   }, [pending])
 
-  async function send(model: string, effort: string | undefined, onSent: () => void) {
-    const submitted = question.trim()
+  async function send(model: string, effort: string | undefined, onSent: () => void, saved?: Exchange) {
+    const submitted = saved?.question ?? question.trim()
     if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
+    const preserveDraft = !!saved && !!question.trim() && question.trim() !== submitted
     const failed = retryTurn.current
     const retry = failed?.question === submitted && failed.model === model
-    const requestId = retry ? failed.id : crypto.randomUUID()
-    const alreadyVisible = retry && exchanges.some(exchange => exchange.id === requestId)
+    const requestId = saved?.id ?? (retry ? failed.id : crypto.randomUUID())
+    const alreadyVisible = !!saved || (retry && exchanges.some(exchange => exchange.id === requestId))
     retryTurn.current = null
     const reply: IncomingReply = { id: requestId, chatId, question: submitted, model, text: '', shown: 0, complete: false }
     incoming.current = reply
-    setQuestion('')
+    if (!preserveDraft) setQuestion('')
     setPending(requestId)
     const exchange: Exchange = { id: requestId, question: submitted, reply: '', activity: [{ stage: 'started', at: Date.now() }] }
     setExchanges(previous => alreadyVisible
-      ? previous.map(item => item.id === requestId ? exchange : item)
+      ? previous.map(item => item.id === requestId ? { ...exchange, questionAt: item.questionAt } : item)
       : [...previous, exchange])
     setError('')
     setHistoryBusy(true)
     try {
-      await saveTurn({ chatId, id: requestId, question: submitted, model, reply: '' })
-      setExchanges(previous => previous.map(exchange => exchange.id === requestId ? { ...exchange, model } : exchange))
+      const { questionAt } = saved ?? await saveTurn({ chatId, id: requestId, question: submitted, model, reply: '' })
+      setExchanges(previous => previous.map(item =>
+        item.id === requestId ? { ...item, model, questionAt: questionAt ?? item.questionAt } : item
+      ))
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save this question.')
       retryTurn.current = { id: requestId, question: submitted, model, reply: '' }
@@ -156,7 +163,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       setPending('')
       if (!reply.shown) {
         retryTurn.current = { id: requestId, question: submitted, model, reply: '' }
-        setQuestion(submitted)
+        if (!preserveDraft) setQuestion(submitted)
       }
       setError(failure instanceof Error ? failure.message : 'Could not send the question. Try again.')
       if (reply.shown) await saveVisibleReply(visibleTurn(reply))
