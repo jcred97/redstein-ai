@@ -26,6 +26,28 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
     }
     return historyRequest(`/${chatId}`)
   })
+  ipcMain.handle('desktop-chat-update', (event, chatId, changes) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)
+        || !changes || typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
+      return { error: 'Invalid chat update.' }
+    }
+    const patch = {}
+    for (const [key, value] of Object.entries(changes)) {
+      if (key === 'title') {
+        const title = typeof value === 'string' ? value.trim() : ''
+        if (!title || Array.from(title).length > 100) return { error: 'Enter a title of 1 to 100 characters.' }
+        patch.title = title
+      } else if ((key === 'pinned' || key === 'archived') && typeof value === 'boolean') {
+        patch[key] = value
+      } else {
+        return { error: 'Invalid chat update.' }
+      }
+    }
+    return historyRequest(`/${chatId}`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch)
+    })
+  })
   ipcMain.handle('desktop-chat-delete', (event, chatId) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
       return { error: 'Invalid chat.' }

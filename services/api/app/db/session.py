@@ -79,6 +79,11 @@ def init_db():
         if connection.execute("PRAGMA user_version").fetchone()[0] < 3:
             connection.execute("ALTER TABLE messages ADD COLUMN desktop_model TEXT")
             connection.execute("PRAGMA user_version = 3")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 4:
+            connection.execute("ALTER TABLE conversations ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+            connection.execute("ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+            connection.execute("ALTER TABLE conversations ADD COLUMN manual_title INTEGER NOT NULL DEFAULT 0")
+            connection.execute("PRAGMA user_version = 4")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_chat_summaries (

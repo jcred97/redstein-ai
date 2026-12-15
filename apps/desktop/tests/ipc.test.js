@@ -40,6 +40,7 @@ test('other frames cannot access chat history, sources, replies or provider sett
     bridge.desktopChats.list(), bridge.desktopChats.load(chat), bridge.desktopChats.delete(chat),
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
     bridge.desktopChats.branch(chat, turn, 'Hi', model),
+    bridge.desktopChats.update(chat, { archived: true }),
     bridge.askRedstein('Hi', chat, turn, model), bridge.listOpenAIModels(),
     bridge.listReceiptModels(), bridge.scanOpenAIReceipt(model, receipt),
     bridge.openAISettings.status(), bridge.openAISettings.testAndSave('test'), bridge.openAISettings.disconnect(),
@@ -47,6 +48,31 @@ test('other frames cannot access chat history, sources, replies or provider sett
   for (const result of results) expect(result.error).toBeTruthy()
   expect(await bridge.openChatSource('https://example.org')).toBe(false)
   expect(shell.openExternal).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('chat updates forward only supplied fields and return the saved summary or error', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const summary = { id: chat, title: 'Weekend', pinned: true, archived: false }
+  apiRequest.mockResolvedValueOnce({ data: summary }).mockResolvedValueOnce({ error: 'Missing chat.' })
+  expect(await bridge.desktopChats.update(chat, { title: ' Weekend ', pinned: true, archived: false })).toEqual(summary)
+  expect(apiRequest).toHaveBeenCalledWith(`desktop/chats/${chat}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Weekend', pinned: true, archived: false }),
+  }, undefined)
+  expect(await bridge.desktopChats.update(chat, { pinned: false })).toEqual({ error: 'Missing chat.' })
+  expect(JSON.parse(apiRequest.mock.calls[1][1].body)).toEqual({ pinned: false })
+})
+
+test('chat updates reject invalid IDs, keys, titles and flags before calling the API', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  expect(await bridge.desktopChats.update('bad', { pinned: true })).toHaveProperty('error')
+  for (const changes of [
+    undefined, null, {}, [], 'title', { title: 1 }, { title: '  ' }, { title: 'a'.repeat(101) },
+    { pinned: 'false' }, { archived: 1 }, { title: 'New', id: chat },
+  ]) {
+    expect(await bridge.desktopChats.update(chat, changes)).toHaveProperty('error')
+  }
   expect(apiRequest).not.toHaveBeenCalled()
 })
 

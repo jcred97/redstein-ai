@@ -54,6 +54,14 @@ Both actions create a separate local conversation labeled **Branch ·** in Recen
 
 **Retry** appears on the latest unanswered question after a failure or stop. It reuses that turn with the same model. Choosing a different model starts a separate chat. For a partial reply, use **Regenerate reply** to keep the partial answer in the original chat.
 
+## Step 8.1.8 · Conversation management
+
+Open **More** (…) next to a saved chat or its heading to rename, pin, archive or delete it. A name you choose takes priority over an automatic title. The menu becomes available when the reply finishes saving.
+
+**Recents** lists pinned chats first and groups the remaining chats by the local date of the last message. Renaming, pinning and archiving leave that date unchanged. Use the dropdown to switch to **Pinned**, **Archived** or **All chats**. **Search chats** matches every word entered against the title in any order, ignoring case.
+
+Archiving keeps the conversation available in **Archived**. The open chat and draft stay in place. Choose **Restore chat** to return it to Recents with its pin preserved. In narrow windows, the conversation dropdown includes an Archived group and the menu acts on the selected chat.
+
 The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project

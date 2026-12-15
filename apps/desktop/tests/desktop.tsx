@@ -5,7 +5,7 @@ import { App } from '../src/App'
 import type { MessageTimes, ReplyStatus } from '../src/hooks/useChatSession'
 
 type Turn = MessageTimes & { id: string; question: string; reply: string; model: string }
-type Chat = { id: string; title: string; exchanges: Turn[] }
+type Chat = { id: string; title: string; pinned?: boolean; archived?: boolean; updatedAt?: string; exchanges: Turn[] }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
 type Result = Awaited<ReturnType<Window['askRedstein']>>
 type Request = {
@@ -37,8 +37,14 @@ export function setupDesktop() {
         return branch
       }),
       list: vi.fn(async () => ({
-        chats: Array.from(chats.values(), ({ id, title }) => ({ id, title })),
+        chats: Array.from(chats.values(), ({ id, title, pinned, archived, updatedAt }) => ({ id, title, pinned, archived, updatedAt })),
       })),
+      update: vi.fn<Window['desktopChats']['update']>(async (id, changes) => {
+        const chat = chats.get(id)
+        if (!chat) return { error: 'Chat missing' }
+        Object.assign(chat, changes)
+        return { ...chat }
+      }),
       load: vi.fn(async (id: string) => {
         const chat = chats.get(id)
         return chat ? { exchanges: structuredClone(chat.exchanges) } : { error: 'Chat missing' }

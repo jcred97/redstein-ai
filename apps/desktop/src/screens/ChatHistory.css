@@ -43,7 +43,7 @@
   font-weight: 500;
 }
 
-.chat-history :is(.new-chat, .search-chats) span {
+.chat-history :is(.new-chat, .search-chats) span[aria-hidden] {
   font: 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
 }
 
@@ -97,10 +97,29 @@
 }
 
 .chat-history h2 {
-  border-top: 1px solid #393a40;
-  padding-top: 15px;
+  font-size: 12px;
   font-weight: 500;
+  margin: 12px 9px 3px;
 }
+
+.history-filter {
+  border-top: 1px solid #393a40;
+  padding: 10px 6px 0;
+  margin-top: 6px;
+}
+
+.history-filter select {
+  padding: 5px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface);
+  font: 600 14px "Segoe UI", sans-serif;
+  color: inherit;
+  cursor: pointer;
+}
+
+.history-filter select:hover { background: #35363b; }
+.chat-history select:focus-visible { outline: 2px solid var(--focus); }
 
 .chat-history ul {
   margin: 0;
@@ -147,17 +166,6 @@
   margin-inline: 8px;
 }
 
-.chat-history .chat-more,
-.conversation-header .chat-more {
-  width: 28px;
-  height: 28px;
-  flex-shrink: 0;
-  padding: 0 0 6px;
-  color: var(--muted);
-  text-align: center;
-  font-size: 17px;
-}
-
 .chat-history li .chat-more {
   position: absolute;
   inset-inline-end: 5px;
@@ -175,43 +183,17 @@
   padding-inline-end: 36px;
 }
 
-.chat-history li:is(:hover, :focus-within, :has(:popover-open)) .chat-name:enabled {
+.chat-history li:is(:hover, :focus-within, :has(:popover-open)) .chat-name:enabled:not([aria-current]) {
   background: #35363b;
+}
+
+@media (any-pointer: coarse) {
+  .chat-history li .chat-more { opacity: 1; }
+  .chat-history li:has(.chat-more) .chat-name { padding-inline-end: 36px; }
 }
 
 .chat-history li .chat-name[aria-current="page"] {
   background: #572b35;
-}
-
-.chat-history .chat-more:hover {
-  color: #fff;
-}
-
-.chat-menu {
-  position: fixed;
-  inset: auto;
-  top: anchor(bottom);
-  right: anchor(right);
-  position-try-fallbacks: flip-block, flip-inline;
-  position-visibility: anchors-visible;
-  width: 148px;
-  margin: 4px 0;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: #ffaaaa;
-  box-shadow: 0 4px 16px #0005;
-}
-
-.chat-menu button {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-}
-
-.chat-menu span {
-  font: 14px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
 }
 
 .compact-history { display: none; }
@@ -223,17 +205,24 @@
   }
   .chat-history {
     flex-direction: row;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     padding: 6px 12px;
   }
-  .chat-history .new-chat { width: auto; }
-  .chat-history :is(h2, ul, .search-chats, .chat-search, p) { display: none; }
+  .chat-history :is(.new-chat, .search-chats) { width: auto; padding-inline: 6px; }
+  .chat-history :is(.history-filter, ul, .search-label, p) { display: none; }
+  .chat-history .chat-search {
+    order: 1;
+    flex-basis: 100%;
+  }
   .compact-history {
     display: flex;
     align-items: center;
     gap: 4px;
-    max-width: 55%;
+    flex: 1;
+    min-width: 0;
+    justify-content: flex-end;
   }
   .chat-history select {
     min-width: 0;

@@ -1,4 +1,4 @@
-.delete-chat-dialog {
+.chat-dialog {
   box-sizing: border-box;
   width: min(420px, 100% - 32px);
   max-height: calc(100% - 32px);
@@ -12,30 +12,30 @@
   overflow-wrap: anywhere;
 }
 
-.delete-chat-dialog::backdrop {
+.chat-dialog::backdrop {
   background: rgb(0 0 0 / 42%);
 }
 
-.delete-chat-dialog h2 {
+.chat-dialog h2 {
   margin: 0 32px 6px 0;
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
 }
 
-.delete-chat-dialog p {
+.chat-dialog p {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
   line-height: 20px;
 }
 
-.delete-chat-dialog [role="alert"] {
+.chat-dialog [role="alert"] {
   margin-top: 12px;
   color: #ffaaaa;
 }
 
-.delete-chat-dialog footer {
+.chat-dialog footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -43,7 +43,7 @@
   margin-top: 24px;
 }
 
-.delete-chat-dialog button {
+.chat-dialog button {
   border: 0;
   border-radius: 10px;
   padding: 7px 16px;
@@ -53,7 +53,7 @@
   cursor: pointer;
 }
 
-.delete-chat-dialog .dialog-close {
+.chat-dialog .dialog-close {
   position: absolute;
   top: 14px;
   right: 12px;
@@ -66,7 +66,7 @@
   font-weight: 400;
 }
 
-.delete-chat-dialog button:enabled:hover {
+.chat-dialog button:enabled:hover {
   background: var(--border);
 }
 
@@ -80,7 +80,7 @@
   color: white;
 }
 
-.delete-chat-dialog button:disabled {
+.chat-dialog button:disabled {
   opacity: .6;
   cursor: default;
 }

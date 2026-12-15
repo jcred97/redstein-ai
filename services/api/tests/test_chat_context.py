@@ -92,6 +92,54 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         desktop_chats.save_turn(chat_id, turn_id, desktop_chats.DesktopTurn(question=question, reply=reply))
         return turn_id
 
+    async def test_chat_management_preserves_history_and_activity_time(self):
+        chat = uuid4()
+        self.save(chat, "Question", "Reply")
+        history = conversation_repository.open_chat(chat)
+        original, = conversation_repository.list_chats()
+        path = f"/api/desktop/chats/{chat}"
+        result = await self.client.patch(path, json={"title": "  My plans  ", "pinned": True})
+        expected = {**original, "title": "My plans", "pinned": True}
+        self.assertEqual(result.json(), expected)
+        archived = await self.client.patch(path, json={"archived": True})
+        self.assertEqual(archived.json(), {**expected, "archived": True})
+        session.init_db()
+        self.assertEqual((await self.client.get("/api/desktop/chats")).json()["chats"], [archived.json()])
+        restored = await self.client.patch(path, json={"archived": False})
+        self.assertEqual(restored.json(), expected)
+        unpinned = await self.client.patch(path, json={"pinned": False})
+        self.assertEqual(unpinned.json(), {**expected, "pinned": False})
+        self.assertEqual(conversation_repository.open_chat(chat), history)
+
+    async def test_chat_changes_reject_malformed_input_and_unknown_ids(self):
+        chat = uuid4()
+        self.save(chat, "Question")
+        path = f"/api/desktop/chats/{chat}"
+        before = conversation_repository.list_chats()
+        for body in [{}, {"title": "  "}, {"title": "x" * 101}, {"title": None}, {"pinned": 1},
+                     {"archived": "true"}, {"archived": None}, {"title": "Changed", "unknown": True}]:
+            response = await self.client.patch(path, json=body)
+            self.assertIn(response.status_code, (400, 422), body)
+        self.assertEqual(conversation_repository.list_chats(), before)
+        await self.client.delete(path)
+        self.assertEqual((await self.client.patch(path, json={"pinned": True})).status_code, 404)
+
+    async def test_manual_rename_wins_during_and_after_title_generation(self):
+        chat = uuid4()
+        turn = self.save(chat, "Question", "Reply")
+
+        def delayed_title(*args):
+            conversation_repository.update_chat(chat, title="Chosen")
+            return "Generated"
+
+        path = f"/api/desktop/chats/{chat}/title"
+        with patch.object(desktop_chats, "read_openai_key", return_value="test-key"), \
+                patch.object(desktop_chats, "generate_chat_title", side_effect=delayed_title) as generate:
+            for _ in range(2):
+                result = await self.client.post(path, json={"turn_id": str(turn)})
+                self.assertEqual(result.json(), {"title": "Chosen"})
+            generate.assert_called_once()
+
     async def test_branch_copies_only_earlier_context_and_keeps_original(self):
         chat = uuid4()
         first = uuid4()
@@ -259,6 +307,9 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
                 "INSERT INTO messages(conversation_id, role, content) VALUES (?, 'user', 'Web question')", (web_id,),
             )
             self.db.execute("ALTER TABLE messages DROP COLUMN desktop_model")
+            self.db.execute("ALTER TABLE conversations DROP COLUMN pinned")
+            self.db.execute("ALTER TABLE conversations DROP COLUMN archived")
+            self.db.execute("ALTER TABLE conversations DROP COLUMN manual_title")
             self.db.execute("PRAGMA user_version = 2")
         session.init_db()
         session.init_db()
@@ -291,7 +342,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get(path)).status_code, 404)
         remaining, = desktop_chats.list_chats()["chats"]
         self.assertTrue(remaining.pop("updatedAt").endswith("Z"))
-        self.assertEqual(remaining, {"id": str(other), "title": "Keep"})
+        self.assertEqual(remaining, {"id": str(other), "title": "Keep", "pinned": False, "archived": False})
         self.assertEqual([row[0] for row in self.db.execute("SELECT content FROM messages ORDER BY id")],
                          ["Keep", "Also keep", "Web message"])
         self.assertEqual([row[0] for row in self.db.execute("SELECT chat_id FROM desktop_chat_summaries")],
@@ -317,7 +368,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.save(fresh, "Question", "Answer")
         remaining, = desktop_chats.list_chats()["chats"]
         self.assertTrue(remaining.pop("updatedAt").endswith("Z"))
-        self.assertEqual(remaining, {"id": str(fresh), "title": "Question"})
+        self.assertEqual(remaining, {"id": str(fresh), "title": "Question", "pinned": False, "archived": False})
 
     async def test_summary_finishing_after_delete_cannot_recreate_chat_data(self):
         chat = uuid4()

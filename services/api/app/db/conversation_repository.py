@@ -16,14 +16,39 @@ class TurnConflict(Exception):
     pass
 
 
+SUMMARY_COLUMNS = """desktop_id AS id, title, pinned, archived,
+                     strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) AS updatedAt"""
+
+
+def _summary(row):
+    return {**row, "pinned": bool(row["pinned"]), "archived": bool(row["archived"])}
+
+
 def list_chats():
     with get_connection() as connection:
         rows = connection.execute(
-            """SELECT desktop_id AS id, title, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) AS updatedAt
-               FROM conversations
-               WHERE desktop_id IS NOT NULL ORDER BY updated_at DESC, id DESC"""
+            f"""SELECT {SUMMARY_COLUMNS} FROM conversations
+                WHERE desktop_id IS NOT NULL ORDER BY updated_at DESC, conversations.id DESC"""
         ).fetchall()
-    return [dict(row) for row in rows]
+    return [_summary(row) for row in rows]
+
+
+def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None = None,
+                archived: bool | None = None):
+    with get_connection() as connection:
+        row = connection.execute(
+            f"""UPDATE conversations
+                SET title = COALESCE(:title, title),
+                    title_pending = CASE WHEN :title IS NULL THEN title_pending ELSE 0 END,
+                    manual_title = CASE WHEN :title IS NULL THEN manual_title ELSE 1 END,
+                    pinned = COALESCE(:pinned, pinned),
+                    archived = COALESCE(:archived, archived)
+                WHERE desktop_id = :chat_id RETURNING {SUMMARY_COLUMNS}""",
+            {"chat_id": str(chat_id), "title": title, "pinned": pinned, "archived": archived},
+        ).fetchone()
+        if row is None:
+            raise ChatNotFound("This chat could not be found.")
+        return _summary(row)
 
 
 def _exchanges(connection, conversation_id: int):
@@ -195,7 +220,11 @@ def claim_title(chat_id: UUID, turn_id: UUID):
 
 def update_title(chat_id: UUID, title: str):
     with get_connection() as connection:
-        connection.execute("UPDATE conversations SET title = ? WHERE desktop_id = ?", (title, str(chat_id)))
+        row = connection.execute(
+            """UPDATE conversations SET title = CASE WHEN manual_title THEN title ELSE ? END
+               WHERE desktop_id = ? RETURNING title""", (title, str(chat_id))
+        ).fetchone()
+        return row["title"] if row else None
 
 
 def active_history(chat_id: UUID, turn_id: UUID, question: str, model: str) -> list[dict[str, str]]:

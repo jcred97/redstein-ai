@@ -1,0 +1,46 @@
+.chat-history .chat-more,
+.conversation-header .chat-more {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  padding: 0 0 6px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 17px;
+}
+
+.chat-more:is(:hover, :focus-visible) { color: white; }
+
+.chat-menu {
+  position: fixed;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  position-visibility: anchors-visible;
+  width: 164px;
+  max-height: calc(100vh - 32px);
+  margin: 4px 0;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: #f4f2f2;
+  box-shadow: 0 6px 24px #0006;
+}
+
+.chat-layout .chat-menu button {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  min-height: 36px;
+  font: 400 14px/20px "Segoe UI", sans-serif;
+}
+
+.chat-menu hr {
+  margin: 4px 6px;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.chat-menu button:last-child { color: #ffaaaa; }

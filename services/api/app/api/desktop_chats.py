@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ai.openai_client import generate_chat_title, is_supported_chat_model
 from app.api.providers import read_openai_key
@@ -25,6 +25,21 @@ class BranchRequest(BaseModel):
     model: str
 
 
+class ChatUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    pinned: bool | None = None
+    archived: bool | None = None
+
+    @field_validator("*")
+    @classmethod
+    def reject_null(cls, value):
+        if value is None:
+            raise ValueError("Provide a value or omit the field.")
+        return value
+
+
 @router.get("")
 def list_chats():
     return {"chats": conversations.list_chats()}
@@ -34,6 +49,16 @@ def list_chats():
 def open_chat(chat_id: UUID):
     try:
         return {"exchanges": conversations.open_chat(chat_id)}
+    except conversations.ChatNotFound as error:
+        raise HTTPException(404, str(error)) from None
+
+
+@router.patch("/{chat_id}")
+def update_chat(chat_id: UUID, changes: ChatUpdate):
+    if not changes.model_fields_set:
+        raise HTTPException(400, "Choose a change to make.")
+    try:
+        return conversations.update_chat(chat_id, **changes.model_dump(exclude_unset=True))
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
 
@@ -85,5 +110,5 @@ def title_chat(chat_id: UUID, request: TitleRequest):
         return {"title": fallback}
     title = generate_chat_title(key, messages["user"], messages["assistant"])
     if title:
-        conversations.update_title(chat_id, title)
+        title = conversations.update_title(chat_id, title)
     return {"title": title or fallback}

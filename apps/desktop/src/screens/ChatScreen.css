@@ -19,6 +19,12 @@
   font-size: 14px;
 }
 
+.archived-label {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .conversation-header h1 {
   min-width: 0;
   overflow: hidden;

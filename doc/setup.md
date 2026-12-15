@@ -82,7 +82,8 @@ Select a model, enter a question and choose **Send**. The first message appears 
 - Hover over a message or press **Tab** to find **Copy**, **Edit message** and **Regenerate reply**. Sending an edit or regenerating creates a separate chat in **Recents** with the earlier context. Deleting the original leaves the copied messages in that chat. Press **Escape** to cancel an edit and restore your draft.
 - **Retry** sends an unanswered question again. With a different model it opens a separate chat. If a reply appears but fails to save, select **Retry saving reply** to save it without asking the question again.
 - Reopen a conversation in **Recents** or select **New chat** for an empty history. Restarting the app opens a fresh chat and keeps saved conversations.
-- Use **Search chats** to filter recent titles locally. Press **Escape** to close search. The button beside the Redstein name collapses or expands the sidebar without losing your draft. At 720 pixels or narrower, use the **Recents** dropdown instead.
+- Use **More** (…) beside a chat title to rename, pin or archive it. To restore an archived chat, change **Recents** to **Archived**, open **More** and choose **Restore chat**. These choices are saved locally.
+- Use **Search chats** to match words in titles within the selected view. Choose **All chats** to include archived chats. Press **Escape** to close search. The button beside the Redstein name collapses or expands the sidebar without losing your draft. At 720 pixels or narrower, use the grouped **Recents** dropdown instead.
 - Switch chats while a reply is in progress. A spinner marks busy chats. **Stop** ends the open chat's reply. Drafts stay with their chats while the app is open.
 - To delete a conversation permanently, hover over its title in **Recents**, open **More** (…), choose **Delete chat** and confirm. This removes the chat's messages and summaries from SQLite.
 

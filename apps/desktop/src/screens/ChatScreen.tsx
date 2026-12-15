@@ -1,11 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { ChatTranscript } from '../components/chat/ChatTranscript'
 import { useChatModel } from '../components/chat/ModelPicker'
 import { useChatSession, type Exchange, type MessageTimes, type SavedTurn } from '../hooks/useChatSession'
 import { motionEnabled } from '../hooks/useMotionPreference'
 import { playComposerTransition } from '../chatMotion'
-import { ChatActions, ChatHistory, type ChatSummary } from './ChatHistory'
+import { ChatHistory, type ChatChanges, type ChatSummary } from './ChatHistory'
+import { ChatActions } from './ChatActions'
+import { RenameChatDialog } from './RenameChatDialog'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
 
@@ -16,6 +18,7 @@ declare global {
     desktopChats: {
       branch(chatId: string, turnId: string, question: string, model: string): Promise<(ChatSummary & { exchanges: Exchange[] }) | { error: string }>
       list(): Promise<{ chats: ChatSummary[] } | { error: string }>
+      update(chatId: string, changes: ChatChanges): Promise<ChatSummary | { error: string }>
       load(chatId: string): Promise<{ exchanges: Exchange[] } | { error: string }>
       delete(chatId: string): Promise<{ deleted: boolean } | { error: string }>
       save(chatId: string, requestId: string, question: string, reply: string, model?: string): Promise<(MessageTimes & { title: string; needs_title: boolean; updatedAt?: string }) | { error: string }>
@@ -45,6 +48,9 @@ export function ChatScreen({ active }: { active: boolean }) {
   const [deleting, setDeleting] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
+  const [rename, setRename] = useState<ChatSummary | null>(null)
+  const [renameError, setRenameError] = useState('')
+  const [updating, setUpdating] = useState(false)
   const historyRevision = useRef(0)
   const deletedChats = useRef(new Set<string>())
   const titleRequests = useRef(new Set<string>())
@@ -81,6 +87,7 @@ export function ChatScreen({ active }: { active: boolean }) {
     setChats(current => {
       const existing = current.find(chat => chat.id === turn.chatId)
       const summary = {
+        ...existing,
         id: turn.chatId,
         title: historyChanged && existing ? existing.title : result.title,
         updatedAt: result.updatedAt ?? existing?.updatedAt,
@@ -90,7 +97,7 @@ export function ChatScreen({ active }: { active: boolean }) {
     if (turn.completed && result.needs_title && !titleRequests.current.has(turn.chatId)) {
       titleRequests.current.add(turn.chatId)
       void window.desktopChats.generateTitle(turn.chatId, turn.id).then(response => {
-        if ('error' in response) return
+        if ('error' in response || !titleRequests.current.has(turn.chatId)) return
         historyRevision.current++
         setChats(current => current.map(chat => chat.id === turn.chatId ? { ...chat, title: response.title } : chat))
       }).catch(() => {}).finally(() => titleRequests.current.delete(turn.chatId))
@@ -151,6 +158,31 @@ export function ChatScreen({ active }: { active: boolean }) {
     setCurrent({ id, exchanges, start: { turn, model, effort } })
   }
 
+  async function updateChat(id: string, changes: ChatChanges) {
+    if (updating || deleting || retained[id]?.replying || retained[id]?.saving) return false
+    setUpdating(true)
+    setHistoryError('')
+    setRenameError('')
+    try {
+      const result = await window.desktopChats.update(id, changes)
+      if ('error' in result) throw new Error(result.error)
+      historyRevision.current++
+      if (changes.title !== undefined) {
+        titleRequests.current.delete(id)
+        setRename(null)
+      }
+      setChats(previous => previous.map(chat => chat.id === id ? { ...chat, ...changes } : chat))
+      return true
+    } catch (failure) {
+      const message = failure instanceof Error ? failure.message : 'Could not update this chat.'
+      if (changes.title !== undefined) setRenameError(message)
+      else setHistoryError(message)
+      return false
+    } finally {
+      setUpdating(false)
+    }
+  }
+
   async function deleteChat(id: string) {
     if (deleting || retained[id]?.replying || retained[id]?.saving) return
     setDeleteError('')
@@ -191,12 +223,20 @@ export function ChatScreen({ active }: { active: boolean }) {
     navigation.current++
     setDeleteId(id)
   }
+  function openRename(chat: ChatSummary) {
+    navigation.current++
+    setRenameError('')
+    setRename(chat)
+  }
+  const actions = { onRename: openRename, onUpdate: updateChat, onDelete: confirmDelete }
 
   return (
     <div className="chat-layout" hidden={!active}>
       {active && <ChatHistory chats={recents} selectedId={selected?.id ?? null}
-        busyIds={busyIds} protectedIds={protectedIds} disabled={deleting}
-        onNew={newChat} onOpen={openChat} onDelete={confirmDelete} />}
+        busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
+        onNew={newChat} onOpen={openChat} {...actions} />}
+      {active && rename && <RenameChatDialog title={rename.title} busy={updating} error={renameError}
+        onCancel={() => setRename(null)} onConfirm={title => void updateChat(rename.id, { title })} />}
       {active && chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={deleting} error={deleteError}
         onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
       {Array.from(sessionIds, id => (
@@ -204,7 +244,9 @@ export function ChatScreen({ active }: { active: boolean }) {
           selection={selection}
           start={id === current.id ? current.start : undefined} onBranch={branchChat}
           initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
-          onDelete={selected?.id === id && !deleting && !protectedIds.has(id) ? confirmDelete : undefined}
+          archived={selected?.archived}
+          actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)
+            ? <ChatActions chat={selected} {...actions} /> : null}
           saveTurn={saveTurn} updateSession={updateSession} historyError={historyError} />
       ))}
     </div>
@@ -219,13 +261,14 @@ type ChatSessionProps = {
   active: boolean
   initialExchanges: Exchange[]
   title?: string
-  onDelete?: (id: string) => void
+  actions: ReactNode
+  archived?: boolean
   historyError: string
   saveTurn: (turn: SavedTurn) => Promise<MessageTimes>
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDelete, historyError, saveTurn, updateSession, selection, start, onBranch }: ChatSessionProps) {
+function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actions, archived, historyError, saveTurn, updateSession, selection, start, onBranch }: ChatSessionProps) {
   const [edit, setEdit] = useState<{ id: string; text: string } | null>(null)
   const [branching, setBranching] = useState(false)
   const [branchError, setBranchError] = useState('')
@@ -321,7 +364,8 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDel
       {isNewChat ? <h1 id="chat-title">{title}</h1> : (
         <header className="conversation-header">
           <h1 id="chat-title" title={title}>{title}</h1>
-          {onDelete && !pending && !saving && <ChatActions chat={{ id: chatId, title }} onDelete={onDelete} />}
+          {archived && <span className="archived-label">Archived</span>}
+          {!pending && !saving && actions}
         </header>
       )}
       <ChatTranscript

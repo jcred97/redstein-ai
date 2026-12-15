@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('desktopChats', {
   list: () => ipcRenderer.invoke('desktop-chats-list'),
   load: chatId => ipcRenderer.invoke('desktop-chat-load', chatId),
+  update: (chatId, changes) => ipcRenderer.invoke('desktop-chat-update', chatId, changes),
   delete: chatId => ipcRenderer.invoke('desktop-chat-delete', chatId),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
   branch: (chatId, turnId, question, model) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model),

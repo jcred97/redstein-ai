@@ -21,7 +21,7 @@ export function DeleteChatDialog({ title, busy, error, onCancel, onConfirm }: De
   }, [])
 
   return (
-    <dialog ref={dialog} className="delete-chat-dialog" aria-labelledby="delete-heading"
+    <dialog ref={dialog} className="chat-dialog delete-chat-dialog" aria-labelledby="delete-heading"
       aria-describedby="delete-description" onCancel={event => {
         event.preventDefault()
         if (!busy) onCancel()
