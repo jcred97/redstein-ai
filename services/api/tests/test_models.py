@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -44,11 +45,35 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
             ],
             "default_model": "gpt-6-luna",
             "reasoning_efforts": {
-                "gpt-10.1-mini-2030-01-01": [], "gpt-7": [], "gpt-6.10-astra": [], "gpt-6": [],
+                "gpt-10.1-mini-2030-01-01": [], "gpt-7": [], "gpt-6": [],
+                "gpt-6.10-astra": ["low", "medium", "high", "xhigh", "max"],
                 "gpt-6.2-sol": ["low", "medium", "high", "xhigh", "max"],
                 "gpt-6-luna": ["none", "low", "medium", "high", "xhigh", "max"],
             },
         })
+
+    async def test_model_list_applies_efforts_only_to_known_gpt_6_families(self):
+        levels = ["low", "medium", "high", "xhigh", "max"]
+        with_none = ["none", *levels]
+        expected = {
+            "gpt-6-astra": levels,
+            "gpt-6.3-astra": levels,
+            "gpt-6.3-astra-2026-12-01": levels,
+            "gpt-6-sol": with_none,
+            "gpt-6-sol-2026-09-01": with_none,
+            "gpt-6.10-sol": levels,
+            "gpt-6.3-luna": with_none,
+            "gpt-6-terra": with_none,
+            "gpt-6.10-terra": with_none,
+            "gpt-6.3-mini": [],
+            "gpt-6.3-nano": [],
+            "gpt-7-astra": [],
+            "gpt-7.1-luna-2030-01-01": [],
+        }
+        response = httpx.Response(200, json={"data": [{"id": model} for model in expected]})
+        with patch.object(httpx.AsyncClient, "get", return_value=response):
+            result = await self.client.request("GET", "/api/providers/openai/models")
+        self.assertEqual(result.json()["reasoning_efforts"], expected)
 
     async def test_empty_list_is_distinct_from_provider_errors(self):
         for status, data, expected in [(200, {"data": []}, 200), (200, {}, 502), (403, {}, 400)]:
@@ -74,19 +99,61 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_reasoning_is_validated_per_model_including_snapshots(self):
         with patch.object(openai_client, "request_text", return_value="OK") as answer:
-            for model in ["gpt-6-luna", "gpt-6-sol", "gpt-6.1-terra-2026-10-01"]:
-                body = {"question": "Hi", "model": model, "reasoning_effort": "none"}
+            valid = [
+                ("gpt-6-luna", "none"), ("gpt-6-sol", "none"), ("gpt-6.1-terra-2026-10-01", "none"),
+                ("gpt-6.3-astra", "high"), ("gpt-6.3-astra-2026-12-01", "max"),
+                ("gpt-6.10-sol", "low"), ("gpt-6.3-luna", "none"), ("gpt-6.10-terra", "none"),
+            ]
+            for model, effort in valid:
+                body = {"question": "Hi", "model": model, "reasoning_effort": effort}
                 result = await self.client.post("/api/ask", json=body)
                 self.assertEqual(result.json(), {"reply": "OK"})
-                self.assertEqual(answer.await_args.args[-1]["reasoning"], {"effort": "none"})
+                payload = answer.await_args.args[-1]
+                self.assertEqual(payload["model"], model)
+                self.assertEqual(payload["reasoning"], {"effort": effort})
             for model, effort in [
                 ("gpt-6-astra", "none"), ("gpt-6.1-sol-2026-10-01", "none"),
+                ("gpt-6.3-astra-2026-12-01", "none"), ("gpt-6.10-sol", "none"),
+                ("gpt-6.3-mini", "high"), ("gpt-7-astra", "medium"),
                 ("gpt-6-luna", "invalid"), ("gpt-7", "medium"),
             ]:
                 body = {"question": "Hi", "model": model, "reasoning_effort": effort}
                 result = await self.client.post("/api/ask", json=body)
                 self.assertEqual(result.status_code, 400)
-            self.assertEqual(answer.await_count, 3)
+            self.assertEqual(answer.await_count, len(valid))
+
+    async def test_provider_rejects_inherited_effort_without_retrying(self):
+        error = {"param": "reasoning.effort", "code": "unsupported_value", "message": "private details"}
+        payload = openai_client.openai_payload("Hi", [], "gpt-6.10-astra", "max")
+        for response in [
+            httpx.Response(400, json={"error": error}),
+            httpx.Response(200, json={"status": "failed", "error": error}),
+        ]:
+            async with httpx.AsyncClient() as client:
+                with patch.object(client, "post", return_value=response) as post:
+                    with self.assertRaisesRegex(openai_client.OpenAIError, "intelligence level") as caught:
+                        await openai_client.request_text(client, "test-key", payload)
+                    self.assertEqual(caught.exception.status, 400)
+                    self.assertNotIn("private details", str(caught.exception))
+                    post.assert_awaited_once()
+
+        unrelated = httpx.Response(400, json={"error": {"param": "input", "code": "unsupported_value"}})
+        with self.assertRaises(openai_client.OpenAIError) as caught:
+            await openai_client.check_response(unrelated)
+        self.assertEqual(caught.exception.status, 502)
+
+    async def test_stream_reports_rejected_effort_after_partial_text(self):
+        chunks = [
+            {"type": "response.output_text.delta", "delta": "First"},
+            {"type": "response.failed", "response": {"error": {"param": "reasoning.effort"}}},
+        ]
+        stream = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
+        transport = httpx.MockTransport(lambda request: httpx.Response(200, text=stream))
+        async with httpx.AsyncClient(transport=transport) as client:
+            events = openai_client.stream_reply(client, "test-key", {"reasoning": {"effort": "max"}})
+            self.assertEqual(await anext(events), {"delta": "First"})
+            with self.assertRaisesRegex(openai_client.OpenAIError, "intelligence level"):
+                await anext(events)
 
     async def test_stream_uses_selected_model_with_search(self):
         async def answer(client, key, payload):

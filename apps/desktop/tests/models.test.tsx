@@ -68,6 +68,39 @@ test('restores the last sent model and remembers effort separately for each mode
   expect(menu.queryByRole('button', { name: 'None' })).toBeNull()
 })
 
+test('restores GPT-6.3 Astra effort and falls back when refresh removes the saved level', async () => {
+  const desktop = setupDesktop()
+  const { user, bridge, requests } = desktop
+  const model = 'gpt-6.3-astra'
+  await screen.findByRole('button', { name: /current model GPT-6.2 Sol/ })
+  bridge.listOpenAIModels.mockResolvedValue({
+    models: [model],
+    reasoning_efforts: { [model]: ['low', 'medium', 'high', 'xhigh', 'max'] },
+  })
+  await choose(desktop, /^Select model/, 'Refresh')
+  await user.click(await screen.findByRole('button', { name: 'GPT-6.3 Astra' }))
+  await user.click(button('Intelligence level, Medium'))
+  const menu = within(screen.getByRole('group', { name: 'Intelligence level' }))
+  expect(menu.getAllByRole('button')).toHaveLength(5)
+  for (const name of ['Low', 'Medium', 'High', 'Extra High', 'Max']) {
+    expect(menu.getByRole('button', { name })).toBeInTheDocument()
+  }
+  await user.click(menu.getByRole('button', { name: 'Max' }))
+  const first = await send(desktop, 'First')
+  expect(requests[first]).toMatchObject({ model, effort: 'max' })
+  await complete(desktop, first)
+
+  desktop.remount()
+  await screen.findByRole('button', { name: 'Intelligence level, Max' })
+  bridge.listOpenAIModels.mockResolvedValue({ models: [model], reasoning_efforts: { [model]: ['low', 'medium'] } })
+  await choose(desktop, /^Select model/, 'Refresh')
+  await screen.findByRole('button', { name: 'Intelligence level, Medium' })
+  await user.click(button('GPT-6.3 Astra'))
+  const second = await send(desktop, 'Second')
+  expect(requests[second]).toMatchObject({ model, effort: 'medium' })
+  await complete(desktop, second)
+})
+
 test('shows one notice for a sent model switch and restores it from chat history', async () => {
   const desktop = setupDesktop()
   await screen.findByRole('button', { name: /current model GPT-6.2 Sol/ })

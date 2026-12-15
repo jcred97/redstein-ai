@@ -78,6 +78,7 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 Select a model, enter a question and choose **Send**. The first message appears in **Recents** as a temporary title. After the first completed exchange, Redstein asks OpenAI for a title using a short excerpt of the question and reply. If that fails, the first message stays as the title.
 
 - Press **Enter** to send or **Shift+Enter** for a new line. If the model supports it, choose an **Intelligence level** before sending.
+- For GPT-6.3 Astra, choose **Low**, **Medium**, **High**, **Extra High** or **Max**. Redstein remembers your last sent level per model. If the picker is missing after an update, restart FastAPI and choose **Refresh** in the model menu.
 - If a reply appears but fails to save, select **Retry saving reply** to save it without asking the question again.
 - Reopen a conversation in **Recents** or select **New chat** for an empty history. Restarting the app opens a fresh chat and keeps saved conversations.
 - Use **Search chats** to filter recent titles locally. Press **Escape** to close search. The button beside the Redstein name collapses or expands the sidebar without losing your draft. At 720 pixels or narrower, use the **Recents** dropdown instead.
@@ -85,6 +86,12 @@ Select a model, enter a question and choose **Send**. The first message appears 
 - To delete a conversation permanently, hover over its title in **Recents**, open **More** (…), choose **Delete chat** and confirm. This removes the chat's messages and summaries from SQLite.
 
 FastAPI sends the active conversation to OpenAI within a 64,000-character budget that includes the question and per-message overhead. For longer chats, OpenAI summarizes earlier turns. Redstein keeps the original messages and reuses saved summaries. Ask Redstein can search the public web for current facts or research requests. Searches may incur extra charges. Source links open in the default browser and remain with the saved chat.
+
+### How Redstein chooses intelligence levels
+
+OpenAI’s [model list](https://developers.openai.com/api/reference/resources/models/methods/list) supplies model IDs. Redstein uses local GPT-6 family rules for minor versions and dated snapshots. Astra and Sol use the five levels above. Luna, Terra and the original GPT-6 Sol also offer **None**. For other eligible models, Redstein hides the picker and lets the provider choose its default.
+
+A future version may differ from its family. If OpenAI rejects the selected level, choose a different level or model and send again. Redstein does not make extra requests to test levels or automatically resend rejected messages.
 
 ## Manual API startup
 

@@ -10,19 +10,17 @@ OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 RESPONSES_URL = "https://api.openai.com/v1/responses"
 OPENAI_MODEL = "gpt-6-luna"
 CHAT_MODEL_ID = re.compile(
-    r"(?P<alias>gpt-(?:[6-9]|[1-9][0-9]+)(?:\.[0-9]+)?(?:-mini|-nano|-sol|-astra|-terra|-luna)?)"
+    r"gpt-(?P<major>[6-9]|[1-9][0-9]+)(?:\.(?P<minor>[0-9]+))?"
+    r"(?:-(?P<family>mini|nano|sol|astra|terra|luna))?"
     r"(?:-[0-9]{4}-[0-9]{2}-[0-9]{2})?"
 )
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
 EFFORTS_WITH_NONE = ("none", *EFFORTS)
-MODEL_EFFORTS = {
-    "gpt-6-luna": EFFORTS_WITH_NONE,
-    "gpt-6-sol": EFFORTS_WITH_NONE,
-    "gpt-6-astra": EFFORTS,
-    "gpt-6.1-terra": EFFORTS_WITH_NONE,
-    "gpt-6.1-sol": EFFORTS,
-    "gpt-6.2-sol": EFFORTS,
-    "gpt-6.2-astra": EFFORTS,
+GPT6_FAMILY_EFFORTS = {
+    "astra": EFFORTS,
+    "sol": EFFORTS,
+    "luna": EFFORTS_WITH_NONE,
+    "terra": EFFORTS_WITH_NONE,
 }
 
 
@@ -32,7 +30,12 @@ def is_supported_chat_model(model: str) -> bool:
 
 def reasoning_efforts(model: str) -> tuple[str, ...]:
     match = CHAT_MODEL_ID.fullmatch(model)
-    return MODEL_EFFORTS.get(match["alias"], ()) if match else ()
+    if not match or match["major"] != "6":
+        return ()
+    family = match["family"]
+    if family == "sol" and match["minor"] is None:
+        return EFFORTS_WITH_NONE
+    return GPT6_FAMILY_EFFORTS.get(family, ())
 
 
 CHAT_INSTRUCTIONS = (
@@ -118,12 +121,20 @@ def check_openai_status(status: int, error_code: str | None = None):
         raise OpenAIError(502, "OpenAI could not complete the request. Try again.")
 
 
+def check_reasoning_error(error: dict):
+    if error.get("param") in ("reasoning.effort", "reasoning_effort"):
+        raise OpenAIError(400, "OpenAI rejected this intelligence level. Choose another level or model and try again.")
+
+
 async def check_response(response: httpx.Response):
     code = None
     if response.status_code == 400:
         await response.aread()
         try:
-            code = response.json()["error"]["code"]
+            error = response.json()["error"]
+            if isinstance(error, dict):
+                check_reasoning_error(error)
+                code = error.get("code")
         except (ValueError, KeyError, TypeError):
             pass
     check_openai_status(response.status_code, code)
@@ -150,7 +161,8 @@ async def stream_reply(client: httpx.AsyncClient, key: str, payload: dict):
                 kind = chunk["type"]
                 item = chunk.get("item", {})
                 if kind in ("response.failed", "response.incomplete", "error"):
-                    error = chunk.get("response", {}).get("error") or chunk
+                    error = chunk.get("response", {}).get("error") or chunk.get("error") or chunk
+                    check_reasoning_error(error)
                     if error.get("code") in ("rate_limit_exceeded", "insufficient_quota"):
                         check_openai_status(429)
                     if error.get("code") == "context_length_exceeded":
@@ -206,6 +218,7 @@ async def request_text(client: httpx.AsyncClient, key: str, payload: dict) -> st
     try:
         result = response.json()
         if result.get("status") != "completed":
+            check_reasoning_error(result.get("error") or {})
             raise OpenAIError(502, "OpenAI could not finish the reply. Try again.")
         reply = response_text(result)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):
