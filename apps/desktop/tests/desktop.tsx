@@ -2,9 +2,9 @@ import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from '../src/App'
-import type { MessageTimes, ReplyStatus } from '../src/hooks/useChatSession'
+import type { Exchange, ReplyStatus } from '../src/hooks/useChatSession'
 
-type Turn = MessageTimes & { id: string; question: string; reply: string; model: string }
+type Turn = Exchange & { model: string }
 type Chat = { id: string; title: string; pinned?: boolean; archived?: boolean; updatedAt?: string; exchanges: Turn[] }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
 type Result = Awaited<ReturnType<Window['askRedstein']>>
@@ -25,6 +25,7 @@ export function setupDesktop() {
   const bridge = {
     openChatSource: vi.fn<Window['openChatSource']>().mockResolvedValue(true),
     desktopChats: {
+      image: vi.fn<Window['desktopChats']['image']>().mockResolvedValue({ error: 'Image missing' }),
       branch: vi.fn<Window['desktopChats']['branch']>(async (chatId, turnId, question, model) => {
         const source = chats.get(chatId)
         const index = source?.exchanges.findIndex(turn => turn.id === turnId) ?? -1
@@ -49,13 +50,14 @@ export function setupDesktop() {
         const chat = chats.get(id)
         return chat ? { exchanges: structuredClone(chat.exchanges) } : { error: 'Chat missing' }
       }),
-      save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '') => {
+      save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files) => {
         const chat: Chat = chats.get(chatId) ?? { id: chatId, title: question, exchanges: [] }
         const turn = chat.exchanges.find(item => item.id === id)
+        const attachments = files?.map(({ name, mime, size }) => ({ name, mime, size })) ?? turn?.attachments
         if (turn) turn.reply = reply
-        else chat.exchanges.push({ id, question, reply, model })
+        else chat.exchanges.push({ id, question, reply, model, attachments })
         chats.set(chatId, chat)
-        return { title: chat.title, needs_title: false }
+        return { title: chat.title, needs_title: false, attachments }
       }),
       delete: vi.fn(async (id: string) => ({ deleted: chats.delete(id) })),
       generateTitle: vi.fn<Window['desktopChats']['generateTitle']>(),

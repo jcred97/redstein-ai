@@ -1,3 +1,4 @@
+import base64
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -51,6 +52,59 @@ def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None 
         return _summary(row)
 
 
+def _store_files(connection, message_id: int, attachments: list[dict]):
+    connection.executemany(
+        "INSERT INTO desktop_attachments(message_id, position, name, mime, data) VALUES (?, ?, ?, ?, ?)",
+        ((message_id, index, file["name"], file["mime"], base64.b64decode(file["data"], validate=True))
+         for index, file in enumerate(attachments)),
+    )
+
+
+def _files(connection, identifiers):
+    rows = connection.execute(
+        """SELECT a.name, a.mime, a.data FROM desktop_attachments a JOIN messages m ON m.id = a.message_id
+           WHERE m.conversation_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
+           ORDER BY a.position""", identifiers,
+    )
+    return [{"name": name, "mime": mime, "data": base64.b64encode(data).decode("ascii")}
+            for name, mime, data in rows]
+
+
+def turn_attachments(chat_id: UUID, turn_id: UUID) -> list[dict]:
+    with get_connection() as connection:
+        chat = connection.execute(
+            "SELECT id FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+        ).fetchone()
+        return _files(connection, (chat["id"], str(turn_id))) if chat else []
+
+
+def turn_image(chat_id: UUID, turn_id: UUID, position: int) -> dict | None:
+    with get_connection() as connection:
+        row = connection.execute(
+            """SELECT a.mime, a.data FROM desktop_attachments a
+               JOIN messages m ON m.id = a.message_id
+               JOIN conversations c ON c.id = m.conversation_id
+               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
+                 AND a.position = ? AND a.mime IN ('image/png', 'image/jpeg', 'image/webp')""",
+            (str(chat_id), str(turn_id), position),
+        ).fetchone()
+    if row is None:
+        return None
+    return {"mime": row["mime"], "data": base64.b64encode(row["data"]).decode("ascii")}
+
+
+def _add_metadata(connection, conversation_id, by_turn, turn_id=None):
+    query = """SELECT m.desktop_turn_id, a.name, a.mime, length(a.data)
+               FROM messages m JOIN desktop_attachments a ON a.message_id = m.id
+               WHERE m.conversation_id = ? AND m.role = 'user'"""
+    params = [conversation_id]
+    if turn_id is not None:
+        query += " AND m.desktop_turn_id = ?"
+        params.append(turn_id)
+    for turn, name, mime, size in connection.execute(query + " ORDER BY m.id, a.position", params):
+        by_turn[turn].setdefault("attachments", []).append({"name": name, "mime": mime, "size": size})
+
+
 def _exchanges(connection, conversation_id: int):
     turns = connection.execute(
         """SELECT q.desktop_turn_id AS id, q.content AS question, COALESCE(r.content, '') AS reply,
@@ -64,11 +118,14 @@ def _exchanges(connection, conversation_id: int):
            ORDER BY q.id""",
         (conversation_id,),
     ).fetchall()
-    return [{key: row[key] for key in row.keys() if row[key] is not None} for row in turns]
+    exchanges = [{key: row[key] for key in row.keys() if row[key] is not None} for row in turns]
+    _add_metadata(connection, conversation_id, {exchange["id"]: exchange for exchange in exchanges})
+    return exchanges
 
 
 def open_chat(chat_id: UUID):
     with get_connection() as connection:
+        connection.execute("BEGIN")
         chat = connection.execute(
             "SELECT id FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
@@ -82,7 +139,7 @@ def _short_title(text: str) -> str:
     return title if len(title) <= 60 else title[:59].rstrip() + "…"
 
 
-def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str):
+def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachments: list[dict] | None = None):
     branch_id = str(uuid4())
     title = _short_title("Branch · " + question)
     with get_connection() as connection:
@@ -107,10 +164,27 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str):
             (branch, selected["conversation_id"], selected["id"]),
         )
         connection.execute(
+            """INSERT INTO desktop_attachments(message_id, position, name, mime, data)
+               SELECT copy.id, a.position, a.name, a.mime, a.data
+               FROM messages copy JOIN messages source ON source.desktop_turn_id = copy.desktop_turn_id
+               JOIN desktop_attachments a ON a.message_id = source.id
+               WHERE copy.conversation_id = ? AND source.conversation_id = ?
+                 AND copy.role = 'user' AND source.role = 'user'""",
+            (branch, selected["conversation_id"]),
+        )
+        message_id = connection.execute(
             "INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model)"
             " VALUES (?, ?, 'user', ?, ?)",
             (branch, str(uuid4()), question, model),
-        )
+        ).lastrowid
+        if attachments is None:
+            connection.execute(
+                """INSERT INTO desktop_attachments(message_id, position, name, mime, data)
+                   SELECT ?, position, name, mime, data FROM desktop_attachments WHERE message_id = ?""",
+                (message_id, selected["id"]),
+            )
+        else:
+            _store_files(connection, message_id, attachments)
         return {"id": branch_id, "title": title, "updatedAt": updated_at, "exchanges": _exchanges(connection, branch)}
 
 
@@ -118,6 +192,12 @@ def delete_chat(chat_id: UUID):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         connection.execute("INSERT OR IGNORE INTO deleted_desktop_chats(chat_id) VALUES (?)", (str(chat_id),))
+        connection.execute(
+            """DELETE FROM desktop_attachments WHERE message_id IN (
+                SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id
+                WHERE c.desktop_id = ?)""",
+            (str(chat_id),),
+        )
         connection.execute(
             "DELETE FROM messages WHERE conversation_id = (SELECT id FROM conversations WHERE desktop_id = ?)",
             (str(chat_id),),
@@ -139,10 +219,13 @@ def _saved_turn(connection, identifiers):
     ).fetchone()
     result = {key: row[key] for key in row.keys() if row[key] is not None}
     result["needs_title"] = bool(result.pop("title_pending"))
+    conversation_id, turn_id = identifiers
+    _add_metadata(connection, conversation_id, {turn_id: result}, turn_id)
     return result
 
 
-def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: str | None):
+def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: str | None,
+              attachments: list[dict] | None = None):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
@@ -168,6 +251,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         ))
         if "user" in saved and saved["user"] != question:
             raise TurnConflict("This turn already contains a different question.")
+        if saved and attachments is not None and _files(connection, identifiers) != attachments:
+            raise TurnConflict("This turn already contains different attachments.")
         old_reply = saved.get("assistant", "")
         if saved and old_reply.startswith(reply):
             return _saved_turn(connection, identifiers)
@@ -175,11 +260,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("This turn already contains a different reply.")
 
         if "user" not in saved:
-            connection.execute(
+            message_id = connection.execute(
                 "INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model)"
                 " VALUES (?, ?, 'user', ?, ?)",
                 (*identifiers, question, model),
-            )
+            ).lastrowid
+            if attachments:
+                _store_files(connection, message_id, attachments)
         if reply:
             if "assistant" in saved:
                 connection.execute(

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import type { Attachment, AttachmentInfo } from '../components/chat/Attachments'
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { ChatTranscript } from '../components/chat/ChatTranscript'
 import { useChatModel } from '../components/chat/ModelPicker'
@@ -16,12 +17,13 @@ type BranchStart = { turn: Exchange; model: string; effort?: string }
 declare global {
   interface Window {
     desktopChats: {
-      branch(chatId: string, turnId: string, question: string, model: string): Promise<(ChatSummary & { exchanges: Exchange[] }) | { error: string }>
+      image(chatId: string, turnId: string, position: number): Promise<{ mime: string; data: string } | { error: string }>
+      branch(chatId: string, turnId: string, question: string, model: string, files?: Attachment[]): Promise<(ChatSummary & { exchanges: Exchange[] }) | { error: string }>
       list(): Promise<{ chats: ChatSummary[] } | { error: string }>
       update(chatId: string, changes: ChatChanges): Promise<ChatSummary | { error: string }>
       load(chatId: string): Promise<{ exchanges: Exchange[] } | { error: string }>
       delete(chatId: string): Promise<{ deleted: boolean } | { error: string }>
-      save(chatId: string, requestId: string, question: string, reply: string, model?: string): Promise<(MessageTimes & { title: string; needs_title: boolean; updatedAt?: string }) | { error: string }>
+      save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[]): Promise<(MessageTimes & { title: string; attachments?: AttachmentInfo[]; needs_title: boolean; updatedAt?: string }) | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
     openChatSource(href: string): Promise<boolean>
@@ -80,8 +82,11 @@ export function ChatScreen({ active }: { active: boolean }) {
 
   const saveTurn = useCallback(async (turn: SavedTurn) => {
     const revision = historyRevision.current
-    const result = await window.desktopChats.save(turn.chatId, turn.id, turn.question, turn.reply, turn.model)
+    const result = await window.desktopChats.save(turn.chatId, turn.id, turn.question, turn.reply, turn.model, ...(turn.files ? [turn.files] : []))
     if ('error' in result) throw new Error(result.error)
+    if (turn.files && result.attachments?.length !== turn.files.length) {
+      throw new Error('Attachments were not saved. Restart the local API and try again.')
+    }
     const historyChanged = revision !== historyRevision.current
     historyRevision.current++
     setChats(current => {
@@ -142,14 +147,15 @@ export function ChatScreen({ active }: { active: boolean }) {
     }
   }
 
-  async function branchChat(turnId: string, question: string, model: string, effort?: string) {
+  async function branchChat(turnId: string, question: string, model: string, effort?: string, files?: Attachment[]) {
     const revision = ++navigation.current
     setHistoryError('')
-    const result = await window.desktopChats.branch(current.id, turnId, question, model)
+    const result = await window.desktopChats.branch(current.id, turnId, question, model, ...(files ? [files] : []))
     if ('error' in result) throw new Error(result.error)
     const { id, title, exchanges } = result
     const turn = exchanges.at(-1)
-    if (!turn || turn.reply || turn.question !== question || turn.model !== model) {
+    if (!turn || turn.reply || turn.question !== question || turn.model !== model ||
+        (files && turn.attachments?.length !== files.length)) {
       throw new Error('Could not open the new chat.')
     }
     historyRevision.current++
@@ -255,7 +261,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 
 type ChatSessionProps = {
   start?: BranchStart
-  onBranch: (turnId: string, question: string, model: string, effort?: string) => Promise<void>
+  onBranch: (turnId: string, question: string, model: string, effort?: string, files?: Attachment[]) => Promise<void>
   selection: ReturnType<typeof useChatModel>
   chatId: string
   active: boolean
@@ -269,7 +275,8 @@ type ChatSessionProps = {
 }
 
 function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actions, archived, historyError, saveTurn, updateSession, selection, start, onBranch }: ChatSessionProps) {
-  const [edit, setEdit] = useState<{ id: string; text: string } | null>(null)
+  const [attachments, setAttachments] = useState<Attachment[]>([])
+  const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
   const [branchError, setBranchError] = useState('')
   const [draftModel, setDraftModel] = useState<string | null>(null)
@@ -295,9 +302,10 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actio
   const followLatest = useRef(true)
 
   const firstQuestion = exchanges[0]?.question
-  const keepDraft = Boolean(question || error || edit || branchError)
-  const draftTitle = !active && !firstQuestion && question.trim()
-    ? `Draft · ${question.trim().slice(0, 60)}`
+  const keepDraft = Boolean(question || attachments.length || error || edit || branchError)
+  const draftName = question.trim() || attachments[0]?.name
+  const draftTitle = !active && !firstQuestion && draftName
+    ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
   const saving = historyBusy || !!retrySave || branching
   const canAct = !pending && !saving && !edit
@@ -314,7 +322,7 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actio
     setBranching(true)
     setBranchError('')
     try {
-      await onBranch(id, text.trim(), model, effort)
+      await onBranch(id, text.trim(), model, effort, edit?.files.length ? edit.files : undefined)
       setEdit(null)
     } catch (failure) {
       setBranchError(failure instanceof Error ? failure.message : 'Could not create a new chat.')
@@ -330,7 +338,8 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actio
       selection.rememberModel(model, effort)
       setDraftModel(null)
       setDraftEffort('')
-    }, saved)
+      if (!saved) setAttachments([])
+    }, saved, !saved && attachments.length ? attachments : undefined)
   }
 
   useLayoutEffect(() => {
@@ -369,12 +378,17 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actio
         </header>
       )}
       <ChatTranscript
+        chatId={chatId}
+        onImageLoad={() => {
+          const log = transcript.current
+          if (log && followLatest.current) log.scrollTop = log.scrollHeight
+        }}
         ref={transcript}
         exchanges={exchanges}
         pending={pending}
         onEdit={canAct ? exchange => {
           setBranchError('')
-          setEdit({ id: exchange.id, text: exchange.question })
+          setEdit({ id: exchange.id, text: exchange.question, files: [], keepOriginalFiles: !!exchange.attachments?.length })
           input.current?.focus()
         } : undefined}
         onRetry={canAct && model ? exchange => {
@@ -389,6 +403,12 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actio
         }}
       />
       <ChatComposer
+        attachments={edit?.files ?? attachments}
+        keepOriginalFiles={edit?.keepOriginalFiles}
+        onAttachmentsChange={files => {
+          if (edit) setEdit({ ...edit, files })
+          else setAttachments(files)
+        }}
         placeholder={isNewChat ? 'What would you like to work on?' : undefined}
         inputRef={input}
         question={edit?.text ?? question}

@@ -1,8 +1,13 @@
-import type { Ref } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
+import { acceptedFiles, addFiles } from './attachmentFiles'
+import { DraftFiles, type Attachment } from './Attachments'
 import { IntelligencePicker, ModelPicker, type useChatModel } from './ModelPicker'
 import './ChatComposer.css'
 
 type ChatComposerProps = {
+  attachments: Attachment[]
+  onAttachmentsChange: (files: Attachment[]) => void
+  keepOriginalFiles?: boolean
   placeholder?: string
   assistantName?: string
   inputRef: Ref<HTMLTextAreaElement>
@@ -23,28 +28,90 @@ type ChatComposerProps = {
 }
 
 export function ChatComposer({
+  attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
 }: ChatComposerProps) {
+  const picker = useRef<HTMLInputElement>(null)
+  const [reading, setReading] = useState(false)
+  const [dragging, setDragging] = useState(false)
+  const [fileError, setFileError] = useState('')
+  const editing = !!onCancelEdit
+  const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const hasDraft = Boolean(question.trim())
-  const canSend = hasDraft && !pending && !historyBusy && !onRetrySave && !!model
+  const canSend = hasDraft && !reading && !pending && !historyBusy && !onRetrySave && !!model
+  const generation = useRef(0)
+  useEffect(() => {
+    setReading(false)
+    setFileError('')
+    return () => { generation.current++ }
+  }, [editing, blocked])
+
+  async function attach(files: File[]) {
+    if (blocked || reading || !files.length) return
+    const request = ++generation.current
+    setReading(true)
+    setFileError('')
+    try {
+      const next = await addFiles(attachments, files)
+      if (generation.current === request) onAttachmentsChange(next)
+    } catch (failure) {
+      if (generation.current === request) setFileError(failure instanceof Error ? failure.message : 'Could not read the files.')
+    } finally {
+      if (generation.current === request) setReading(false)
+    }
+  }
   const efforts = selection.list?.reasoning_efforts[model] ?? []
   const label = `Message ${assistantName}`
   const sendLabel = onCancelEdit ? 'Send in new chat' : 'Send message'
+  const fileNotice = attachments.length
+    ? 'Sending saves these files locally and shares them with OpenAI.'
+    : undefined
 
   return (
-    <form className="chat-composer" onSubmit={event => {
-      event.preventDefault()
-      if (canSend) onSend()
-    }}>
+    <form className="chat-composer" data-dragging={dragging || undefined}
+      onDragOver={event => {
+        if (!event.dataTransfer.types?.includes('Files') && !event.dataTransfer.files?.length) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = blocked || reading ? 'none' : 'copy'
+        setDragging(!blocked && !reading)
+      }}
+      onDragLeave={event => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
+      }}
+      onDrop={event => {
+        setDragging(false)
+        if (!event.dataTransfer.files.length) return
+        event.preventDefault()
+        void attach(Array.from(event.dataTransfer.files))
+      }}
+      onSubmit={event => {
+        event.preventDefault()
+        if (canSend) onSend()
+      }}>
       {onCancelEdit && (
         <div className="editing-message">
           Editing message · Sends in a new chat
           <button type="button" disabled={historyBusy} onClick={onCancelEdit}>Cancel edit</button>
         </div>
       )}
+      {!!attachments.length && <DraftFiles files={attachments} disabled={blocked || reading}
+        onRemove={index => {
+          setFileError('')
+          onAttachmentsChange(attachments.filter((_, i) => index !== i))
+        }} />}
       <textarea
+        onPaste={event => {
+          const files = Array.from(event.clipboardData.files)
+          if (!files.length) return
+          event.preventDefault()
+          void attach(files.map(file => {
+            if (!/^image\/(png|jpeg|webp)$/.test(file.type) || /\.(png|jpe?g|webp)$/i.test(file.name)) return file
+            return new File([file], `Screenshot.${file.type.slice(6)}`, { type: file.type })
+          }))
+        }}
         aria-label={label}
+        aria-description={fileNotice}
         placeholder={placeholder ?? `${label}…`}
         ref={inputRef}
         readOnly={pending || historyBusy}
@@ -58,6 +125,9 @@ export function ChatComposer({
         }}
         onChange={event => onQuestionChange(event.target.value)}
       />
+      {reading && <small role="status">Reading files…</small>}
+      {fileError && <small role="alert">{fileError}</small>}
+      {keepOriginalFiles && <small>Sending this edit shares the original files with OpenAI again.</small>}
       {error && <small role="alert">{error}</small>}
       {hasDraft && !model && !selection.loading && (
         <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
@@ -66,6 +136,22 @@ export function ChatComposer({
         <button type="button" disabled={historyBusy} onClick={onRetrySave}>Retry saving reply</button>
       )}
       <div className="composer-actions">
+        {!keepOriginalFiles && (
+          <div className="file-picker">
+            <input ref={picker} type="file" hidden multiple aria-label="Choose attachments" accept={acceptedFiles}
+              disabled={blocked || reading} onChange={event => {
+                void attach(Array.from(event.currentTarget.files ?? []))
+                event.currentTarget.value = ''
+              }} />
+            <button type="button" aria-label="Attach files" aria-description={fileNotice}
+              title={fileNotice ? `Attach files · Up to 4 files, 10 MB total\n${fileNotice}` : 'Attach files · Up to 4 files, 10 MB total'}
+              disabled={blocked || reading} onClick={() => picker.current?.click()}>
+              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                <path d="M3 11h16M11 3v16" />
+              </svg>
+            </button>
+          </div>
+        )}
         <ModelPicker selection={selection} model={model} disabled={pending} onChoose={onModelChange} />
         {model && effort && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending} onChoose={onEffortChange} />
@@ -75,7 +161,7 @@ export function ChatComposer({
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (
-          <button type="submit" aria-label={sendLabel} title={sendLabel} disabled={!canSend}>
+          <button type="submit" aria-label={sendLabel} title={fileNotice ?? sendLabel} disabled={!canSend}>
             <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
               <path d="M12 20V4 M5 11l7-7 7 7" fill="none" stroke="currentColor"
                 strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

@@ -3,11 +3,12 @@ const { contextBridge, ipcRenderer } = require('electron')
 contextBridge.exposeInMainWorld('desktopChats', {
   list: () => ipcRenderer.invoke('desktop-chats-list'),
   load: chatId => ipcRenderer.invoke('desktop-chat-load', chatId),
+  image: (chatId, turnId, position) => ipcRenderer.invoke('desktop-chat-image', chatId, turnId, position),
   update: (chatId, changes) => ipcRenderer.invoke('desktop-chat-update', chatId, changes),
   delete: chatId => ipcRenderer.invoke('desktop-chat-delete', chatId),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
-  branch: (chatId, turnId, question, model) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model),
-  save: (chatId, turnId, question, reply, model) => ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model)
+  branch: (chatId, turnId, question, model, files) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model, files),
+  save: (chatId, turnId, question, reply, model, files) => ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model, files)
 })
 
 contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invoke('openai-models', refresh === true))

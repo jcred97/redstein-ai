@@ -75,6 +75,10 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 
 ### Ask Redstein
 
+Restart the desktop app and FastAPI after updating. Use **+** to [attach files](design/ask-redstein.md#step-819--chat-attachments), drop them on the composer or paste a screenshot. Previews stay local. Sending saves a local copy and shares the files with OpenAI. Retrying, regenerating or sending an edit of that message shares them again.
+
+Automatic web search is available with attachments. Remove sensitive details before sending because search terms may include information from your files.
+
 Select a model, enter a question and choose **Send**. The first message appears in **Recents** as a temporary title. After the first completed exchange, Redstein asks OpenAI for a title using a short excerpt of the question and reply. If that fails, the first message stays as the title.
 
 - Press **Enter** to send or **Shift+Enter** for a new line. If the model supports it, choose an **Intelligence level** before sending.

@@ -1,3 +1,4 @@
+import { AttachmentList } from './Attachments'
 import type { Ref, UIEventHandler } from 'react'
 import type { Exchange } from '../../hooks/useChatSession'
 import { ReplyActivity } from './ReplyActivity'
@@ -7,6 +8,8 @@ import { MessageActions } from './MessageActions'
 import './ChatTranscript.css'
 
 type ChatTranscriptProps = {
+  chatId: string
+  onImageLoad: () => void
   exchanges: Exchange[]
   pending: string
   ref: Ref<HTMLDivElement>
@@ -19,12 +22,13 @@ type ChatTranscriptProps = {
 }
 
 export function ChatTranscript({
+  chatId, onImageLoad,
   exchanges, pending, ref, onScroll, onOpenSource, onEdit, onRetry, onRegenerate, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
   let previousModel: string | null | undefined
   return (
     <div hidden={!exchanges.length} className="transcript" role="log" aria-label="Conversation"
-      aria-busy={!!pending} ref={ref} onScroll={onScroll}>
+      aria-busy={!!pending} ref={ref} onScroll={onScroll} onLoadCapture={onImageLoad}>
       {exchanges.map(exchange => {
         const from = previousModel
         const hasReply = !!exchange.reply.trim()
@@ -35,8 +39,10 @@ export function ChatTranscript({
             {showChange && from && exchange.model && from !== exchange.model &&
               <ModelChangeNotice from={from} to={exchange.model} />}
             <div className="message-block">
+              {exchange.attachments && <AttachmentList chatId={chatId} turnId={exchange.id} files={exchange.attachments} />}
               <article className="user-message" aria-label="Your message">{exchange.question}</article>
               <MessageActions kind="question" text={exchange.question} timestamp={exchange.questionAt}
+                hasFiles={!!exchange.attachments?.length}
                 onEdit={onEdit && (() => onEdit(exchange))}
                 onRetry={!hasReply && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />
             </div>
@@ -46,6 +52,7 @@ export function ChatTranscript({
                 <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />
                 {pending !== exchange.id && (
                   <MessageActions kind="reply" text={exchange.reply} timestamp={exchange.replyAt}
+                    hasFiles={!!exchange.attachments?.length}
                     onRegenerate={onRegenerate && (() => onRegenerate(exchange))} />
                 )}
               </div>

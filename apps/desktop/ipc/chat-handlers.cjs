@@ -1,3 +1,19 @@
+function attachmentPayload(files) {
+  if (files === undefined) return undefined
+  if (!Array.isArray(files) || files.length > 4) return null
+  const attachments = []
+  let bytes = 0
+  for (const file of files) {
+    const { name, mime, data } = file ?? {}
+    if (typeof name !== 'string' || !name.trim() || /[\\/]/.test(name) || Array.from(name).length > 255 ||
+        typeof mime !== 'string' || !mime || mime.length > 100 || typeof data !== 'string' || !data) return null
+    bytes += Buffer.byteLength(data, 'base64')
+    if (bytes > 10 * 1024 * 1024) return null
+    attachments.push({ name, mime, data })
+  }
+  return attachments
+}
+
 function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
   ipcMain.handle('open-chat-source', async (event, href) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
@@ -25,6 +41,21 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
       return { error: 'Invalid chat.' }
     }
     return historyRequest(`/${chatId}`)
+  })
+  ipcMain.handle('desktop-chat-image', async (event, chatId, turnId, position) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
+        || !Number.isInteger(position) || position < 0 || position >= 4) {
+      return { error: 'Invalid chat image request.' }
+    }
+    const result = await historyRequest(`/${chatId}/turns/${turnId}/images/${position}`)
+    if (result?.error) return { error: result.error }
+    const { mime, data } = result ?? {}
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime) || typeof data !== 'string'
+        || !data || Buffer.byteLength(data, 'base64') > 10 * 1024 * 1024 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)
+        || data.length % 4 !== 0) {
+      return { error: 'Invalid chat image.' }
+    }
+    return { mime, data }
   })
   ipcMain.handle('desktop-chat-update', (event, chatId, changes) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)
@@ -63,25 +94,29 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
       body: JSON.stringify({ turn_id: turnId })
     }, 90000)
   })
-  ipcMain.handle('desktop-chat-branch', (event, chatId, turnId, question, model) => {
+  ipcMain.handle('desktop-chat-branch', (event, chatId, turnId, question, model, files) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
         || typeof question !== 'string' || !question.trim() || typeof model !== 'string' || !model.trim()) {
       return { error: 'Invalid chat message.' }
     }
+    const attachments = attachmentPayload(files)
+    if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     return historyRequest(`/${chatId}/turns/${turnId}/branch`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question: question.trim(), model })
+      body: JSON.stringify({ question: question.trim(), model, attachments })
     })
   })
-  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model) => {
+  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model, files) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
         || typeof question !== 'string' || typeof reply !== 'string'
         || (model !== undefined && (typeof model !== 'string' || !model.trim()))) {
       return { error: 'Invalid chat message.' }
     }
+    const attachments = attachmentPayload(files)
+    if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     return historyRequest(`/${chatId}/turns/${turnId}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, reply, model })
+      body: JSON.stringify({ question, reply, model, attachments })
     })
   })
 

@@ -62,6 +62,18 @@ Open **More** (…) next to a saved chat or its heading to rename, pin, archive 
 
 Archiving keeps the conversation available in **Archived**. The open chat and draft stay in place. Choose **Restore chat** to return it to Recents with its pin preserved. In narrow windows, the conversation dropdown includes an Archived group and the menu acts on the selected chat.
 
+## Step 8.1.9 · Chat attachments
+
+Choose **+** beside the model picker, drop files into the composer or paste a screenshot. Select a file to preview images or UTF-8 text. PDF and DOCX cards show the name and size only. Use **×** to remove a file before sending.
+
+A message can include up to four files totaling 10 MiB. Supported formats are PNG, JPEG, WebP, PDF, DOCX, TXT, Markdown (.md), CSV and JSON. Text attachments share a limit of 100,000 characters.
+
+Drafts stay in memory while you switch chats. Sending saves a copy of each file with the question in local SQLite and shares those files with the selected OpenAI model. Images appear above the message, including when you reopen the chat. Select an image for a larger local preview. Documents and unavailable images show their file names and sizes.
+
+The model can automatically search the web when answering a question with attachments. Search providers may receive terms drawn from file contents. Remove sensitive details before sending.
+
+Retrying, regenerating or sending an edit of that question shares the original files again. Follow-up questions include conversation text, which may quote earlier files, without automatically sending the earlier files themselves. Editing or regenerating copies files into the new chat. Deleting one chat leaves copies in other chats intact.
+
 The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project

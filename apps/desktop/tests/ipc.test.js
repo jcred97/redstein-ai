@@ -40,6 +40,7 @@ test('other frames cannot access chat history, sources, replies or provider sett
     bridge.desktopChats.list(), bridge.desktopChats.load(chat), bridge.desktopChats.delete(chat),
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
     bridge.desktopChats.branch(chat, turn, 'Hi', model),
+    bridge.desktopChats.image(chat, turn, 0),
     bridge.desktopChats.update(chat, { archived: true }),
     bridge.askRedstein('Hi', chat, turn, model), bridge.listOpenAIModels(),
     bridge.listReceiptModels(), bridge.scanOpenAIReceipt(model, receipt),
@@ -49,6 +50,30 @@ test('other frames cannot access chat history, sources, replies or provider sett
   expect(await bridge.openChatSource('https://example.org')).toBe(false)
   expect(shell.openExternal).not.toHaveBeenCalled()
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('chat image reads one stored position and returns only the image fields', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const image = { mime: 'image/png', data: 'iVBORw0KGgo=' }
+  apiRequest.mockResolvedValueOnce({ data: { ...image, name: 'example.png' } })
+  expect(await bridge.desktopChats.image(chat, turn, 3)).toEqual(image)
+  expect(apiRequest).toHaveBeenCalledWith(`desktop/chats/${chat}/turns/${turn}/images/3`, undefined, undefined)
+  apiRequest.mockResolvedValueOnce({ error: 'Missing image.' })
+  expect(await bridge.desktopChats.image(chat, turn, 0)).toEqual({ error: 'Missing image.' })
+})
+
+test('chat image rejects invalid IDs, positions, unsupported types and malformed data', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  for (const args of [['bad', turn, 0], [chat, 'bad', 0], [chat, turn, -1], [chat, turn, 4],
+    [chat, turn, 1.5], [chat, turn, '1']]) {
+    expect(await bridge.desktopChats.image(...args)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+  for (const data of [null, { mime: 'image/svg+xml', data: 'YWJj' }, { mime: 'application/pdf', data: 'YWJj' },
+    { mime: 'image/jpeg', data: '' }, { mime: 'image/webp', data: '!!!!' }]) {
+    apiRequest.mockResolvedValueOnce({ data })
+    expect(await bridge.desktopChats.image(chat, turn, 0)).toHaveProperty('error')
+  }
 })
 
 test('chat updates forward only supplied fields and return the saved summary or error', async () => {
@@ -99,6 +124,40 @@ test('branching requires valid chat and turn IDs, a question and a model', async
     [chat, turn, null, model], [chat, turn, 'Hi', ' '], [chat, turn, 'Hi', undefined],
   ]) {
     expect(await bridge.desktopChats.branch(...args)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('save and branch send only attachment name, MIME type and data to local chat history', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const file = { name: 'note.txt', mime: 'text/plain', data: 'SGk=' }
+  const files = [{ ...file, path: 'private/note.txt', size: 2, preview: 'Hi' }]
+  const saved = { title: 'Read', attachments: [{ name: file.name, mime: file.mime, size: 2 }] }
+  apiRequest.mockResolvedValue({ data: saved })
+  expect(await bridge.desktopChats.save(chat, turn, 'Read', '', model, files)).toEqual(saved)
+  await bridge.desktopChats.save(chat, turn, 'Read', 'Partial', model)
+  await bridge.desktopChats.branch(chat, turn, 'Edited', model, files)
+  await bridge.desktopChats.branch(chat, turn, 'Edited', model, [])
+  const route = `desktop/chats/${chat}/turns/${turn}`
+  expect(apiRequest.mock.calls.map(([path, options]) => [path, options.method, JSON.parse(options.body)])).toEqual([
+    [route, 'PUT', { question: 'Read', reply: '', model, attachments: [file] }],
+    [route, 'PUT', { question: 'Read', reply: 'Partial', model }],
+    [`${route}/branch`, 'POST', { question: 'Edited', model, attachments: [file] }],
+    [`${route}/branch`, 'POST', { question: 'Edited', model, attachments: [] }],
+  ])
+})
+
+test('save and branch reject malformed files, paths, excess count and combined size before calling the API', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const file = { name: 'note.txt', mime: 'text/plain', data: 'SGk=' }
+  const large = { ...file, data: 'AAAA'.repeat(2 * 1024 * 1024) }
+  for (const files of [
+    null, file, [null], [{ ...file, name: '../note.txt' }], [{ ...file, name: 'folder\\note.txt' }],
+    [{ ...file, name: ' ' }], [{ ...file, mime: '' }], [{ ...file, data: 42 }],
+    Array(5).fill(file), [large, { ...large, name: 'second.txt' }],
+  ]) {
+    expect(await bridge.desktopChats.save(chat, turn, 'Read', '', model, files)).toHaveProperty('error')
+    expect(await bridge.desktopChats.branch(chat, turn, 'Read', model, files)).toHaveProperty('error')
   }
   expect(apiRequest).not.toHaveBeenCalled()
 })

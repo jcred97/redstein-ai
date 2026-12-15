@@ -1,8 +1,9 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.ai.attachments import Attachment, validate_attachments
 from app.ai.openai_client import generate_chat_title, is_supported_chat_model
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
@@ -10,7 +11,20 @@ from app.db import conversation_repository as conversations
 router = APIRouter(prefix="/api/desktop/chats", tags=["desktop chats"])
 
 
-class DesktopTurn(BaseModel):
+class FileRequest(BaseModel):
+    attachments: list[Attachment] | None = None
+
+    def files(self):
+        if self.attachments is None:
+            return None
+        try:
+            validate_attachments(self.attachments)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+        return [file.model_dump() for file in self.attachments]
+
+
+class DesktopTurn(FileRequest):
     question: str
     reply: str
     model: str | None = None
@@ -20,7 +34,7 @@ class TitleRequest(BaseModel):
     turn_id: UUID
 
 
-class BranchRequest(BaseModel):
+class BranchRequest(FileRequest):
     question: str
     model: str
 
@@ -53,6 +67,15 @@ def open_chat(chat_id: UUID):
         raise HTTPException(404, str(error)) from None
 
 
+@router.get("/{chat_id}/turns/{turn_id}/images/{position}")
+def turn_image(chat_id: UUID, turn_id: UUID, response: Response, position: int = Path(ge=0, le=3)):
+    image = conversations.turn_image(chat_id, turn_id, position)
+    if image is None:
+        raise HTTPException(404, "This image could not be found.")
+    response.headers["Cache-Control"] = "no-store"
+    return image
+
+
 @router.patch("/{chat_id}")
 def update_chat(chat_id: UUID, changes: ChatUpdate):
     if not changes.model_fields_set:
@@ -76,7 +99,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
         raise HTTPException(400, "Enter a message to save.")
 
     try:
-        return conversations.save_turn(chat_id, turn_id, question, turn.reply, turn.model)
+        return conversations.save_turn(chat_id, turn_id, question, turn.reply, turn.model, turn.files())
     except conversations.ChatDeleted as error:
         raise HTTPException(410, str(error)) from None
     except conversations.TurnConflict as error:
@@ -91,7 +114,7 @@ def branch_chat(chat_id: UUID, turn_id: UUID, request: BranchRequest):
     if not is_supported_chat_model(request.model):
         raise HTTPException(400, "Choose a supported chat model.")
     try:
-        return conversations.branch_chat(chat_id, turn_id, question, request.model)
+        return conversations.branch_chat(chat_id, turn_id, question, request.model, request.files())
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
 

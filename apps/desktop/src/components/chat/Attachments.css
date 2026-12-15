@@ -1,0 +1,179 @@
+.chat-composer[data-dragging] {
+  outline: 2px dashed var(--focus);
+  outline-offset: -4px;
+  background: #34262b;
+}
+
+.file-picker button,
+.file-chip button,
+.attachment-preview button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.file-picker button {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  vertical-align: middle;
+}
+
+.file-picker button[aria-description]:focus-visible::after {
+  content: attr(aria-description);
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: min(16rem, 60vw);
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px #0005;
+  font: 13px/1.4 "Segoe UI", sans-serif;
+  text-align: start;
+  pointer-events: none;
+}
+
+.file-picker button:enabled:hover,
+.file-chip button:enabled:hover,
+.attachment-preview button:hover {
+  background: #ffffff12;
+}
+
+.file-picker button:disabled,
+.file-chip button:disabled {
+  opacity: .45;
+  cursor: default;
+}
+
+.attachment-strip {
+  display: flex;
+  gap: 7px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.sent-files {
+  justify-content: flex-end;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+
+.sent-image,
+.sent-image-loading {
+  max-width: min(100%, 22rem);
+  background: var(--surface);
+  border-radius: 14px;
+}
+
+.sent-image-loading {
+  width: 14rem;
+  height: 9rem;
+}
+
+.sent-image {
+  padding: 0;
+  border: 0;
+  cursor: zoom-in;
+}
+
+.sent-image img {
+  display: block;
+  max-width: 100%;
+  max-height: min(36vh, 18rem);
+  border-radius: inherit;
+}
+
+.sent-image:is(:hover, :focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.draft-files {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  padding: 4px;
+}
+
+.file-chip {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  flex: none;
+  max-width: min(100%, 14rem);
+  background: #1a1b1e;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+
+.sent-files .file-chip,
+.file-chip button:first-child {
+  min-width: 0;
+  gap: 9px;
+  padding: 8px 10px;
+}
+
+.file-chip img {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.file-chip img + svg { display: none; }
+.file-chip svg, .attachment-preview svg { flex: none; color: var(--focus); }
+
+.file-label {
+  min-width: 0;
+  text-align: left;
+  font: 13px/18px "Segoe UI", sans-serif;
+}
+
+.file-label b, .file-label small {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+.file-label b { font-weight: 500; }
+.file-label small { color: var(--muted); font-size: 12px; }
+
+.file-chip button:last-child, .attachment-preview button {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-right: 5px;
+  color: var(--muted);
+  font-size: 18px;
+}
+
+.attachment-preview {
+  max-width: min(48rem, 80vw);
+  max-height: 76vh;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: inherit;
+}
+
+.attachment-preview::backdrop { background: #0009; }
+.attachment-preview header { display: flex; align-items: center; gap: 10px; }
+.attachment-preview .file-label { flex: 1; }
+.attachment-preview img { display: block; margin: 12px auto 0; max-width: 100%; max-height: 62vh; }
+.attachment-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.attachment-preview p { color: var(--muted); font-size: 14px; }
+
+@container (width <= 400px) {
+  .file-picker button { width: 30px; padding: 4px; }
+  .composer-actions .model-trigger { padding-inline: 4px 18px; }
+  .composer-actions .model-trigger::after { right: 5px; }
+}

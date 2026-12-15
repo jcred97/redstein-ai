@@ -1,0 +1,147 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { bytes, previewText, type Attachment, type AttachmentInfo } from './attachmentFiles'
+import './Attachments.css'
+
+export type { Attachment, AttachmentInfo } from './attachmentFiles'
+
+function sizeLabel(size: number) {
+  if (size < 1024) return `${size} B`
+  if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`
+}
+
+function ImagePreview({ file }: { file: Attachment }) {
+  const [url, setUrl] = useState('')
+  useEffect(() => {
+    if (!URL.createObjectURL) return
+    const src = URL.createObjectURL(new Blob([bytes(file)], { type: file.mime }))
+    setUrl(src)
+    return () => URL.revokeObjectURL(src)
+  }, [file])
+  return url ? <img src={url} alt={file.name} /> : null
+}
+
+function FileLabel({ file }: { file: AttachmentInfo }) {
+  return (
+    <>
+      <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" stroke="currentColor" fill="none" strokeWidth="1.4">
+        <path d="M3 1h7l5 5v13H3zM10 1v5h5M6 10h6M6 14h5" />
+      </svg>
+      <span className="file-label">
+        <b dir="auto">{file.name}</b>
+        <small>{file.name.split('.').pop()?.toUpperCase()} · {sizeLabel(file.size)}</small>
+      </span>
+    </>
+  )
+}
+
+type MessageLocation = { chatId: string; turnId: string }
+
+function SentImage({ chatId, turnId, position, file }: MessageLocation & { position: number; file: AttachmentInfo }) {
+  const placeholder = useRef<HTMLDivElement>(null)
+  const [url, setUrl] = useState('')
+  const [failed, setFailed] = useState(false)
+  const [open, setOpen] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    let src = ''
+    async function load() {
+      try {
+        const result = await window.desktopChats.image(chatId, turnId, position)
+        if (cancelled) return
+        if ('error' in result || result.mime !== file.mime) {
+          setFailed(true)
+          return
+        }
+        src = URL.createObjectURL(new Blob([bytes({ ...file, data: result.data })], { type: file.mime }))
+        setUrl(src)
+      } catch {
+        if (!cancelled) setFailed(true)
+      }
+    }
+
+    const observer = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        observer?.disconnect()
+        void load()
+      }
+    }, { rootMargin: '400px' })
+    if (observer && placeholder.current) observer.observe(placeholder.current)
+    else void load()
+    return () => {
+      cancelled = true
+      observer?.disconnect()
+      if (src) URL.revokeObjectURL(src)
+    }
+  }, [chatId, turnId, position, file])
+
+  if (failed) return <div className="file-chip" title="Image unavailable"><FileLabel file={file} /></div>
+  if (!url) return <div ref={placeholder} className="sent-image-loading" aria-busy="true" />
+  return (
+    <>
+      <button className="sent-image" type="button" aria-label={`Preview ${file.name}`} onClick={() => setOpen(true)}>
+        <img src={url} alt={file.name} onError={() => setFailed(true)} />
+      </button>
+      {open && <PreviewDialog file={file} close={() => setOpen(false)}>
+        <img src={url} alt={file.name} />
+      </PreviewDialog>}
+    </>
+  )
+}
+
+export function AttachmentList({ chatId, turnId, files }: MessageLocation & { files: AttachmentInfo[] }) {
+  if (!files.length) return null
+  return (
+    <div className="attachment-strip sent-files">
+      {files.map((file, index) => file.mime.startsWith('image/')
+        ? <SentImage key={index} chatId={chatId} turnId={turnId} position={index} file={file} />
+        : <div className="file-chip" key={index} title={file.name}><FileLabel file={file} /></div>
+      )}
+    </div>
+  )
+}
+
+function PreviewDialog({ file, children, close }: { file: AttachmentInfo; children: ReactNode; close: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const current = dialog.current!
+    current.showModal()
+    return () => current.close()
+  }, [])
+  return (
+    <dialog className="attachment-preview" ref={dialog} aria-label="Attachment preview" onCancel={close}>
+      <header>
+        <FileLabel file={file} />
+        <button type="button" aria-label="Close preview" onClick={close}>×</button>
+      </header>
+      {children}
+    </dialog>
+  )
+}
+
+export function DraftFiles({ files, disabled, onRemove }: {
+  files: Attachment[]
+  disabled: boolean
+  onRemove: (index: number) => void
+}) {
+  const [preview, setPreview] = useState<Attachment | null>(null)
+  const text = preview && previewText(preview)
+  return (
+    <div className="attachment-strip draft-files">
+      {files.map((file, index) => (
+        <div className="file-chip" key={index}>
+          <button type="button" aria-label={`Preview ${file.name}`} title={file.name} onClick={() => setPreview(file)}>
+            {file.mime.startsWith('image/') && <ImagePreview file={file} />}
+            <FileLabel file={file} />
+          </button>
+          <button type="button" disabled={disabled} aria-label={`Remove ${file.name}`} onClick={() => onRemove(index)}>×</button>
+        </div>
+      ))}
+      {preview && <PreviewDialog file={preview} close={() => setPreview(null)}>
+        {preview.mime.startsWith('image/') ? <ImagePreview file={preview} /> :
+          text !== null ? <pre>{text}</pre> : <p>Content preview is unavailable for this file type.</p>}
+      </PreviewDialog>}
+    </div>
+  )
+}

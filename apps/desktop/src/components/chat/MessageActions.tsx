@@ -6,6 +6,7 @@ type MessageActionsProps = {
   text: string
   kind: 'question' | 'reply'
   timestamp?: string
+  hasFiles?: boolean
   onEdit?: () => void
   onRetry?: () => void
   onRegenerate?: () => void
@@ -25,7 +26,7 @@ function Action({ label, title = label, onClick, children, showLabel }: ActionPr
   )
 }
 
-export function MessageActions({ text, kind, timestamp, onEdit, onRetry, onRegenerate }: MessageActionsProps) {
+export function MessageActions({ text, kind, timestamp, hasFiles, onEdit, onRetry, onRegenerate }: MessageActionsProps) {
   const time = formatChatTime(timestamp)
   const [feedback, setFeedback] = useState('')
   useEffect(() => {
@@ -53,10 +54,12 @@ export function MessageActions({ text, kind, timestamp, onEdit, onRetry, onRegen
       {onEdit && <Action label="Edit message" onClick={onEdit}>
         <path d="m3 13 10-10a2.83 2.83 0 0 1 4 4L7 17l-5 1 1-5Zm9-9 4 4" />
       </Action>}
-      {onRetry && <Action label="Retry" onClick={onRetry} showLabel>
+      {onRetry && <Action label="Retry" onClick={onRetry} showLabel
+        title={hasFiles ? 'Retry and resend files to OpenAI' : 'Retry'}>
         <path d="M3 3v5h5M3 8a7.2 7.2 0 1 1 1 6" />
       </Action>}
-      {onRegenerate && <Action label="Regenerate reply" title="Regenerate reply in a new chat" onClick={onRegenerate}>
+      {onRegenerate && <Action label="Regenerate reply" onClick={onRegenerate}
+        title={hasFiles ? 'Regenerate in a new chat and resend files to OpenAI' : 'Regenerate reply in a new chat'}>
         <path d="M17 3v5h-5M3 17v-5h5M3 8a7.3 7.3 0 0 1 14-1M17 12a7.3 7.3 0 0 1-14 1" />
       </Action>}
       <span role="status">{feedback}</span>
