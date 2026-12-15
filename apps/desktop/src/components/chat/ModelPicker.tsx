@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import './ModelPicker.css'
 
 type ModelList = { models: string[]; reasoning_efforts: Record<string, string[]> }
@@ -14,6 +14,20 @@ const preference = 'openai.chatModel'
 const effortPreference = (model: string) => `openai.reasoningEffort.${model}`
 const effortLabels: Record<string, string> = {
   none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max',
+}
+const effortHints: Record<string, string> = {
+  none: 'Skip reasoning', low: 'Quick questions', medium: 'Everyday tasks',
+  high: 'Complex tasks', xhigh: 'Deeper analysis', max: 'Most demanding tasks',
+}
+
+function navigateOptions(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
+  const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('button[aria-pressed]'))
+  if (!options.length) return
+  event.preventDefault()
+  const index = options.findIndex(option => option === event.target)
+  const next = event.key === 'ArrowDown' ? index + 1 : Math.max(index, 0) - 1
+  options[(next + options.length) % options.length].focus()
 }
 
 export function useChatModel(active: boolean) {
@@ -113,15 +127,22 @@ type ModelPickerProps = {
 export function ModelPicker({ selection, model, onChoose, disabled }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState('')
   const { list, error, loading, loadModels } = selection
   const label = model ? modelName(model) : 'Select model'
+  const filter = query.trim().toLowerCase()
+  const matches = list?.models.filter(value => value.includes(filter) || modelName(value).toLowerCase().includes(filter))
+
+  function choose(value: string) {
+    onChoose(value)
+    setQuery('')
+    menu.current?.hidePopover()
+  }
 
   function option(value: string) {
     return (
-      <button key={value} type="button" aria-pressed={model === value} onClick={() => {
-        onChoose(value)
-        menu.current?.hidePopover()
-      }}>
+      <button key={value} type="button" aria-pressed={model === value} onClick={() => choose(value)}>
         <span>{modelName(value)}</span>
         {model === value && <span aria-hidden="true">✓</span>}
       </button>
@@ -134,17 +155,36 @@ export function ModelPicker({ selection, model, onChoose, disabled }: ModelPicke
         aria-label={model ? `Select model, current model ${label}` : label} title={label}>
         {label}
       </button>
-      <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Select model">
+      <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Select model"
+        onKeyDown={navigateOptions} onToggle={event => {
+          if (event.newState === 'open') search.current?.focus()
+          else setQuery('')
+        }}>
         <div className="model-menu-header">
-          <small>Select model</small>
+          <strong>Select model</strong>
           <button type="button" disabled={loading} onClick={() => void loadModels(true)}>
-            {error ? 'Retry' : 'Refresh'}
+            {loading ? 'Loading…' : error ? 'Retry' : 'Refresh'}
           </button>
+        </div>
+        <div className="model-search">
+          <span aria-hidden="true">{'\uE721'}</span>
+          <input ref={search} type="search" aria-label="Search models" placeholder="Search models"
+            value={query} onChange={event => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+              event.preventDefault()
+              if (matches?.length === 1) choose(matches[0])
+            }} />
+          {query && <button type="button" aria-label="Clear search" onClick={() => {
+            setQuery('')
+            search.current?.focus()
+          }}>×</button>}
         </div>
         {loading && !list && <p role="status" className="model-loading">Loading models…</p>}
         {error && <p role="alert">{error}</p>}
         {list && !list.models.length && <p role="status">No compatible models available.</p>}
-        {list?.models.map(option)}
+        {!!list?.models.length && !matches?.length && <p role="status">No matching models</p>}
+        {matches?.map(option)}
       </div>
     </div>
   )
@@ -167,14 +207,19 @@ export function IntelligencePicker({ choices, effort, onChoose, disabled }: Inte
         aria-label={`Intelligence level, ${label}`} title={`Intelligence level · ${label}`}>
         {label}
       </button>
-      <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Intelligence level">
-        <small>Intelligence level</small>
+      <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Intelligence level"
+        onKeyDown={navigateOptions} onToggle={event => {
+          if (event.newState === 'open') menu.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
+        }}>
+        <div className="model-menu-header"><strong>Intelligence level</strong></div>
         {choices.map(value => (
-          <button key={value} type="button" aria-pressed={effort === value} onClick={() => {
+          <button key={value} type="button" aria-pressed={effort === value} aria-description={effortHints[value]} onClick={() => {
             onChoose(value)
             menu.current?.hidePopover()
           }}>
-            <span>{effortLabels[value] ?? value}</span>
+            <span>{effortLabels[value] ?? value}
+              {effortHints[value] && <small aria-hidden="true">{effortHints[value]}</small>}
+            </span>
             {effort === value && <span aria-hidden="true">✓</span>}
           </button>
         ))}

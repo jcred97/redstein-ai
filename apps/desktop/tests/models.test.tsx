@@ -44,6 +44,51 @@ test('offers available models and locks both selectors during a reply', async ()
   expect(screen.queryByRole('note')).toBeNull()
 })
 
+test('model search filters display names without changing the selection and clears after picking', async () => {
+  const { user } = setupDesktop()
+  await user.click(await screen.findByRole('button', { name: 'Select model, current model GPT-6.2 Sol' }))
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  const search = menu.getByRole('searchbox', { name: 'Search models' })
+  await user.type(search, '6.2 aStRa')
+  expect(menu.getByRole('button', { name: 'GPT-6.2 Astra', pressed: false })).toBeInTheDocument()
+  expect(menu.queryByRole('button', { name: 'GPT-6.2 Sol' })).toBeNull()
+  expect(menu.queryByRole('button', { name: 'GPT-6 Luna' })).toBeNull()
+  expect(button('Select model, current model GPT-6.2 Sol')).toBeInTheDocument()
+
+  await user.click(menu.getByRole('button', { name: 'GPT-6.2 Astra' }))
+  await user.click(button('Select model, current model GPT-6.2 Astra'))
+  expect(menu.getByRole('searchbox', { name: 'Search models' })).toHaveValue('')
+  expect(menu.getByRole('button', { name: 'GPT-6.2 Astra', pressed: true })).toBeInTheDocument()
+  expect(menu.getByRole('button', { name: 'GPT-6 Luna' })).toBeInTheDocument()
+})
+
+test('keyboard model selection never submits the chat draft', async () => {
+  const { user, requests } = setupDesktop()
+  const draft = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(draft, 'Keep this draft')
+  await user.click(await screen.findByRole('button', { name: /current model GPT-6.2 Sol/ }))
+  await user.type(screen.getByRole('searchbox', { name: 'Search models' }), 'gpt-6.2{Enter}{ArrowDown}{ArrowDown}')
+  expect(button('GPT-6.2 Astra')).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(button(/current model GPT-6.2 Astra/)).toBeInTheDocument()
+  expect(draft).toHaveValue('Keep this draft')
+  expect(requests).toHaveLength(0)
+})
+
+test('clearing an unmatched model search restores the options and original selection', async () => {
+  const { user } = setupDesktop()
+  await user.click(await screen.findByRole('button', { name: 'Select model, current model GPT-6.2 Sol' }))
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  await user.type(menu.getByRole('searchbox', { name: 'Search models' }), 'missing')
+  expect(menu.getByText(/No matching models/)).toBeInTheDocument()
+  expect(menu.queryByRole('button', { name: /^GPT-/ })).toBeNull()
+  await user.click(menu.getByRole('button', { name: 'Clear search' }))
+  expect(menu.getByRole('searchbox', { name: 'Search models' })).toHaveValue('')
+  expect(menu.queryByText(/No matching models/)).toBeNull()
+  expect(menu.getAllByRole('button', { name: /^GPT-/ })).toHaveLength(3)
+  expect(menu.getByRole('button', { name: 'GPT-6.2 Sol', pressed: true })).toBeInTheDocument()
+})
+
 test('restores the last sent model and remembers effort separately for each model', async () => {
   const desktop = setupDesktop()
   const { user, requests, remount } = desktop

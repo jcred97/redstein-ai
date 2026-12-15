@@ -16,6 +16,12 @@ New and active chats share the same toolbar. Use the dropdowns on the left to ch
 
 Assistant replies display Markdown tables with a shaded header and bordered cells. Scroll a wide table sideways or focus it and use the arrow keys. Reopen a saved conversation to see the same formatting. Task lists show read-only checkboxes, and double tildes mark strikethrough text. Fenced code keeps its original punctuation.
 
+## Step 8.1.4 · Model and intelligence dropdowns
+
+Open the model menu and search by name or model ID. Search filters the loaded list locally. **Refresh** requests an updated list. Press **Enter** to choose a single match, or use the up and down arrows to focus an option and **Enter** to select it. The chat draft stays in place.
+
+Both menus mark the current selection with a checkmark. The intelligence menu shows the levels available for the selected model with a short description of each.
+
 The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project
