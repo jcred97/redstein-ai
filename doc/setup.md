@@ -31,7 +31,7 @@ npm.cmd run dev
 
 For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens **Ask Redstein**. Choose **Finance** in the main rail to explore the sample workspace.
 
-Electron checks `127.0.0.1:8000` and starts FastAPI from the root `.venv` if needed. To use backend auto-reload, start the [manual API command](#run-locally) before opening Electron. On Windows, closing the desktop app stops this project's API, including a verified instance started manually. Restart the API if you are still using the browser app.
+Electron checks `127.0.0.1:8000` and starts FastAPI from the root `.venv` if needed. To use backend auto-reload, start the [manual API command](#manual-api-startup) before opening Electron. On Windows, closing the desktop app stops this project's API, including a verified instance started manually. Restart the API if you are still using the browser app.
 
 Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing `main.cjs`, `preload.cjs` or modules under `ipc/`. Close the development window before testing the built preview.
 
@@ -52,18 +52,11 @@ Finance uses Philippine pesos and Manila dates. Try these checks with sample fil
 3. In **Recurring**, choose **Run due expenses** to post up to 500 entries per run. Repeat while the app reports that due expenses remain. In **Billing**, review SPayLater installments and mark bills paid or unpaid.
 4. In **Expenses**, choose **Import Expenses** to review CSV, TSV, XLSX or selectable-text PDF rows before saving. **Export Expenses** includes all pages matching the applied filters in CSV, XLSX or PDF. Import and export run locally.
 
-For an image of a single receipt, use [receipt scanning](#receipt-scanning). See the [Finance milestones](plan.md#step-7-milestones) and [verification results](architecture-review.md#step-720-verification) for coverage and preview limitations.
+See the [Finance guide](guides/finance.md) for group navigation, filters and file limits.
 
 ### Receipt scanning
 
-Open **Expenses → + New Expense**. Under **Receipt image**, choose or paste a PNG, JPEG or WebP image up to 8 MB and 16 megapixels.
-
-- **Local OCR (Tesseract)** reads the image automatically using bundled English data. This works offline and is the default without a connected key.
-- **OpenAI Vision** is the default with a connected key unless you chose local OCR. Select a **Receipt model** independently of chat. **Refresh models** updates the available choices. Only **Scan with OpenAI** sends a JPEG copy through FastAPI to OpenAI. The request excludes chat history and other Finance records.
-
-Choose **Use** for each suggestion you want, correct any errors, check the category and select **Save expense**. The app saves the reviewed fields without attaching the receipt. **Remove** clears the image and suggestions while keeping fields already applied. **Cancel** discards the draft.
-
-At widths of 1024 pixels or more, choosing **Pay Later → SPayLater** and scanning a receipt with results gives four columns for expense details, installments, the scanner and suggestions. Other methods omit the installment column. The results list scrolls independently when needed. Narrower windows stack panels.
+Choose [Local OCR or OpenAI Vision](guides/finance.md#receipt-scanning) in **New Expense**. Local OCR uses bundled Tesseract data. Only **Scan with OpenAI** sends the receipt to OpenAI and may incur charges.
 
 ### Configure OpenAI
 
@@ -84,15 +77,25 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 
 Select a model, enter a question and choose **Send**. The first message appears in **Recents** as a temporary title. After the first completed exchange, Redstein asks OpenAI for a title using a short excerpt of the question and reply. If that fails, the first message stays as the title.
 
+- Press **Enter** to send or **Shift+Enter** for a new line. If the model supports it, choose an **Intelligence level** before sending.
+- If a reply appears but fails to save, select **Retry saving reply** to save it without asking the question again.
 - Reopen a conversation in **Recents** or select **New chat** for an empty history. Restarting the app opens a fresh chat and keeps saved conversations.
 - Switch chats while a reply is in progress. A spinner marks busy chats. **Stop** ends the open chat's reply. Drafts stay with their chats while the app is open.
 - To delete a conversation permanently, hover over its title in **Recents**, open **More** (…), choose **Delete chat** and confirm. This removes the chat's messages and summaries from SQLite.
 
 FastAPI sends the active conversation to OpenAI within a 64,000-character budget that includes the question and per-message overhead. For longer chats, OpenAI summarizes earlier turns. Redstein keeps the original messages and reuses saved summaries. Ask Redstein can search the public web for current facts or research requests. Searches may incur extra charges. Source links open in the default browser and remain with the saved chat.
 
+## Manual API startup
+
+For backend development, start FastAPI in a separate terminal before opening Electron or the browser app. Skip this command if the API is already running.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir services\api --reload --host 127.0.0.1 --port 8000
+```
+
 ## Run locally
 
-For [browser chat and memory](web.md), install and start Ollama and download the default model for chat. Install the web dependencies once.
+For [browser chat and memory](guides/web.md), install and start Ollama and download the default model for chat. Install the web dependencies once.
 
 ```powershell
 ollama pull llama3.1
@@ -100,11 +103,7 @@ Set-Location apps\web
 npm.cmd ci
 ```
 
-In the first terminal, start FastAPI if it is not already running.
-
-```powershell
-.\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir services\api --reload --host 127.0.0.1 --port 8000
-```
+Run `npm.cmd ci` again when the web lockfile changes. [Start FastAPI](#manual-api-startup) if needed.
 
 In a second terminal, start Next.js and open [localhost:3000](http://localhost:3000).
 
@@ -116,6 +115,7 @@ npm.cmd run dev
 ## Local data
 
 - FastAPI creates `data/sqlite/redstein.db` on startup. It holds web conversations and memories, desktop chats and summaries, and the encrypted provider key when configured. Keep the database and root `.env` private and out of Git. Preserve the encryption key separately when backing up the database.
+- The desktop stores the last chat model used to send a message and the reasoning preference for each model in local storage.
 - Finance uses sample data. Expense and group changes, imported purchases, categories, payment providers, recurring schedules, paid status and budgets for new or copied groups last for the window session. Export any sample purchases you want to keep before closing the window.
 - Budget overrides for **Personal**, **Household** and **Travel**, the scanning method and the last successful OpenAI receipt model use local storage and can survive restarts.
 
