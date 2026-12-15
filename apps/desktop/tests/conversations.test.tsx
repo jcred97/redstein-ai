@@ -21,15 +21,22 @@ async function savedChat() {
   return desktop
 }
 
-test('the heading shows the conversation title after sending and resets on New chat', async () => {
+test('first send keeps the composer focused as the conversation opens and New chat resets the heading', async () => {
   const { user, finish } = setupDesktop()
   expect(screen.getByRole('heading', { name: 'Ask Redstein' })).toBeInTheDocument()
-  expect(composer()).toHaveAttribute('placeholder', 'What would you like to work on?')
+  const input = composer()
+  expect(input).toHaveAttribute('placeholder', 'What would you like to work on?')
   await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
-  await user.type(composer(), 'Travel plans{Enter}')
+  await user.type(input, 'Travel plans{Enter}')
   expect(await screen.findByRole('heading', { name: 'Travel plans' })).toBeInTheDocument()
-  expect(composer()).toHaveAttribute('placeholder', 'Message Redstein…')
+  expect(composer()).toBe(input)
+  expect(input).toHaveFocus()
+  expect(input).toHaveAttribute('placeholder', 'Message Redstein…')
   await act(async () => finish(0, 'Where would you like to go?'))
+  const reply = await screen.findByRole('article', { name: 'Redstein’s reply' })
+  await waitFor(() => expect(reply).toHaveTextContent(/^Where would you like to go\?$/))
+  expect(screen.getByText('R', { selector: '.title-bar .monogram' })).toBeVisible()
+  expect(screen.getByText('Redstein', { selector: '.title-bar .wordmark' })).toBeVisible()
   await user.click(newChat())
   expect(screen.getByRole('heading', { name: 'Ask Redstein' })).toBeInTheDocument()
   expect(composer()).toHaveAttribute('placeholder', 'What would you like to work on?')
@@ -198,7 +205,8 @@ test('reopening a saved chat restores its transcript and routes follow-ups to th
   const log = within(await screen.findByRole('log', { name: 'Conversation' }))
   expect(bridge.desktopChats.load).toHaveBeenCalledWith(id)
   expect(log.getByText('First question')).toBeInTheDocument()
-  expect(log.getByText('Saved answer')).toBeInTheDocument()
+  const reply = log.getByRole('article', { name: 'Redstein’s reply' })
+  expect(reply).toHaveTextContent(/^Saved answer$/)
   await user.type(composer(), 'Follow up{Enter}')
   await waitFor(() => expect(requests).toHaveLength(2))
   expect(requests[1].chatId).toBe(id)

@@ -40,9 +40,8 @@
   background: #64666d;
 }
 
-.transcript article,
-.transcript .thinking {
-  margin: 0 0 24px;
+.transcript article {
+  margin: 0 0 clamp(18px, 3cqw, 32px);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -58,7 +57,7 @@
 }
 
 .assistant-reply > p + p {
-  margin-block-start: 1.75em;
+  margin-block-start: 1em;
 }
 
 .assistant-reply :is(h1, h2, h3, h4, h5, h6) {
@@ -139,8 +138,9 @@
   max-width: 85%;
   box-sizing: border-box;
   margin-inline-start: auto;
-  padding: 8px 14px;
-  border-radius: 16px;
+  padding: 10px 16px;
+  border: 1px solid #ffffff0d;
+  border-radius: 20px;
   background: var(--surface);
 }
 
@@ -212,7 +212,10 @@
 .transcript .thinking {
   color: var(--muted);
   font-size: .875rem;
-  animation: thinking-pulse 1.4s ease-in-out infinite alternate;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .transcript .thinking { animation: thinking-pulse 1.4s ease-in-out infinite alternate; }
 }
 
 @keyframes thinking-pulse {

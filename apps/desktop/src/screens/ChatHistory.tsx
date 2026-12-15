@@ -12,7 +12,7 @@ type ChatHistoryProps = {
   disabled: boolean
 }
 
-function ChatActions({ chat, onDelete }: {
+export function ChatActions({ chat, onDelete }: {
   chat: ChatHistoryProps['chats'][number]
   onDelete: ChatHistoryProps['onDelete']
 }) {

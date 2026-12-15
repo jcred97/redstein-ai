@@ -37,9 +37,10 @@ export function ChatTranscript({
             {showChange && from && exchange.model && from !== exchange.model &&
               <ModelChangeNotice from={from} to={exchange.model} />}
             <article className="user-message" aria-label="Your message">{exchange.question}</article>
-            {pending === exchange.id && !exchange.reply
-              ? <p className="thinking">{statusLabels[replyStatus]}</p>
-              : exchange.reply && <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />}
+            {(hasReply || pending === exchange.id) && (
+              <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource}
+                status={hasReply ? undefined : statusLabels[replyStatus]} />
+            )}
           </div>
         )
       })}

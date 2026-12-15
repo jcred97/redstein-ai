@@ -20,7 +20,8 @@
   font-size: 14px;
 }
 
-.chat-history button {
+.chat-history button,
+.conversation-header button {
   display: block;
   width: 100%;
   padding: 8px 12px;
@@ -78,7 +79,8 @@
   text-align: center;
 }
 
-.chat-history button:hover:enabled {
+.chat-history button:hover:enabled,
+.conversation-header button:hover:enabled {
   background: #35363b;
 }
 
@@ -145,7 +147,8 @@
   margin-inline: 8px;
 }
 
-.chat-history .chat-more {
+.chat-history .chat-more,
+.conversation-header .chat-more {
   width: 28px;
   height: 28px;
   flex-shrink: 0;
@@ -168,7 +171,7 @@
 }
 
 .chat-history li:has(.chat-spinner) .chat-name,
-.chat-history li:is(:hover, :focus-within, :has(:popover-open)) .chat-name:enabled:not([aria-current]) {
+.chat-history li:is(:hover, :focus-within, :has(:popover-open)) .chat-name:enabled {
   padding-inline-end: 36px;
 }
 

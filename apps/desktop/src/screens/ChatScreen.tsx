@@ -3,7 +3,7 @@ import { ChatComposer } from '../components/chat/ChatComposer'
 import { ChatTranscript } from '../components/chat/ChatTranscript'
 import { useChatModel } from '../components/chat/ModelPicker'
 import { useChatSession, type Exchange, type SavedTurn } from '../hooks/useChatSession'
-import { ChatHistory } from './ChatHistory'
+import { ChatActions, ChatHistory } from './ChatHistory'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
 
@@ -163,20 +163,23 @@ export function ChatScreen({ active }: { active: boolean }) {
   const selected = recents.find(chat => chat.id === current.id)
   const chatToDelete = deleteId && chats.find(chat => chat.id === deleteId)
   const sessionIds = new Set([current.id, ...Object.keys(retained)])
+  function confirmDelete(id: string) {
+    navigation.current++
+    setDeleteId(id)
+  }
+
   return (
     <div className="chat-layout" hidden={!active}>
       {active && <ChatHistory chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting}
-        onNew={newChat} onOpen={openChat} onDelete={id => {
-          navigation.current++
-          setDeleteId(id)
-        }} />}
+        onNew={newChat} onOpen={openChat} onDelete={confirmDelete} />}
       {active && chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={deleting} error={deleteError}
         onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
       {Array.from(sessionIds, id => (
         <ChatSession key={id} chatId={id} active={active && id === current.id}
           selection={selection}
           initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
+          onDelete={selected?.id === id && !deleting && !protectedIds.has(id) ? confirmDelete : undefined}
           saveTurn={saveTurn} updateSession={updateSession} historyError={historyError} />
       ))}
     </div>
@@ -189,12 +192,13 @@ type ChatSessionProps = {
   active: boolean
   initialExchanges: Exchange[]
   title?: string
+  onDelete?: (id: string) => void
   historyError: string
   saveTurn: (turn: SavedTurn) => Promise<void>
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-function ChatSession({ chatId, active, initialExchanges, title: chatTitle, historyError, saveTurn, updateSession, selection }: ChatSessionProps) {
+function ChatSession({ chatId, active, initialExchanges, title: chatTitle, onDelete, historyError, saveTurn, updateSession, selection }: ChatSessionProps) {
   const [draftModel, setDraftModel] = useState<string | null>(null)
   const [draftEffort, setDraftEffort] = useState('')
   const choice = draftModel ?? selection.lastSent
@@ -238,12 +242,28 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, histo
     if (active && log && followLatest.current) log.scrollTop = log.scrollHeight
   }, [active, chatId, exchanges, pending])
 
-  if (!active) return null
   const isNewChat = exchanges.length === 0
+  const wasNew = useRef(false)
+  useLayoutEffect(() => {
+    if (active && wasNew.current && !isNewChat && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      input.current?.form?.animate([
+        { transform: 'translateY(-14px)', opacity: 0.6 },
+        { transform: 'translateY(0)', opacity: 1 },
+      ], { duration: 180, easing: 'ease-out' })
+    }
+    wasNew.current = active && isNewChat
+  }, [active, isNewChat])
+
+  if (!active) return null
   const title = isNewChat ? 'Ask Redstein' : chatTitle ?? exchanges[0].question
   return (
     <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
-      <h1 id="chat-title" title={isNewChat ? undefined : title}>{title}</h1>
+      {isNewChat ? <h1 id="chat-title">{title}</h1> : (
+        <header className="conversation-header">
+          <h1 id="chat-title" title={title}>{title}</h1>
+          {onDelete && !pending && !saving && <ChatActions chat={{ id: chatId, title }} onDelete={onDelete} />}
+        </header>
+      )}
       <ChatTranscript
         ref={transcript}
         exchanges={exchanges}

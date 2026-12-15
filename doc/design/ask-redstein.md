@@ -22,6 +22,14 @@ Open the model menu and search by name or model ID. Search filters the loaded li
 
 Both menus mark the current selection with a checkmark. The intelligence menu shows the levels available for the selected model with a short description of each.
 
+## Step 8.1.5 · Active conversations
+
+Send a first message with **Enter**. The composer keeps keyboard focus as it moves below the conversation. A brief animation plays on the first send. Reopening a saved chat or enabling reduced motion skips the animation.
+
+Your messages appear on the right. Assistant replies stream on the left without a badge or name above them. The Redstein logo and name stay in the title bar.
+
+For a saved chat, use the menu beside the title to open the delete confirmation. In narrow windows, use the same menu in **Recents**.
+
 The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project
