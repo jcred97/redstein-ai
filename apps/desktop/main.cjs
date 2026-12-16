@@ -39,9 +39,9 @@ function openDesktop() {
   window.webContents.on('will-navigate', event => event.preventDefault())
   window.webContents.on('will-prevent-unload', event => {
     const choice = dialog.showMessageBoxSync(window, {
-      type: 'warning', buttons: ['Keep editing', 'Discard changes'], defaultId: 0, cancelId: 0,
-      message: 'Leave Canvas with unsaved changes?',
-      detail: 'Save your documents before leaving to keep your edits.'
+      type: 'warning', buttons: ['Stay in Redstein', 'Discard and close'], defaultId: 0, cancelId: 0,
+      message: 'You have unsaved changes.',
+      detail: 'Closing now may lose a chat reply or Canvas edits. Stay to finish saving.'
     })
     if (choice === 1) event.preventDefault()
   })

@@ -40,12 +40,25 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   const incoming = useRef<IncomingReply | null>(null)
   const retryTurn = useRef<Exchange | null>(null)
   const checkpoint = useRef<Promise<void> | null>(null)
+  const hasUnsavedReply = useRef(false)
+
+  useEffect(() => {
+    function guard(event: BeforeUnloadEvent) {
+      if (!hasUnsavedReply.current) return
+      event.preventDefault()
+      event.returnValue = true
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [])
 
   async function saveReply(turn: SavedTurn) {
+    hasUnsavedReply.current = true
     setHistoryBusy(true)
     try {
       await checkpoint.current
       const { replyAt } = await saveTurn(turn)
+      hasUnsavedReply.current = false
       if (replyAt) setExchanges(previous => previous.map(item =>
         item.id === turn.id ? { ...item, replyAt } : item
       ))

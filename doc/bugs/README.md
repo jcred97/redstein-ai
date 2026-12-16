@@ -18,12 +18,6 @@ These reports came from code review. Each check describes what would confirm a d
 
 **Next check** — At 390 × 844 and 768 × 1024, try reaching the Memory fields, Save Memory and the last saved item with scrolling and keyboard navigation. Record any unreachable control and compare with a wide window.
 
-### BUG-005
-
-**Closing the desktop during a pending save may lose a completed reply.** [BUG-001](#bug-001) covers closing after the save succeeds, while the animation is still playing.
-
-**Next check** — Use a disposable test database and delay the final write. Close the desktop before the write completes, reopen the chat and compare the saved reply with the full response. Record whether the window warned the user or waited for the write.
-
 ## Fixed
 
 ### BUG-001
@@ -37,6 +31,14 @@ These reports came from code review. Each check describes what would confirm a d
 **A failed browser memory save cleared both fields.** Returning HTTP 500 from `POST /api/memory` reproduced the loss of the title and content.
 
 [Fix 61701fc](https://github.com/jcred97/redstein-ai/commit/61701fc8a1ff06e3b043dae5c0a2192742287452) clears the fields only after validating the saved row. One-time simulations checked HTTP errors, network failure and malformed responses. To recheck, submit a sample draft against a mocked failure, confirm both fields survive, then retry successfully and verify the row appears once.
+
+### BUG-005
+
+**Closing the desktop during a pending save lost the end of a completed reply.** Electron displayed `Part two` but closed without warning and left only `Part` in SQLite. This happened when we delayed either the partial save acknowledgement or the final request by four seconds.
+
+The [chat session](../../apps/desktop/src/hooks/useChatSession.ts) now guards closing before it waits for the partial save. The [desktop warning](../../apps/desktop/main.cjs) defaults to **Stay in Redstein**. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover pending saves, failure and retry, and closing during animation after a successful save.
+
+We repeated both delays with disposable databases and automated dialog choices. **Stay in Redstein** kept the window open. Closing again after the save preserved `Part two` in both databases. Closing after a normal save showed no warning. **Discard and close** during the delayed final request left only `Part`, as expected.
 
 ## Maintaining this register
 

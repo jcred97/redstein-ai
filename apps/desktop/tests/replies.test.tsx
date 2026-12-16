@@ -3,6 +3,12 @@ import { expect, test, vi } from 'vitest'
 import { AssistantReply } from '../src/components/chat/AssistantReply'
 import { setupDesktop } from './desktop'
 
+function closeBlocked() {
+  const event = new Event('beforeunload', { cancelable: true })
+  window.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
 async function startReply() {
   const desktop = setupDesktop()
   await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
@@ -159,6 +165,7 @@ test('reopening mid-animation restores the entire reply without later partial sa
     await act(async () => { vi.advanceTimersByTime(1800) })
     expect(screen.getByLabelText('Redstein’s reply').textContent).toBe(reply.slice(0, 300))
     expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+    expect(closeBlocked()).toBe(false)
 
     remount()
     await user.click(await screen.findByRole('button', { name: 'Check my plan' }))
@@ -168,7 +175,7 @@ test('reopening mid-animation restores the entire reply without later partial sa
   }
 })
 
-test('skipping during a slow save reveals the full reply and preserves retry on failure', async () => {
+test('skipping reveals the full reply and closing stays guarded until a failed save is retried successfully', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   try {
     const { bridge, finish, user, chats, requests } = await startReply()
@@ -181,14 +188,18 @@ test('skipping during a slow save reveals the full reply and preserves retry on 
     })
     const reply = 'The entire answer'
     await act(async () => finish(0, reply))
+    expect(closeBlocked()).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Skip animation' }))
     expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(reply)
     expect(bridge.stopRedstein).not.toHaveBeenCalled()
     expect(save).toHaveBeenCalledTimes(2)
+    expect(closeBlocked()).toBe(true)
 
     await act(async () => release())
+    expect(closeBlocked()).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Retry saving reply' }))
     expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe(reply)
+    expect(closeBlocked()).toBe(false)
     expect(save).toHaveBeenCalledTimes(3)
     expect(requests).toHaveLength(1)
   } finally {
@@ -196,7 +207,7 @@ test('skipping during a slow save reveals the full reply and preserves retry on 
   }
 })
 
-test('the final reply waits for an outstanding partial save', async () => {
+test('closing is guarded while the final reply waits for an outstanding partial save', async () => {
   const { bridge, emit, finish, requests, chats } = await startReply()
   const save = bridge.desktopChats.save
   let release!: () => void
@@ -211,9 +222,11 @@ test('the final reply waits for an outstanding partial save', async () => {
   await act(async () => finish(0, 'Part two'))
   await screen.findByText('Part two')
   expect(save).toHaveBeenCalledTimes(2)
+  expect(closeBlocked()).toBe(true)
   await act(async () => release())
   expect(save).toHaveBeenCalledTimes(3)
   expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('Part two')
+  expect(closeBlocked()).toBe(false)
 })
 
 test('Stop keeps the visible partial answer and ignores late chunks', async () => {
