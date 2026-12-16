@@ -18,23 +18,42 @@ export async function sendChatMessage(
   return data.reply ?? "No reply received.";
 }
 
-export async function listMemories(): Promise<Memory[]> {
-  const response = await fetch(`${API_BASE_URL}/api/memory`);
-  return response.json();
+function isMemory(value: unknown): value is Memory {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Partial<Memory>;
+  return Number.isInteger(row.id) && typeof row.title === "string" &&
+    typeof row.content === "string" && typeof row.created_at === "string";
 }
 
-export async function createMemory(title: string, content: string): Promise<void> {
-  await fetch(`${API_BASE_URL}/api/memory`, {
+export async function listMemories(): Promise<Memory[]> {
+  const response = await fetch(`${API_BASE_URL}/api/memory`);
+  if (!response.ok) throw new Error("Could not load memories.");
+  const rows: unknown = await response.json();
+  if (!Array.isArray(rows) || !rows.every(isMemory)) {
+    throw new Error("Invalid memory list.");
+  }
+  return rows;
+}
+
+export async function createMemory(title: string, content: string): Promise<Memory> {
+  const response = await fetch(`${API_BASE_URL}/api/memory`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ title, content }),
   });
+  if (!response.ok) throw new Error("Could not save memory.");
+  const saved: unknown = await response.json();
+  if (!isMemory(saved)) throw new Error("Invalid saved memory.");
+  return saved;
 }
 
 export async function deleteMemory(id: number): Promise<void> {
-  await fetch(`${API_BASE_URL}/api/memory/${id}`, {
+  const response = await fetch(`${API_BASE_URL}/api/memory/${id}`, {
     method: "DELETE",
   });
+  if (!response.ok || (await response.json())?.ok !== true) {
+    throw new Error("Could not confirm deletion.");
+  }
 }
