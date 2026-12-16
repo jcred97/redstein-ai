@@ -53,6 +53,7 @@ test('stores files with the initial question and keeps bytes out of checkpoints 
   finish(0, 'OK')
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
   expect(screen.getByText('local.txt')).toBeVisible()
+  await screen.findByRole('button', { name: 'Send message' })
   await user.type(composer(), 'Next{Enter}')
   await waitFor(() => expect(requests).toHaveLength(2))
   expect(save.mock.calls.slice(1).every(call => call[5] === undefined)).toBe(true)

@@ -20,6 +20,7 @@ type ChatComposerProps = {
   inputRef: Ref<HTMLTextAreaElement>
   question: string
   pending: boolean
+  canSkipAnimation: boolean
   historyBusy: boolean
   error: string
   selection: ReturnType<typeof useChatModel>
@@ -37,7 +38,7 @@ type ChatComposerProps = {
 export function ChatComposer({
   project, selectors, canvasOpen, onCanvas,
   attachments, onAttachmentsChange, keepOriginalFiles,
-  placeholder, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
+  placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
@@ -72,6 +73,7 @@ export function ChatComposer({
   const efforts = selection.list?.reasoning_efforts[model] ?? []
   const label = `Message ${assistantName}`
   const sendLabel = onCancelEdit ? 'Send in new chat' : 'Send message'
+  const stopLabel = canSkipAnimation ? 'Skip animation' : 'Stop response'
   const fileNotice = attachments.length
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
@@ -165,7 +167,7 @@ export function ChatComposer({
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending} onChoose={onEffortChange} />
         )}
         {pending ? (
-          <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={onStop}>
+          <button type="button" aria-label={stopLabel} title={stopLabel} disabled={historyBusy && !canSkipAnimation} onClick={onStop}>
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (

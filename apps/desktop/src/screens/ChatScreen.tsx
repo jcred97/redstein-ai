@@ -444,7 +444,7 @@ function ChatSession({ chatId, project, selectors, active, initialExchanges, tit
 
   const {
     question, changeQuestion, exchanges, pending, historyBusy, error,
-    send, stop, retrySave,
+    send, stop, retrySave, canSkipAnimation,
   } = useChatSession({ chatId, initialExchanges, saveTurn })
   const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
@@ -577,6 +577,7 @@ function ChatSession({ chatId, project, selectors, active, initialExchanges, tit
         inputRef={input}
         question={edit?.text ?? question}
         pending={!!pending}
+        canSkipAnimation={canSkipAnimation}
         historyBusy={historyBusy || branching}
         error={branchError || (edit ? '' : error) || historyError}
         selection={selection}

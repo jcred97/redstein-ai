@@ -113,7 +113,7 @@ test('a delayed automatic title cannot overwrite a manual rename', async () => {
   await waitFor(() => expect(bridge.desktopChats.generateTitle).toHaveBeenCalled())
   bridge.desktopChats.update.mockResolvedValueOnce({ id: requests[0].chatId, title: 'My title' })
   const header = within(screen.getByRole('main'))
-  await user.click(header.getByRole('button', { name: 'More options for Hello' }))
+  await user.click(await header.findByRole('button', { name: 'More options for Hello' }))
   await user.click(header.getByRole('button', { name: 'Rename' }))
   const title = screen.getByRole('textbox', { name: 'Chat title' })
   await user.clear(title)

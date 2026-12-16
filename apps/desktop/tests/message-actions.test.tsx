@@ -43,7 +43,8 @@ test('a new chat uses saved timestamps for messages and the Recents tooltip', as
   expect(screen.getByRole('group', { name: 'Message actions' }).querySelector('time')).toHaveAttribute('datetime', questionAt)
   await act(async () => finish(0, 'Yes'))
   await waitFor(() => expect(button('Walk').title).toContain(localTime.format(new Date(replyAt))))
-  expect(screen.getByRole('group', { name: 'Reply actions' }).querySelector('time')).toHaveAttribute('datetime', replyAt)
+  const actions = await screen.findByRole('group', { name: 'Reply actions' })
+  expect(actions.querySelector('time')).toHaveAttribute('datetime', replyAt)
 })
 
 test('copy preserves question text and raw reply Markdown, and reports clipboard failures', async () => {

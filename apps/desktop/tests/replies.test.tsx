@@ -133,18 +133,67 @@ test('retry reuses the unanswered turn while an intentional repeat creates anoth
 })
 
 test('streamed text appears before completion and the final reply is saved once per turn', async () => {
-  const { emit, finish, requests, chats } = await startReply()
+  const { emit, finish, requests, chats, bridge } = await startReply()
   act(() => emit(0, 'First'))
   await screen.findByText('First')
   expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'true')
   act(() => emit(0, ' part'))
   await screen.findByText('First part')
+  bridge.desktopChats.save.mockClear()
   await act(async () => finish(0, 'First part and last'))
   await waitFor(() => expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false'))
+  expect(bridge.desktopChats.save).toHaveBeenCalledTimes(1)
   expect(screen.getByText('First part and last')).toBeVisible()
   expect(chats.get(requests[0].chatId)?.exchanges).toEqual([
     expect.objectContaining({ id: requests[0].id, reply: 'First part and last' }),
   ])
+})
+
+test('reopening mid-animation restores the entire reply without later partial saves', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  try {
+    const { bridge, finish, remount, user } = await startReply()
+    const reply = 'A'.repeat(1000)
+    await act(async () => finish(0, reply))
+    expect(bridge.desktopChats.save.mock.calls[1][3]).toBe(reply)
+    await act(async () => { vi.advanceTimersByTime(1800) })
+    expect(screen.getByLabelText('Redstein’s reply').textContent).toBe(reply.slice(0, 300))
+    expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+
+    remount()
+    await user.click(await screen.findByRole('button', { name: 'Check my plan' }))
+    expect(await screen.findByLabelText('Redstein’s reply')).toHaveTextContent(reply)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('skipping during a slow save reveals the full reply and preserves retry on failure', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  try {
+    const { bridge, finish, user, chats, requests } = await startReply()
+    const save = bridge.desktopChats.save
+    let release!: () => void
+    const delay = new Promise<void>(resolve => { release = resolve })
+    save.mockImplementationOnce(async () => {
+      await delay
+      return { error: 'Save failed' }
+    })
+    const reply = 'The entire answer'
+    await act(async () => finish(0, reply))
+    await user.click(screen.getByRole('button', { name: 'Skip animation' }))
+    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(reply)
+    expect(bridge.stopRedstein).not.toHaveBeenCalled()
+    expect(save).toHaveBeenCalledTimes(2)
+
+    await act(async () => release())
+    await user.click(screen.getByRole('button', { name: 'Retry saving reply' }))
+    expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe(reply)
+    expect(save).toHaveBeenCalledTimes(3)
+    expect(requests).toHaveLength(1)
+  } finally {
+    vi.useRealTimers()
+  }
 })
 
 test('the final reply waits for an outstanding partial save', async () => {

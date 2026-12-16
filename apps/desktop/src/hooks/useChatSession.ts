@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Attachment, AttachmentInfo } from '../components/chat/attachmentFiles'
 import { motionEnabled } from './useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../chatMotion'
@@ -41,7 +41,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   const retryTurn = useRef<Exchange | null>(null)
   const checkpoint = useRef<Promise<void> | null>(null)
 
-  async function saveVisibleReply(turn: SavedTurn) {
+  async function saveReply(turn: SavedTurn) {
     setHistoryBusy(true)
     try {
       await checkpoint.current
@@ -58,7 +58,11 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     }
   }
 
-  const saveCompletedReply = useEffectEvent(saveVisibleReply)
+  function showReply(id: string, text: string) {
+    setExchanges(previous => previous.map(exchange =>
+      exchange.id === id ? { ...exchange, reply: text } : exchange
+    ))
+  }
 
   function updateActivity(id: string, stage: ActivityEvent['stage'] | null) {
     const at = Date.now()
@@ -90,16 +94,12 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       const next = reply.text.codePointAt(reply.shown)
       if (next !== undefined) {
         reply.shown = motionEnabled() ? reply.shown + String.fromCodePoint(next).length : reply.text.length
-        const visible = reply.text.slice(0, reply.shown)
-        setExchanges(previous => previous.map(exchange =>
-          exchange.id === pending ? { ...exchange, reply: visible } : exchange
-        ))
+        showReply(pending, reply.text.slice(0, reply.shown))
       }
       if (reply.complete && reply.shown >= reply.text.length) {
         incoming.current = null
         setPending('')
-        void saveCompletedReply({ ...visibleTurn(reply), completed: true })
-      } else if (reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
+      } else if (!reply.complete && reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
         const length = reply.shown
         nextCheckpoint = Date.now() + CHECKPOINT_INTERVAL_MS
         checkpoint.current = window.desktopChats.save(reply.chatId, reply.id, reply.question, reply.text.slice(0, length), reply.model)
@@ -162,6 +162,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       reply.text = result.reply
       reply.complete = true
       updateActivity(requestId, 'received')
+      void saveReply({ chatId, id: requestId, question: submitted, model, reply: result.reply, completed: true })
     } catch (failure) {
       if (incoming.current !== reply) return
       updateActivity(requestId, null)
@@ -172,24 +173,28 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
         if (!preserveDraft) setQuestion(submitted)
       }
       setError(failure instanceof Error ? failure.message : 'Could not send the question. Try again.')
-      if (reply.shown) await saveVisibleReply(visibleTurn(reply))
+      if (reply.shown) await saveReply(visibleTurn(reply))
     }
   }
 
   async function stop() {
     const reply = incoming.current
-    if (!reply || historyBusy) return
-    updateActivity(reply.id, null)
+    if (!reply || (historyBusy && !reply.complete)) return
     incoming.current = null
     setPending('')
+    if (reply.complete) {
+      showReply(reply.id, reply.text)
+      return
+    }
+    updateActivity(reply.id, null)
     setHistoryBusy(true)
     try {
-      if (!reply.complete) await window.stopRedstein(reply.id)
+      await window.stopRedstein(reply.id)
     } catch {
       setError('The cancellation could not be confirmed.')
     } finally {
       if (reply.shown) {
-        await saveVisibleReply(visibleTurn(reply))
+        await saveReply(visibleTurn(reply))
       } else {
         setHistoryBusy(false)
       }
@@ -204,11 +209,12 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   function retrySave() {
     if (!unsavedTurn || historyBusy) return
     setError('')
-    void saveVisibleReply(unsavedTurn)
+    void saveReply(unsavedTurn)
   }
 
   return {
     question, changeQuestion, exchanges, pending, historyBusy, error,
+    canSkipAnimation: !!pending && exchanges.at(-1)?.activity?.at(-1)?.stage === 'received',
     send, stop, retrySave: unsavedTurn ? retrySave : undefined,
   }
 }
