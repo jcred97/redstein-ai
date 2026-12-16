@@ -25,7 +25,7 @@ function openDesktop() {
   void startLocalApi()
   nativeTheme.themeSource = 'dark'
   const window = new BrowserWindow({
-    title: 'Redstein Desk',
+    title: 'Redstein',
     width: 1100,
     height: 760,
     ...(process.platform === 'win32' && {
