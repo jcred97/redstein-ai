@@ -1,0 +1,67 @@
+.composer-selectors {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.composer-selectors label {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  max-width: 15rem;
+  color: var(--muted);
+}
+
+.composer-selectors label:first-child { flex-shrink: 0; }
+
+.composer-selectors select {
+  appearance: none;
+  field-sizing: content;
+  min-width: 0;
+  padding: 5px 25px 5px 31px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: inherit;
+  font: 500 13px/18px "Segoe UI", sans-serif;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.composer-selectors option { background: var(--surface); color: #f4f2f2; }
+.composer-selectors label:has(select:enabled:is(:hover, :focus-visible)) { color: white; }
+.composer-selectors select:enabled:is(:hover, :focus-visible) { background: var(--surface); }
+.composer-selectors select:focus-visible { outline: 2px solid var(--focus); }
+.composer-selectors label:has(:disabled) { opacity: .55; }
+.composer-selectors select:disabled { cursor: default; }
+
+.composer-selectors svg,
+.composer-selectors label::after {
+  position: absolute;
+  top: 50%;
+  pointer-events: none;
+}
+
+.composer-selectors svg {
+  left: 8px;
+  transform: translateY(-50%);
+}
+
+.composer-selectors label::after {
+  content: "";
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-70%) rotate(45deg);
+}
+
+@container (width <= 400px) {
+  .composer-selectors select { padding-inline: 25px 19px; }
+  .composer-selectors svg { left: 4px; }
+  .composer-selectors label::after { right: 6px; }
+}

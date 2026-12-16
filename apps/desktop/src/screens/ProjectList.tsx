@@ -18,7 +18,7 @@ export type ProjectListProps = {
 
 type ProjectAction = { kind: 'create' } | { kind: 'rename' | 'delete'; project: Project }
 
-function ProjectDialog({ action, close, confirm }: {
+export function ProjectDialog({ action, close, confirm }: {
   action: ProjectAction
   close: () => void
   confirm: (name: string) => Promise<void>

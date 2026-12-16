@@ -3,10 +3,12 @@ import { acceptedFiles, addFiles } from './attachmentFiles'
 import { DraftFiles, type Attachment } from './Attachments'
 import { IntelligencePicker, ModelPicker, type useChatModel } from './ModelPicker'
 import { ProjectContextBar } from '../../screens/ProjectContextBar'
+import { ComposerSelectors, type ComposerSelectorsProps } from '../../screens/ComposerSelectors'
 import type { Project } from '../../screens/ProjectList'
 import './ChatComposer.css'
 
 type ChatComposerProps = {
+  selectors: ComposerSelectorsProps
   project?: Project
   attachments: Attachment[]
   onAttachmentsChange: (files: Attachment[]) => void
@@ -31,7 +33,7 @@ type ChatComposerProps = {
 }
 
 export function ChatComposer({
-  project,
+  project, selectors,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
@@ -176,17 +178,19 @@ export function ChatComposer({
     </form>
   )
 
-  if (!project) return form
   return (
     <div className="composer-area">
       {form}
-      <ProjectContextBar key={project.id} project={project} disabled={blocked || reading}
-        attachments={attachments} onAdd={(instructions, files) => {
-          setFileError('')
-          onAttachmentsChange(files)
-          if (instructions) onQuestionChange(question.trim() ? `${question.trimEnd()}\n\n${instructions}` : instructions)
-          requestAnimationFrame(() => picker.current?.form?.querySelector('textarea')?.focus())
-        }} />
+      <div className="composer-tools">
+        <ComposerSelectors {...selectors} disabled={selectors.disabled || blocked || reading || editing} />
+        {project && <ProjectContextBar key={project.id} project={project} disabled={blocked || reading || selectors.disabled}
+          attachments={attachments} onAdd={(instructions, files) => {
+            setFileError('')
+            onAttachmentsChange(files)
+            if (instructions) onQuestionChange(question.trim() ? `${question.trimEnd()}\n\n${instructions}` : instructions)
+            requestAnimationFrame(() => picker.current?.form?.querySelector('textarea')?.focus())
+          }} />}
+      </div>
     </div>
   )
 }

@@ -30,7 +30,7 @@ export function App() {
       <NavigationRail screen={screen} onNavigate={setScreen} />
       <div className={sidebarOpen ? 'workspace' : 'workspace sidebar-collapsed'}>
         {screen === 'desk' && <main><h1>My desk</h1></main>}
-        <ChatScreen active={screen === 'chat'} />
+        <ChatScreen active={screen === 'chat'} onWorkspaceChange={setScreen} />
         {screen === 'finance' && <FinanceScreen />}
         {screen === 'settings' && <ProviderSettings motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled} />}
       </div>

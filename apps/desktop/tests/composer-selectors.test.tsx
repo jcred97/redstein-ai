@@ -1,0 +1,104 @@
+import { screen, waitFor } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import { setupDesktop } from './desktop'
+
+const button = (name: string) => screen.getByRole('button', { name })
+const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+const project = () => screen.getByRole('combobox', { name: 'Project' })
+const workspace = () => screen.getByRole('combobox', { name: 'Workspace' })
+
+async function setupSelectors() {
+  const desktop = setupDesktop()
+  desktop.projects.set('trip', 'Travel')
+  desktop.projects.set('work', 'Work')
+  desktop.chats.set('plans', {
+    id: 'plans', title: 'Itinerary', projectId: 'trip',
+    exchanges: [{ id: 'first', question: 'Destination?', reply: 'Cebu', model: 'gpt-6.2-sol' }],
+  })
+  desktop.remount()
+  await screen.findByRole('button', { name: 'Travel' })
+  await screen.findByRole('button', { name: 'Itinerary' })
+  return { ...desktop, api: desktop.bridge.desktopChats }
+}
+
+test('the workspace selector opens Finance and preserves the project draft on return', async () => {
+  const { user, api, requests } = await setupSelectors()
+  await user.click(button('Travel'))
+  await user.type(composer(), 'Find a flight')
+  expect(workspace()).toHaveValue('chat')
+  await user.selectOptions(workspace(), 'finance')
+  expect(button('Finance')).toHaveAttribute('aria-current', 'page')
+  await user.click(button('Ask Redstein'))
+  expect(project()).toHaveValue('trip')
+  expect(composer()).toHaveValue('Find a flight')
+  expect(api.save).not.toHaveBeenCalled()
+  expect(requests).toHaveLength(0)
+})
+
+test('choosing a project keeps the current text and files alongside the destination draft', async () => {
+  const { user, api, requests, finish } = await setupSelectors()
+  await user.click(button('Travel'))
+  await user.type(composer(), 'Existing draft')
+  await user.click(button('Work'))
+  await user.type(composer(), 'Flight options')
+  await user.upload(screen.getByLabelText('Choose attachments'), new File(['Cebu'], 'plan.txt'))
+  await screen.findByText('plan.txt')
+  await user.selectOptions(project(), 'trip')
+  expect(project()).toHaveValue('trip')
+  expect(composer()).toHaveValue('Flight options')
+  expect(button('Remove plan.txt')).toBeVisible()
+  expect(api.update).not.toHaveBeenCalled()
+  expect(api.save).not.toHaveBeenCalled()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(api.save.mock.calls[0][6]).toBe('trip')
+  expect(api.save.mock.calls[0][5]?.[0].name).toBe('plan.txt')
+  expect(project()).toBeDisabled()
+  finish(0, 'Done')
+  await waitFor(() => expect(project()).toBeEnabled())
+  await user.click(button('New chat'))
+  expect(composer()).toHaveValue('Existing draft')
+})
+
+test('creating a project from the composer assigns the existing draft without sending it', async () => {
+  const { user, projects, requests } = setupDesktop()
+  await user.type(composer(), 'Review plans')
+  await user.selectOptions(project(), 'new')
+  await user.type(screen.getByRole('textbox', { name: 'Project name' }), 'Remodel')
+  await user.click(button('Create project'))
+  expect(project()).toHaveDisplayValue('Remodel')
+  expect(projects.size).toBe(1)
+  expect(composer()).toHaveValue('Review plans')
+  expect(requests).toHaveLength(0)
+})
+
+test('moving a saved chat updates its project and context without sending or changing the draft', async () => {
+  const { user, api, requests } = await setupSelectors()
+  await user.click(button('Itinerary'))
+  await screen.findByText('Cebu')
+  expect(project()).toHaveValue('trip')
+  await user.type(composer(), 'Follow up')
+  await user.selectOptions(project(), 'work')
+  expect(api.update).toHaveBeenCalledWith('plans', { projectId: 'work' })
+  await waitFor(() => expect(api.projectContext).toHaveBeenCalledWith('work'))
+  expect(project()).toHaveValue('work')
+  expect(composer()).toHaveValue('Follow up')
+  await user.selectOptions(project(), '')
+  expect(api.update).toHaveBeenCalledWith('plans', { projectId: null })
+  expect(project()).toHaveValue('')
+  expect(screen.queryByRole('button', { name: 'Project context' })).toBeNull()
+  expect(screen.getByText('Cebu')).toBeVisible()
+  expect(api.save).not.toHaveBeenCalled()
+  expect(requests).toHaveLength(0)
+})
+
+test('a failed move keeps the original project and leaves the destination context unopened', async () => {
+  const { user, api } = await setupSelectors()
+  await user.click(button('Itinerary'))
+  await screen.findByText('Cebu')
+  api.update.mockResolvedValueOnce({ error: 'Could not move this chat.' })
+  await user.selectOptions(project(), 'work')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not move this chat.')
+  expect(project()).toHaveValue('trip')
+  expect(api.projectContext).not.toHaveBeenCalledWith('work')
+})

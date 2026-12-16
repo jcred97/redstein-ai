@@ -90,11 +90,19 @@ Select the **+** beside the instructions or file count to choose items for one d
 
 Sending uses the usual OpenAI chat and web search settings. Instructions become part of the conversation history. Editing the library, moving a chat or deleting a project leaves copies already in drafts and messages intact. Deleting a project removes its local instructions and project files.
 
+## Step 8.1.12 · Workspace and project selectors
+
+Below the composer, open **Ask Redstein** to switch to **Finance**. Return through the **Ask Redstein** icon on the navigation rail. Your chat, draft text and attachments stay in place during the session. Switching screens does not send a message or give the assistant access to Finance records.
+
+The folder selector shows **No project** or the current project name. Select an existing project or **+ New project…** to keep the current draft and choose where the first message will be saved. The sidebar still lets you browse projects and resume other drafts.
+
+In a saved conversation, the folder selector moves the entire chat immediately. Choose **No project** to remove its assignment. The available project context changes with the folder. Review any text and attachments already copied into the draft before sending. These selectors also work with the sidebar collapsed.
+
 Pages, tasks and delegation below are proposals.
 
 ## Working on a project
 
-A workspace groups related records and permissions, such as Finance. A project groups work toward a goal, such as planning a trip. A project could hold threads, files, instructions, pages and tasks. Selecting a project would show its name below the composer.
+A workspace groups related records and permissions, such as Finance. A project groups work toward a goal, such as planning a trip. Pages and tasks could join the conversations, files and instructions already available in projects.
 
 For example, attach a trip itinerary, ask Redstein for a budget and open the resulting page beside the conversation. Edit the estimate, review the changes and save it locally. Reopen the project later to continue from the same page. Add file, canvas and task controls as each capability becomes available.
 

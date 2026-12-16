@@ -3,9 +3,12 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px;
-  width: var(--chat-column-width);
   max-width: 100%;
-  margin: 6px auto 0;
+  margin-inline-start: auto;
+}
+
+@container (width <= 740px) {
+  .project-context-bar { margin-inline-start: 0; }
 }
 
 .project-context-bar > button {

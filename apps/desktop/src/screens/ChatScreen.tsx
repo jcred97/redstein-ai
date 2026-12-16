@@ -8,7 +8,8 @@ import { motionEnabled } from '../hooks/useMotionPreference'
 import { playComposerTransition } from '../chatMotion'
 import { ChatHistory, type ChatChanges, type ChatSummary } from './ChatHistory'
 import { ChatActions } from './ChatActions'
-import type { Project } from './ProjectList'
+import { ProjectDialog, type Project } from './ProjectList'
+import type { ComposerSelectorsProps } from './ComposerSelectors'
 import type { ProjectContextBridge } from './projectContext'
 import { RenameChatDialog } from './RenameChatDialog'
 import { DeleteChatDialog } from './DeleteChatDialog'
@@ -48,7 +49,10 @@ type SessionStatus = {
   draftTitle?: string
 }
 
-export function ChatScreen({ active }: { active: boolean }) {
+export function ChatScreen({ active, onWorkspaceChange }: {
+  active: boolean
+  onWorkspaceChange: ComposerSelectorsProps['onWorkspaceChange']
+}) {
   const selection = useChatModel(active)
 
   const [current, setCurrent] = useState<{ id: string; exchanges: Exchange[]; start?: BranchStart }>(
@@ -60,6 +64,7 @@ export function ChatScreen({ active }: { active: boolean }) {
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [projectId, setProjectId] = useState<string | null>(null)
+  const [creatingForComposer, setCreatingForComposer] = useState(false)
   const projectRevision = useRef(0)
   const [deleting, setDeleting] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -161,12 +166,31 @@ export function ChatScreen({ active }: { active: boolean }) {
     newChat(id)
   }
 
-  async function createProject(name: string) {
+  async function createProject(name: string, forComposer = false) {
     const result = await window.desktopChats.createProject(name)
     if ('error' in result) throw new Error(result.error)
     projectRevision.current++
     setProjects(previous => [...previous, result].sort(byProjectName))
-    selectProject(result.id)
+    if (forComposer) await assignProject(result.id)
+    else selectProject(result.id)
+  }
+
+  async function assignProject(destination: string | null) {
+    navigation.current++
+    if (destination === 'new') {
+      setCreatingForComposer(true)
+      return
+    }
+    if (chats.some(chat => chat.id === current.id)) {
+      await updateChat(current.id, { projectId: destination })
+      return
+    }
+    setHistoryError('')
+    setProjectId(destination)
+    setRetained(previous => {
+      const draft = previous[current.id]
+      return draft ? { ...previous, [current.id]: { ...draft, projectId: destination } } : previous
+    })
   }
 
   async function renameProject(id: string, name: string) {
@@ -309,6 +333,8 @@ export function ChatScreen({ active }: { active: boolean }) {
       {active && <ChatHistory key={projectId} projectList={projectList} chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
         onNew={newChat} onOpen={openChat} {...actions} />}
+      {active && creatingForComposer && <ProjectDialog action={{ kind: 'create' }}
+        close={() => setCreatingForComposer(false)} confirm={name => createProject(name, true)} />}
       {active && rename && <RenameChatDialog title={rename.title} busy={updating} error={renameError}
         onCancel={() => setRename(null)} onConfirm={title => void updateChat(rename.id, { title })} />}
       {active && chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={deleting} error={deleteError}
@@ -320,6 +346,10 @@ export function ChatScreen({ active }: { active: boolean }) {
         return (
           <ChatSession key={id} chatId={id} active={active && id === current.id}
             project={project} selection={selection}
+            selectors={{
+              projects, projectId: assigned ?? null, moving: chatProjects.has(id),
+              disabled: deleting || updating, onWorkspaceChange, onProjectChange: assignProject,
+            }}
             start={id === current.id ? current.start : undefined} onBranch={branchChat}
             initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
             archived={selected?.archived}
@@ -334,6 +364,7 @@ export function ChatScreen({ active }: { active: boolean }) {
 }
 
 type ChatSessionProps = {
+  selectors: ComposerSelectorsProps
   project?: Project
   start?: BranchStart
   onBranch: (turnId: string, question: string, model: string, effort?: string, files?: Attachment[]) => Promise<void>
@@ -349,7 +380,7 @@ type ChatSessionProps = {
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-function ChatSession({ chatId, project, active, initialExchanges, title: chatTitle, actions, archived, historyError, saveTurn, updateSession, selection, start, onBranch }: ChatSessionProps) {
+function ChatSession({ chatId, project, selectors, active, initialExchanges, title: chatTitle, actions, archived, historyError, saveTurn, updateSession, selection, start, onBranch }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
@@ -480,6 +511,7 @@ function ChatSession({ chatId, project, active, initialExchanges, title: chatTit
       />
       <ChatComposer
         project={project}
+        selectors={selectors}
         attachments={edit?.files ?? attachments}
         keepOriginalFiles={edit?.keepOriginalFiles}
         onAttachmentsChange={files => {
