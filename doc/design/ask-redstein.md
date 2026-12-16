@@ -65,6 +65,8 @@ Both actions create a separate local conversation labeled **Branch ·** in Recen
 
 **Retry** appears on the latest unanswered question after a failure or stop. It reuses that turn with the same model. Choosing a different model starts a separate chat. For a partial reply, use **Regenerate reply** to keep the partial answer in the original chat.
 
+If Redstein restores a saved question to the composer after a failed reply, pressing **Enter** or choosing **Send message** with the text unchanged works like **Retry**. Changing the text in the composer or adding a file sends a new message in the original chat.
+
 ## Step 8.1.8 · Conversation management
 
 Once the reply finishes saving, open **More** (…) beside the chat heading or in **Recents** to rename, pin, archive or delete the conversation. A name you choose takes priority over an automatic title. Deletion requires confirmation.

@@ -6,16 +6,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 The desktop checks used synthetic data, jsdom and a simulated Electron bridge. API checks used in-memory SQLite and mock providers. Export checks describe the specific output inspected.
 
-### BUG-017
-
-**Medium · Resending after a model change duplicates the question in the original chat.**
-
-**Reproduce** · Send `Sample` with Sol and simulate a failure before any reply text arrives. Switch to Luna and press **Enter** without editing the restored question. Repeat using **Retry**.
-
-**Observed** · **Enter** and **Send message** each created a second turn in the original chat in separate runs. **Retry** created a separate chat. The [composer send path](../../apps/desktop/src/hooks/useChatSession.ts) and [Retry action](../../apps/desktop/src/screens/ChatScreen.tsx) handled the same failed question differently.
-
-**Expected** · Resending the unchanged failed question with a different model follows the [documented Retry behavior](../design/ask-redstein.md) and leaves the original chat intact.
-
 ### BUG-019
 
 **Medium · Navigating away during branch creation can leave a new chat unanswered.**
@@ -175,6 +165,14 @@ Verified on 2026-12-17 with [model picker tests](../../apps/desktop/tests/models
 [Fix 9d49ff8](https://github.com/jcred97/redstein-ai/commit/9d49ff86efd510ba14b71f1066b3231e673969c5) makes the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) keep the current draft’s project when it differs from the sidebar filter, even while the composer is empty. Opening another chat releases the empty draft so it cannot hide a different draft in the same project.
 
 Verified on 2026-12-17 with [composer selector regression tests](../../apps/desktop/tests/composer-selectors.test.tsx) in jsdom and a simulated Electron bridge. Replacing `Flights` with `Hotels` kept Travel selected, left the sidebar on **All projects** and sent the Travel ID with the first save. Explicitly choosing Work or **No project** changed the save destination. Visiting **My desk** and returning preserved the assignment, and **New chat** opened an unassigned composer without losing a second Travel draft.
+
+### BUG-017
+
+**Resending a failed question after switching models duplicated it in the original chat.** When Sol failed before displaying a reply to `Sample`, switching to Luna and pressing **Enter** or **Send message** added a second turn to the same conversation. Only **Retry** created a separate chat.
+
+[Fix c771de2](https://github.com/jcred97/redstein-ai/commit/c771de21903d952894b72e32b9c317706661be23) makes the [chat session](../../apps/desktop/src/hooks/useChatSession.ts) check whether the restored text still matches the saved, unanswered turn. The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) applies the same [retry behavior](../design/ask-redstein.md#step-817--message-actions) to all three actions. Keeping the same model reuses the turn. Switching models creates a separate chat.
+
+Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/message-actions.test.tsx) and [reply tests](../../apps/desktop/tests/replies.test.tsx) in jsdom with a simulated Electron bridge. Each action created one branch and sent one Luna request, leaving the original Sol turn intact. A failed branch could be retried with the selected intelligence level. Editing the text or attaching a file sent a new turn in the original chat. When the first save failed, resending saved the question once in that chat.
 
 ## Maintaining this register
 
