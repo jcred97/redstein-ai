@@ -1,11 +1,11 @@
-import type { Nodes } from 'mdast'
+import type { FootnoteDefinition, Nodes } from 'mdast'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import type { Exchange } from '../../hooks/useChatSession'
 import type { ChatSummary } from '../../screens/ChatHistory'
 import { formatChatTime } from './chatTime'
-import type { ExportBlock, ExportDocument } from './exportTypes'
+import type { ExportBlock, ExportDocument, ExportRun, ExportText } from './exportTypes'
 
 export type ExportFormat = 'docx' | 'pdf' | 'md'
 type Target = { chat: ChatSummary } | { reply: Exchange }
@@ -13,44 +13,98 @@ type Message = { author: string; time?: string; body: string }
 
 const markdown = unified().use(remarkParse).use(remarkGfm, { singleTilde: false })
 
-function plainText(node: Nodes): string {
-  if ('value' in node) return node.value
-  if (node.type === 'break') return '\n'
-  if (node.type === 'image' || node.type === 'imageReference') return node.alt ?? ''
-  if (!('children' in node)) return ''
-  if (node.type === 'list') {
-    return node.children.map((item, index) => {
-      const marker = node.ordered ? ((node.start ?? 1) + index) + '. ' : '• '
-      const check = item.checked == null ? '' : item.checked ? '[x] ' : '[ ] '
-      return marker + check + plainText(item)
-    }).join('\n')
+function inlineText(node: Nodes, noteNumber: (id: string) => number, prefix = ''): ExportText {
+  const runs: ExportRun[] = []
+
+  function append(text: string, strike = false) {
+    if (!text) return
+    const last = runs.at(-1)
+    if (last && !!last.strike === strike) last.text += text
+    else runs.push(strike ? { text, strike } : { text })
   }
-  const multiline = node.type === 'listItem' || node.type === 'blockquote'
-  const text = node.children.map(plainText).join(multiline ? '\n' : '')
-  if (node.type === 'link' && /^https?:\/\//i.test(node.url) && text !== node.url) {
-    return text + ' (' + node.url + ')'
+
+  function visit(part: Nodes, strike = false): void {
+    if ('value' in part) return append(part.value, strike)
+    if (part.type === 'break') return append('\n', strike)
+    if (part.type === 'image' || part.type === 'imageReference') return append(part.alt ?? '', strike)
+    if (part.type === 'footnoteReference') return append('[' + noteNumber(part.identifier) + ']', strike)
+    if (!('children' in part)) return
+    if (part.type === 'list') {
+      part.children.forEach((item, index) => {
+        const marker = part.ordered ? ((part.start ?? 1) + index) + '. ' : '• '
+        const check = item.checked == null ? '' : item.checked ? '[x] ' : '[ ] '
+        append((index ? '\n' : '') + marker + check, strike)
+        visit(item, strike)
+      })
+      return
+    }
+
+    const multiline = part.type === 'listItem' || part.type === 'blockquote' || part.type === 'footnoteDefinition'
+    part.children.forEach((child, index) => {
+      if (index && multiline) append('\n', strike)
+      visit(child, strike || part.type === 'delete')
+    })
+    if (part.type === 'link' && /^https?:\/\//i.test(part.url)) {
+      const [first] = part.children
+      if (part.children.length !== 1 || first.type !== 'text' || first.value !== part.url) {
+        append(' (' + part.url + ')', strike)
+      }
+    }
   }
-  return text
+
+  append(prefix)
+  visit(node)
+  return runs.some(run => run.strike) ? runs : runs[0]?.text ?? ''
 }
 
 export function replyBlocks(body: string): ExportBlock[] {
-  return markdown.parse(body).children.map((node): ExportBlock => {
+  const root = markdown.parse(body)
+  const definitions: FootnoteDefinition[] = []
+  const numbers = new Map<string, number>()
+
+  function noteNumber(id: string) {
+    if (!numbers.has(id)) numbers.set(id, numbers.size + 1)
+    return numbers.get(id)!
+  }
+
+  function collectNotes(node: Nodes) {
+    if (!('children' in node)) return
+    for (const child of node.children) {
+      if (child.type === 'footnoteDefinition') definitions.push(child)
+      collectNotes(child)
+    }
+    node.children = node.children.filter(child => child.type !== 'footnoteDefinition')
+  }
+
+  collectNotes(root)
+  const blocks = root.children.map((node): ExportBlock => {
     switch (node.type) {
       case 'table': {
         const width = node.children[0].children.length
         const rows = node.children.map(row =>
-          Array.from({ length: width }, (_, i) => row.children[i] ? plainText(row.children[i]) : '')
+          Array.from({ length: width }, (_, i) => row.children[i] ? inlineText(row.children[i], noteNumber) : '')
         )
         return { kind: 'table', rows }
       }
-      case 'heading': return { kind: 'heading', text: plainText(node) }
+      case 'heading': return { kind: 'heading', text: inlineText(node, noteNumber) }
       case 'code': return { kind: 'code', text: node.value }
-      case 'blockquote': return { kind: 'quote', text: plainText(node) }
+      case 'blockquote': return { kind: 'quote', text: inlineText(node, noteNumber) }
       case 'thematicBreak': return { kind: 'paragraph', text: '———' }
       case 'definition': return { kind: 'paragraph', text: node.identifier + ': ' + node.url }
-      default: return { kind: 'paragraph', text: plainText(node) }
+      default: return { kind: 'paragraph', text: inlineText(node, noteNumber) }
     }
   })
+
+  if (definitions.length) {
+    blocks.push({ kind: 'heading', text: 'Notes' })
+    for (const note of definitions) noteNumber(note.identifier)
+    definitions.sort((a, b) => noteNumber(a.identifier) - noteNumber(b.identifier))
+    for (const note of definitions) {
+      const prefix = '[' + noteNumber(note.identifier) + '] '
+      blocks.push({ kind: 'paragraph', text: inlineText(note, noteNumber, prefix) })
+    }
+  }
+  return blocks
 }
 
 async function transcript(target: Target) {

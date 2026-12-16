@@ -1,15 +1,35 @@
-import type { Content } from 'pdfmake/interfaces'
-import type { ExportBlock, ExportDocument } from './exportTypes'
+import type { Content, ContentText } from 'pdfmake/interfaces'
+import type { ExportBlock, ExportDocument, ExportText } from './exportTypes'
 
 const accent = '#902f40'
 const muted = '#525865'
 
-function table(rows: string[][]): Content {
+function inline(value: ExportText, longToken?: RegExp): string | ContentText[] {
+  const wrap = (text: string) => longToken ? text.replace(longToken, '$&\u200b') : text
+  if (typeof value === 'string') return wrap(value)
+  return value.map<ContentText>(({ text, strike }) => strike
+    ? { text: wrap(text), decoration: 'lineThrough' }
+    : { text: wrap(text) })
+}
+
+function wideRow(row: ExportText[]): Content {
+  if (row.every(cell => typeof cell === 'string')) return row.join('  |  ')
+  const parts: Content[] = []
+  for (const [index, cell] of row.entries()) {
+    if (index) parts.push('  |  ')
+    const value = inline(cell)
+    if (typeof value === 'string') parts.push(value)
+    else parts.push(...value)
+  }
+  return parts
+}
+
+function table(rows: ExportText[][]): Content {
   const columns = rows.reduce((max, row) => Math.max(max, row.length), 0)
   if (!columns) return ''
   if (columns > 6) {
     return rows.map((row, index) => ({
-      text: row.join('  |  '), bold: index === 0, marginBottom: 6, fontSize: 10,
+      text: wideRow(row), bold: index === 0, marginBottom: 6, fontSize: 10,
     }))
   }
 
@@ -18,9 +38,12 @@ function table(rows: string[][]): Content {
   return {
     table: {
       widths: Array(columns).fill('*'),
-      headerRows: rows[0].every(cell => cell.length < 200 && !/[\r\n]/.test(cell)) ? 1 : 0,
+      headerRows: rows[0].every(cell => {
+        const text = typeof cell === 'string' ? cell : cell.map(run => run.text).join('')
+        return text.length < 200 && !/[\r\n]/.test(text)
+      }) ? 1 : 0,
       body: rows.map((row, index) => Array.from({ length: columns }, (_, column) => ({
-        text: (row[column] ?? '').replace(longToken, '$&\u200b'),
+        text: inline(row[column] ?? '', longToken),
         bold: index === 0,
         fillColor: index === 0 ? '#eee9ea' : undefined,
       }))),
@@ -32,13 +55,13 @@ function table(rows: string[][]): Content {
 function blockContent(block: ExportBlock): Content {
   switch (block.kind) {
     case 'table': return table(block.rows)
-    case 'heading': return { text: block.text, bold: true, fontSize: 14, margin: [0, 6, 0, 5] }
+    case 'heading': return { text: inline(block.text), bold: true, fontSize: 14, margin: [0, 6, 0, 5] }
     case 'code': return {
       text: block.text.replaceAll('\t', '    '), fontSize: 9, preserveLeadingSpaces: true,
       background: '#f0f2f5', margin: [10, 2, 0, 8],
     }
-    case 'quote': return { text: block.text, italics: true, color: muted, margin: [12, 0, 0, 8] }
-    case 'paragraph': return { text: block.text, marginBottom: 8 }
+    case 'quote': return { text: inline(block.text), italics: true, color: muted, margin: [12, 0, 0, 8] }
+    case 'paragraph': return { text: inline(block.text), marginBottom: 8 }
   }
 }
 

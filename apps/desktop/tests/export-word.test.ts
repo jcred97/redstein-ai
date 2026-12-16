@@ -1,6 +1,20 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { expect, test } from 'vitest'
+import { replyBlocks } from '../src/components/chat/exportChat'
 import { exportWord } from '../src/components/chat/exportWord'
+
+async function readWord(file: Blob) {
+  const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as ArrayBuffer)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsArrayBuffer(file)
+  })
+  const files = unzipSync(new Uint8Array(bytes))
+  const xml = new DOMParser().parseFromString(strFromU8(files['word/document.xml']), 'application/xml')
+  expect(xml.querySelector('parsererror')).toBeNull()
+  return { files, xml }
+}
 
 test('Word exports ordered messages, editable tables, code formatting and literal user text', async () => {
   const file = await exportWord({
@@ -16,19 +30,43 @@ test('Word exports ordered messages, editable tables, code formatting and litera
     ],
   })
   expect(file.type).toBe('application/vnd.openxmlformats-officedocument.wordprocessingml.document')
-  const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(reader.result as ArrayBuffer)
-    reader.onerror = () => reject(reader.error)
-    reader.readAsArrayBuffer(file)
-  })
-  const files = unzipSync(new Uint8Array(bytes))
-  const xml = new DOMParser().parseFromString(strFromU8(files['word/document.xml']), 'application/xml')
-  expect(xml.querySelector('parsererror')).toBeNull()
+  const { files, xml } = await readWord(file)
   expect(xml.documentElement.textContent).toContain('Cebu & ManilaYou    9:05 AMCompare <options> 📋RedsteinBudget')
   expect(xml.getElementsByTagName('w:tbl')[0].textContent).toBe('ItemCostHotel₱4,500')
   expect(xml.getElementsByTagName('w:cr')).toHaveLength(1)
   expect(xml.getElementsByTagName('w:tab')).toHaveLength(1)
   expect(xml.documentElement.textContent).toContain('if cost < 5000:print("Yes")Notes�end')
   expect(strFromU8(files['word/footer1.xml'])).toContain('NUMPAGES')
+})
+
+test('Word strikes only deleted reply text in paragraphs and tables and numbers notes per reply', async () => {
+  const literal = 'Compare ~~old~~ and new[^price]'
+  const file = await exportWord({
+    title: 'Budget',
+    messages: [
+      { author: 'You', blocks: [{ kind: 'paragraph', text: literal }] },
+      { author: 'Redstein', blocks: replyBlocks([
+        'Price ~~500~~ 300[^price]',
+        '| Item | Cost |\n| --- | --- |\n| Hotel | ~~200~~ 150[^price] |',
+        '[^price]: Note about prices.',
+      ].join('\n\n')) },
+      { author: 'Redstein', blocks: replyBlocks('Total[^tax]\n\n[^tax]: Note about tax.') },
+    ],
+  })
+  const { xml } = await readWord(file)
+  const struck = Array.from(xml.getElementsByTagName('w:r')).filter(run => {
+    const strike = run.getElementsByTagName('w:strike')[0]
+    return strike && !['false', '0', 'off'].includes(strike.getAttribute('w:val') ?? '')
+  })
+  expect(struck.map(run => run.textContent)).toEqual(['500', '200'])
+  expect(xml.getElementsByTagName('w:tbl')[0].contains(struck[1])).toBe(true)
+  const paragraphs = Array.from(xml.getElementsByTagName('w:p'))
+  expect(paragraphs.map(p => p.textContent)).toEqual([
+    'Budget', 'You', literal, 'Redstein', 'Price 500 300[1]',
+    'Item', 'Cost', 'Hotel', '200 150[1]', 'Notes', '[1] Note about prices.',
+    'Redstein', 'Total[1]', 'Notes', '[1] Note about tax.',
+  ])
+  for (const heading of paragraphs.filter(p => p.textContent === 'Notes')) {
+    expect(heading.getElementsByTagName('w:pStyle')[0]?.getAttribute('w:val')).toMatch(/^Heading/)
+  }
 })

@@ -39,9 +39,10 @@ test('exports all saved messages in order with local times, file names and safe 
 
 test('reply-only download excludes questions, filenames and other chat data', async () => {
   const { load, read } = setup()
-  await exportChat({ reply: turn }, 'md')
+  const reply = 'Pay ~~₱900~~ ₱700[^Fee].\n\n[^Fee]: Includes tax.'
+  await exportChat({ reply: { ...turn, reply } }, 'md')
   expect(load).not.toHaveBeenCalled()
-  expect(await read()).toBe('# Redstein reply\n\n## Redstein · ' + formatChatTime(turn.replyAt) + '\n\n' + turn.reply + '\n')
+  expect(await read()).toBe('# Redstein reply\n\n## Redstein · ' + formatChatTime(turn.replyAt) + '\n\n' + reply + '\n')
 })
 
 test('missing and empty records do not create files', async () => {
@@ -62,5 +63,60 @@ test('printable blocks retain links, task state, table cells and literal code', 
     { kind: 'paragraph', text: '• [x] Book\n• [ ] Go' },
     { kind: 'table', rows: [['Item', 'Price'], ['Hotel', '₱500'], ['Unknown', '']] },
     { kind: 'code', text: '  const a = 2 * 3' },
+  ])
+})
+
+test('only deleted text is struck in formatted lists and table cells', () => {
+  expect(replyBlocks([
+    '- [x] ~~Book **hotel**~~ Reserve hostel\n- Pack',
+    '| Item | Price |\n| --- | --- |\n| Room | ~~₱900~~ ₱700[^fee] |',
+    '[^fee]: Includes tax.',
+  ].join('\n\n'))).toEqual([
+    { kind: 'paragraph', text: [
+      { text: '• [x] ' }, { text: 'Book hotel', strike: true }, { text: ' Reserve hostel\n• Pack' },
+    ] },
+    { kind: 'table', rows: [
+      ['Item', 'Price'],
+      ['Room', [{ text: '₱900', strike: true }, { text: ' ₱700[1]' }]],
+    ] },
+    { kind: 'heading', text: 'Notes' },
+    { kind: 'paragraph', text: '[1] Includes tax.' },
+  ])
+})
+
+test('each reply numbers notes by first use and retains unused definitions', () => {
+  expect(replyBlocks([
+    'Price[^Fee], date[^day], total[^fee].',
+    '[^day]: Monday.',
+    '[^fee]: Includes tax.\n\n    No deposit.',
+    '[^extra]: Keep this too.',
+  ].join('\n\n'))).toEqual([
+    { kind: 'paragraph', text: 'Price[1], date[2], total[1].' },
+    { kind: 'heading', text: 'Notes' },
+    { kind: 'paragraph', text: '[1] Includes tax.\nNo deposit.' },
+    { kind: 'paragraph', text: '[2] Monday.' },
+    { kind: 'paragraph', text: '[3] Keep this too.' },
+  ])
+  expect(replyBlocks('Date[^day]\n\n[^day]: Tuesday.')).toEqual([
+    { kind: 'paragraph', text: 'Date[1]' },
+    { kind: 'heading', text: 'Notes' },
+    { kind: 'paragraph', text: '[1] Tuesday.' },
+  ])
+})
+
+test('corrections stay separate in a quote and its nested note', () => {
+  expect(replyBlocks('> ~~500~~ 300 and ~~200~~ 100[^a]\n>\n> [^a]: ~~Estimate~~ Actual')).toEqual([
+    { kind: 'quote', text: [
+      { text: '500', strike: true }, { text: ' 300 and ' }, { text: '200', strike: true }, { text: ' 100[1]' },
+    ] },
+    { kind: 'heading', text: 'Notes' },
+    { kind: 'paragraph', text: [{ text: '[1] ' }, { text: 'Estimate', strike: true }, { text: ' Actual' }] },
+  ])
+})
+
+test('single tildes, unresolved references and code stay literal', () => {
+  expect(replyBlocks('~keep~ [^missing] `~~old~~[^id]`\n\n~~~\n~~old~~\n[^id]: example\n~~~')).toEqual([
+    { kind: 'paragraph', text: '~keep~ [^missing] ~~old~~[^id]' },
+    { kind: 'code', text: '~~old~~\n[^id]: example' },
   ])
 })

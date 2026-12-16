@@ -1,8 +1,8 @@
 import {
   AlignmentType, CarriageReturn, Document, Footer, HeadingLevel, Packer, PageNumber,
-  Paragraph, Tab, Table, TableCell, TableRow, TextRun, WidthType,
+  Paragraph, Tab, Table, TableCell, TableRow, TextRun, WidthType, type IRunOptions,
 } from 'docx'
-import type { ExportBlock, ExportDocument } from './exportTypes'
+import type { ExportBlock, ExportDocument, ExportRun, ExportText } from './exportTypes'
 
 const accent = '882F3D'
 
@@ -12,6 +12,13 @@ function wordText(text: string) {
       if (index % 2 === 0) return part
       return part === '\t' ? new Tab() : new CarriageReturn()
     })
+}
+
+function wordRuns(value: ExportText, style: IRunOptions) {
+  const runs: ExportRun[] = typeof value === 'string' ? [{ text: value }] : value
+  return runs.map(run => new TextRun({
+    ...style, children: wordText(run.text), strike: run.strike,
+  }))
 }
 
 function blockContent(block: ExportBlock) {
@@ -25,7 +32,7 @@ function blockContent(block: ExportBlock) {
           shading: index === 0 ? { fill: 'F4E9EB' } : undefined,
           children: [new Paragraph({
             spacing: { after: 0 },
-            children: [new TextRun({ children: wordText(text), bold: index === 0 })],
+            children: wordRuns(text, { bold: index === 0 }),
           })],
         })),
       })),
@@ -36,14 +43,15 @@ function blockContent(block: ExportBlock) {
   const code = block.kind === 'code'
   const quote = block.kind === 'quote'
   return new Paragraph({
+    heading: heading ? HeadingLevel.HEADING_2 : undefined,
     keepNext: heading,
     spacing: { before: heading ? 150 : 60, after: 100 },
     indent: quote || code ? { left: 240 } : undefined,
     shading: code ? { fill: 'F3F4F6' } : undefined,
-    children: [new TextRun({
-      children: wordText(block.text), bold: heading, italics: quote,
+    children: wordRuns(block.text, {
+      bold: heading, italics: quote,
       font: code ? 'Consolas' : 'Calibri', size: heading ? 26 : code ? 19 : 22,
-    })],
+    }),
   })
 }
 
