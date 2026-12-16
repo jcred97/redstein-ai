@@ -75,8 +75,26 @@ test('editing a saved question fills the composer and Cancel edit restores its d
   expect(chats.size).toBe(1)
 })
 
-test.each(['Edit message', 'Regenerate reply'])('%s requests a new answer in a separate chat', async action => {
-  const { user, chats, requests, finish } = await openSavedChat()
+function delayNextBranch(bridge: ReturnType<typeof setupDesktop>['bridge']) {
+  const { branch } = bridge.desktopChats
+  const createBranch = branch.getMockImplementation()!
+  let release!: () => void
+  const delay = new Promise<void>(resolve => { release = resolve })
+  branch.mockImplementationOnce(async (...args) => {
+    await delay
+    return createBranch(...args)
+  })
+  return release
+}
+
+async function startDelayedBranch(action: string) {
+  const desktop = await openSavedChat()
+  const { user, bridge } = desktop
+  const release = delayNextBranch(bridge)
+  await user.click(button('Select model, current model GPT-6.2 Sol'))
+  await user.click(button('GPT-6 Luna'))
+  await user.click(button('Intelligence level, Medium'))
+  await user.click(button('None'))
   await user.click(button(action))
   const prompt = action === 'Edit message' ? 'Where should we eat?' : question
   if (action === 'Edit message') {
@@ -84,6 +102,14 @@ test.each(['Edit message', 'Regenerate reply'])('%s requests a new answer in a s
     await user.type(composer(), prompt)
     await user.click(button('Send in new chat'))
   }
+  expect(bridge.desktopChats.branch).toHaveBeenCalledTimes(1)
+  expect(desktop.requests).toHaveLength(0)
+  return { ...desktop, prompt, release }
+}
+
+test.each(['Edit message', 'Regenerate reply'])('%s requests a new answer in a separate chat', async action => {
+  const { chats, requests, finish, prompt, release } = await startDelayedBranch(action)
+  await act(async () => release())
   await waitFor(() => expect(requests).toHaveLength(1))
   expect(requests[0]).toMatchObject({ id: 'new-turn', chatId: 'branch-1', question: prompt })
   expect(screen.getByRole('heading', { name: 'Branch · ' + prompt })).toBeVisible()
@@ -94,6 +120,54 @@ test.each(['Edit message', 'Regenerate reply'])('%s requests a new answer in a s
   expect(chats.get('original')?.exchanges).toEqual([
     expect.objectContaining({ id: 'original-turn', question, reply }),
   ])
+})
+
+test.each(['Edit message', 'Regenerate reply'])('%s starts one background reply after navigating away during branch creation', async action => {
+  const { user, chats, requests, finish, prompt, release } = await startDelayedBranch(action)
+  const original = structuredClone(chats.get('original'))
+  await user.click(button('New chat'))
+  await user.click(button('Select model, current model GPT-6.2 Sol'))
+  await user.click(button('GPT-6.2 Astra'))
+  const draft = composer()
+  await user.type(draft, 'Other draft')
+  expect(requests).toHaveLength(0)
+  await act(async () => release())
+
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({
+    id: 'new-turn', chatId: 'branch-1', question: prompt, model: 'gpt-6-luna', effort: 'none',
+  })
+  expect(draft).toHaveFocus()
+  await act(async () => finish(0, 'New answer'))
+  await waitFor(() => expect(chats.get('branch-1')?.exchanges).toMatchObject([
+    { id: 'new-turn', question: prompt, reply: 'New answer' },
+  ]))
+  expect(composer()).toHaveValue('Other draft')
+  expect(button('Select model, current model GPT-6.2 Astra')).toBeVisible()
+  expect(draft).toHaveFocus()
+  expect(chats.get('original')).toEqual(original)
+  await user.click(button('Branch · ' + prompt))
+  expect(await screen.findByText('New answer')).toBeVisible()
+  expect(requests).toHaveLength(1)
+})
+
+test('leaving the workspace during regeneration keeps the original chat selected on return', async () => {
+  const { user, bridge, requests, finish } = await openSavedChat()
+  const release = delayNextBranch(bridge)
+  await user.type(composer(), 'Follow up')
+  await user.click(button('Regenerate reply'))
+  await user.click(button('My desk'))
+  await act(async () => release())
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({ chatId: 'branch-1', question })
+  await act(async () => finish(0, 'New answer'))
+  expect(screen.getByRole('heading', { name: 'My desk' })).toBeVisible()
+  await user.click(button('Ask Redstein'))
+  expect(screen.getByRole('heading', { name: 'Cebu trip' })).toBeVisible()
+  expect(composer()).toHaveValue('Follow up')
+  await user.click(button('Branch · ' + question))
+  expect(await screen.findByText('New answer')).toBeVisible()
+  expect(requests).toHaveLength(1)
 })
 
 test('a failed branch keeps the edit and the original draft available', async () => {
@@ -142,6 +216,34 @@ test.each(['Enter', 'Send message', 'Retry'])('%s branches an unchanged failed q
   expect(chats.get(original.chatId)?.exchanges).toEqual([
     expect.objectContaining({ id: original.id, question: 'Sample', reply: '', model: 'gpt-6.2-sol' }),
   ])
+})
+
+test('a background retry branch can be opened mid-reply and retried after a failure', async () => {
+  const { user, bridge, requests, fail, finish } = await switchModelAfterFailure()
+  const release = delayNextBranch(bridge)
+  await user.click(button('Retry'))
+  await user.click(button('New chat'))
+  await user.type(composer(), 'Other draft')
+  await act(async () => release())
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(screen.getByRole('status', { name: 'Reply in progress for Branch · Sample' })).toBeVisible()
+  await user.click(button('Branch · Sample'))
+  expect(button('Stop response')).toBeEnabled()
+  expect(requests).toHaveLength(2)
+  await user.click(button('Draft · Other draft'))
+  await act(async () => fail(1, 'Service unavailable'))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(composer()).toHaveValue('Other draft')
+
+  await user.click(button('Branch · Sample'))
+  expect(screen.getByRole('alert')).toHaveTextContent('Service unavailable')
+  expect(composer()).toHaveValue('Sample')
+  await user.click(button('Retry'))
+  await waitFor(() => expect(requests).toHaveLength(3))
+  expect(requests[2]).toMatchObject({ chatId: 'branch-1', id: 'new-turn', model: 'gpt-6-luna' })
+  expect(bridge.desktopChats.branch).toHaveBeenCalledTimes(1)
+  await act(async () => finish(2, 'Recovered'))
+  expect(await screen.findByText('Recovered')).toBeVisible()
 })
 
 test('a failed branch leaves the restored question ready to retry with the selected model and level', async () => {

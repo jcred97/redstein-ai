@@ -19,7 +19,7 @@ import { RenameChatDialog } from './RenameChatDialog'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
 
-type BranchStart = { turn: Exchange; model: string; effort?: string }
+type BranchStart = { exchanges: Exchange[]; turn: Exchange; model: string; effort?: string }
 
 function byProjectName(a: Project, b: Project) {
   return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
@@ -49,6 +49,7 @@ type SessionStatus = {
   projectId: string | null
   replying: boolean
   saving: boolean
+  start?: BranchStart
   firstQuestion?: string
   draftTitle?: string
 }
@@ -60,7 +61,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   const selection = useChatModel(active)
   const canvas = useProjectCanvas()
 
-  const [current, setCurrent] = useState<{ id: string; exchanges: Exchange[]; start?: BranchStart }>(
+  const [current, setCurrent] = useState<{ id: string; exchanges: Exchange[] }>(
     () => ({ id: crypto.randomUUID(), exchanges: [] })
   )
   const [retained, setRetained] = useState<Record<string, SessionStatus>>({})
@@ -81,6 +82,10 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   const historyRevision = useRef(0)
   const deletedChats = useRef(new Set<string>())
   const titleRequests = useRef(new Set<string>())
+
+  useLayoutEffect(() => {
+    if (!active) navigation.current++
+  }, [active])
 
   useEffect(() => {
     if (!active) return
@@ -152,7 +157,8 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   const updateSession = useCallback((id: string, status: SessionStatus | null) => {
     setRetained(previous => {
       if (status) return { ...previous, [id]: status }
-      if (!previous[id]) return previous
+      // A new branch reports idle on its first render, before its reply starts.
+      if (!previous[id] || previous[id].start) return previous
       const next = { ...previous }
       delete next[id]
       return next
@@ -258,8 +264,11 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     }
     historyRevision.current++
     setChats(previous => [{ id, title, projectId: result.projectId, updatedAt: result.updatedAt }, ...previous.filter(chat => chat.id !== id)])
-    if (revision !== navigation.current) return
-    setCurrent({ id, exchanges, start: { turn, model, effort } })
+    updateSession(id, {
+      projectId: result.projectId ?? null, replying: true, saving: false,
+      firstQuestion: exchanges[0].question, start: { exchanges, turn, model, effort },
+    })
+    if (revision === navigation.current) setCurrent({ id, exchanges })
   }
 
   async function updateChat(id: string, changes: ChatChanges) {
@@ -362,6 +371,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
       {active && chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={deleting} error={deleteError}
         onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
       {Array.from(sessionIds, id => {
+        const start = retained[id]?.start
         const assigned = assignedProject(id)
         const isSaved = chatProjects.has(id)
         const project = projects.find(item => item.id === assigned)
@@ -379,8 +389,8 @@ export function ChatScreen({ active, onWorkspaceChange }: {
               projects, projectId: assigned ?? null, moving: isSaved,
               disabled: deleting || updating, onWorkspaceChange, onProjectChange: assignProject,
             }}
-            start={id === current.id ? current.start : undefined} onBranch={branchChat}
-            initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
+            start={start} onBranch={branchChat}
+            initialExchanges={start?.exchanges ?? (id === current.id ? current.exchanges : [])} title={selected?.title}
             archived={selected?.archived}
             actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)
               ? <ChatActions chat={selected} {...actions} /> : null}
@@ -473,13 +483,12 @@ function ChatSession({ chatId, project, keepDraftProject, selectors, active, ini
     else changeQuestion(next)
     requestAnimationFrame(() => input.current?.focus())
   })
-  const launch = useRef(start)
+  const started = useRef(false)
   useEffect(() => {
-    const request = launch.current
-    if (!request) return
-    launch.current = undefined
-    void send(request.model, request.effort, () => selection.rememberModel(request.model, request.effort), request.turn)
-  }, [send, selection])
+    if (!start || started.current) return
+    started.current = true
+    void send(start.model, start.effort, () => selection.rememberModel(start.model, start.effort), start.turn)
+  }, [start, send, selection])
 
   async function branch(id: string, text: string) {
     if (!model || pending || saving || !text.trim()) return
