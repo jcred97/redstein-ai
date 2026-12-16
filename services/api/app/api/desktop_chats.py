@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ai.attachments import Attachment, validate_attachments
+from app.ai.chat_context import history_budget
 from app.ai.openai_client import generate_chat_title, is_supported_chat_model
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
@@ -95,12 +96,21 @@ def delete_chat(chat_id: UUID):
     return {"deleted": True}
 
 
-@router.put("/{chat_id}/turns/{turn_id}")
-def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
-    question = turn.question.strip()
+def question_to_save(text: str, reply: str = "") -> str:
+    question = text.strip()
     if not question:
         raise HTTPException(400, "Enter a message to save.")
+    if not reply:
+        try:
+            history_budget(question)
+        except ValueError as error:
+            raise HTTPException(400, str(error)) from None
+    return question
 
+
+@router.put("/{chat_id}/turns/{turn_id}")
+def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
+    question = question_to_save(turn.question, turn.reply)
     try:
         return conversations.save_turn(chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id)
     except ProjectNotFound as error:
@@ -113,9 +123,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
 
 @router.post("/{chat_id}/turns/{turn_id}/branch")
 def branch_chat(chat_id: UUID, turn_id: UUID, request: BranchRequest):
-    question = request.question.strip()
-    if not question:
-        raise HTTPException(400, "Enter a message to save.")
+    question = question_to_save(request.question)
     if not is_supported_chat_model(request.model):
         raise HTTPException(400, "Choose a supported chat model.")
     try:

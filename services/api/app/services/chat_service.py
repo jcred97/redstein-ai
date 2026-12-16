@@ -7,11 +7,11 @@ import httpx
 
 from app.ai import openai_client
 from app.ai.attachments import Attachment, attachment_input
-from app.ai.chat_context import prepare_history, validate_summary
+from app.ai.chat_context import HistoryPlan, prepare_history, validate_summary
 from app.db import conversation_repository as conversations
 
 
-def chat_context_updates(chat_id, history, question, client, key, *, model: str):
+def chat_context_updates(chat_id, plan: HistoryPlan, client, key, *, model: str):
     def input_hash(payload):
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
 
@@ -19,19 +19,19 @@ def chat_context_updates(chat_id, history, question, client, key, *, model: str)
         return conversations.get_summary(chat_id, input_hash(payload))
 
     async def summarize(payload):
-        summary = validate_summary(await openai_client.request_text(client, key, payload))
+        summary = validate_summary(await openai_client.request_text(client, key, payload), plan.summary_limit)
         conversations.save_summary(chat_id, input_hash(payload), summary)
         return summary
 
-    return prepare_history(history, question, summarize, model=model, cached_summary=cached_summary)
+    return prepare_history(plan, summarize, model=model, cached_summary=cached_summary)
 
 
 async def reply_events(
-    chat_id: UUID | None, history: list[dict[str, str]], question: str, key: str,
+    chat_id: UUID | None, plan: HistoryPlan, question: str, key: str,
     model: str, reasoning_effort: str | None, *, stream: bool, attachments: list[Attachment] | None = None,
 ):
     async with httpx.AsyncClient(timeout=120) as client:
-        async for update in chat_context_updates(chat_id, history, question, client, key, model=model):
+        async for update in chat_context_updates(chat_id, plan, client, key, model=model):
             if isinstance(update, str):
                 yield {"status": update}
                 continue

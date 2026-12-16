@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.ai.attachments import Attachment, validate_attachments
+from app.ai.chat_context import plan_history
 from app.ai.openai_client import OPENAI_MODEL, OpenAIError, is_supported_chat_model, reasoning_efforts
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
@@ -88,6 +89,10 @@ async def ask_redstein(body: AskRequest, request: Request):
         raise HTTPException(400, "Choose a reasoning level supported by this model.")
 
     history = active_history(body, question)
+    try:
+        plan = plan_history(history, question)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
     attachments = []
     if body.chat_id and body.turn_id:
         files = conversations.turn_attachments(body.chat_id, body.turn_id)
@@ -99,7 +104,7 @@ async def ask_redstein(body: AskRequest, request: Request):
     key = read_openai_key()
     stream = STREAM_TYPE in request.headers.get("accept", "")
     events = chat_service.reply_events(
-        body.chat_id, history, question, key, body.model, body.reasoning_effort, stream=stream,
+        body.chat_id, plan, question, key, body.model, body.reasoning_effort, stream=stream,
         attachments=attachments,
     )
     if stream:

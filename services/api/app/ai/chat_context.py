@@ -1,5 +1,6 @@
 import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from dataclasses import dataclass
 from itertools import chain
 
 from app.ai.openai_client import reasoning_efforts
@@ -14,11 +15,17 @@ SUMMARY_LABEL = "Summary of earlier messages in this chat:\n"
 Message = dict[str, str]
 
 
-def validate_summary(summary: str) -> str:
-    limit = SUMMARY_RESERVE_CHARACTERS - len(SUMMARY_LABEL) - MESSAGE_OVERHEAD
+@dataclass
+class HistoryPlan:
+    recent: list[Message]
+    blocks: list[list[Message]]
+    summary_limit: int
+
+
+def validate_summary(summary: str, limit: int) -> str:
     text = summary.strip() if isinstance(summary, str) else ""
     if not text or len(text) > limit:
-        raise ValueError("Could not summarize this chat within the available space. Please try again.")
+        raise ValueError("Could not fit the summary in this chat. Shorten your message or start a new chat.")
     return text
 
 
@@ -41,18 +48,20 @@ def summary_batches(messages: list[Message]) -> Iterator[list[Message]]:
         yield batch
 
 
-async def prepare_history(
-    messages: list[Message], question: str, summarize: Callable[[dict], Awaitable[str]],
-    *, model: str, cached_summary: Callable[[dict], str | None] | None = None,
-) -> AsyncIterator[str | list[Message]]:
-    available = CHAT_CONTEXT_CHARACTERS - len(question) - MESSAGE_OVERHEAD
+def history_budget(question: str) -> int:
+    limit = CHAT_CONTEXT_CHARACTERS - MESSAGE_OVERHEAD
+    if len(question) > limit:
+        raise ValueError(f"Shorten your message to {limit:,} characters or fewer.")
+    return limit - len(question)
+
+
+def plan_history(messages: list[Message], question: str) -> HistoryPlan:
+    available = history_budget(question)
     sizes = [len(message["content"]) + MESSAGE_OVERHEAD for message in messages]
     remaining = sum(sizes)
-    if not messages or remaining <= available:
-        yield messages
-        return
+    if remaining <= available:
+        return HistoryPlan(messages, [], 0)
 
-    summary_limit = SUMMARY_RESERVE_CHARACTERS - len(SUMMARY_LABEL) - MESSAGE_OVERHEAD
     recent_target = max(0, (available - SUMMARY_RESERVE_CHARACTERS) // 2)
     newest = max((i for i, msg in enumerate(messages) if msg["role"] == "user"), default=0)
     block_target = CHAT_CONTEXT_CHARACTERS // 2
@@ -70,14 +79,26 @@ async def prepare_history(
         block_size = 0
         if remaining <= recent_target:
             break
-    if not blocks:
-        yield messages
+    summary_space = min(SUMMARY_RESERVE_CHARACTERS, available - remaining)
+    summary_limit = summary_space - len(SUMMARY_LABEL) - MESSAGE_OVERHEAD
+    if summary_limit < 1:
+        raise ValueError("This message and recent chat history are too long. Shorten your message or start a new chat.")
+    return HistoryPlan(messages[block_start:], blocks, summary_limit)
+
+
+async def prepare_history(
+    plan: HistoryPlan, summarize: Callable[[dict], Awaitable[str]],
+    *, model: str, cached_summary: Callable[[dict], str | None] | None = None,
+) -> AsyncIterator[str | list[Message]]:
+    if not plan.blocks:
+        yield plan.recent
         return
 
+    summary_limit = plan.summary_limit
     summary = ""
     compacting = False
     efforts = reasoning_efforts(model)
-    for batch in chain.from_iterable(summary_batches(block) for block in blocks):
+    for batch in chain.from_iterable(summary_batches(block) for block in plan.blocks):
         payload = {
             "model": model,
             "store": False,
@@ -99,9 +120,8 @@ async def prepare_history(
             if not compacting:
                 compacting = True
                 yield "compacting"
-            summary = validate_summary(await summarize(payload))
-        else:
-            summary = saved
+            saved = await summarize(payload)
+        summary = validate_summary(saved, summary_limit)
     if compacting:
         yield "thinking"
-    yield [{"role": "assistant", "content": SUMMARY_LABEL + summary}, *messages[block_start:]]
+    yield [{"role": "assistant", "content": SUMMARY_LABEL + summary}, *plan.recent]

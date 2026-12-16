@@ -43,7 +43,7 @@ class HistoryBudgetTests(unittest.IsolatedAsyncioTestCase):
              patch.object(chat_context, "SUMMARY_RESERVE_CHARACTERS", 500), \
              patch.object(chat_context, "SUMMARY_CHUNK_CHARACTERS", 1800):
             updates = [item async for item in chat_context.prepare_history(
-                history, "What should I pick?", summary, model=openai_client.OPENAI_MODEL,
+                chat_context.plan_history(history, "What should I pick?"), summary, model=openai_client.OPENAI_MODEL,
             )]
             result = updates[-1]
 
@@ -62,9 +62,37 @@ class HistoryBudgetTests(unittest.IsolatedAsyncioTestCase):
         for recent_message in recent:
             self.assertNotIn(recent_message["content"].split(":")[0] + ":", summary_inputs)
 
+    async def test_summary_must_fit_space_left_by_latest_exchange_and_question(self):
+        history = [
+            {"role": "user", "content": "Old"},
+            {"role": "assistant", "content": "A" * 2_000},
+            {"role": "user", "content": "Recent"},
+            {"role": "assistant", "content": "B" * 63_000},
+        ]
+        question = "Follow-up"
+        plan = chat_context.plan_history(history, question)
+        self.assertEqual(plan.recent, history[-2:])
+        summary = AsyncMock(return_value="S" * plan.summary_limit)
+        updates = chat_context.prepare_history(plan, summary, model=openai_client.OPENAI_MODEL)
+        result = [item async for item in updates][-1]
+        size = sum(len(message["content"]) + 16 for message in result)
+        self.assertEqual(size + len(question) + 16, 64_000)
+
+        too_long = "S" * (plan.summary_limit + 1)
+        for cached in (False, True):
+            with self.subTest(cached=cached):
+                updates = chat_context.prepare_history(
+                    plan, AsyncMock(return_value=too_long), model=openai_client.OPENAI_MODEL,
+                    cached_summary=(lambda payload: too_long) if cached else None,
+                )
+                with self.assertRaisesRegex(ValueError, "summary"):
+                    async for _ in updates:
+                        pass
+
     async def test_empty_history_starts_fresh_without_summarizing(self):
         summarize = AsyncMock()
-        updates = chat_context.prepare_history([], "Hello", summarize, model=openai_client.OPENAI_MODEL)
+        plan = chat_context.plan_history([], "Hello")
+        updates = chat_context.prepare_history(plan, summarize, model=openai_client.OPENAI_MODEL)
         self.assertEqual([item async for item in updates], [[]])
         summarize.assert_not_awaited()
 
@@ -384,7 +412,8 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         turn = self.save(chat, "Question")
         body = ask.AskRequest(chat_id=chat, turn_id=turn, question="Question")
         history = ask.active_history(body, body.question)
-        updates = chat_service.chat_context_updates(chat, history, body.question, None, "test-key", model=body.model)
+        plan = chat_context.plan_history(history, body.question)
+        updates = chat_service.chat_context_updates(chat, plan, None, "test-key", model=body.model)
         self.assertEqual(await anext(updates), "compacting")
         await self.client.delete(f"/api/desktop/chats/{chat}")
         with patch.object(openai_client, "request_text", return_value="Late summary"):
@@ -411,6 +440,69 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.json(), {"reply": "Verified"})
         self.provider.assert_awaited_once()
         self.assertEqual(json.loads(self.provider.await_args.args[0].content)["input"], expected)
+
+    async def test_exact_context_limit_reaches_provider_intact_with_or_without_history(self):
+        previous = [{"role": "user", "content": "Q"}, {"role": "assistant", "content": "A" * 50_000}]
+        for accept in ("application/json", ask.STREAM_TYPE):
+            if accept == ask.STREAM_TYPE:
+                completed = {"type": "response.completed", "response": self.provider.return_value.json()}
+                self.provider.return_value = httpx.Response(200, text=f"data: {json.dumps(completed)}\n\n")
+            for history, length in [([], 63_984), (previous, 13_951)]:
+                with self.subTest(length=length, accept=accept):
+                    chat = uuid4()
+                    if history:
+                        self.save(chat, history[0]["content"], history[1]["content"])
+                    question = "X" * length
+                    turn = self.save(chat, question)
+                    body = {"chat_id": str(chat), "turn_id": str(turn), "question": question}
+                    self.provider.reset_mock()
+                    result = await self.client.post("/api/ask", json=body, headers={"Accept": accept})
+                    self.assertEqual(result.status_code, 200)
+                    self.assertEqual(json.loads(result.text.splitlines()[-1])["reply"], "Verified")
+                    self.provider.assert_awaited_once()
+                    payload = json.loads(self.provider.await_args.args[0].content)
+                    self.assertEqual(payload["input"], [*history, {"role": "user", "content": question}])
+
+    async def test_oversized_question_or_latest_exchange_is_rejected_before_provider_access(self):
+        for turns, length in [(0, 63_985), (1, 13_952), (1, 20_000), (2, 20_000), (2, 13_951)]:
+            chat = uuid4()
+            if turns == 2:
+                self.save(chat, "Older", "Earlier reply")
+            if turns:
+                self.save(chat, "Q", "A" * 50_000)
+            question = "X" * length
+            turn = uuid4()
+            conversation_repository.save_turn(chat, turn, question, "", None)
+            body = {"chat_id": str(chat), "turn_id": str(turn), "question": question}
+            transcript = desktop_chats.open_chat(chat)
+            for accept in ("application/json", ask.STREAM_TYPE):
+                with self.subTest(turns=turns, length=length, accept=accept):
+                    self.provider.reset_mock()
+                    result = await self.client.post("/api/ask", json=body, headers={"Accept": accept})
+                    self.assertEqual(result.status_code, 400)
+                    self.assertIn("shorten", result.json()["detail"].lower())
+                    self.provider.assert_not_awaited()
+                    self.assertEqual(desktop_chats.open_chat(chat), transcript)
+
+    async def test_oversized_draft_does_not_block_a_shorter_retry_or_create_a_branch(self):
+        chat, turn = uuid4(), uuid4()
+        first = self.save(chat, "First", "Answer")
+        url = f"/api/desktop/chats/{chat}/turns"
+        original = desktop_chats.open_chat(chat)
+        draft = {"question": "X" * 63_985, "model": "gpt-6.2-sol"}
+        saved = await self.client.put(f"{url}/{turn}", json={**draft, "reply": ""})
+        branch = await self.client.post(f"{url}/{first}/branch", json=draft)
+        for response in (saved, branch):
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("63,984", response.json()["detail"])
+        self.assertEqual(desktop_chats.open_chat(chat), original)
+        self.assertEqual(len(conversation_repository.list_chats()), 1)
+
+        draft["question"] = "Shorter"
+        saved = await self.client.put(f"{url}/{turn}", json={**draft, "reply": ""})
+        self.assertEqual(saved.status_code, 200)
+        result = await self.client.post("/api/ask", json={**draft, "chat_id": str(chat), "turn_id": str(turn)})
+        self.assertEqual(result.json(), {"reply": "Verified"})
 
     async def test_retry_reuses_summary_and_preserves_saved_messages(self):
         chat = uuid4()
