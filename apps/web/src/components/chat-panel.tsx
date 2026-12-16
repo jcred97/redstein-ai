@@ -21,8 +21,6 @@ export function ChatPanel() {
     const userMessage = input.trim();
     if (!userMessage || isLoading) return;
 
-    const history = messages.slice(-10);
-
     setMessages((current) => [
       ...current,
       { role: "user", content: userMessage },
@@ -31,7 +29,7 @@ export function ChatPanel() {
     setIsLoading(true);
 
     try {
-      const reply = await sendChatMessage(userMessage, history);
+      const reply = await sendChatMessage(userMessage);
 
       setMessages((current) => [
         ...current,
