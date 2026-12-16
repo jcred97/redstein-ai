@@ -117,7 +117,7 @@ test('switching back to a streaming chat and stopping it leaves the other stream
   expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('First part continued')
 })
 
-test('unsent model and effort changes do not become the next chat’s preferences', async () => {
+test('unsent model and effort changes stay with the follow-up draft in a saved chat', async () => {
   const { user, requests, finish } = await savedChat()
   await user.type(composer(), 'Unsent draft')
   await user.click(screen.getByRole('button', { name: /^Select model/ }))
@@ -132,6 +132,8 @@ test('unsent model and effort changes do not become the next chat’s preference
   await screen.findByText('Done')
   await user.click(recents().getByRole('button', { name: 'First question' }))
   expect(composer()).toHaveValue('Unsent draft')
+  expect(screen.getByRole('button', { name: /current model GPT-6 Luna/ })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Intelligence level, None' })).toBeVisible()
 })
 
 test('collapsing and expanding the chat sidebar preserves the composer draft', async () => {

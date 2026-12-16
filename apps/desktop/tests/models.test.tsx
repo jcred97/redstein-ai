@@ -89,6 +89,80 @@ test('clearing an unmatched model search restores the options and original selec
   expect(menu.getByRole('button', { name: 'GPT-6.2 Sol', pressed: true })).toBeInTheDocument()
 })
 
+test('reopening a draft restores its model and intelligence without changing new chat defaults', async () => {
+  const desktop = setupDesktop()
+  const { user, requests } = desktop
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Sample')
+  await choose(desktop, /^Select model/, 'GPT-6 Luna')
+  await choose(desktop, /^Intelligence level, Medium$/, 'None')
+  await user.click(button('New chat'))
+  expect(button(/current model GPT-6.2 Sol/)).toBeInTheDocument()
+  expect(button('Intelligence level, Medium')).toBeInTheDocument()
+
+  await user.click(button('Draft · Sample'))
+  expect(button(/current model GPT-6 Luna/)).toBeInTheDocument()
+  expect(button('Intelligence level, None')).toBeInTheDocument()
+  expect(requests).toHaveLength(0)
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({ question: 'Sample', model: 'gpt-6-luna', effort: 'none' })
+})
+
+test('changing only the intelligence level keeps the draft on its model after another chat sends', async () => {
+  const desktop = setupDesktop()
+  const { user, requests } = desktop
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Review')
+  await choose(desktop, /^Intelligence level, Medium$/, 'High')
+  await user.click(button('New chat'))
+  await choose(desktop, /^Select model/, 'GPT-6.2 Astra')
+  await complete(desktop, await send(desktop, 'Other topic'))
+
+  await user.click(button('Draft · Review'))
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1]).toMatchObject({ question: 'Review', model: 'gpt-6.2-sol', effort: 'high' })
+})
+
+test('a draft whose model became unavailable requires a new selection before sending', async () => {
+  const desktop = setupDesktop()
+  const { user, bridge, requests } = desktop
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Review')
+  await choose(desktop, /^Select model/, 'GPT-6 Luna')
+  await user.click(button('New chat'))
+  bridge.listOpenAIModels.mockResolvedValueOnce({
+    models: ['gpt-6.2-sol'], reasoning_efforts: { 'gpt-6.2-sol': ['low', 'medium'] },
+  })
+  await choose(desktop, /^Select model/, 'Refresh')
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'GPT-6 Luna' })).toBeNull())
+
+  await user.click(button('Draft · Review'))
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Review')
+  expect(button('Select model')).toBeEnabled()
+  expect(button('Send message')).toBeDisabled()
+  expect(requests).toHaveLength(0)
+  await choose(desktop, /^Select model/, 'GPT-6.2 Sol')
+  expect(button('Send message')).toBeEnabled()
+})
+
+test('returning to a draft keeps its model and falls back if the intelligence level is unavailable', async () => {
+  const desktop = setupDesktop()
+  const { user, bridge, requests } = desktop
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Compare')
+  await choose(desktop, /^Select model/, 'GPT-6 Luna')
+  await choose(desktop, /^Intelligence level, Medium$/, 'None')
+  await user.click(button('My desk'))
+  bridge.listOpenAIModels.mockResolvedValueOnce({
+    models: ['gpt-6.2-sol', 'gpt-6-luna'],
+    reasoning_efforts: { 'gpt-6.2-sol': ['medium'], 'gpt-6-luna': ['low', 'medium'] },
+  })
+  await user.click(button('Ask Redstein'))
+  expect(await screen.findByRole('button', { name: 'Intelligence level, Medium' })).toBeVisible()
+  expect(button(/current model GPT-6 Luna/)).toBeVisible()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({ question: 'Compare', model: 'gpt-6-luna', effort: 'medium' })
+})
+
 test('restores the last sent model and remembers effort separately for each model', async () => {
   const desktop = setupDesktop()
   const { user, requests, remount } = desktop

@@ -443,11 +443,11 @@ function ChatSession({ chatId, project, keepDraftProject, selectors, active, ini
   const chosenEffort = draftEffort || selection.lastEfforts[model]
   const effort = efforts.includes(chosenEffort) ? chosenEffort : efforts.includes('medium') ? 'medium' : efforts[0]
   useEffect(() => {
-    if (!active) {
-      setDraftModel(null)
+    if (draftModel && selection.list && !selection.list.models.includes(draftModel)) {
+      setDraftModel('')
       setDraftEffort('')
-    } else if (draftModel && selection.list && !selection.list.models.includes(draftModel)) setDraftModel('')
-  }, [active, draftModel, selection.list])
+    }
+  }, [draftModel, selection.list])
 
   const {
     question, changeQuestion, exchanges, pending, historyBusy, error,
