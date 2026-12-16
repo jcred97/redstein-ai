@@ -451,7 +451,7 @@ function ChatSession({ chatId, project, keepDraftProject, selectors, active, ini
 
   const {
     question, changeQuestion, exchanges, pending, historyBusy, error,
-    send, stop, retrySave, canSkipAnimation,
+    send, stop, savedRetryForDraft, retrySave, canSkipAnimation,
   } = useChatSession({ chatId, initialExchanges, saveTurn })
   const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
@@ -495,7 +495,12 @@ function ChatSession({ chatId, project, keepDraftProject, selectors, active, ini
     }
   }
 
-  function submit(saved?: Exchange) {
+  function submit(exchange?: Exchange) {
+    const saved = exchange ?? (attachments.length ? undefined : savedRetryForDraft())
+    if (saved?.model && saved.model !== model) {
+      void branch(saved.id, saved.question)
+      return
+    }
     setBranchError('')
     followLatest.current = true
     void send(model, effort, () => {
@@ -558,10 +563,7 @@ function ChatSession({ chatId, project, keepDraftProject, selectors, active, ini
           setEdit({ id: exchange.id, text: exchange.question, files: [], keepOriginalFiles: !!exchange.attachments?.length })
           input.current?.focus()
         } : undefined}
-        onRetry={canAct && model ? exchange => {
-          if (exchange.model && exchange.model !== model) void branch(exchange.id, exchange.question)
-          else submit(exchange)
-        } : undefined}
+        onRetry={canAct && model ? submit : undefined}
         onRegenerate={canAct && model ? exchange => void branch(exchange.id, exchange.question) : undefined}
         onOpenSource={window.openChatSource}
         onScroll={event => {

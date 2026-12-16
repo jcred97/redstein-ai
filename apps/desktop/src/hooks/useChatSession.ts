@@ -131,6 +131,11 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     return () => window.clearInterval(timer)
   }, [pending])
 
+  function savedRetryForDraft() {
+    const latest = exchanges.at(-1)
+    if (latest && latest.id === retryTurn.current?.id && latest.question === question.trim()) return latest
+  }
+
   async function send(model: string, effort: string | undefined, onSent: () => void, saved?: Exchange, files?: Attachment[]) {
     const submitted = saved?.question ?? question.trim()
     if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
@@ -138,7 +143,6 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     const failed = retryTurn.current
     const retry = !files && failed?.question === submitted && failed.model === model
     const requestId = saved?.id ?? (retry ? failed.id : crypto.randomUUID())
-    const alreadyVisible = !!saved || (retry && exchanges.some(exchange => exchange.id === requestId))
     retryTurn.current = null
     const reply: IncomingReply = { id: requestId, chatId, question: submitted, model, text: '', shown: 0, complete: false }
     incoming.current = reply
@@ -149,7 +153,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       attachments: saved?.attachments,
       activity: [{ stage: 'started', at: Date.now() }],
     }
-    setExchanges(previous => alreadyVisible
+    setExchanges(previous => saved
       ? previous.map(item => item.id === requestId ? { ...exchange, questionAt: item.questionAt } : item)
       : [...previous, exchange])
     setError('')
@@ -163,8 +167,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Could not save this question.')
       retryTurn.current = files ? null : { id: requestId, question: submitted, model, reply: '' }
-      if (!alreadyVisible) setExchanges(current => current.filter(exchange => exchange.id !== requestId))
-      else updateActivity(requestId, null)
+      setExchanges(current => current.filter(exchange => exchange.id !== requestId))
       incoming.current = null
       setPending('')
       setQuestion(submitted)
@@ -235,6 +238,6 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   return {
     question, changeQuestion, exchanges, pending, historyBusy, error,
     canSkipAnimation: !!pending && exchanges.at(-1)?.activity?.at(-1)?.stage === 'received',
-    send, stop, retrySave: unsavedTurn ? retrySave : undefined,
+    send, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
   }
 }

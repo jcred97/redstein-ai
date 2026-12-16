@@ -138,6 +138,42 @@ test('retry reuses the unanswered turn while an intentional repeat creates anoth
   expect(chat.exchanges).toHaveLength(2)
 })
 
+test('changing models after the first save failed sends the restored question in the original chat', async () => {
+  const { user, bridge, requests, chats } = setupDesktop()
+  const { save, branch } = bridge.desktopChats
+  save.mockResolvedValueOnce({ error: 'Storage unavailable' })
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input, 'Check my plan{Enter}')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Storage unavailable')
+  expect(input).toHaveValue('Check my plan')
+  expect(requests).toHaveLength(0)
+  expect(chats.size).toBe(0)
+
+  await user.click(screen.getByRole('button', { name: /^Select model/ }))
+  await user.click(screen.getByRole('button', { name: 'GPT-6 Luna' }))
+  await user.type(input, '{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(branch).not.toHaveBeenCalled()
+  expect(requests[0]).toMatchObject({ chatId: save.mock.calls[0][0], question: 'Check my plan', model: 'gpt-6-luna' })
+  expect(chats.get(requests[0].chatId)?.exchanges).toHaveLength(1)
+})
+
+test('changing the restored question and model sends a new turn in the original chat', async () => {
+  const { user, input, fail, bridge, requests, chats } = await startReply()
+  await act(async () => fail(0, 'Connection interrupted'))
+  await user.click(screen.getByRole('button', { name: /^Select model/ }))
+  await user.click(screen.getByRole('button', { name: 'GPT-6 Luna' }))
+  await user.type(input, ' for Friday{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(bridge.desktopChats.branch).not.toHaveBeenCalled()
+  expect(requests[1]).toMatchObject({ chatId: requests[0].chatId, question: 'Check my plan for Friday', model: 'gpt-6-luna' })
+  expect(chats.get(requests[0].chatId)?.exchanges).toMatchObject([
+    { id: requests[0].id, question: 'Check my plan', reply: '' },
+    { id: requests[1].id, question: 'Check my plan for Friday' },
+  ])
+})
+
 test('streamed text appears before completion and the final reply is saved once per turn', async () => {
   const { emit, finish, requests, chats, bridge } = await startReply()
   act(() => emit(0, 'First'))

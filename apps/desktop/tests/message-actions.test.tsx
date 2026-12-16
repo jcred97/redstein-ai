@@ -111,6 +111,68 @@ test('a failed branch keeps the edit and the original draft available', async ()
   expect(chats.size).toBe(1)
 })
 
+async function switchModelAfterFailure() {
+  const desktop = setupDesktop()
+  const { user, requests, fail } = desktop
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  await user.type(composer(), 'Sample{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  await act(async () => fail(0, 'Network unavailable'))
+  expect(composer()).toHaveValue('Sample')
+  await user.click(button('Select model, current model GPT-6.2 Sol'))
+  await user.click(button('GPT-6 Luna'))
+  return desktop
+}
+
+test.each(['Enter', 'Send message', 'Retry'])('%s branches an unchanged failed question after a model switch', async action => {
+  const { user, bridge, requests, finish, chats } = await switchModelAfterFailure()
+  const original = requests[0]
+  if (action === 'Enter') await user.type(composer(), '{Enter}')
+  else await user.click(button(action))
+
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(bridge.desktopChats.branch).toHaveBeenCalledTimes(1)
+  expect(bridge.desktopChats.branch).toHaveBeenCalledWith(original.chatId, original.id, 'Sample', 'gpt-6-luna')
+  expect(requests[1]).toMatchObject({ chatId: 'branch-1', id: 'new-turn', question: 'Sample', model: 'gpt-6-luna' })
+  await act(async () => finish(1, 'New answer'))
+  await screen.findByText('New answer')
+  expect(chats.get('branch-1')?.exchanges).toEqual([
+    expect.objectContaining({ id: 'new-turn', question: 'Sample', reply: 'New answer', model: 'gpt-6-luna' }),
+  ])
+  expect(chats.get(original.chatId)?.exchanges).toEqual([
+    expect.objectContaining({ id: original.id, question: 'Sample', reply: '', model: 'gpt-6.2-sol' }),
+  ])
+})
+
+test('a failed branch leaves the restored question ready to retry with the selected model and level', async () => {
+  const { user, bridge, requests, chats } = await switchModelAfterFailure()
+  await user.click(button('Intelligence level, Medium'))
+  await user.click(button('None'))
+  bridge.desktopChats.branch.mockResolvedValueOnce({ error: 'Could not create a new chat.' })
+  await user.click(button('Send message'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not create a new chat.')
+  expect(composer()).toHaveValue('Sample')
+  expect(requests).toHaveLength(1)
+  expect(chats.size).toBe(1)
+
+  await user.type(composer(), '{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1]).toMatchObject({ chatId: 'branch-1', question: 'Sample', model: 'gpt-6-luna', effort: 'none' })
+  expect(chats.get(requests[0].chatId)?.exchanges).toHaveLength(1)
+})
+
+test('adding a file to the restored question sends a new turn with that file in the original chat', async () => {
+  const { user, bridge, requests } = await switchModelAfterFailure()
+  await user.upload(screen.getByLabelText('Choose attachments'), new File(['Details'], 'notes.txt'))
+  await screen.findByRole('button', { name: 'Remove notes.txt' })
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(bridge.desktopChats.branch).not.toHaveBeenCalled()
+  expect(requests[1]).toMatchObject({ chatId: requests[0].chatId, question: 'Sample', model: 'gpt-6-luna' })
+  expect(requests[1].id).not.toBe(requests[0].id)
+  expect(bridge.desktopChats.save.mock.calls[1][5]).toMatchObject([{ name: 'notes.txt' }])
+})
+
 test('Retry resends the failed turn without duplicating its message', async () => {
   const { user, requests, fail, finish, chats } = await openSavedChat()
   await user.type(composer(), 'And after lunch?{Enter}')
