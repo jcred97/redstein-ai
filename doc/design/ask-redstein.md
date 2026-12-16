@@ -80,7 +80,17 @@ Choose **+** beside **Projects** to create a project. Give it a unique name of u
 
 Open **More** beside a saved chat and use **Move to project** to change its folder. Choose **No project** to remove the assignment. Edits and regenerated replies inherit the original chat’s project. Use the project’s **…** menu to rename or delete it. Deleting a project preserves its conversations and attachments.
 
-Project names and chat assignments are stored in local SQLite. Grouping chats does not give the model access to other threads. Project-wide files, instructions, pages, tasks and delegation are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
+Project names and chat assignments are stored in local SQLite. Grouping chats does not give the model access to other threads. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
+
+## Step 8.1.11 · Project context
+
+Select **Project context** below the composer in a project chat. Write up to 4,000 characters of instructions and choose **Save instructions**. Use **Add files** to store up to four files locally. The same formats, size and text limits as [chat attachments](#step-819--chat-attachments) apply to the whole project library. Select a file for a local preview. The library is available in every conversation assigned to that project.
+
+Select the **+** beside the instructions or file count to choose items for one draft. **Add to message** appends instructions as editable text and copies selected files into the attachment strip. Project files and regular attachments share the message limits. Review, edit or remove these copies before sending. Nothing from the library is added automatically.
+
+Sending uses the usual OpenAI chat and web search settings. Instructions become part of the conversation history. Editing the library, moving a chat or deleting a project leaves copies already in drafts and messages intact. Deleting a project removes its local instructions and project files.
+
+Pages, tasks and delegation below are proposals.
 
 ## Working on a project
 

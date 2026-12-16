@@ -1,3 +1,4 @@
+import base64
 import sqlite3
 import unittest
 from contextlib import closing
@@ -14,6 +15,7 @@ from app.db import conversation_repository, project_repository, session
 class DesktopProjectTests(unittest.TestCase):
     def setUp(self):
         db = self.enterContext(closing(sqlite3.connect(":memory:", check_same_thread=False)))
+        self.db = db
         db.row_factory = sqlite3.Row
         for module in (session, conversation_repository, project_repository):
             self.enterContext(patch.object(module, "get_connection", return_value=db))
@@ -32,6 +34,71 @@ class DesktopProjectTests(unittest.TestCase):
         response = self.client.post(self.projects, json={"name": name})
         self.assertEqual(response.status_code, 200)
         return response.json()["id"]
+
+    def test_migrate_existing_project_then_save_and_clear_instructions(self):
+        project = self.create("Existing")
+        self.client.put(self.turn, json={**self.message, "projectId": project})
+        with self.db:
+            self.db.execute("DROP TABLE desktop_project_files")
+            self.db.execute("ALTER TABLE desktop_projects DROP COLUMN instructions")
+            self.db.execute("PRAGMA user_version = 5")
+        session.init_db()
+        url = f"{self.projects}/{project}/context"
+        empty = {"instructions": "", "files": []}
+        self.assertEqual(self.client.get(url).json(), empty)
+        self.assertEqual(self.client.get(self.chats).json()["chats"][0]["projectId"], project)
+        body = {"instructions": "Use pesos.\nShow totals."}
+        saved = self.client.patch(url, json={"instructions": "  " + body["instructions"] + "  "})
+        self.assertEqual(saved.json(), {**body, "files": []})
+        for invalid in [None, 5, "x" * 4001]:
+            self.assertEqual(self.client.patch(url, json={"instructions": invalid}).status_code, 422)
+        session.init_db()
+        self.assertEqual(self.client.get(url).json(), saved.json())
+        self.assertEqual(self.client.patch(url, json={"instructions": " "}).json(), empty)
+        self.assertEqual(self.client.patch(f"{self.projects}/{uuid4()}/context", json=body).status_code, 404)
+
+    def test_project_files_are_local_scoped_and_removed_without_deleting_turn_attachments(self):
+        project = self.create("First")
+        second = self.create("Second")
+        context = f"{self.projects}/{project}/context"
+        files = context + "/files"
+        other = f"{self.projects}/{second}/context/files"
+        note = {"name": "plan.txt", "mime": "text/plain", "data": "YWJj"}
+        self.client.put(self.turn, json={**self.message, "projectId": project, "attachments": [note]})
+        self.client.patch(context, json={"instructions": "Keep it brief."})
+        result = self.client.post(files, json={"attachments": [note, note]}).json()
+        first, last = result["files"]
+        self.assertNotEqual(first["id"], last["id"])
+        self.assertEqual(first, {"id": first["id"], "name": "plan.txt", "mime": "text/plain", "size": 3})
+        session.init_db()
+        self.assertEqual(self.client.get(context).json(), result)
+        preview = self.client.get(f"{files}/{first['id']}")
+        self.assertEqual(preview.headers["cache-control"], "no-store")
+        self.assertEqual(preview.json(), {**note, "size": 3})
+        for method in (self.client.get, self.client.delete):
+            self.assertEqual(method(f"{other}/{first['id']}").status_code, 404)
+        self.assertEqual(self.client.delete(f"{files}/{first['id']}").json(),
+                         {"instructions": "Keep it brief.", "files": [last]})
+        self.assertEqual(self.client.get(f"{files}/{first['id']}").status_code, 404)
+        self.client.delete(f"{self.projects}/{project}")
+        self.assertEqual(self.client.get(context).status_code, 404)
+        self.assertEqual(self.client.get(f"{files}/{last['id']}").status_code, 404)
+        self.assertEqual(self.client.post(files, json={"attachments": [note]}).status_code, 404)
+        self.assertEqual(self.client.get(self.chat).json()["exchanges"][0]["attachments"][0]["size"], 3)
+
+    def test_project_file_limits_include_previous_uploads_and_failed_batches_are_atomic(self):
+        url = f"{self.projects}/{self.create('Limits')}/context"
+        files = url + "/files"
+        note = {"name": "plan.txt", "mime": "text/plain", "data": "YWJj"}
+        existing = self.client.post(files, json={"attachments": [note]}).json()
+        self.assertEqual(self.client.post(files, json={"attachments": []}).status_code, 422)
+        for batch in ([note] * 4, [note, {**note, "name": "../bad.txt"}],
+                      [{**note, "data": base64.b64encode(b"x" * 99998).decode()}]):
+            self.assertEqual(self.client.post(files, json={"attachments": batch}).status_code, 400)
+        with patch("app.ai.attachments.MAX_BYTES", 5):
+            self.assertEqual(self.client.post(files, json={"attachments": [note]}).status_code, 400)
+        self.assertEqual(self.client.get(url).json(), existing)
+        self.assertEqual(len(self.client.post(files, json={"attachments": [note] * 3}).json()["files"]), 4)
 
     def test_names_and_persistence(self):
         for name in (" ", "a" * 81, None, 43):

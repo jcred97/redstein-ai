@@ -9,6 +9,7 @@ import { playComposerTransition } from '../chatMotion'
 import { ChatHistory, type ChatChanges, type ChatSummary } from './ChatHistory'
 import { ChatActions } from './ChatActions'
 import type { Project } from './ProjectList'
+import type { ProjectContextBridge } from './projectContext'
 import { RenameChatDialog } from './RenameChatDialog'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
@@ -21,7 +22,7 @@ function byProjectName(a: Project, b: Project) {
 
 declare global {
   interface Window {
-    desktopChats: {
+    desktopChats: ProjectContextBridge & {
       projects(): Promise<{ projects: Project[] } | { error: string }>
       createProject(name: string): Promise<Project | { error: string }>
       renameProject(id: string, name: string): Promise<Project | { error: string }>
@@ -478,10 +479,11 @@ function ChatSession({ chatId, project, active, initialExchanges, title: chatTit
         }}
       />
       <ChatComposer
+        project={project}
         attachments={edit?.files ?? attachments}
         keepOriginalFiles={edit?.keepOriginalFiles}
         onAttachmentsChange={files => {
-          if (edit) setEdit({ ...edit, files })
+          if (edit) setEdit(current => current && { ...current, files })
           else setAttachments(files)
         }}
         placeholder={isNewChat ? 'What would you like to work on?' : undefined}
@@ -495,7 +497,7 @@ function ChatSession({ chatId, project, active, initialExchanges, title: chatTit
         effort={effort}
         onQuestionChange={value => {
           setBranchError('')
-          if (edit) setEdit({ ...edit, text: value })
+          if (edit) setEdit(current => current && { ...current, text: value })
           else changeQuestion(value)
         }}
         onCancelEdit={edit ? () => {

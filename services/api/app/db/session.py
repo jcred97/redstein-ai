@@ -94,6 +94,19 @@ def init_db():
             )
             connection.execute("ALTER TABLE conversations ADD COLUMN project_id TEXT REFERENCES desktop_projects(id)")
             connection.execute("PRAGMA user_version = 5")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 6:
+            connection.execute("ALTER TABLE desktop_projects ADD COLUMN instructions TEXT NOT NULL DEFAULT ''")
+            connection.execute(
+                """CREATE TABLE desktop_project_files (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    project_id TEXT NOT NULL REFERENCES desktop_projects(id),
+                    name TEXT NOT NULL,
+                    mime TEXT NOT NULL,
+                    data BLOB NOT NULL
+                )"""
+            )
+            connection.execute("CREATE INDEX project_file_owner ON desktop_project_files(project_id)")
+            connection.execute("PRAGMA user_version = 6")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_attachments (

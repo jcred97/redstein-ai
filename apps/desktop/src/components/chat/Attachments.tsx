@@ -4,7 +4,7 @@ import './Attachments.css'
 
 export type { Attachment, AttachmentInfo } from './attachmentFiles'
 
-function sizeLabel(size: number) {
+export function sizeLabel(size: number) {
   if (size < 1024) return `${size} B`
   if (size < 1024 * 1024) return `${Math.ceil(size / 1024)} KB`
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
@@ -21,7 +21,7 @@ function ImagePreview({ file }: { file: Attachment }) {
   return url ? <img src={url} alt={file.name} /> : null
 }
 
-function FileLabel({ file }: { file: AttachmentInfo }) {
+export function FileLabel({ file }: { file: AttachmentInfo }) {
   return (
     <>
       <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" stroke="currentColor" fill="none" strokeWidth="1.4">
@@ -120,13 +120,22 @@ function PreviewDialog({ file, children, close }: { file: AttachmentInfo; childr
   )
 }
 
+export function AttachmentPreview({ file, close }: { file: Attachment; close: () => void }) {
+  const text = previewText(file)
+  return (
+    <PreviewDialog file={file} close={close}>
+      {file.mime.startsWith('image/') ? <ImagePreview file={file} /> :
+        text !== null ? <pre>{text}</pre> : <p>Content preview is unavailable for this file type.</p>}
+    </PreviewDialog>
+  )
+}
+
 export function DraftFiles({ files, disabled, onRemove }: {
   files: Attachment[]
   disabled: boolean
   onRemove: (index: number) => void
 }) {
   const [preview, setPreview] = useState<Attachment | null>(null)
-  const text = preview && previewText(preview)
   return (
     <div className="attachment-strip draft-files">
       {files.map((file, index) => (
@@ -138,10 +147,7 @@ export function DraftFiles({ files, disabled, onRemove }: {
           <button type="button" disabled={disabled} aria-label={`Remove ${file.name}`} onClick={() => onRemove(index)}>×</button>
         </div>
       ))}
-      {preview && <PreviewDialog file={preview} close={() => setPreview(null)}>
-        {preview.mime.startsWith('image/') ? <ImagePreview file={preview} /> :
-          text !== null ? <pre>{text}</pre> : <p>Content preview is unavailable for this file type.</p>}
-      </PreviewDialog>}
+      {preview && <AttachmentPreview file={preview} close={() => setPreview(null)} />}
     </div>
   )
 }

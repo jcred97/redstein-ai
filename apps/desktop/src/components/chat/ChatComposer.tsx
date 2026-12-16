@@ -2,9 +2,12 @@ import { useEffect, useRef, useState, type Ref } from 'react'
 import { acceptedFiles, addFiles } from './attachmentFiles'
 import { DraftFiles, type Attachment } from './Attachments'
 import { IntelligencePicker, ModelPicker, type useChatModel } from './ModelPicker'
+import { ProjectContextBar } from '../../screens/ProjectContextBar'
+import type { Project } from '../../screens/ProjectList'
 import './ChatComposer.css'
 
 type ChatComposerProps = {
+  project?: Project
   attachments: Attachment[]
   onAttachmentsChange: (files: Attachment[]) => void
   keepOriginalFiles?: boolean
@@ -28,6 +31,7 @@ type ChatComposerProps = {
 }
 
 export function ChatComposer({
+  project,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
@@ -68,7 +72,7 @@ export function ChatComposer({
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
 
-  return (
+  const form = (
     <form className="chat-composer" data-dragging={dragging || undefined}
       onDragOver={event => {
         if (!event.dataTransfer.types?.includes('Files') && !event.dataTransfer.files?.length) return
@@ -170,5 +174,19 @@ export function ChatComposer({
         )}
       </div>
     </form>
+  )
+
+  if (!project) return form
+  return (
+    <div className="composer-area">
+      {form}
+      <ProjectContextBar key={project.id} project={project} disabled={blocked || reading}
+        attachments={attachments} onAdd={(instructions, files) => {
+          setFileError('')
+          onAttachmentsChange(files)
+          if (instructions) onQuestionChange(question.trim() ? `${question.trimEnd()}\n\n${instructions}` : instructions)
+          requestAnimationFrame(() => picker.current?.form?.querySelector('textarea')?.focus())
+        }} />
+    </div>
   )
 }

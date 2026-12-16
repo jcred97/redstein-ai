@@ -58,6 +58,38 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(id)) return { error: 'Invalid project.' }
     return desktopRequest(`projects/${id}`, { method: 'DELETE' })
   })
+  function handleProjectContext(channel, handle) {
+    ipcMain.handle(channel, (event, id, value) => {
+      if (event.senderFrame !== window.webContents.mainFrame || !isChatId(id)) return { error: 'Invalid project.' }
+      return handle(`projects/${id}/context`, value)
+    })
+  }
+  handleProjectContext('desktop-project-context', route => desktopRequest(route))
+  handleProjectContext('desktop-project-instructions', (route, instructions) => {
+    if (typeof instructions !== 'string' || Array.from(instructions.trim()).length > 4000) {
+      return { error: 'Enter up to 4,000 characters of project instructions.' }
+    }
+    return desktopRequest(route, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ instructions: instructions.trim() })
+    })
+  })
+  handleProjectContext('desktop-project-files-add', (route, files) => {
+    const attachments = attachmentPayload(files)
+    if (!attachments?.length) return { error: 'Invalid or oversized project files.' }
+    return desktopRequest(`${route}/files`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ attachments })
+    })
+  })
+  handleProjectContext('desktop-project-file', (route, fileId) => {
+    if (!isChatId(fileId)) return { error: 'Invalid project file.' }
+    return desktopRequest(`${route}/files/${fileId}`)
+  })
+  handleProjectContext('desktop-project-file-remove', (route, fileId) => {
+    if (!isChatId(fileId)) return { error: 'Invalid project file.' }
+    return desktopRequest(`${route}/files/${fileId}`, { method: 'DELETE' })
+  })
   ipcMain.handle('desktop-chats-list', event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid history request.' }
     return historyRequest('')

@@ -10,7 +10,7 @@
 
 ## Ask Redstein proposal
 
-The [Projects sidebar](design/ask-redstein.md#step-8110--projects-and-sidebar) groups desktop chats locally. Project-wide context and specialist agents remain planned. The engineering sequence below covers conversation isolation and Finance.
+The [Projects sidebar](design/ask-redstein.md#step-8110--projects-and-sidebar) groups desktop chats locally. [Project context](design/ask-redstein.md#step-8111--project-context) lets you reuse selected files and instructions across those chats. The engineering sequence below covers conversation isolation and Finance.
 
 ## Build order
 

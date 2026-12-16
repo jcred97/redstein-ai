@@ -10,6 +10,8 @@ const preload = readFileSync('preload.cjs', 'utf8')
 const chat = '00000000-0000-4000-8000-000000000001'
 const turn = '00000000-0000-4000-8000-000000000002'
 const projectId = '00000000-0000-4000-8000-000000000003'
+const fileId = '00000000-0000-4000-8000-000000000004'
+const projectFile = { name: 'plan.txt', mime: 'text/plain', data: 'SGk=' }
 const model = 'gpt-6-luna'
 const models = { models: [model], reasoning_efforts: { [model]: ['medium'] } }
 const receipt = 'data:image/png;base64,iVBORw0KGgo='
@@ -40,6 +42,9 @@ test('other frames cannot access chat history, sources, replies or provider sett
   const results = await Promise.all([
     bridge.desktopChats.projects(), bridge.desktopChats.createProject('Travel'),
     bridge.desktopChats.renameProject(projectId, 'Plans'), bridge.desktopChats.deleteProject(projectId),
+    bridge.desktopChats.projectContext(projectId), bridge.desktopChats.saveInstructions(projectId, 'Plan'),
+    bridge.desktopChats.addProjectFiles(projectId, [projectFile]), bridge.desktopChats.projectFile(projectId, fileId),
+    bridge.desktopChats.removeProjectFile(projectId, fileId),
     bridge.desktopChats.list(), bridge.desktopChats.load(chat), bridge.desktopChats.delete(chat),
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
     bridge.desktopChats.branch(chat, turn, 'Hi', model),
@@ -76,6 +81,46 @@ test('project management uses local routes, trims names and returns server error
     [`desktop/projects/${projectId}`, { method: 'DELETE' }, undefined],
   ])
   expect(await desktopChats.deleteProject(projectId)).toEqual({ error: 'Missing project.' })
+})
+
+test('project instructions and files use scoped local routes and exclude file paths', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const context = { instructions: 'Plan', files: [] }
+  const file = { ...projectFile, size: 2 }
+  const withFile = { ...context, files: [{ id: fileId, name: file.name, mime: file.mime, size: file.size }] }
+  apiRequest.mockResolvedValueOnce({ data: context }).mockResolvedValueOnce({ data: context })
+    .mockResolvedValueOnce({ data: withFile }).mockResolvedValueOnce({ data: file })
+    .mockResolvedValueOnce({ data: context }).mockResolvedValueOnce({ error: 'File missing.' })
+  expect(await desktopChats.projectContext(projectId)).toEqual(context)
+  expect(await desktopChats.saveInstructions(projectId, ' Plan ')).toEqual(context)
+  expect(await desktopChats.addProjectFiles(projectId, [{ ...file, path: 'private/plan.txt' }])).toEqual(withFile)
+  expect(await desktopChats.projectFile(projectId, fileId)).toEqual(file)
+  expect(await desktopChats.removeProjectFile(projectId, fileId)).toEqual(context)
+  expect(await desktopChats.projectFile(projectId, fileId)).toEqual({ error: 'File missing.' })
+  const route = `desktop/projects/${projectId}/context`
+  const headers = { 'Content-Type': 'application/json' }
+  expect(apiRequest.mock.calls).toEqual([
+    [route, undefined, undefined],
+    [route, { method: 'PATCH', headers, body: JSON.stringify({ instructions: 'Plan' }) }, undefined],
+    [`${route}/files`, { method: 'POST', headers, body: JSON.stringify({ attachments: [projectFile] }) }, undefined],
+    [`${route}/files/${fileId}`, undefined, undefined],
+    [`${route}/files/${fileId}`, { method: 'DELETE' }, undefined],
+    [`${route}/files/${fileId}`, undefined, undefined],
+  ])
+})
+
+test('project context rejects bad IDs and invalid inputs before calling the API', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  expect(await desktopChats.projectContext('../chats')).toHaveProperty('error')
+  expect(await desktopChats.projectFile(projectId, '../chats')).toHaveProperty('error')
+  expect(await desktopChats.removeProjectFile(projectId, null)).toHaveProperty('error')
+  for (const value of [null, 10, 'a'.repeat(4001)]) {
+    expect(await desktopChats.saveInstructions(projectId, value)).toHaveProperty('error')
+  }
+  for (const files of [undefined, [], [{}], Array(5).fill(projectFile)]) {
+    expect(await desktopChats.addProjectFiles(projectId, files)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
 })
 
 test('project membership is optional on save and can be assigned or cleared on update', async () => {

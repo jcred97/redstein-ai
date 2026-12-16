@@ -39,13 +39,24 @@ function readFile(file: File) {
   })
 }
 
-export async function addFiles(previous: Attachment[], files: File[]) {
-  const all = [...previous, ...files]
-  if (all.length > 4) throw new Error('Attach up to 4 files per message.')
+export function attachmentLimit(all: { size: number }[]) {
+  if (all.length > 4) return 'Attach up to 4 files per message.'
   if (all.reduce((size, file) => size + file.size, 0) > 10 * 1024 * 1024) {
-    throw new Error('Attachments must total 10 MB or less.')
+    return 'Attachments must total 10 MB or less.'
   }
-  const attachments = [...previous, ...await Promise.all(files.map(readFile))]
+  return ''
+}
+
+export async function addFiles(previous: Attachment[], files: File[]) {
+  const limit = attachmentLimit([...previous, ...files])
+  if (limit) throw new Error(limit)
+  return combineAttachments(previous, await Promise.all(files.map(readFile)))
+}
+
+export function combineAttachments(previous: Attachment[], files: Attachment[]) {
+  const attachments = [...previous, ...files]
+  const limit = attachmentLimit(attachments)
+  if (limit) throw new Error(limit)
   let characters = 0
   for (const file of attachments) {
     const text = previewText(file)
