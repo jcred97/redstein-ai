@@ -4,7 +4,73 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-No open reports.
+The desktop checks used synthetic data, jsdom and a simulated Electron bridge. API checks used in-memory SQLite and mock providers. Export checks describe the specific output inspected.
+
+### BUG-016
+
+**High · Clearing a restored draft silently removes its project.**
+
+**Reproduce** · Type a text-only draft in Travel, select **All projects** and reopen the draft from the sidebar. Erase all text, type a replacement and send.
+
+**Observed** · The [project selector](../../apps/desktop/src/screens/ChatScreen.tsx) initially showed Travel. Clearing the text changed it to **No project**. The save request omitted the project ID.
+
+**Expected** · The draft and its first saved message stay in Travel until the user changes the assignment.
+
+### BUG-015
+
+**Medium · Reopening a draft resets the selected model and intelligence level.**
+
+**Reproduce** · With Sol and Medium last used, type `Sample`, choose Luna and None, then select **New chat**. Reopen **Draft · Sample** and send.
+
+**Observed** · The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) restored the text but displayed Sol and Medium. The outgoing request used those settings.
+
+**Expected** · Restore the draft’s explicit choices while they remain available. Other chats should keep their own defaults.
+
+### BUG-017
+
+**Medium · Resending after a model change duplicates the question in the original chat.**
+
+**Reproduce** · Send `Sample` with Sol and simulate a failure before any reply text arrives. Switch to Luna and press **Enter** without editing the restored question. Repeat using **Retry**.
+
+**Observed** · **Enter** and **Send message** each created a second turn in the original chat in separate runs. **Retry** created a separate chat. The [composer send path](../../apps/desktop/src/hooks/useChatSession.ts) and [Retry action](../../apps/desktop/src/screens/ChatScreen.tsx) handled the same failed question differently.
+
+**Expected** · Resending the unchanged failed question with a different model follows the [documented Retry behavior](../design/ask-redstein.md) and leaves the original chat intact.
+
+### BUG-019
+
+**Medium · Navigating away during branch creation can leave a new chat unanswered.**
+
+**Reproduce** · In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), open a saved exchange with `Walk?` and `Yes.`. Delay `desktopChats.branch`, choose **Regenerate reply** and click **New chat** before releasing the delay. Reopen the branch from Recents. Repeat by editing the question to `Eat?` and choosing **Send in new chat**. For each action, run a control with the same delay and stay in the original view.
+
+**Observed** · Both navigation runs added a [branch](../../apps/desktop/src/screens/ChatScreen.tsx) to Recents but made zero `askRedstein` calls, even after reopening. The branch showed the question, an empty reply and **Retry**, with no error. Both controls sent one request and saved `New answer`. The original reply stayed intact in all four runs.
+
+**Expected** · The requested reply runs once in the new branch without taking focus away from the user’s current chat. If it cannot start, the app clearly reports that the question was not sent.
+
+### BUG-013
+
+**Medium · Quoted Markdown tables lose cell boundaries in Word and PDF export preparation.**
+
+**Reproduce** · Pass the following Markdown to [`replyBlocks`](../../apps/desktop/src/components/chat/exportChat.ts), then repeat without the quote markers.
+
+```markdown
+> | Item | Price |
+> | --- | --- |
+> | Tea | 50 |
+```
+
+**Observed** · The shared parser returned one quote containing `ItemPriceTea50`. The unquoted table retained two rows and two columns. This check covered the parser only.
+
+**Expected** · Both exports preserve readable row and column boundaries inside the quote.
+
+### BUG-018
+
+**Medium · Whole-chat Markdown exports can point to the wrong sources.**
+
+**Reproduce** · In two replies, use `[A][source]` and `[B][source]` with distinct local definitions for `[source]` pointing to `https://example.org/a` and `https://example.org/b`. Reference `[^1]` in both replies, defining it as Alpha in the first and Beta in the second. [Export the chat as Markdown](../../apps/desktop/src/components/chat/exportChat.ts) and render it with React Markdown and remark-gfm.
+
+**Observed** · Both links pointed to `/a`. Only the Alpha note appeared.
+
+**Expected** · Each link and footnote resolves to the definition from its own reply.
 
 ## Deferred
 
@@ -15,6 +81,26 @@ No open reports.
 With 15 sample memories in Chromium, wheel scrolling could not reveal Memory at 390 × 844, 768 × 1024 or 844 × 390. A simulated swipe also failed at 390 × 844. Tab reached the fields, Save Memory and the last Delete button. At 1440 × 900, both panels were visible and the list scrolled normally.
 
 If web development resumes, allow the page to scroll and Memory to expand on stacked layouts. A temporary CSS preview passed these checks. Repeat them against the implementation and verify that wide screens retain independent panel scrolling.
+
+### BUG-012
+
+**Medium · Deleting a purchase opened from Billing hides the remaining expenses.** Deferred to prioritize desktop chat and the workspace.
+
+**Reproduce** · Set the sample date to December 14, 2026. Open **Personal → Billing → Breakfast supplies** and delete that expense from its actions menu.
+
+**Observed** · The [expense history](../../apps/desktop/src/finance/GroupExpenses.tsx) still filtered by the deleted purchase ID. December showed zero matches and ₱0.00. **Clear filters** restored two expenses totaling ₱412.75 for the same month.
+
+**Expected** · The remaining expenses matching the visible filters appear immediately after deletion.
+
+### BUG-014
+
+**Low · Retrying a failed browser question sends it to Ollama twice.** Deferred while [browser development is paused](../plan.md#development-focus).
+
+**Reproduce** · Submit `sample` to the [browser chat endpoint](../../services/api/app/api/chat.py), simulate an Ollama connection failure, then retry the same question without supplying history.
+
+**Observed** · The endpoint saved the question before the failure. The next [Ollama request](../../services/api/app/ai/ollama_client.py) contained two consecutive user messages with identical text. This API check required no browser refresh.
+
+**Expected** · The retry includes the failed question once and preserves earlier successful exchanges.
 
 ## Fixed
 
@@ -85,6 +171,14 @@ Verified on 2026-12-16 by remounting the panel in jsdom and replaying its reques
 [Fix b292c1a](https://github.com/jcred97/redstein-ai/commit/b292c1a4a815febe53f0d3ccccf95ae2b8632a87) updates the [billing calculation](../../apps/desktop/src/finance/sampleBilling.ts) to skip zero-centavo installments before grouping payments by expense group and due date. This keeps the original payment term and dates intact and prevents empty line items on bills shared with other purchases.
 
 Verified on 2026-12-16 with [billing regression tests](../../apps/desktop/tests/billing.test.tsx). The Finance screen in jsdom showed one bill due January 5 and one expense totaling ₱0.01. A ₱0.12 purchase still produced twelve ₱0.01 bills. A ₱0.13 purchase produced one ₱0.02 bill followed by eleven ₱0.01 bills. A separate check across 1,024 combinations of amounts, dates and terms found no zero-value bills and preserved every purchase total.
+
+### BUG-011
+
+**A question rejected by Redstein could reach the provider on a later turn.** After a one-character question and a 50,000-character reply, Redstein saved a 20,000-character follow-up before [the ask route](../../services/api/app/api/ask.py) rejected it with HTTP 400. Sending `Short` then included the rejected text in the provider request. A 63,984-character follow-up blocked even `Short`.
+
+[Fix a3b1869](https://github.com/jcred97/redstein-ai/commit/a3b18698177fb524f9f7a4228f8191bd70608d1c) makes the [conversation repository](../../services/api/app/db/conversation_repository.py) apply the [BUG-008 budget check](#bug-008) before saving a new question or creating a branch. Older chats have no record of why a question went unanswered. Redstein checks which unanswered questions could fit and omits those that exceeded the budget from later replies and summaries. The [SQLite upgrade](../engineering/backend.md#sqlite-ownership-and-migrations) preserves the local transcript and distinguishes new questions checked against filtered history.
+
+Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/test_chat_context.py), in-memory SQLite and a mock provider. Invalid saves and branches returned HTTP 400 without changing the chat. For both follow-up sizes, the retry sent only the original exchange and `Short` in one request. Tests also covered streaming, summaries, a growing partial reply and branching after an upgrade with several rejected retries. Valid unanswered messages stayed in context.
 
 ## Maintaining this register
 

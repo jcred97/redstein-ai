@@ -17,16 +17,18 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 
 ## What happens when you send a desktop message
 
-1. **Save the question.** Electron calls `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}`. The [conversation repository](../../services/api/app/db/conversation_repository.py) stores message text and file bytes separately.
+1. **Check and save the question.** Electron calls `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}`. The [conversation repository](../../services/api/app/db/conversation_repository.py) checks that the new question fits with the required history before storing text and file bytes separately. A branch checks only the messages before the selected turn. If the check fails, the API returns HTTP 400 and leaves the chat unchanged.
 2. **Load the turn.** The desktop sends both IDs to `POST /api/ask`. FastAPI checks the question and recorded model against the saved turn. It loads earlier messages as text and retrieves attachments only for the requested turn.
 3. **Prepare the reply.** Complete and streamed replies share a [64,000-character context budget](../../services/api/app/ai/chat_context.py) for conversation text, including 16 characters per message. A first question can use 63,984 characters. The [chat service](../../services/api/app/services/chat_service.py) keeps the latest exchange intact and fits a cached or new summary of older turns into the remaining space. If the question and required history cannot fit, FastAPI returns HTTP 400 before contacting the provider. The original messages stay in SQLite.
 4. **Save progress.** The desktop sends partial and final replies to the same turn URL. A shorter prefix cannot overwrite a longer reply. Conflicting text returns HTTP 409.
+
+Older chats can contain questions saved before the budget check failed. Redstein checks unanswered questions against the history available when they were submitted. Questions that could not fit stay visible locally and are excluded from later replies and summaries. Valid unanswered questions and partial replies remain available.
 
 Deleting a chat removes its messages, attachment copies and summaries. SQLite retains the deleted ID in `deleted_desktop_chats`. A delayed turn save returns HTTP 410, and a late summary cannot recreate the deleted history. See the [desktop regression checks](architecture.md#step-1--protect-conversation-history).
 
 ## SQLite ownership and migrations
 
-[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **7**.
+[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **8**.
 
 | Version | Changes |
 |---|---|
@@ -34,6 +36,7 @@ Deleting a chat removes its messages, attachment copies and summaries. SQLite re
 | 5 | `desktop_projects` and optional `conversations.project_id`. |
 | 6 | Project instructions and reusable files in `desktop_project_files`. |
 | 7 | `desktop_documents` with project ID, title, Markdown content, update time and version. |
+| 8 | `messages.desktop_context_checked` records which questions were checked against filtered history before saving. Older rows default to zero and use the original history for the budget check. |
 
 Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries` and `deleted_desktop_chats` exist. These tables are created independently of the numbered migrations.
 
