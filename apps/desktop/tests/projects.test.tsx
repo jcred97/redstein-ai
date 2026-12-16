@@ -70,6 +70,31 @@ test('switching projects filters history and restores a separate unsent draft fo
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
 
+test('New chat opens a blank composer while both project drafts remain available in the sidebar', async () => {
+  const { user, bridge, requests } = await setupProjects()
+  await user.click(button('Travel'))
+  await user.type(composer(), 'Flights')
+  await user.upload(screen.getByLabelText('Choose attachments'), new File(['sample'], 'sample.txt'))
+  await screen.findByRole('button', { name: 'Remove sample.txt' })
+
+  await user.click(button('New chat'))
+  expect(composer()).toHaveValue('')
+  await user.type(composer(), 'Hotels')
+  await user.click(button('New chat'))
+  expect(composer()).toHaveValue('')
+  expect(screen.queryByRole('button', { name: 'Remove sample.txt' })).toBeNull()
+  expect(button('Travel')).toHaveAttribute('aria-pressed', 'true')
+
+  await user.click(button('Draft · Flights'))
+  expect(composer()).toHaveValue('Flights')
+  expect(button('Remove sample.txt')).toBeVisible()
+  await user.click(button('Draft · Hotels'))
+  expect(composer()).toHaveValue('Hotels')
+  expect(screen.queryByRole('button', { name: 'Remove sample.txt' })).toBeNull()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(requests).toHaveLength(0)
+})
+
 test('a background reply stays in its original project when another project is active', async () => {
   const { user, requests, finish, chats } = await setupProjects()
   await user.click(button('Travel'))

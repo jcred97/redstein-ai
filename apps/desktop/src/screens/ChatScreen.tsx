@@ -159,17 +159,21 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     })
   }, [])
 
-  function newChat(target = projectId) {
+  function openDraft(draftId?: string) {
     navigation.current++
     setHistoryError('')
+    setCurrent({ id: draftId ?? crypto.randomUUID(), exchanges: [] })
+  }
+
+  function resumeProjectDraft(target: string | null) {
     const draft = Object.keys(retained).find(id =>
       id !== current.id && !retained[id].firstQuestion && retained[id].projectId === target)
-    setCurrent({ id: draft ?? crypto.randomUUID(), exchanges: [] })
+    openDraft(draft)
   }
 
   function selectProject(id: string | null) {
     setProjectId(id)
-    newChat(id)
+    resumeProjectDraft(id)
   }
 
   async function createProject(name: string, forComposer = false) {
@@ -297,7 +301,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
       deletedChats.current.add(id)
       setChats(current => current.filter(item => item.id !== id))
       updateSession(id, null)
-      if (id === current.id) newChat()
+      if (id === current.id) resumeProjectDraft(projectId)
     } catch (failure) {
       setDeleteError(failure instanceof Error ? failure.message : 'Could not delete this chat.')
     } finally {
@@ -349,7 +353,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     <div className="chat-layout" hidden={!active}>
       {active && <ChatHistory key={projectId} projectList={projectList} chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
-        onNew={newChat} onOpen={openChat} {...actions} />}
+        onNew={openDraft} onOpen={openChat} {...actions} />}
       {active && exportTarget && <ExportChatDialog target={exportTarget} onClose={() => setExportTarget(null)} />}
       {active && creatingForComposer && <ProjectDialog action={{ kind: 'create' }}
         close={() => setCreatingForComposer(false)} confirm={name => createProject(name, true)} />}

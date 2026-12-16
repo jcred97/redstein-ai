@@ -57,6 +57,9 @@ test('choosing a project keeps the current text and files alongside the destinat
   finish(0, 'Done')
   await waitFor(() => expect(project()).toBeEnabled())
   await user.click(button('New chat'))
+  expect(composer()).toHaveValue('')
+  expect(project()).toHaveValue('trip')
+  await user.click(button('Draft · Existing draft'))
   expect(composer()).toHaveValue('Existing draft')
 })
 
