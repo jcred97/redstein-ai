@@ -76,6 +76,10 @@
   overflow-wrap: anywhere;
 }
 
+.chat-screen:not(.new-chat-screen) .model-menu:has(.provider-strip) {
+  height: calc(140px + var(--model-rows) * 37px);
+}
+
 .model-menu button {
   display: flex;
   align-items: center;
@@ -87,12 +91,12 @@
   outline-offset: -2px;
 }
 
-.model-menu button[aria-pressed="true"] {
+.model-menu > button[aria-pressed="true"] {
   background: #572b35;
   font-weight: 600;
 }
 
-.model-menu button[aria-pressed="true"] > span:last-child {
+.model-menu > button[aria-pressed="true"] > span:last-child {
   color: #ffb5be;
 }
 
@@ -117,6 +121,11 @@
 }
 
 .model-menu-header strong { font-weight: 600; }
+
+.model-menu-header .preview-label {
+  color: #f3adb5;
+  padding-inline: 8px;
+}
 
 .model-menu-header button {
   width: auto;
