@@ -40,7 +40,12 @@ export function ProviderSettings({ motion, onMotionChange, animationsEnabled }: 
       </nav>
       <section className="provider-settings">
         <h1 id="settings-title" tabIndex={-1} ref={heading}>{section}</h1>
-        {section === 'AI providers' && <ProviderCard />}
+        {section === 'AI providers' && (
+          <>
+            <ChatGPTConnectionCard />
+            <OpenAIAPICard />
+          </>
+        )}
         {section === 'Profile' && (
           <div className="provider-card">
             <dl className="provider-summary"><div><dt>Name</dt><dd>John Carlo Red</dd></div></dl>
@@ -67,7 +72,25 @@ export function ProviderSettings({ motion, onMotionChange, animationsEnabled }: 
   )
 }
 
-function ProviderCard() {
+function ChatGPTConnectionCard() {
+  return (
+    <section className="provider-card" aria-labelledby="chatgpt-title">
+      <div className="provider-card-header">
+        <h2 id="chatgpt-title">ChatGPT</h2>
+        <span className="provider-status">Disconnected</span>
+      </div>
+      <p>Use your ChatGPT account with Ask Redstein.</p>
+      <div>
+        <div className="provider-actions">
+          <button type="button" disabled aria-describedby="chatgpt-hint">Sign in with ChatGPT</button>
+        </div>
+        <small id="chatgpt-hint">ChatGPT sign-in is coming soon.</small>
+      </div>
+    </section>
+  )
+}
+
+function OpenAIAPICard() {
   const [loading, setLoading] = useState(true)
   const [suffix, setSuffix] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
@@ -128,8 +151,9 @@ function ProviderCard() {
   }
 
   return (
-    <div className="provider-card">
-      <p>Connect a provider for Ask Redstein. Your API key is stored encrypted on this PC.</p>
+    <section className="provider-card" aria-labelledby="openai-api-title">
+      <h2 id="openai-api-title">OpenAI API</h2>
+      <p>Connect using your OpenAI API key. Your key is stored encrypted on this PC.</p>
       {loading ? <p role="status">Loading provider…</p> : suffix && !editing ? (
         <>
           <dl className="provider-summary">
@@ -173,6 +197,6 @@ function ProviderCard() {
       )}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-    </div>
+    </section>
   )
 }

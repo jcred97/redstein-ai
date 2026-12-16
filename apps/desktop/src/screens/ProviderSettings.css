@@ -54,6 +54,24 @@
   border-radius: 12px;
 }
 
+.provider-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.provider-card h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+.provider-status { display: flex; align-items: center; gap: 8px; color: #a3a3a3; font-size: 14px; }
+.provider-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
 .provider-card p { margin: 0; color: #d4d4d4; font-size: 14px; line-height: 20px; }
 .provider-card fieldset { margin: 0; padding: 0; border: 0; }
 .provider-summary { display: grid; gap: 4px; margin: 0; line-height: 24px; }
