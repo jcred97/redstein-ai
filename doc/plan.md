@@ -10,7 +10,7 @@
 
 ## Ask Redstein proposal
 
-The [workspace design proposal](design/ask-redstein.md) covers the new chat layout, projects and specialist agents. Its first visual change can be reviewed independently. The engineering sequence below remains the current plan.
+The [Projects sidebar](design/ask-redstein.md#step-8110--projects-and-sidebar) groups desktop chats locally. Project-wide context and specialist agents remain planned. The engineering sequence below covers conversation isolation and Finance.
 
 ## Build order
 

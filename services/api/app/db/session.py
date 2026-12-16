@@ -84,6 +84,16 @@ def init_db():
             connection.execute("ALTER TABLE conversations ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
             connection.execute("ALTER TABLE conversations ADD COLUMN manual_title INTEGER NOT NULL DEFAULT 0")
             connection.execute("PRAGMA user_version = 4")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 5:
+            connection.execute(
+                """CREATE TABLE desktop_projects (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    name_key TEXT UNIQUE NOT NULL
+                )"""
+            )
+            connection.execute("ALTER TABLE conversations ADD COLUMN project_id TEXT REFERENCES desktop_projects(id)")
+            connection.execute("PRAGMA user_version = 5")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_attachments (

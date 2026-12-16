@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { formatChatTime } from '../components/chat/chatTime'
 import { ChatActions } from './ChatActions'
+import { ProjectList, type ProjectListProps } from './ProjectList'
 import './ChatHistory.css'
 
-export type ChatSummary = { id: string; title: string; updatedAt?: string; pinned?: boolean; archived?: boolean }
-export type ChatChanges = Partial<Pick<ChatSummary, 'title' | 'pinned' | 'archived'>>
+export type ChatSummary = { id: string; title: string; updatedAt?: string; pinned?: boolean; archived?: boolean; projectId?: string | null }
+export type ChatChanges = Partial<Pick<ChatSummary, 'title' | 'pinned' | 'archived' | 'projectId'>>
 
 function calendarDay(date: Date) {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
@@ -44,6 +45,7 @@ function chatTooltip(chat: ChatSummary) {
 }
 
 type ChatHistoryProps = {
+  projectList: Omit<ProjectListProps, 'disabled'>
   chats: ChatSummary[]
   selectedId: string | null
   busyIds: ReadonlySet<string>
@@ -56,7 +58,7 @@ type ChatHistoryProps = {
   disabled: boolean
 }
 
-export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, disabled }: ChatHistoryProps) {
+export function ChatHistory({ projectList, chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, disabled }: ChatHistoryProps) {
   const [filter, setFilter] = useState('recent')
   const [today, setToday] = useState(() => calendarDay(new Date()))
   useEffect(() => {
@@ -71,6 +73,7 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
   const query = search?.trim().toLocaleLowerCase()
   const words = query ? query.split(/\s+/) : []
   const matches = chats.filter(chat => {
+    if (projectList.projectId && chat.projectId !== projectList.projectId) return false
     const title = chat.title.toLocaleLowerCase()
     return words.every(word => title.includes(word))
   })
@@ -86,7 +89,7 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
       return <span className="chat-spinner" role="status" aria-label={`Reply in progress for ${chat.title}`} />
     }
     if (disabled || protectedIds.has(chat.id)) return null
-    return <ChatActions chat={chat} onDelete={onDelete} onUpdate={onUpdate} onRename={onRename} />
+    return <ChatActions chat={chat} projects={projectList.projects} onDelete={onDelete} onUpdate={onUpdate} onRename={onRename} />
   }
 
   return (
@@ -121,6 +124,7 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
           )}
         </div>
       )}
+      <ProjectList {...projectList} disabled={disabled} />
       <div className="history-filter">
         <select aria-label="Filter chats" value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="recent">Recents</option>
@@ -130,6 +134,8 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
         </select>
       </div>
       {query && !groups.length && <p role="status">No matching chats</p>}
+      {!query && !groups.length && filter === 'recent' && projectList.projectId &&
+        <p role="status">No recent chats in this project</p>}
       {!query && !groups.length && filter !== 'recent' && (
         <p role="status">{filter === 'archived' ? 'No archived chats' : filter === 'pinned' ? 'No pinned chats' : 'No chats yet'}</p>
       )}

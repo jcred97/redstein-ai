@@ -1,0 +1,90 @@
+.project-list {
+  flex: none;
+  min-width: 0;
+  border-top: 1px solid #393a40;
+  margin-top: 6px;
+  padding-top: 8px;
+}
+
+.project-heading {
+  display: flex;
+  align-items: center;
+  padding-inline: 12px 6px;
+  gap: 4px;
+}
+
+.project-heading strong {
+  margin-inline-end: auto;
+  font-weight: 600;
+}
+
+.project-heading .new-project {
+  flex: none;
+  width: 28px;
+  padding: 0;
+  text-align: center;
+  color: var(--muted);
+  font: 20px/28px "Segoe UI", sans-serif;
+}
+
+.project-heading .all-projects {
+  width: auto;
+  padding: 5px 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.project-rows {
+  padding: 3px;
+  max-height: min(23vh, 180px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.project-row {
+  position: relative;
+}
+
+.project-row .project-name {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  height: 36px;
+}
+
+.project-name svg { flex: none; color: var(--muted); }
+.project-name span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.project-row .project-name[aria-pressed="true"] { background: #572b35; }
+.project-row .project-name[aria-pressed="true"] svg { color: #ffc5cc; }
+
+.project-row .chat-more {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 4px;
+  opacity: 0;
+}
+
+.project-row:is(:hover, :focus-within) .chat-more { opacity: 1; }
+.project-row:is(:hover, :focus-within) .project-name { padding-inline-end: 36px; }
+
+@media (any-pointer: coarse) {
+  .project-row .chat-more { opacity: 1; }
+  .project-row .project-name { padding-inline-end: 36px; }
+}
+
+#project-length { text-align: end; font-size: 12px; }
+.compact-projects { display: none; }
+
+@media (max-width: 720px) {
+  .project-list {
+    flex-basis: 100%;
+    order: 2;
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .project-heading { padding: 0; }
+  .project-heading strong, .project-heading .all-projects, .project-rows { display: none; }
+  .compact-projects { display: flex; min-width: 0; align-items: center; gap: 4px; flex: 1; }
+  .compact-projects select { flex: 1; }
+}

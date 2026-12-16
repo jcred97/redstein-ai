@@ -7,6 +7,7 @@ from app.ai.attachments import Attachment, validate_attachments
 from app.ai.openai_client import generate_chat_title, is_supported_chat_model
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
+from app.db.project_repository import ProjectNotFound
 
 router = APIRouter(prefix="/api/desktop/chats", tags=["desktop chats"])
 
@@ -25,6 +26,7 @@ class FileRequest(BaseModel):
 
 
 class DesktopTurn(FileRequest):
+    project_id: UUID | None = Field(default=None, alias="projectId")
     question: str
     reply: str
     model: str | None = None
@@ -45,8 +47,9 @@ class ChatUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=100)
     pinned: bool | None = None
     archived: bool | None = None
+    project_id: UUID | None = Field(default=None, alias="projectId", strict=False)
 
-    @field_validator("*")
+    @field_validator("title", "pinned", "archived")
     @classmethod
     def reject_null(cls, value):
         if value is None:
@@ -82,7 +85,7 @@ def update_chat(chat_id: UUID, changes: ChatUpdate):
         raise HTTPException(400, "Choose a change to make.")
     try:
         return conversations.update_chat(chat_id, **changes.model_dump(exclude_unset=True))
-    except conversations.ChatNotFound as error:
+    except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
 
 
@@ -99,7 +102,9 @@ def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
         raise HTTPException(400, "Enter a message to save.")
 
     try:
-        return conversations.save_turn(chat_id, turn_id, question, turn.reply, turn.model, turn.files())
+        return conversations.save_turn(chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id)
+    except ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
     except conversations.ChatDeleted as error:
         raise HTTPException(410, str(error)) from None
     except conversations.TurnConflict as error:

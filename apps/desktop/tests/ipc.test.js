@@ -9,6 +9,7 @@ import { createApiClient } from '../ipc/api-client.cjs'
 const preload = readFileSync('preload.cjs', 'utf8')
 const chat = '00000000-0000-4000-8000-000000000001'
 const turn = '00000000-0000-4000-8000-000000000002'
+const projectId = '00000000-0000-4000-8000-000000000003'
 const model = 'gpt-6-luna'
 const models = { models: [model], reasoning_efforts: { [model]: ['medium'] } }
 const receipt = 'data:image/png;base64,iVBORw0KGgo='
@@ -37,6 +38,8 @@ test('other frames cannot access chat history, sources, replies or provider sett
   const { bridge, event, apiRequest, shell } = setupBridge()
   event.senderFrame = {}
   const results = await Promise.all([
+    bridge.desktopChats.projects(), bridge.desktopChats.createProject('Travel'),
+    bridge.desktopChats.renameProject(projectId, 'Plans'), bridge.desktopChats.deleteProject(projectId),
     bridge.desktopChats.list(), bridge.desktopChats.load(chat), bridge.desktopChats.delete(chat),
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
     bridge.desktopChats.branch(chat, turn, 'Hi', model),
@@ -49,6 +52,58 @@ test('other frames cannot access chat history, sources, replies or provider sett
   for (const result of results) expect(result.error).toBeTruthy()
   expect(await bridge.openChatSource('https://example.org')).toBe(false)
   expect(shell.openExternal).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('project management uses local routes, trims names and returns server errors', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const project = { id: projectId, name: 'Travel' }
+  const renamed = { ...project, name: 'Plans' }
+  apiRequest.mockResolvedValueOnce({ data: { projects: [project] } })
+    .mockResolvedValueOnce({ data: project })
+    .mockResolvedValueOnce({ data: renamed })
+    .mockResolvedValueOnce({ data: { deleted: true } })
+    .mockResolvedValueOnce({ error: 'Missing project.' })
+  expect(await desktopChats.projects()).toEqual({ projects: [project] })
+  expect(await desktopChats.createProject(' Travel ')).toEqual(project)
+  expect(await desktopChats.renameProject(projectId, ' Plans ')).toEqual(renamed)
+  expect(await desktopChats.deleteProject(projectId)).toEqual({ deleted: true })
+  const headers = { 'Content-Type': 'application/json' }
+  expect(apiRequest.mock.calls).toEqual([
+    ['desktop/projects', undefined, undefined],
+    ['desktop/projects', { method: 'POST', headers, body: JSON.stringify({ name: 'Travel' }) }, undefined],
+    [`desktop/projects/${projectId}`, { method: 'PATCH', headers, body: JSON.stringify({ name: 'Plans' }) }, undefined],
+    [`desktop/projects/${projectId}`, { method: 'DELETE' }, undefined],
+  ])
+  expect(await desktopChats.deleteProject(projectId)).toEqual({ error: 'Missing project.' })
+})
+
+test('project membership is optional on save and can be assigned or cleared on update', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  apiRequest.mockResolvedValue({ data: { id: chat, title: 'Plan', projectId } })
+  const file = { name: 'note.txt', mime: 'text/plain', data: 'SGk=' }
+  expect(await desktopChats.save(chat, turn, 'Plan', '', model, [file], projectId)).toHaveProperty('projectId', projectId)
+  await desktopChats.update(chat, { projectId, pinned: true })
+  await desktopChats.update(chat, { projectId: null })
+  expect(apiRequest.mock.calls.map(([, options]) => JSON.parse(options.body))).toEqual([
+    { question: 'Plan', reply: '', model, attachments: [file], projectId },
+    { projectId, pinned: true },
+    { projectId: null },
+  ])
+})
+
+test('invalid project IDs or names never reach the API', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  for (const name of [null, {}, '  ', 'a'.repeat(81)]) {
+    expect(await desktopChats.createProject(name)).toHaveProperty('error')
+    expect(await desktopChats.renameProject(projectId, name)).toHaveProperty('error')
+  }
+  for (const id of ['../chats', '', 42]) {
+    expect(await desktopChats.renameProject(id, 'Plans')).toHaveProperty('error')
+    expect(await desktopChats.deleteProject(id)).toHaveProperty('error')
+    expect(await desktopChats.update(chat, { projectId: id })).toHaveProperty('error')
+    expect(await desktopChats.save(chat, turn, 'Hi', '', model, undefined, id)).toHaveProperty('error')
+  }
   expect(apiRequest).not.toHaveBeenCalled()
 })
 

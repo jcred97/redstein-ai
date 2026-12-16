@@ -8,22 +8,31 @@ import { motionEnabled } from '../hooks/useMotionPreference'
 import { playComposerTransition } from '../chatMotion'
 import { ChatHistory, type ChatChanges, type ChatSummary } from './ChatHistory'
 import { ChatActions } from './ChatActions'
+import type { Project } from './ProjectList'
 import { RenameChatDialog } from './RenameChatDialog'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
 
 type BranchStart = { turn: Exchange; model: string; effort?: string }
 
+function byProjectName(a: Project, b: Project) {
+  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+}
+
 declare global {
   interface Window {
     desktopChats: {
+      projects(): Promise<{ projects: Project[] } | { error: string }>
+      createProject(name: string): Promise<Project | { error: string }>
+      renameProject(id: string, name: string): Promise<Project | { error: string }>
+      deleteProject(id: string): Promise<{ deleted: boolean } | { error: string }>
       image(chatId: string, turnId: string, position: number): Promise<{ mime: string; data: string } | { error: string }>
       branch(chatId: string, turnId: string, question: string, model: string, files?: Attachment[]): Promise<(ChatSummary & { exchanges: Exchange[] }) | { error: string }>
       list(): Promise<{ chats: ChatSummary[] } | { error: string }>
       update(chatId: string, changes: ChatChanges): Promise<ChatSummary | { error: string }>
       load(chatId: string): Promise<{ exchanges: Exchange[] } | { error: string }>
       delete(chatId: string): Promise<{ deleted: boolean } | { error: string }>
-      save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[]): Promise<(MessageTimes & { title: string; attachments?: AttachmentInfo[]; needs_title: boolean; updatedAt?: string }) | { error: string }>
+      save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[], projectId?: string): Promise<(MessageTimes & { title: string; projectId?: string; attachments?: AttachmentInfo[]; needs_title: boolean; updatedAt?: string }) | { error: string }>
       generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
     }
     openChatSource(href: string): Promise<boolean>
@@ -31,6 +40,7 @@ declare global {
 }
 
 type SessionStatus = {
+  projectId: string | null
   replying: boolean
   saving: boolean
   firstQuestion?: string
@@ -47,6 +57,9 @@ export function ChatScreen({ active }: { active: boolean }) {
   const [historyError, setHistoryError] = useState('')
   const navigation = useRef(0)
   const [chats, setChats] = useState<ChatSummary[]>([])
+  const [projects, setProjects] = useState<Project[]>([])
+  const [projectId, setProjectId] = useState<string | null>(null)
+  const projectRevision = useRef(0)
   const [deleting, setDeleting] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
@@ -56,6 +69,19 @@ export function ChatScreen({ active }: { active: boolean }) {
   const historyRevision = useRef(0)
   const deletedChats = useRef(new Set<string>())
   const titleRequests = useRef(new Set<string>())
+
+  useEffect(() => {
+    if (!active) return
+    const revision = ++projectRevision.current
+    window.desktopChats.projects().then(result => {
+      if (revision !== projectRevision.current) return
+      if ('error' in result) setHistoryError(result.error)
+      else setProjects([...result.projects].sort(byProjectName))
+    }).catch(() => {
+      if (revision === projectRevision.current) setHistoryError('Could not load projects.')
+    })
+    return () => { projectRevision.current++ }
+  }, [active])
 
   useEffect(() => {
     if (!active) return
@@ -80,9 +106,9 @@ export function ChatScreen({ active }: { active: boolean }) {
     return () => { cancelled = true }
   }, [active])
 
-  const saveTurn = useCallback(async (turn: SavedTurn) => {
+  const saveTurn = useCallback(async (turn: SavedTurn, draftProject?: string) => {
     const revision = historyRevision.current
-    const result = await window.desktopChats.save(turn.chatId, turn.id, turn.question, turn.reply, turn.model, ...(turn.files ? [turn.files] : []))
+    const result = await window.desktopChats.save(turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, draftProject)
     if ('error' in result) throw new Error(result.error)
     if (turn.files && result.attachments?.length !== turn.files.length) {
       throw new Error('Attachments were not saved. Restart the local API and try again.')
@@ -94,6 +120,7 @@ export function ChatScreen({ active }: { active: boolean }) {
       const summary = {
         ...existing,
         id: turn.chatId,
+        projectId: existing ? existing.projectId : result.projectId,
         title: historyChanged && existing ? existing.title : result.title,
         updatedAt: result.updatedAt ?? existing?.updatedAt,
       }
@@ -120,11 +147,45 @@ export function ChatScreen({ active }: { active: boolean }) {
     })
   }, [])
 
-  function newChat() {
+  function newChat(target = projectId) {
     navigation.current++
     setHistoryError('')
-    const draft = Object.keys(retained).find(id => id !== current.id && !retained[id].firstQuestion)
+    const draft = Object.keys(retained).find(id =>
+      id !== current.id && !retained[id].firstQuestion && retained[id].projectId === target)
     setCurrent({ id: draft ?? crypto.randomUUID(), exchanges: [] })
+  }
+
+  function selectProject(id: string | null) {
+    setProjectId(id)
+    newChat(id)
+  }
+
+  async function createProject(name: string) {
+    const result = await window.desktopChats.createProject(name)
+    if ('error' in result) throw new Error(result.error)
+    projectRevision.current++
+    setProjects(previous => [...previous, result].sort(byProjectName))
+    selectProject(result.id)
+  }
+
+  async function renameProject(id: string, name: string) {
+    const result = await window.desktopChats.renameProject(id, name)
+    if ('error' in result) throw new Error(result.error)
+    projectRevision.current++
+    setProjects(previous => previous.map(project => project.id === id ? result : project).sort(byProjectName))
+  }
+
+  async function deleteProject(id: string) {
+    const result = await window.desktopChats.deleteProject(id)
+    if ('error' in result) throw new Error(result.error)
+    if (!result.deleted) throw new Error('Could not delete this project.')
+    projectRevision.current++
+    historyRevision.current++
+    setProjects(previous => previous.filter(project => project.id !== id))
+    setChats(previous => previous.map(chat => chat.projectId === id ? { ...chat, projectId: null } : chat))
+    setRetained(previous => Object.fromEntries(Object.entries(previous).map(([key, session]) =>
+      [key, session.projectId === id ? { ...session, projectId: null } : session])))
+    if (projectId === id) setProjectId(null)
   }
 
   async function openChat(id: string) {
@@ -159,7 +220,7 @@ export function ChatScreen({ active }: { active: boolean }) {
       throw new Error('Could not open the new chat.')
     }
     historyRevision.current++
-    setChats(previous => [{ id, title, updatedAt: result.updatedAt }, ...previous.filter(chat => chat.id !== id)])
+    setChats(previous => [{ id, title, projectId: result.projectId, updatedAt: result.updatedAt }, ...previous.filter(chat => chat.id !== id)])
     if (revision !== navigation.current) return
     setCurrent({ id, exchanges, start: { turn, model, effort } })
   }
@@ -178,6 +239,7 @@ export function ChatScreen({ active }: { active: boolean }) {
         setRename(null)
       }
       setChats(previous => previous.map(chat => chat.id === id ? { ...chat, ...changes } : chat))
+      if (changes.projectId !== undefined && id === current.id && projectId) setProjectId(changes.projectId)
       return true
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'Could not update this chat.'
@@ -218,7 +280,7 @@ export function ChatScreen({ active }: { active: boolean }) {
     if (session.saving) protectedIds.add(id)
     const title = session.firstQuestion ?? session.draftTitle
     if (title && !chats.some(chat => chat.id === id)) {
-      recents.unshift({ id, title })
+      recents.unshift({ id, title, projectId: session.projectId })
       protectedIds.add(id)
     }
   }
@@ -234,32 +296,44 @@ export function ChatScreen({ active }: { active: boolean }) {
     setRenameError('')
     setRename(chat)
   }
-  const actions = { onRename: openRename, onUpdate: updateChat, onDelete: confirmDelete }
+  const actions = { projects, onRename: openRename, onUpdate: updateChat, onDelete: confirmDelete }
+  const projectList = {
+    projects, projectId, onSelectProject: selectProject, onCreateProject: createProject,
+    onRenameProject: renameProject, onDeleteProject: deleteProject,
+  }
+  const chatProjects = new Map(chats.map(chat => [chat.id, chat.projectId ?? null]))
 
   return (
     <div className="chat-layout" hidden={!active}>
-      {active && <ChatHistory chats={recents} selectedId={selected?.id ?? null}
+      {active && <ChatHistory key={projectId} projectList={projectList} chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
         onNew={newChat} onOpen={openChat} {...actions} />}
       {active && rename && <RenameChatDialog title={rename.title} busy={updating} error={renameError}
         onCancel={() => setRename(null)} onConfirm={title => void updateChat(rename.id, { title })} />}
       {active && chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={deleting} error={deleteError}
         onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
-      {Array.from(sessionIds, id => (
-        <ChatSession key={id} chatId={id} active={active && id === current.id}
-          selection={selection}
-          start={id === current.id ? current.start : undefined} onBranch={branchChat}
-          initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
-          archived={selected?.archived}
-          actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)
-            ? <ChatActions chat={selected} {...actions} /> : null}
-          saveTurn={saveTurn} updateSession={updateSession} historyError={historyError} />
-      ))}
+      {Array.from(sessionIds, id => {
+        const draftProject = retained[id] ? retained[id].projectId : projectId
+        const assigned = chatProjects.has(id) ? chatProjects.get(id) : draftProject
+        const project = projects.find(item => item.id === assigned)
+        return (
+          <ChatSession key={id} chatId={id} active={active && id === current.id}
+            project={project} selection={selection}
+            start={id === current.id ? current.start : undefined} onBranch={branchChat}
+            initialExchanges={id === current.id ? current.exchanges : []} title={selected?.title}
+            archived={selected?.archived}
+            actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)
+              ? <ChatActions chat={selected} {...actions} /> : null}
+            saveTurn={turn => saveTurn(turn, chatProjects.has(id) ? undefined : project?.id)}
+            updateSession={updateSession} historyError={historyError} />
+        )
+      })}
     </div>
   )
 }
 
 type ChatSessionProps = {
+  project?: Project
   start?: BranchStart
   onBranch: (turnId: string, question: string, model: string, effort?: string, files?: Attachment[]) => Promise<void>
   selection: ReturnType<typeof useChatModel>
@@ -274,7 +348,7 @@ type ChatSessionProps = {
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actions, archived, historyError, saveTurn, updateSession, selection, start, onBranch }: ChatSessionProps) {
+function ChatSession({ chatId, project, active, initialExchanges, title: chatTitle, actions, archived, historyError, saveTurn, updateSession, selection, start, onBranch }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
@@ -344,9 +418,9 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actio
 
   useLayoutEffect(() => {
     updateSession(chatId, pending || saving || keepDraft
-      ? { replying: !!pending, saving, firstQuestion, draftTitle }
+      ? { replying: !!pending, saving, firstQuestion, draftTitle, projectId: project?.id ?? null }
       : null)
-  }, [chatId, pending, saving, keepDraft, firstQuestion, draftTitle, updateSession])
+  }, [chatId, project?.id, pending, saving, keepDraft, firstQuestion, draftTitle, updateSession])
 
   useEffect(() => { if (active) input.current?.focus() }, [active])
   useLayoutEffect(() => {
@@ -367,11 +441,12 @@ function ChatSession({ chatId, active, initialExchanges, title: chatTitle, actio
   }, [active, isNewChat])
 
   if (!active) return null
-  const title = isNewChat ? 'Ask Redstein' : chatTitle ?? exchanges[0].question
+  const title = isNewChat ? project?.name ?? 'Ask Redstein' : chatTitle ?? exchanges[0].question
   return (
     <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
       {isNewChat ? <h1 id="chat-title">{title}</h1> : (
         <header className="conversation-header">
+          {project && <span className="project-label" title={project.name}>{project.name}</span>}
           <h1 id="chat-title" title={title}>{title}</h1>
           {archived && <span className="archived-label">Archived</span>}
           {!pending && !saving && actions}

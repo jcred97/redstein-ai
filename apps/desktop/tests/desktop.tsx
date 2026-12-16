@@ -5,7 +5,7 @@ import { App } from '../src/App'
 import type { Exchange, ReplyStatus } from '../src/hooks/useChatSession'
 
 type Turn = Exchange & { model: string }
-type Chat = { id: string; title: string; pinned?: boolean; archived?: boolean; updatedAt?: string; exchanges: Turn[] }
+type Chat = { id: string; title: string; projectId?: string | null; pinned?: boolean; archived?: boolean; updatedAt?: string; exchanges: Turn[] }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
 type Result = Awaited<ReturnType<Window['askRedstein']>>
 type Request = {
@@ -19,26 +19,45 @@ type Request = {
 
 export function setupDesktop() {
   const chats = new Map<string, Chat>()
+  const projects = new Map<string, string>()
   const listeners = new Set<UpdateListener>()
   const requests: Request[] = []
   const levels = ['low', 'medium', 'high', 'xhigh', 'max']
   const bridge = {
     openChatSource: vi.fn<Window['openChatSource']>().mockResolvedValue(true),
     desktopChats: {
+      projects: vi.fn<Window['desktopChats']['projects']>(async () => ({
+        projects: Array.from(projects, ([id, name]) => ({ id, name })),
+      })),
+      createProject: vi.fn<Window['desktopChats']['createProject']>(async name => {
+        const id = crypto.randomUUID()
+        projects.set(id, name)
+        return { id, name }
+      }),
+      renameProject: vi.fn<Window['desktopChats']['renameProject']>(async (id, name) => {
+        if (!projects.has(id)) return { error: 'Missing project' }
+        projects.set(id, name)
+        return { id, name }
+      }),
+      deleteProject: vi.fn<Window['desktopChats']['deleteProject']>(async id => {
+        for (const chat of chats.values()) if (chat.projectId === id) delete chat.projectId
+        return { deleted: projects.delete(id) }
+      }),
       image: vi.fn<Window['desktopChats']['image']>().mockResolvedValue({ error: 'Image missing' }),
       branch: vi.fn<Window['desktopChats']['branch']>(async (chatId, turnId, question, model) => {
         const source = chats.get(chatId)
         const index = source?.exchanges.findIndex(turn => turn.id === turnId) ?? -1
         if (!source || index < 0) return { error: 'Message missing' }
         const branch = {
-          id: 'branch-1', title: 'Branch · ' + question,
+          id: 'branch-1', title: 'Branch · ' + question, projectId: source.projectId,
           exchanges: [...source.exchanges.slice(0, index), { id: 'new-turn', question, reply: '', model }],
         }
         chats.set(branch.id, structuredClone(branch))
         return branch
       }),
       list: vi.fn(async () => ({
-        chats: Array.from(chats.values(), ({ id, title, pinned, archived, updatedAt }) => ({ id, title, pinned, archived, updatedAt })),
+        chats: Array.from(chats.values(), ({ id, title, projectId, pinned, archived, updatedAt }) =>
+          ({ id, title, projectId, pinned, archived, updatedAt })),
       })),
       update: vi.fn<Window['desktopChats']['update']>(async (id, changes) => {
         const chat = chats.get(id)
@@ -50,14 +69,14 @@ export function setupDesktop() {
         const chat = chats.get(id)
         return chat ? { exchanges: structuredClone(chat.exchanges) } : { error: 'Chat missing' }
       }),
-      save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files) => {
-        const chat: Chat = chats.get(chatId) ?? { id: chatId, title: question, exchanges: [] }
+      save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files, projectId) => {
+        const chat: Chat = chats.get(chatId) ?? { id: chatId, title: question, projectId, exchanges: [] }
         const turn = chat.exchanges.find(item => item.id === id)
         const attachments = files?.map(({ name, mime, size }) => ({ name, mime, size })) ?? turn?.attachments
         if (turn) turn.reply = reply
         else chat.exchanges.push({ id, question, reply, model, attachments })
         chats.set(chatId, chat)
-        return { title: chat.title, needs_title: false, attachments }
+        return { title: chat.title, needs_title: false, attachments, projectId: chat.projectId ?? undefined }
       }),
       delete: vi.fn(async (id: string) => ({ deleted: chats.delete(id) })),
       generateTitle: vi.fn<Window['desktopChats']['generateTitle']>(),
@@ -84,7 +103,7 @@ export function setupDesktop() {
   localStorage.setItem('openai.chatModel', 'gpt-6.2-sol')
   let view = render(<App />)
   return {
-    user: userEvent.setup(), bridge, requests, chats,
+    user: userEvent.setup(), bridge, requests, chats, projects,
     emit(index: number, delta: string) {
       for (const listener of listeners) listener(requests[index].id, { delta })
     },

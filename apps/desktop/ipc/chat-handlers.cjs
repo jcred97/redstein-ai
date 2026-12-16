@@ -28,10 +28,36 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
   })
   const isChatId = value => typeof value === 'string'
     && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value)
-  async function historyRequest(route, options, timeout) {
-    const result = await apiRequest(`desktop/chats${route}`, options, timeout)
+  async function desktopRequest(route, options, timeout) {
+    const result = await apiRequest(`desktop/${route}`, options, timeout)
     return result.error ? result : result.data
   }
+  function historyRequest(route, options, timeout) {
+    return desktopRequest(`chats${route}`, options, timeout)
+  }
+  function writeProject(route, method, name) {
+    const trimmed = typeof name === 'string' ? name.trim() : ''
+    if (!trimmed || Array.from(trimmed).length > 80) return { error: 'Enter a project name of 1 to 80 characters.' }
+    return desktopRequest(route, {
+      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: trimmed })
+    })
+  }
+  ipcMain.handle('desktop-projects-list', event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid project request.' }
+    return desktopRequest('projects')
+  })
+  ipcMain.handle('desktop-project-create', (event, name) => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid project request.' }
+    return writeProject('projects', 'POST', name)
+  })
+  ipcMain.handle('desktop-project-rename', (event, id, name) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(id)) return { error: 'Invalid project.' }
+    return writeProject(`projects/${id}`, 'PATCH', name)
+  })
+  ipcMain.handle('desktop-project-delete', (event, id) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(id)) return { error: 'Invalid project.' }
+    return desktopRequest(`projects/${id}`, { method: 'DELETE' })
+  })
   ipcMain.handle('desktop-chats-list', event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid history request.' }
     return historyRequest('')
@@ -68,6 +94,8 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
         const title = typeof value === 'string' ? value.trim() : ''
         if (!title || Array.from(title).length > 100) return { error: 'Enter a title of 1 to 100 characters.' }
         patch.title = title
+      } else if (key === 'projectId' && (value === null || isChatId(value))) {
+        patch.projectId = value
       } else if ((key === 'pinned' || key === 'archived') && typeof value === 'boolean') {
         patch[key] = value
       } else {
@@ -106,8 +134,9 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
       body: JSON.stringify({ question: question.trim(), model, attachments })
     })
   })
-  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model, files) => {
+  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model, files, projectId) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
+        || (projectId !== undefined && !isChatId(projectId))
         || typeof question !== 'string' || typeof reply !== 'string'
         || (model !== undefined && (typeof model !== 'string' || !model.trim()))) {
       return { error: 'Invalid chat message.' }
@@ -116,7 +145,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
     if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     return historyRequest(`/${chatId}/turns/${turnId}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, reply, model, attachments })
+      body: JSON.stringify({ question, reply, model, attachments, projectId })
     })
   })
 

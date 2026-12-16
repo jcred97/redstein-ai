@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from app.db.session import get_connection
+from app.db.project_repository import require_project
 
 
 class ChatNotFound(Exception):
@@ -17,12 +18,13 @@ class TurnConflict(Exception):
     pass
 
 
-SUMMARY_COLUMNS = """desktop_id AS id, title, pinned, archived,
+SUMMARY_COLUMNS = """desktop_id AS id, title, pinned, archived, project_id AS projectId,
                      strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) AS updatedAt"""
 
 
 def _summary(row):
-    return {**row, "pinned": bool(row["pinned"]), "archived": bool(row["archived"])}
+    summary = {key: row[key] for key in row.keys() if row[key] is not None}
+    return {**summary, "pinned": bool(row["pinned"]), "archived": bool(row["archived"])}
 
 
 def list_chats():
@@ -34,18 +36,26 @@ def list_chats():
     return [_summary(row) for row in rows]
 
 
+UNCHANGED = object()
+
+
 def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None = None,
-                archived: bool | None = None):
+                archived: bool | None = None, project_id=UNCHANGED):
     with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        move = project_id is not UNCHANGED
+        destination = require_project(connection, project_id) if move else None
         row = connection.execute(
             f"""UPDATE conversations
                 SET title = COALESCE(:title, title),
                     title_pending = CASE WHEN :title IS NULL THEN title_pending ELSE 0 END,
                     manual_title = CASE WHEN :title IS NULL THEN manual_title ELSE 1 END,
                     pinned = COALESCE(:pinned, pinned),
+                    project_id = CASE WHEN :move THEN :destination ELSE project_id END,
                     archived = COALESCE(:archived, archived)
                 WHERE desktop_id = :chat_id RETURNING {SUMMARY_COLUMNS}""",
-            {"chat_id": str(chat_id), "title": title, "pinned": pinned, "archived": archived},
+            {"chat_id": str(chat_id), "title": title, "pinned": pinned, "archived": archived,
+             "move": move, "destination": destination},
         ).fetchone()
         if row is None:
             raise ChatNotFound("This chat could not be found.")
@@ -145,7 +155,7 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         selected = connection.execute(
-            """SELECT m.id, m.conversation_id FROM messages m
+            """SELECT m.id, m.conversation_id, c.project_id FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
                WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'""",
             (str(chat_id), str(turn_id)),
@@ -153,9 +163,9 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
         if selected is None:
             raise ChatNotFound("This message could not be found in the selected chat.")
         branch, updated_at = connection.execute(
-            "INSERT INTO conversations(desktop_id, title, title_pending, updated_at) VALUES (?, ?, 0, ?)"
+            "INSERT INTO conversations(desktop_id, title, title_pending, updated_at, project_id) VALUES (?, ?, 0, ?, ?)"
             " RETURNING id, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at)",
-            (branch_id, title, datetime.now(timezone.utc).isoformat()),
+            (branch_id, title, datetime.now(timezone.utc).isoformat(), selected["project_id"]),
         ).fetchone()
         connection.execute(
             """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at)
@@ -185,7 +195,10 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
             )
         else:
             _store_files(connection, message_id, attachments)
-        return {"id": branch_id, "title": title, "updatedAt": updated_at, "exchanges": _exchanges(connection, branch)}
+        result = {"id": branch_id, "title": title, "updatedAt": updated_at, "exchanges": _exchanges(connection, branch)}
+        if selected["project_id"]:
+            result["projectId"] = selected["project_id"]
+        return result
 
 
 def delete_chat(chat_id: UUID):
@@ -208,7 +221,8 @@ def delete_chat(chat_id: UUID):
 
 def _saved_turn(connection, identifiers):
     row = connection.execute(
-        """SELECT c.title, c.title_pending, strftime('%Y-%m-%dT%H:%M:%fZ', c.updated_at) AS updatedAt,
+        """SELECT c.title, c.title_pending, c.project_id AS projectId,
+                  strftime('%Y-%m-%dT%H:%M:%fZ', c.updated_at) AS updatedAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', q.created_at) AS questionAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', r.created_at) AS replyAt
            FROM conversations c JOIN messages q ON c.id = q.conversation_id
@@ -225,7 +239,7 @@ def _saved_turn(connection, identifiers):
 
 
 def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: str | None,
-              attachments: list[dict] | None = None):
+              attachments: list[dict] | None = None, project_id: UUID | None = None):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
@@ -239,9 +253,9 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                 raise ChatDeleted("This chat has been deleted.")
             title = _short_title(question)
             chat = connection.execute(
-                "INSERT INTO conversations(desktop_id, title, title_pending) VALUES (?, ?, 1)"
+                "INSERT INTO conversations(desktop_id, title, title_pending, project_id) VALUES (?, ?, 1, ?)"
                 " RETURNING id",
-                (str(chat_id), title),
+                (str(chat_id), title, require_project(connection, project_id)),
             ).fetchone()
 
         identifiers = (chat["id"], str(turn_id))

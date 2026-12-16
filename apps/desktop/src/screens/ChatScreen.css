@@ -25,6 +25,16 @@
   color: var(--muted);
 }
 
+.project-label {
+  max-width: 33%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  padding-right: 10px;
+  border-right: 1px solid var(--border);
+}
+
 .conversation-header h1 {
   min-width: 0;
   overflow: hidden;
@@ -55,6 +65,9 @@
 }
 
 .new-chat-screen h1 {
+  max-width: var(--chat-column-width);
+  overflow-wrap: anywhere;
+  text-align: center;
   place-self: center;
   font-size: clamp(1.5rem, 3.5cqw, 1.875rem);
   font-weight: 600;

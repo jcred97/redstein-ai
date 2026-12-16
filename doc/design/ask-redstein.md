@@ -74,7 +74,13 @@ The model can automatically search the web when answering a question with attach
 
 Retrying, regenerating or sending an edit of that question shares the original files again. Follow-up questions include conversation text, which may quote earlier files, without automatically sending the earlier files themselves. Editing or regenerating copies files into the new chat. Deleting one chat leaves copies in other chats intact.
 
-The project and delegation features below are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
+## Step 8.1.10 · Projects and sidebar
+
+Choose **+** beside **Projects** to create a project. Give it a unique name of up to 80 characters. Select a folder to see its conversations and start a chat there. **New chat** uses the selected project. When you switch projects, Redstein keeps unsent drafts in memory for the current session. **All projects** clears the filter. Narrow windows use a dropdown.
+
+Open **More** beside a saved chat and use **Move to project** to change its folder. Choose **No project** to remove the assignment. Edits and regenerated replies inherit the original chat’s project. Use the project’s **…** menu to rename or delete it. Deleting a project preserves its conversations and attachments.
+
+Project names and chat assignments are stored in local SQLite. Grouping chats does not give the model access to other threads. Project-wide files, instructions, pages, tasks and delegation are proposals. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
 
 ## Working on a project
 
