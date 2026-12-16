@@ -1,52 +1,63 @@
-# Desktop and backend architecture review
+# Redstein desktop architecture
 
-Originally reviewed on December 10, 2026 at commit `6490b50`. **Engineering Steps 1–7 are complete. Step 8 is next.** The [final Finance verification](finance-review.md#step-720-verification) closed Phase 3 on December 15. The [desktop plan](../plan.md#build-order) defines the product phases and review checks. The steps below describe the engineering sequence within that plan.
+Follow a desktop message from React through Electron to FastAPI, or jump to [projects, Canvas and downloads](#projects-canvas-and-downloads). The [backend guide](backend.md) covers the API and SQLite. The [desktop plan](../plan.md#build-order) tracks milestones and review checks.
 
-## Overall assessment
+## Runtime boundaries
 
-React components, chat sessions and SQLite access now have separate responsibilities. The desktop Finance workspace runs on sample data with AI turned off. Step 8 will scope desktop chats to a workspace and assistant before Step 9 adds the Finance chat panel.
+```mermaid
+flowchart LR
+    UI[Desktop React] -->|Preload bridge| Main[Electron main]
+    Main -->|Local HTTP| API[FastAPI]
+    Web[Browser app] -->|Local HTTP| API
+    API --> DB[(SQLite)]
+    API -->|Desktop AI requests| OpenAI
+    API -->|Browser chat| Ollama
+    UI -->|Local export| Files[Word, PDF, Markdown]
+```
 
-The desktop already has a narrow [Electron bridge](../../apps/desktop/preload.cjs), a separate [local API launcher](../../apps/desktop/local-api.cjs) and shared [model controls](../../apps/desktop/src/components/chat/ModelPicker.tsx). The backend separates [application setup](../../services/api/app/main.py), [history compaction](../../services/api/app/ai/chat_context.py), [citation handling](../../services/api/app/ai/search_citations.py) and [SQLite migrations](../../services/api/app/db/session.py). Keep these boundaries and preserve the browser app's Ollama conversations and memories.
+| Layer | Responsibility |
+|---|---|
+| React renderer | [App](../../apps/desktop/src/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Each chat has an independent [session](../../apps/desktop/src/hooks/useChatSession.ts) for draft text, streaming, retries, cancellation and partial saves. |
+| Electron | The [preload bridge](../../apps/desktop/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/main.cjs) registers [chat and project handlers](../../apps/desktop/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/ipc/provider-handlers.cjs). Handlers check the calling frame and use a shared [API client](../../apps/desktop/ipc/api-client.cjs). The [local launcher](../../apps/desktop/local-api.cjs) manages FastAPI startup and shutdown. |
+| FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
+| AI providers | Desktop chat uses the [OpenAI client](../../services/api/app/ai/openai_client.py) through FastAPI. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
 
-**December 10 baseline.** The desktop TypeScript check and all 15 backend tests passed. The first review reproduced the delayed-save issue below with an in-memory database. Step 2 added the desktop regression suite. See [Step 7.20](finance-review.md#step-720-verification) for the latest test counts.
+## How a message travels
+
+1. The [composer](../../apps/desktop/src/components/chat/ChatComposer.tsx) holds a draft with selected files. Previewing an attachment stays local. Choosing project context copies the selected text or files into the draft for review.
+2. On send, the desktop saves the question, model and attachments locally. Electron passes the chat and turn IDs to [FastAPI](backend.md#what-happens-when-you-send-a-desktop-message) to request a reply.
+3. Sending, retrying or regenerating can share that turn’s text and attachments with OpenAI. Web search remains available. The provider instructions ask for public search terms and omission of sensitive details.
+4. Electron forwards streamed updates to the matching request. React displays progress and saves visible text at intervals and on completion. Sessions with active work stay mounted and keyed by chat ID so background replies and drafts stay with their chat.
+
+## Projects, Canvas and downloads
+
+**Projects** group chats, reusable instructions, files and documents. The selector can reassign a chat. Project membership alone grants no access to Finance records. See [project storage](backend.md#projects-and-canvas) for deletion and version checks.
+
+**Canvas** uses [one panel per opened project](../../apps/desktop/src/screens/useProjectCanvas.ts). The [editor](../../apps/desktop/src/screens/CanvasPanel.tsx) opens saved Markdown or copies a reply into a draft. Hiding the panel keeps changes in memory. Explicit saves persist the title and body in SQLite. Inserting content copies text into the composer for review. Opening and saving a document never sends its contents to a model.
+
+**Chat exports** run in the renderer. [Export chat](../../apps/desktop/src/components/chat/exportChat.ts) reads the saved conversation through the bridge and includes attachment names only. Export reply uses just the selected reply. Both create a local download without calling a provider or including Canvas edits.
+
+Markdown preserves the original reply source. The [Word writer](../../apps/desktop/src/components/chat/exportWord.ts) and [PDF writer](../../apps/desktop/src/components/chat/exportPdf.ts) load on demand. Both consume the same [document blocks](../../apps/desktop/src/components/chat/exportTypes.ts). The parser marks struck text within a line or table cell and collects numbered footnotes under **Notes** for each reply.
 
 ## Step 1 — Protect conversation history
 
-The findings below describe the original behavior. The desktop now reuses the failed turn when you resend the restored question with the same model before any reply appeared. Editing the question or changing the model starts a separate turn. Interrupted replies keep their visible text. SQLite retains only the deleted chat ID to reject delayed saves. FastAPI checks the requested model against the saved model when present.
+These regression checks cover three issues fixed in the desktop chat flow.
 
 ### Retrying a failed message can repeat the question
 
-Originally, the desktop saved the question before requesting a reply. If the request failed before any text arrived, resending the restored draft created a new turn ID. History included the earlier unanswered question, so the model could receive the same question twice.
-
-**Review check.** Simulate failure before the first reply, retry and reopen the chat. Verify one logical question in both the transcript and the provider request. Send identical text intentionally in two separate turns and verify both survive. Test interrupted partial replies separately.
+Fail a text-only request before any reply appears. Resend the restored question with the same model and verify that the transcript and provider request contain it once. Editing the question or changing the model starts a new turn. Two intentional sends of identical text should remain distinct. Interrupt a reply after some text appears and verify the visible portion survives reopening.
 
 ### A delayed save can recreate a deleted chat
 
-The desktop blocked deletion during active saves, but the original API created a conversation whenever the supplied chat ID was missing. An isolated test counted zero chats after deletion and one after replaying a delayed save.
-
-**Review check.** Delete a chat, then replay its initial save, partial reply, final reply and summary. Confirm the chat stays out of Recents and its messages and summaries stay deleted. A new chat with a fresh ID must still save successfully.
+Delete a chat, then replay its initial save, partial reply, final reply and summary. Confirm the chat stays out of Recents and its messages and summaries stay deleted. A new chat with a fresh ID must still save successfully.
 
 ### The recorded model can differ from the requested model
 
-The original backend stored the model on the user message but checked only the question against the saved turn. A conflicting request could make a model-change notice inaccurate.
-
-**Review check.** Save a turn with one model and request a reply with another. Reject the mismatch before contacting the provider. Preserve older turns with no recorded model. Repeated saves must preserve the original model and the longest valid reply.
+Save a turn with one model and request a reply with another. Verify that FastAPI rejects the mismatch before contacting the provider. Older turns with no recorded model should still work. Repeated saves must preserve the original model and the longest valid reply.
 
 ## Engineering sequence
 
-The [desktop regression suite](../../apps/desktop/tests/) covers retries, streaming, cancellation, concurrent chats, drafts, reopening, deletion, model selection, intelligence levels and model-change notices. [Run the tests](../setup.md#useful-checks) when changing the chat components.
-
-The [shared chat components](../../apps/desktop/src/components/chat/) render the composer, transcript, Markdown replies, model controls and model-change notices. Each chat uses its own [useChatSession](../../apps/desktop/src/hooks/useChatSession.ts) hook for draft text, sending, streaming, cancellation, retries and partial saves.
-
-Keep the session component keyed by chat ID and mounted while a reply, save or draft is active. This lets a background reply finish when the user switches chats. [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) manages navigation, Recents and focus. The shared model picker remembers the last model and intelligence level used for sending.
-
-The [desktop chat routes](../../services/api/app/api/desktop_chats.py) and [ask route](../../services/api/app/api/ask.py) validate requests and format responses. The [conversation repository](../../services/api/app/db/conversation_repository.py) owns desktop SQLite queries and transactions. The [chat service](../../services/api/app/services/chat_service.py) prepares the same history and model settings for standard and streamed replies. The [OpenAI client](../../services/api/app/ai/openai_client.py) sends requests and reads provider responses.
-
-Run `..\..\.venv\Scripts\python.exe -m unittest discover -s tests` from `services/api` to check the backend with an in-memory database and simulated provider responses.
-
-[Electron startup](../../apps/desktop/main.cjs) registers the [chat handlers](../../apps/desktop/ipc/chat-handlers.cjs) and [provider settings handlers](../../apps/desktop/ipc/provider-handlers.cjs) for the desktop window. Both use the same [local API client](../../apps/desktop/ipc/api-client.cjs). The [bridge tests](../../apps/desktop/tests/ipc.test.js) exercise the existing preload functions with simulated Electron events and local API responses.
-
-Steps 2–6 prepared chat for reuse. Step 7 completed manual Finance. Steps 8 and 9 remain planned.
+Steps 1–7 are complete. Use the table to find the relevant regression checks and [run the desktop and backend suites](../setup.md#useful-checks). The [build order](../plan.md#build-order) tracks upcoming work.
 
 | Step | Change | How to verify it |
 |---|---|---|
@@ -56,17 +67,16 @@ Steps 2–6 prepared chat for reuse. Step 7 completed manual Finance. Steps 8 an
 | 5 | Move desktop SQL into a conversation repository and coordinate replies in a chat service. Keep FastAPI request validation in the routes and OpenAI communication in the provider client. | Run the existing API tests plus the Step 1 cases. Check streamed and standard replies against the same history. |
 | 6 | Group the handlers in [main.cjs](../../apps/desktop/main.cjs) by chat and provider settings. | Check sender validation, model caching, provider changes and cancellation through the existing preload bridge. |
 | 7 | Replicate the [Phase 3 Finance workflows](../guides/finance.md) with labeled sample data. | Verify the [Step 7 milestones](finance-review.md#step-7-milestones) with AI off. |
-| 8 | Introduce stable workspace and assistant IDs before Phase 4. Assign existing desktop chats to Ask Redstein. | Scope list, open, save, delete and history queries on the server. Test cross-workspace access, legacy data and assistant renaming. |
-| 9 | Build the Phase 4 Finance panel with the shared chat components and its own session. | Minimize and reopen the panel. Verify the draft, scroll position and Finance filters survive, and Ask Redstein retains its own thread. |
+| 8.1 | Expand [Ask Redstein](../design/ask-redstein.md) with attachments, projects, Canvas and chat exports. | Verify [bridge calls](../../apps/desktop/tests/ipc.test.js), [project document isolation](../../apps/desktop/tests/canvas.test.tsx), [export scope](../../apps/desktop/tests/export-chat.test.ts) and generated [Word](../../apps/desktop/tests/export-word.test.ts) and [PDF](../../apps/desktop/tests/export-pdf.test.ts) files. |
 
 ## Reuse across workspaces
 
-For each new assistant, supply its identity, instructions, permitted tools and workspace context. Reuse the same chat controls, streaming logic and history storage. Keep workspace access checks in FastAPI.
+Before adding the Finance panel, assign existing desktop chats to Ask Redstein. Use stable workspace and assistant IDs so renaming an assistant preserves its history. Enforce access in FastAPI for every operation, including history retrieval and export.
+
+Reuse chat controls, streaming logic and history storage. Give each assistant its own session, instructions, permitted tools and workspace context.
 
 ## Finance records and reporting
 
-In Phase 5, store expense groups, expenses and budgets in Redstein’s local SQLite database. Implement the reporting calculations in Redstein’s FastAPI backend. Keep the preview’s sample records separate from saved records.
-
-In Phase 6, have Ask Redstein and the Finance assistant use the same reporting function as the Finance screen. Check group access before returning totals or expense details. In Phase 7, validate expense entries in Redstein and save them to the same local database.
+The [planned Finance phases](../plan.md#product-phases) keep sample records separate from saved SQLite records. The Finance screen and both assistants should use one FastAPI reporting function that checks group access before returning totals or expense details.
 
 Verify the workflow with RedTally unavailable. Use known local expenses to check that the screen and both assistants agree on the group, period, currency, total and underlying transactions. Test zero spending, unavailable reports and denied access separately.

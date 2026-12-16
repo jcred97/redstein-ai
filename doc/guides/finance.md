@@ -1,6 +1,6 @@
 # Finance preview
 
-Open the [Windows desktop preview](../setup.md#windows-desktop-preview) and select **Finance**. Use sample records. Most changes last for the window session. [Check what persists](../setup.md#local-data) before closing it.
+Open the [Windows desktop preview](../setup.md#windows-desktop-preview) and select **Finance**. **Finance uses sample data.** Most changes last only for this window. [Export expenses](#import-and-export-expenses) before closing it and [check which preferences persist](../setup.md#local-data). Manual entry and local receipt scanning work without an OpenAI key.
 
 ## A day in Finance
 
@@ -15,9 +15,11 @@ Start in [Overview](#finance-overview-phase-3). Open **Expense Groups** to creat
 | Categories | Create or rename a category. Move or remove its purchases and schedules before deleting it. |
 | Payment Provider | Choose the banks and Pay Later providers available to the group. |
 
-## Finance Overview (Phase 3)
+Open **Settings** on a group card or inside the group to rename, duplicate or delete it. A copy has independent categories, purchases, monthly budgets, payment providers and bill payment status. Recurring schedules stay in the original. To delete a group, first clear its categories, expenses, recurring schedules and active budgets.
 
-The **Sample data** label identifies the preview. The desktop layout keeps Redstein’s main rail and window controls and follows RedTally’s dark panels, red accents and right-aligned peso amounts. The cumulative chart and recent expenses sit beside the category and merchant breakdowns on wide screens. The panels stack as the window narrows.
+**Run due expenses** posts up to 500 entries at a time. If prompted, run it again to finish the backlog. Deleting a schedule leaves posted expenses in place.
+
+## Finance Overview (Phase 3)
 
 1. **Choose the scope.** Overview starts with the current Manila month and the first expense group. Select multiple groups to combine them. Clearing all groups prompts you to select one. A group with no spending shows ₱0.00.
 2. **Read the totals.** The current month includes spending through today in Manila. The comparison uses the equivalent part of the previous month, ending at its last day if necessary. Future months omit the comparison. **Budget progress** separates spending in groups without a target.
@@ -26,17 +28,24 @@ The **Sample data** label identifies the preview. The desktop layout keeps Redst
 
 ## Import and export expenses
 
-In a group’s **Expenses** tab, choose **Import Expenses**. Use sample CSV, TSV, XLSX or selectable-text PDF files up to 5 MB with at most 500 expense rows per selected sheet. Map date, description, amount in PHP and optional merchant. Choose a date order for ambiguous dates. Statement PDFs support up to 30 pages with selectable text and separate debit, withdrawal or purchase columns. Scanned images require OCR. Review the selected rows and total, then choose one category. Invalid rows are disabled. Existing matches and repeated occurrences start unchecked. Imported expenses stay in the window session.
+In a group’s **Expenses** tab, choose **Import Expenses**. File processing stays on your device.
 
-**Export Expenses** includes every page matching the applied filters. Use CSV or XLSX for tabular data. The PDF is a printable report with a total, separate from the statement layout used for imports. All file processing runs locally.
+1. Select a sample CSV, TSV, XLSX or selectable-text PDF up to 5 MB. Each selected sheet can contain up to 500 expense rows. PDF statements can have up to 30 pages and need a separate debit, withdrawal or purchase column. Scanned statements require OCR before import.
+2. Map the date, description, PHP amount and optional merchant. Choose a date order for ambiguous dates.
+3. Review the selected rows and total, then choose one category. Invalid rows are disabled. Existing matches and repeated occurrences start unchecked.
+
+**Export Expenses** includes every page matching the applied filters. Use CSV or XLSX for tabular data. The PDF is a printable report with a total, separate from the statement layout used for imports.
 
 ## Receipt scanning
 
 Open **Expenses → + New Expense**. Under **Receipt image**, choose or paste a PNG, JPEG or WebP image up to 8 MB and 16 megapixels.
 
-In **New Expense → Receipt image**, [**OpenAI Vision**](../setup.md#configure-openai) is the default when a key is connected in **Settings → AI providers**. The app remembers an explicit choice of **Local OCR (Tesseract)**. The receipt picker lists GPT-6 and newer models from the saved key using the chat model names. It initially prefers GPT-6 Luna when available. Switching methods or reopening the dialog reuses the model list. Choose **Refresh models** to check again. Changing or disconnecting the key clears the cache. A successful scan remembers its model separately from chat. If that model disappears, select another or switch to local OCR.
+Selecting or pasting an image previews it locally. The scanner depends on your choice and whether you have [connected OpenAI](../setup.md#configure-openai).
 
-Selecting or pasting an image previews it locally. **Scan with OpenAI** sends a JPEG copy through FastAPI using the encrypted key from Settings. API charges may apply. The request excludes chat history and other Finance records and sets `store` to false. Canceling stops the app from applying a late response. A request already sent may still be processed. Without a connected key, local OCR is the default. Tesseract reads the image automatically on the device using bundled English data. Both methods let you review and correct fields before saving.
+- **Local OCR (Tesseract)** runs automatically on your device using bundled English data. It is the default without a key. The app remembers an explicit choice of local OCR even after you connect a key.
+- **OpenAI Vision** is the default with a connected key unless you chose local OCR. Only **Scan with OpenAI** sends a JPEG copy through FastAPI. API charges may apply. The request sets `store` to false and excludes chat history and other Finance records. Canceling prevents late results from changing the draft. OpenAI may still process a request already sent.
+
+**Model selection.** The receipt picker lists available GPT-6 and newer models and initially prefers GPT-6 Luna. After a successful scan, it remembers the model independently of chat. If the model disappears, choose another or switch to local OCR. Reopening the editor or switching methods reuses the list. Choose **Refresh models** to reload it. Changing or disconnecting the key clears the cache.
 
 Choose **Use** for each suggestion you want, correct any errors, check the category and select **Save expense**. The app saves the reviewed fields without attaching the receipt. **Remove** clears the image and suggestions while keeping fields already applied. **Cancel** discards the draft.
 

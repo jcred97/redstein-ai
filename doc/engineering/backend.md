@@ -1,0 +1,50 @@
+# FastAPI and local storage
+
+FastAPI serves both apps from one local SQLite database. See [desktop architecture](architecture.md) for the Electron integration and [setup](../setup.md#manual-api-startup) to start the API manually.
+
+## Request boundaries
+
+[FastAPI startup](../../services/api/app/main.py) registers the routes and initializes SQLite. The desktop connects through [Electron’s API client](../../apps/desktop/ipc/api-client.cjs) on the local machine. The browser app calls FastAPI directly.
+
+| Route | Responsibility |
+|---|---|
+| [`/api/health`](../../services/api/app/main.py) | Confirm the API responds locally. This check makes no provider request. |
+| [`/api/desktop/chats`](../../services/api/app/api/desktop_chats.py) | List and manage chats, save turns, fetch attached images, branch a conversation and request a title. |
+| [`/api/ask`](../../services/api/app/api/ask.py) | Validate a desktop question, model and reasoning effort. Return a complete reply or a stream of newline-delimited JSON events. |
+| [`/api/desktop/projects`](../../services/api/app/api/desktop_projects.py) | Manage project names, reusable context and Canvas documents. |
+| [`/api/providers/openai`](../../services/api/app/api/providers.py) | Connect or disconnect a key, report connection status, list models and handle optional OpenAI receipt scans. |
+| [`/api/chat`](../../services/api/app/api/chat.py) and [`/api/memory`](../../services/api/app/api/memory.py) | Run browser chat through Ollama and manage local memories. Browser chat uses a default conversation with a null `desktop_id`. |
+
+## What happens when you send a desktop message
+
+1. **Save the question.** Electron calls `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}`. The [conversation repository](../../services/api/app/db/conversation_repository.py) stores message text and file bytes separately.
+2. **Load the turn.** The desktop sends both IDs to `POST /api/ask`. FastAPI checks the question and recorded model against the saved turn. It loads earlier messages as text and retrieves attachments only for the requested turn.
+3. **Prepare the reply.** The [chat service](../../services/api/app/services/chat_service.py) uses the same [64,000-character context budget](../../services/api/app/ai/chat_context.py) for complete and streamed replies. This includes the question and per-message overhead. For long conversations, the service reuses a cached summary or asks [OpenAI](../../services/api/app/ai/openai_client.py) to summarize older turns. The original messages stay in SQLite.
+4. **Save progress.** The desktop sends partial and final replies to the same turn URL. A shorter prefix cannot overwrite a longer reply. Conflicting text returns HTTP 409.
+
+Deleting a chat removes its messages, attachment copies and summaries. SQLite retains the deleted ID in `deleted_desktop_chats`. A delayed turn save returns HTTP 410, and a late summary cannot recreate the deleted history. See the [desktop regression checks](architecture.md#step-1--protect-conversation-history).
+
+## SQLite ownership and migrations
+
+[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **7**.
+
+| Version | Changes |
+|---|---|
+| 1–4 | Desktop chat and turn IDs on `conversations` and `messages`, pending titles, per-turn model, pin, archive and manual title state. |
+| 5 | `desktop_projects` and optional `conversations.project_id`. |
+| 6 | Project instructions and reusable files in `desktop_project_files`. |
+| 7 | `desktop_documents` with project ID, title, Markdown content, update time and version. |
+
+Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries` and `deleted_desktop_chats` exist. These tables are created independently of the numbered migrations.
+
+The provider key is encrypted with Fernet using `PROVIDER_ENCRYPTION_KEY`. Connection status exposes only the stored suffix. Chat text, documents and file bytes are ordinary SQLite data. Keep the database, local environment file and exported personal documents out of Git.
+
+## Projects and Canvas
+
+The [project repository](../../services/api/app/db/project_repository.py) checks that each requested file or document belongs to the specified project. A document is available across that project’s chats. Removing a project deletes its instructions, reusable files and documents. Its conversations survive without a project assignment, including copies of files already sent.
+
+Under `/api/desktop/projects/{project_id}/documents`, use `GET` to list and `POST` to create. Append `/{document_id}` to read, edit or delete a document. A title accepts 1–100 characters and the body up to 200,000 characters.
+
+Send the current version in the `PATCH` body or the `DELETE` query string. The repository checks the version inside the write transaction. Each successful edit increments it. A stale version returns HTTP 409. A missing document or incorrect project returns HTTP 404.
+
+Project membership organizes chats. Workspace and assistant access controls still need server-side enforcement before Finance can have an isolated chat history. See the [backend tests](../../services/api/tests/) and [verification commands](../setup.md#useful-checks) when changing these boundaries.

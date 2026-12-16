@@ -1,24 +1,34 @@
 # Redstein desktop plan
 
-**Phase 3 is complete.** The Windows preview includes **Ask Redstein** and a manual **Finance** workspace with sample data. [Engineering Step 8](#build-order) prepares separate conversation histories for future workspace assistants.
+**Next up · Step 8.1.13.2, Canvas document export.** Export the edited document independently of its source chat.
 
-## Available today
+## Completed desktop milestones
 
-- [The Windows preview](setup.md#windows-desktop-preview) opens a new **Ask Redstein** chat. **Recents** reopens saved chats. Connect OpenAI in **JR → Settings** to send a message. You can switch to Finance and return to your draft. **My desk** is a placeholder.
-- **Finance** works without a provider key. Its sample reports, expense entry, file tools and local receipt scanner run on the desktop. RedTally is a design and calculation reference only. Redstein does not connect to it or share its database.
-- [The browser app](guides/web.md) uses Ollama for replies and supports saved memories. Desktop and browser chat have separate interfaces and conversation histories.
+The [Finance review](engineering/finance-review.md#step-720-verification) closed Phase 3. The [Ask Redstein guide](design/ask-redstein.md) covers the desktop features added since then.
 
-## Ask Redstein proposal
-
-The [Projects sidebar](design/ask-redstein.md#step-8110--projects-and-sidebar) groups desktop chats locally. [Project context](design/ask-redstein.md#step-8111--project-context) lets you reuse selected files and instructions across those chats. [Canvas](design/ask-redstein.md#step-8113--project-canvas) lets you edit, preview and save local Markdown documents beside project chats. [Export chats and replies](design/ask-redstein.md#step-81131--chat-and-reply-export) locally as Word, PDF or Markdown files. The engineering sequence below covers conversation isolation and Finance.
+| Step | Delivered |
+|---|---|
+| 8.1.1–8.1.9 | Streaming chat, model controls, history, message actions, attachments and web search |
+| 8.1.10–8.1.12 | Projects, reusable instructions and files, and workspace and project selectors |
+| 8.1.13 | Editable Markdown documents in [project Canvas](design/ask-redstein.md#step-8113--project-canvas) |
+| 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
 
 ## Build order
 
-The [Step 7.20 review](engineering/finance-review.md#step-720-verification) closed Phase 3. Product phases describe what users can do. The [engineering sequence](engineering/architecture.md#engineering-sequence) lists the implementation steps.
+Review each step before starting the next. See [desktop architecture](engineering/architecture.md) for implementation details.
 
-**Engineering Step 8 is next.** Before Phase 4, assign stable workspace and assistant IDs to conversations. Existing desktop chats belong to Ask Redstein. Scope list, open, save, delete and history operations on the server. Verify that renaming an assistant preserves its threads and that one workspace cannot read or change another workspace’s chats.
+| Order | Proposed scope | How to verify it |
+|---|---|---|
+| **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
+| **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
+| **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
+| **8.1.14 · Local repositories** | Connect a project to a user-selected local code repository. Start with browsing and selecting files for context. | Confirm that selecting a folder alone sends no files to a provider. Review the files chosen for a request and verify that unrelated files remain private. |
+| **Remaining Step 8 · Conversation isolation** | Introduce stable workspace and assistant IDs. Assign existing desktop chats to Ask Redstein and enforce access in FastAPI. | Test listing, opening, saving, exporting, deleting and loading history across workspaces. A rename must preserve the correct threads. |
+| **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |
 
-**Engineering Step 9** will add the Phase 4 Finance assistant panel. The lower-right launcher will open it over the current Finance screen with the selected groups, period and filters. Minimizing it should preserve the conversation, draft and page position. Ask Redstein will keep its own thread. The long-term goal is a specialist for each workspace whose display name the user can choose.
+## Product phases
+
+Steps 8 and 9 prepare the Phase 4 Finance assistant. Project folders organize chats inside Ask Redstein. They grant no access to Finance records.
 
 | Phase | Deliverable | Review check |
 |---|---|---|
@@ -33,8 +43,6 @@ The [Step 7.20 review](engineering/finance-review.md#step-720-verification) clos
 
 ## Storage decisions
 
-**Current storage.** FastAPI stores desktop chats, the encrypted OpenAI key, browser conversations and memories in [local SQLite](setup.md#local-data). Keep the encryption secret with your private backups. Preserve messages and memories during schema changes.
-
-**Finance preview.** The window session holds sample group changes, expenses, imports, schedules, categories, payment providers and bill status. Budget changes for new or copied groups also last for the session. Budget overrides for the three original groups and receipt scanner preferences use local storage. Export expenses before closing the window to retain a copy.
-
-**Planned storage.** Phase 5 introduces SQLite Finance records separate from the sample data. In Phase 6, both assistants and the Finance screen will share the same authorized reporting query. Answers should show currency, period and a way to inspect the records. A failed lookup must remain distinguishable from zero spending. Phase 7 connects expense entry to persistent records. Future workspaces can define their own records. A later move to Supabase could stay behind FastAPI to preserve the desktop API.
+- **Today** · See [local data and backups](setup.md#local-data) for what survives a restart and [FastAPI storage](engineering/backend.md) for schema ownership. Preserve existing records during migrations.
+- **Phase 5** · Store real Finance records separately from samples in Redstein’s SQLite database. Keep RedTally independent.
+- **Phase 6** · Use the same authorized reporting query for both assistants and the Finance screen. Show the period, currency and source records. Distinguish a failed lookup from zero spending.

@@ -1,16 +1,29 @@
-# Ask Redstein workspace proposal
+# Ask Redstein workspace
 
-**Step 8.1.1 · Shell and sidebar.** The desktop preview keeps the Redstein title bar and navigation rail. [Search chats](../setup.md#ask-redstein) filters recent titles locally. The selected chat has a burgundy highlight. Collapse and reopen the sidebar with a draft in progress to check that the text stays in place.
+To send messages in the Windows app, [connect OpenAI](../setup.md#configure-openai). Redstein saves your chats and project documents locally. Sending a message shares its contents and any attached files with OpenAI.
+
+| I want to… | Go to |
+|---|---|
+| Start a conversation | [New chat](#step-812--new-chat-layout-and-branding) · [Choose a model](#step-814--model-and-intelligence-dropdowns) · [Attach files](#step-819--chat-attachments) |
+| Review an answer | [Reply activity](#step-816--reply-activity) · [Edit, regenerate or retry](#step-817--message-actions) · [Animation settings](#step-8161--animation-preferences) |
+| Organize my work | [Chat history](#step-818--conversation-management) · [Projects](#step-8110--projects-and-sidebar) · [Reusable instructions and files](#step-8111--project-context) |
+| Keep a copy | [Save or export](#which-action-saves-my-work) · [Canvas](#step-8113--project-canvas) · [Word, PDF and Markdown](#step-81131--chat-and-reply-export) |
+
+## Step 8.1.1 · Shell and sidebar
+
+Use the navigation rail to open **Ask Redstein**. The sidebar highlights the selected chat in burgundy. You can collapse the sidebar and reopen it without losing your draft.
 
 ## Step 8.1.2 · New chat layout and branding
 
-Choose **New chat** to see the **Ask Redstein** heading above a wide multiline input near the top of the chat area. The prompt reads “What would you like to work on?” The model and intelligence controls sit at the lower left when available. Sending the first message replaces the heading with the conversation title and moves the composer below the conversation.
+Choose **New chat** and type in the multiline message box, called the composer. The heading shows **Ask Redstein** or the selected project. The prompt reads “What would you like to work on?”
 
-Review at both narrow and wide window sizes. Send a multiline message, switch to Finance while the reply streams, then return. Check that the response, draft, keyboard focus and saved conversation still work. Keep the [current chat controls](../setup.md#ask-redstein) available throughout.
+## Step 8.1.2.1 · Model intelligence levels
+
+Available [intelligence levels](../setup.md#how-redstein-chooses-intelligence-levels) depend on the model family and version. Redstein remembers the level you last used to send a message with that model.
 
 ## Step 8.1.3 · Composer toolbar
 
-New and active chats share the same toolbar. Use the dropdowns on the left to choose a model and, when available, an [intelligence level](../setup.md#how-redstein-chooses-intelligence-levels). The arrow on the right brightens when the message is ready to send. It changes to a stop square while Redstein replies.
+Choose the model and, when available, the intelligence level at the lower left. The arrow on the right brightens when the message is ready to send. Select the square that replaces it to stop a reply.
 
 ## Step 8.1.3.1 · Reply formatting
 
@@ -24,17 +37,15 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ## Step 8.1.5 · Active conversations
 
-Send a first message with **Enter**. The composer keeps keyboard focus as it moves below the conversation. A brief animation plays on the first send. Reopening a saved chat or enabling reduced motion skips the animation.
+Press **Enter** to send. The conversation title replaces the heading and the composer moves below the conversation, keeping keyboard focus. The brief transition plays only on the first send when motion is enabled.
 
-Your messages appear on the right. Assistant replies stream on the left without a badge or name above them. The Redstein logo and name stay in the title bar.
-
-For a saved chat, use the menu beside the title to open the delete confirmation. In narrow windows, use the same menu in **Recents**.
+Your messages appear on the right and replies stream on the left. You can [switch to Finance](#step-8112--workspace-and-project-selectors) while Redstein replies and return to the same chat.
 
 ## Step 8.1.6 · Reply activity
 
 Send a message and expand **Working…** to see elapsed time and the steps reported for this request. The dots stay still when reduced motion is enabled. Web search and conversation compaction appear only when reported. **Writing reply…** appears when text starts streaming.
 
-**Worked for** measures the time from sending the message until the full response arrives. The text can finish appearing afterward. Expand the row to see when each step started. Stopping a reply or encountering a request error clears its activity. The timeline is temporary and stays out of saved messages. Reopening a chat from disk shows the replies without activity rows.
+**Worked for** measures the time from sending the message until the full response arrives. The text can finish appearing afterward. Expand the row to see when each step started. The timeline disappears if you stop the reply, the request fails or you reopen the chat from disk.
 
 ## Step 8.1.6.1 · Animation preferences
 
@@ -56,9 +67,9 @@ Both actions create a separate local conversation labeled **Branch ·** in Recen
 
 ## Step 8.1.8 · Conversation management
 
-Open **More** (…) next to a saved chat or its heading to rename, pin, archive or delete it. A name you choose takes priority over an automatic title. The menu becomes available when the reply finishes saving.
+Once the reply finishes saving, open **More** (…) beside the chat heading or in **Recents** to rename, pin, archive or delete the conversation. A name you choose takes priority over an automatic title. Deletion requires confirmation.
 
-**Recents** lists pinned chats first and groups the remaining chats by the local date of the last message. Renaming, pinning and archiving leave that date unchanged. Use the dropdown to switch to **Pinned**, **Archived** or **All chats**. **Search chats** matches every word entered against the title in any order, ignoring case.
+**Recents** lists pinned chats first and groups the rest by the local date of the last message. Renaming, pinning and archiving leave that date unchanged. Use the dropdown to switch to **Pinned**, **Archived** or **All chats**. **Search chats** filters titles locally, matching every word in any order and ignoring case.
 
 Archiving keeps the conversation available in **Archived**. The open chat and draft stay in place. Choose **Restore chat** to return it to Recents with its pin preserved. In narrow windows, the conversation dropdown includes an Archived group and the menu acts on the selected chat.
 
@@ -78,9 +89,9 @@ Retrying, regenerating or sending an edit of that question shares the original f
 
 Choose **+** beside **Projects** to create a project. Give it a unique name of up to 80 characters. Select a folder to see its conversations and start a chat there. **New chat** uses the selected project. When you switch projects, Redstein keeps unsent drafts in memory for the current session. **All projects** clears the filter. Narrow windows use a dropdown.
 
-Open **More** beside a saved chat and use **Move to project** to change its folder. Choose **No project** to remove the assignment. Edits and regenerated replies inherit the original chat’s project. Use the project’s **…** menu to rename or delete it. Deleting a project preserves its conversations and attachments.
+Use **More → Move to project** beside a saved chat to change its folder. Edits and regenerated replies inherit the original chat’s project. Redstein stores names and assignments in local SQLite. Grouping chats gives the model no access to other threads.
 
-Project names and chat assignments are stored in local SQLite. Grouping chats does not give the model access to other threads. The [desktop plan](../plan.md#build-order) tracks conversation isolation and the Finance panel separately.
+Use the project’s **…** menu to rename or delete it. **Deleting a project removes its instructions, library files and Canvas documents.** Redstein keeps the conversations, their attachments and any project content already copied into drafts and messages.
 
 ## Step 8.1.11 · Project context
 
@@ -88,7 +99,7 @@ Select **Project context** below the composer in a project chat. Write up to 4,0
 
 Select the **+** beside the instructions or file count to choose items for one draft. **Add to message** appends instructions as editable text and copies selected files into the attachment strip. Project files and regular attachments share the message limits. Review, edit or remove these copies before sending. Nothing from the library is added automatically.
 
-Sending uses the usual OpenAI chat and web search settings. Instructions become part of the conversation history. Editing the library, moving a chat or deleting a project leaves copies already in drafts and messages intact. Deleting a project removes its local instructions and project files.
+Sending uses the usual OpenAI chat and web search settings. Instructions become part of the conversation history. Changes to the library leave existing copies in drafts and messages intact.
 
 ## Step 8.1.12 · Workspace and project selectors
 
@@ -104,7 +115,7 @@ Select a project and open **Canvas** below the composer. The panel opens beside 
 
 Edit the title and Markdown, then use **Preview** to check formatting. Choose **Save document** or press **Ctrl+S** to save locally. Hiding Canvas or switching projects keeps edits in memory during the session. Save before restarting. If another editor saved a newer version, Redstein blocks the stale save or deletion.
 
-All chats in a project share its documents. **Insert into message** appends the current Markdown to your draft for review. Sending the message shares that copy with OpenAI. Deleting a project removes its documents but keeps its chats, including text already sent.
+All chats in a project share its documents. **Insert into message** appends the current Markdown to your draft for review. Sending the message shares that copy with OpenAI.
 
 ## Step 8.1.13.1 · Chat and reply export
 
@@ -114,18 +125,28 @@ Redstein generates the file locally. A chat export reads the saved messages in o
 
 Word and PDF preserve strikethrough in replies, including table cells. Numbered references such as `[1]` point to a **Notes** section at the end of each reply. Repeated references share a number, and numbering restarts with the next reply.
 
-Both formats style headings, tables and code for reading. PDF tables wider than six columns use text rows. Use Markdown to retain the exact reply markup.
+Both formats style headings, tables and code for reading. PDF tables wider than six columns use text rows.
+
+## Which action saves my work?
+
+| Goal | Action | Result |
+|---|---|---|
+| Keep an editable draft in Redstein | Open a project, use **Canvas** and press **Ctrl+S**. | A local project document shared across its chats. |
+| Keep the full discussion as a file | Choose **Export chat**. | A transcript of saved messages in order. |
+| Keep just the answer | Choose **Export reply**. | One reply without the question or chat title. |
+
+Canvas currently edits internal Markdown documents. Attaching a Word file or PDF to a chat does not open it in Canvas. Exporting an edited Canvas document is [planned for Step 8.1.13.2](../plan.md#build-order).
 
 ## Working on a project
 
 A workspace groups related records and permissions, such as Finance. A project groups conversations, files, instructions and documents around a goal, such as planning a trip.
 
-For example, attach a trip itinerary, ask Redstein for a budget and open the reply in Canvas. Edit the estimates, preview the table and save the budget. Reopen it from another chat in the project to plan the next part of the trip. Tasks and delegation remain proposals.
+For example, attach a trip itinerary, ask Redstein for a budget and open the reply in Canvas. Edit the estimates, preview the table and save the budget. Reopen it from another chat in the project to plan the next part of the trip.
 
-## Delegating work
+## Proposed specialist delegation
 
-A mention such as `@Finance` would select a specialist for one request. Show a removable selection and preview the records or excerpts the specialist would receive. A mention alone grants no access. FastAPI must enforce workspace permissions and keep each assistant’s history separate.
+Specialist delegation is a design proposal. See the [build order](../plan.md#build-order) and [desktop architecture](../engineering/architecture.md) for current priorities.
 
-For a request with several parts, Redstein could ask Finance to calculate spending while a research agent compares travel options. Show each assignment, progress, result and a stop action in the main thread. If one task fails, keep the other results visible and identify what is missing.
+Under this proposal, a removable `@Finance` mention would select a specialist for one request. FastAPI would enforce workspace permissions and separate histories. You could preview what each specialist would receive, see what would leave the device and approve proposed file or record changes.
 
-Keep files local by default. Show what would leave the device before sending project content to a provider. Preview proposed file or record changes and ask for approval before applying them.
+The main thread would show each assignment, its progress, a stop action and its result. If one task failed, the other results would stay visible.

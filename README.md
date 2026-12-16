@@ -1,23 +1,21 @@
 # Redstein AI
 
-Redstein AI is a local-first personal assistant with a Windows desktop preview and a separate browser app.
+Redstein is a local-first personal assistant. The Windows preview combines desktop chat, project documents and a sample Finance workspace. The browser app has its own chat history and saved memories.
 
 ## Start here
 
-| To try | Where to start | What you need |
-|---|---|---|
-| Finance | [Run the Windows preview](doc/setup.md#windows-desktop-preview) and select **Finance** in the left rail. | The sample workspace and bundled Tesseract receipt scanner work without an OpenAI key or RedTally. |
-| Ask Redstein | [Configure encryption and connect OpenAI](doc/setup.md#configure-openai), then open **Ask Redstein**. | FastAPI saves chats and the encrypted provider key in local SQLite. Desktop chat sends requests to OpenAI. |
-| Chat with saved memories | Follow the [browser app guide](doc/guides/web.md). | The browser app uses FastAPI, SQLite and local Ollama for replies. |
+[Install the backend](doc/setup.md#setup), then choose an app.
 
-**Finance uses sample data.** Most changes last only for the current window. Use **Export Expenses** to keep a copy of the filtered expenses. In **New Expense**, choose **Local OCR (Tesseract)** for [on-device scanning](doc/guides/finance.md#receipt-scanning). With OpenAI connected, **Scan with OpenAI** sends the receipt image to OpenAI and may incur charges.
+| Goal | Start | What to expect |
+|---|---|---|
+| Chat and work on documents | [Connect OpenAI](doc/setup.md#configure-openai) and [run the desktop preview](doc/setup.md#windows-desktop-preview). | [Ask Redstein](doc/design/ask-redstein.md) sends chat requests to OpenAI. Projects, chats and saved Canvas documents stay in local SQLite. |
+| Try Finance | [Run the desktop preview](doc/setup.md#windows-desktop-preview) and select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
+| Chat locally with saved memories | [Start the browser app](doc/setup.md#run-locally). | [Browser chat](doc/guides/web.md) uses Ollama. You can manage memories while Ollama is stopped. |
+
+**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export is next](doc/plan.md#build-order).
 
 ## Project guides
 
-| Topic | Guide |
-|---|---|
-| Getting started | [Install and run](doc/setup.md) · [Manual API startup](doc/setup.md#manual-api-startup) · [Tests and builds](doc/setup.md#useful-checks) |
-| Using Redstein | [Desktop chat](doc/setup.md#ask-redstein) · [Finance](doc/guides/finance.md) · [Browser chat and memory](doc/guides/web.md) |
-| Planning | [Current desktop plan](doc/plan.md#build-order) · [Proposed Ask Redstein workspace](doc/design/ask-redstein.md) |
-| Engineering | [Architecture and build sequence](doc/engineering/architecture.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification) · [Coding guide](AGENTS.md) |
-| Design reference | [Original My desk concept](doc/design/redstein-desk-reference.png) |
+- **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
+- **Planning** · [Desktop plan](doc/plan.md) · [Original My desk concept](doc/design/redstein-desk-reference.png)
+- **Engineering** · [Desktop architecture](doc/engineering/architecture.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)
