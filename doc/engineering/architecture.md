@@ -37,7 +37,9 @@ flowchart LR
 
 **Chat exports** run in the renderer. [Export chat](../../apps/desktop/src/components/chat/exportChat.ts) reads the saved conversation through the bridge and includes attachment names only. Export reply uses just the selected reply. Both create a local download without calling a provider or including Canvas edits.
 
-Markdown preserves the original reply source. The [Word writer](../../apps/desktop/src/components/chat/exportWord.ts) and [PDF writer](../../apps/desktop/src/components/chat/exportPdf.ts) load on demand. Both consume the same [document blocks](../../apps/desktop/src/components/chat/exportTypes.ts). The parser marks struck text within a line or table cell and collects numbered footnotes under **Notes** for each reply.
+The [Markdown exporter](../../apps/desktop/src/components/chat/exportMarkdown.ts) preserves the source of individual replies. For whole chats it checks for link, image and footnote labels shared across messages. It parses each affected message separately and edits only conflicting labels in the download. [Regression tests](../../apps/desktop/tests/export-markdown.test.tsx) render the exported Markdown and check where the references lead.
+
+The [Word writer](../../apps/desktop/src/components/chat/exportWord.ts) and [PDF writer](../../apps/desktop/src/components/chat/exportPdf.ts) load on demand. Both consume the same [document blocks](../../apps/desktop/src/components/chat/exportTypes.ts). The parser marks struck text within a line or table cell and collects numbered footnotes under **Notes** for each reply.
 
 ## Step 1 — Protect conversation history
 

@@ -4,17 +4,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-The desktop checks used synthetic data, jsdom and a simulated Electron bridge. API checks used in-memory SQLite and mock providers. Export checks describe the specific output inspected.
-
-### BUG-018
-
-**Medium · Whole-chat Markdown exports can point to the wrong sources.**
-
-**Reproduce** · In two replies, use `[A][source]` and `[B][source]` with distinct local definitions for `[source]` pointing to `https://example.org/a` and `https://example.org/b`. Reference `[^1]` in both replies, defining it as Alpha in the first and Beta in the second. [Export the chat as Markdown](../../apps/desktop/src/components/chat/exportChat.ts) and render it with React Markdown and remark-gfm.
-
-**Observed** · Both links pointed to `/a`. Only the Alpha note appeared.
-
-**Expected** · Each link and footnote resolves to the definition from its own reply.
+No open reports. The [Finance and browser issues](#deferred) remain deferred.
 
 ## Deferred
 
@@ -155,6 +145,14 @@ Verified on 2026-12-17 with [composer selector regression tests](../../apps/desk
 [Fix c771de2](https://github.com/jcred97/redstein-ai/commit/c771de21903d952894b72e32b9c317706661be23) makes the [chat session](../../apps/desktop/src/hooks/useChatSession.ts) check whether the restored text still matches the saved, unanswered turn. The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) applies the same [retry behavior](../design/ask-redstein.md#step-817--message-actions) to all three actions. Keeping the same model reuses the turn. Switching models creates a separate chat.
 
 Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/message-actions.test.tsx) and [reply tests](../../apps/desktop/tests/replies.test.tsx) in jsdom with a simulated Electron bridge. Each action created one branch and sent one Luna request, leaving the original Sol turn intact. A failed branch could be retried with the selected intelligence level. Editing the text or attaching a file sent a new turn in the original chat. When the first save failed, resending saved the question once in that chat.
+
+### BUG-018
+
+**Whole-chat Markdown exports could point to the wrong sources.** Two replies used `[A][source]` and `[B][source]` with different destinations. Both also used `[^1]`, defined as Alpha in the first reply and Beta in the second. Markdown treated the whole file as one document, so both links led to `/a` and only Alpha appeared.
+
+[Fix c02825f](https://github.com/jcred97/redstein-ai/commit/c02825f048da39d74475618d7621a5bd16a6e857) makes the [Markdown exporter](../../apps/desktop/src/components/chat/exportMarkdown.ts) give conflicting labels separate names in the download. It checks each message independently so that a question or reply cannot borrow another message’s definition. Unique labels, code samples and single-reply exports keep their original Markdown.
+
+Verified on 2026-12-17 with [regression tests](../../apps/desktop/tests/export-markdown.test.tsx) that rendered the downloaded Markdown using React Markdown and remark-gfm. A led to `/a` and B led to `/b`. The first note pointed to Alpha and both references in the second reply pointed to Beta. A separate check with 40 synthetic replies confirmed all 40 link destinations and all 40 footnote targets.
 
 ### BUG-019
 
