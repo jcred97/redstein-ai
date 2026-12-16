@@ -4,7 +4,71 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-No open reports. The [Finance and browser issues](#deferred) remain deferred.
+### BUG-020
+
+**Medium · Retry clears the model and intelligence level of a separate draft.**
+
+**Reproduce** · Open a saved chat ending in an unanswered Sol question. Type `Separate followup`, select High and choose **Retry** on the earlier question. After the reply finishes, send `Second` in **New chat** using Luna and Medium. Reopen the original chat and send the draft. Repeat without choosing **Retry**.
+
+**Observed** · In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), the draft kept its text but displayed and sent Luna with Medium. The control sent Sol with High. The [chat session](../../apps/desktop/src/hooks/useChatSession.ts) preserves the separate draft’s text while the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) clears its selections.
+
+**Expected** · Retrying the earlier question preserves the separate draft’s text, model and intelligence level.
+
+### BUG-021
+
+**Medium · Creating a project during startup can hide existing projects and their Canvas controls.**
+
+**Reproduce** · In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), start with project `Old` and its saved chat `Itinerary`. Delay the initial `desktopChats.projects()` response. Create `New` from the sidebar, then release the response. Choose **All projects** and open `Itinerary`.
+
+**Observed** · The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) discarded the delayed list. Only `New` appeared in the sidebar. The saved chat opened without **Open canvas** or **Project context**. The simulated store still contained `Old`. Remounting restored the project and both controls.
+
+**Expected** · Both projects remain visible and the saved chat retains access to its project tools.
+
+### BUG-022
+
+**Medium · The desktop treats unreadable HTTP 200 responses as successful requests.**
+
+**Reproduce** · Run the [chat handlers](../../apps/desktop/ipc/chat-handlers.cjs) with the [API client](../../apps/desktop/ipc/api-client.cjs) and a mocked `fetch`. For `desktop-chats-list`, return HTTP 200 with truncated JSON such as `{"chats":[`, then repeat with a body stream that fails during reading. Test `desktop-turn-save` with truncated JSON too.
+
+**Observed** · All three calls returned `{}` as a success. Code review showed that missing fields could break chat history or [Canvas](../../apps/desktop/src/screens/CanvasPanel.tsx) rendering, or clear the [unsaved reply warning](../../apps/desktop/src/hooks/useChatSession.ts) without a valid acknowledgement. The probes confirmed the bridge behavior only. No UI crash or data loss was observed.
+
+**Expected** · An unreadable response returns a recoverable error. The app retains the current state and protects unsaved work.
+
+### BUG-023
+
+**Medium · An unfinished code block can absorb later messages in a whole-chat Markdown export.**
+
+**Reproduce** · Give the [Markdown exporter](../../apps/desktop/src/components/chat/exportMarkdown.ts) a reply starting with `~~~js` followed by a line of code and no closing fence. Add another question and a reply containing a link. Render the transcript with React Markdown and remark-gfm.
+
+**Observed** · The code block included both later speaker headings, the question and the reply. The link appeared as literal Markdown.
+
+**Expected** · The code block ends with its message. Subsequent messages retain their headings and formatting.
+
+### BUG-024
+
+**Medium · Word and PDF exports can lose link destinations defined inside quotes or lists.**
+
+**Reproduce** · Pass the following reply through the [shared export parser](../../apps/desktop/src/components/chat/exportChat.ts) and generate Word and PDF files. Repeat the parser check with the link and definition inside one list item.
+
+```markdown
+> [Price list][r]
+>
+> [r]: https://example.org/prices
+```
+
+**Observed** · React Markdown resolved the link. The generated DOCX and PDF retained `Price list` but omitted the URL. The list example also lost its destination during parsing.
+
+**Expected** · Each exported link retains its destination even when its definition appears inside a quote or list.
+
+### BUG-025
+
+**Low · Word and PDF exports can assign the same footnote number to conflicting definitions.**
+
+**Reproduce** · Export a reply containing `A[^one] and B[^ONE]` with separate definitions `[^one]: alpha` and `[^ONE]: beta`. Compare the rendered Markdown with the generated Word and PDF files.
+
+**Observed** · React Markdown resolved both references to `alpha`. The [shared export parser](../../apps/desktop/src/components/chat/exportChat.ts) numbered both references `[1]` and included both definitions. Both files showed `[1] alpha` and `[1] beta` under **Notes**.
+
+**Expected** · Both references point to one numbered note using the first definition, consistent with the rendered reply.
 
 ## Deferred
 
