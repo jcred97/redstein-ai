@@ -1,5 +1,14 @@
 const receiptFields = new Set(['title', 'merchant', 'amount', 'date', 'time', 'paymentMethod', 'bank'])
 const maxImageBytes = 8 * 1024 * 1024
+const signInFailures = new Set(['invalid', 'cancelled', 'busy', 'error', 'denied', 'timeout'])
+
+function displayAccount(account) {
+  if (!account) return null
+  const { email, name } = account
+  if (email !== null && typeof email !== 'string') return null
+  if (name !== null && typeof name !== 'string') return null
+  return { email, name }
+}
 
 function validReceiptImage(image) {
   if (typeof image !== 'string' || image.length > 32 + Math.ceil(maxImageBytes / 3) * 4) return false
@@ -37,10 +46,23 @@ function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }
   window.webContents.on('render-process-gone', cancelWindowOperations)
   window.webContents.once('destroyed', cancelWindowOperations)
 
+  ipcMain.handle('chatgpt-sign-in-account', event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return null
+    try {
+      return displayAccount(chatGPTSignIn.account())
+    } catch {
+      return null
+    }
+  })
+
   ipcMain.handle('chatgpt-sign-in-start', async event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'error' }
     try {
-      return await chatGPTSignIn.start()
+      const result = await chatGPTSignIn.start()
+      if (signInFailures.has(result.status)) return { status: result.status }
+      if (result.status !== 'signed-in') return { status: 'error' }
+      const account = displayAccount(result.account)
+      return account ? { status: 'signed-in', account } : { status: 'invalid' }
     } catch {
       return { status: 'error' }
     }

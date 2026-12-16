@@ -2,6 +2,8 @@ const { createHash, randomBytes, randomUUID } = require('node:crypto')
 const { mkdir, readFile, writeFile } = require('node:fs/promises')
 const { createServer } = require('node:http')
 const { join } = require('node:path')
+const { showCallback } = require('./chatgpt-callback.cjs')
+const { verifyAccount } = require('./chatgpt-identity.cjs')
 
 async function installationId(directory) {
   const file = join(directory, 'chatgpt-host-id')
@@ -27,8 +29,7 @@ function randomValue() {
 function authorizationUrl(attempt, hostId, redirectUri) {
   const url = new URL('https://auth.openai.com/api/accounts/authorize')
   url.search = new URLSearchParams({
-    client_id: 'dynamic_agent_client',
-    agent_name_hint: 'Redstein',
+    client_id: attempt.clientId || 'dynamic_agent_client',
     ext_agent_host_id: hostId,
     response_type: 'code',
     redirect_uri: redirectUri,
@@ -39,17 +40,28 @@ function authorizationUrl(attempt, hostId, redirectUri) {
     code_challenge_method: 'S256',
     code_challenge: createHash('sha256').update(attempt.verifier).digest('base64url'),
   }).toString()
+  if (!attempt.clientId) url.searchParams.set('agent_name_hint', 'Redstein')
   return url.href
 }
 
-function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000 }) {
+function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000, fetchImpl = fetch }) {
   let active
   let hostId
+  let registration
+  let session
+
+  function account() {
+    return session ? { ...session.account } : null
+  }
 
   function start() {
+    if (session) return Promise.resolve({ status: 'signed-in', account: account() })
     if (active) return Promise.resolve({ status: 'busy' })
     return new Promise(resolve => {
-      const attempt = { state: randomValue(), nonce: randomValue(), verifier: randomValue(), finish }
+      const attempt = {
+        state: randomValue(), nonce: randomValue(), verifier: randomValue(),
+        clientId: registration, controller: new AbortController(), finish,
+      }
       active = attempt
       const server = createServer(handleCallback)
       const timer = setTimeout(() => finish('timeout'), timeoutMs)
@@ -58,11 +70,13 @@ function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000 }) {
         if (active !== attempt) return
         active = undefined
         clearTimeout(timer)
+        attempt.controller.abort()
         server.close()
-        resolve({ status })
+        if (attempt.response) showCallback(attempt.response, status)
+        resolve(session ? { status, account: account() } : { status })
       }
 
-      function handleCallback(request, response) {
+      async function handleCallback(request, response) {
         response.setHeader('Cache-Control', 'no-store')
         response.setHeader('Content-Type', 'text/plain; charset=utf-8')
         response.setHeader('Connection', 'close')
@@ -71,18 +85,34 @@ function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000 }) {
           return
         }
         const params = new URLSearchParams(request.url.slice(request.url.indexOf('?') + 1))
-        if (active !== attempt || params.getAll('state').length !== 1 || params.get('state') !== attempt.state) {
-          response.writeHead(400).end('Invalid or expired sign-in attempt.')
+        if (active !== attempt || attempt.response || params.getAll('state').length !== 1 ||
+            params.get('state') !== attempt.state) {
+          showCallback(response, 'invalid', 400)
           return
         }
-        let status = 'error'
+        attempt.response = response
         if (params.has('error')) {
-          if (params.get('error') === 'access_denied') status = 'denied'
-        } else if (params.get('code') && params.get('client_id') && params.get('client_id') !== 'dynamic_agent_client') {
-          status = 'returned'
+          finish(params.get('error') === 'access_denied' ? 'denied' : 'error')
+          return
         }
-        response.end('Redstein did not connect your account. Close this tab and return to Settings.')
-        finish(status)
+        const code = params.get('code')
+        const clientId = params.get('client_id') ?? attempt.clientId
+        if (params.getAll('code').length !== 1 || !code.trim() || params.getAll('client_id').length > 1 ||
+            !clientId?.trim() || clientId === 'dynamic_agent_client' ||
+            (attempt.clientId && attempt.clientId !== clientId)) {
+          finish('invalid')
+          return
+        }
+        registration = clientId
+        attempt.clientId = clientId
+        try {
+          const identity = await verifyAccount(attempt, code, fetchImpl)
+          if (active !== attempt) return
+          if (identity) session = identity
+          finish(identity ? 'signed-in' : 'invalid')
+        } catch {
+          finish('error')
+        }
       }
 
       server.on('error', () => finish('error'))
@@ -95,8 +125,8 @@ function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000 }) {
         server.listen(0, '127.0.0.1', async () => {
           if (active !== attempt) return
           try {
-            const redirectUri = `http://127.0.0.1:${server.address().port}/auth/callback`
-            await openExternal(authorizationUrl(attempt, id, redirectUri))
+            attempt.redirectUri = `http://127.0.0.1:${server.address().port}/auth/callback`
+            await openExternal(authorizationUrl(attempt, id, attempt.redirectUri))
           } catch {
             finish('error')
           }
@@ -105,7 +135,7 @@ function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000 }) {
     })
   }
 
-  return { start, cancel: () => active?.finish('cancelled') }
+  return { start, account, cancel: () => active?.finish('cancelled') }
 }
 
 module.exports = { createChatGPTSignIn }

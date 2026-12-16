@@ -65,6 +65,7 @@
 .provider-card h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
 .provider-status { display: flex; align-items: center; gap: 8px; color: #a3a3a3; font-size: 14px; }
 .provider-status[data-state="connecting"] { color: #9bcaff; }
+.provider-status[data-state="signed-in"] { color: #88d9ac; }
 .provider-status::before {
   content: "";
   width: 8px;
@@ -78,7 +79,7 @@
 .provider-summary { display: grid; gap: 4px; margin: 0; line-height: 24px; }
 .provider-summary div { display: flex; gap: 12px; }
 .provider-summary dt, .provider-card small { color: #a3a3a3; }
-.provider-summary dd { margin: 0; }
+.provider-summary dd { margin: 0; overflow-wrap: anywhere; }
 .key-suffix { font-family: Consolas, monospace; }
 
 .provider-card label { display: grid; gap: 4px; font-size: 14px; line-height: 20px; color: #d4d4d4; }

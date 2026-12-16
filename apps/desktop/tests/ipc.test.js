@@ -27,7 +27,7 @@ function setupBridge(apiRequest = vi.fn()) {
   const window = { webContents, isDestroyed: () => false }
   const shell = { openExternal: vi.fn() }
   registerChatHandlers({ ipcMain, window, shell, apiRequest })
-  const chatGPTSignIn = { start: vi.fn(), cancel: vi.fn() }
+  const chatGPTSignIn = { start: vi.fn(), cancel: vi.fn(), account: vi.fn() }
   registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
 
   const bridge = {}
@@ -38,18 +38,46 @@ function setupBridge(apiRequest = vi.fn()) {
   return { bridge, event, webContents, apiRequest, shell, chatGPTSignIn }
 }
 
-test('only the main frame can start or cancel ChatGPT sign-in', async () => {
+test('only the main frame can read the ChatGPT account or start or cancel sign-in', async () => {
   const { bridge, chatGPTSignIn, event, apiRequest } = setupBridge()
-  chatGPTSignIn.start.mockResolvedValueOnce({ status: 'returned' })
-  expect(await bridge.chatGPTSignIn.start('ignored')).toEqual({ status: 'returned' })
+  chatGPTSignIn.start.mockResolvedValueOnce({ status: 'denied' })
+  expect(await bridge.chatGPTSignIn.start('ignored')).toEqual({ status: 'denied' })
   expect(chatGPTSignIn.start).toHaveBeenCalledWith()
   await bridge.chatGPTSignIn.cancel()
   event.senderFrame = {}
+  expect(await bridge.chatGPTSignIn.account()).toBeNull()
+  expect(chatGPTSignIn.account).not.toHaveBeenCalled()
   expect(await bridge.chatGPTSignIn.start()).toEqual({ status: 'error' })
   await bridge.chatGPTSignIn.cancel()
   expect(chatGPTSignIn.start).toHaveBeenCalledTimes(1)
   expect(chatGPTSignIn.cancel).toHaveBeenCalledTimes(1)
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('ChatGPT sign-in and account lookup return only display fields', async () => {
+  const { bridge, chatGPTSignIn } = setupBridge()
+  const display = { email: 'alex@example.com', name: null }
+  const account = { ...display, sub: 'private', refreshToken: 'private' }
+  chatGPTSignIn.start.mockResolvedValueOnce({ status: 'signed-in', account, accessToken: 'private' })
+  chatGPTSignIn.account.mockReturnValueOnce(null).mockReturnValueOnce(account)
+  expect(await bridge.chatGPTSignIn.account()).toBeNull()
+  expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'signed-in', account: display })
+  expect(await bridge.chatGPTSignIn.account('ignored')).toStrictEqual(display)
+  expect(chatGPTSignIn.account).toHaveBeenLastCalledWith()
+})
+
+test('ChatGPT sign-in rejects malformed display fields and suppresses private errors', async () => {
+  const { bridge, chatGPTSignIn } = setupBridge()
+  const account = { email: null, name: { token: 'private' } }
+  chatGPTSignIn.start.mockResolvedValueOnce({ status: 'signed-in', account })
+    .mockResolvedValueOnce({ status: 'invalid', details: 'private' })
+    .mockResolvedValueOnce({ status: 'private' })
+  chatGPTSignIn.account.mockReturnValueOnce(account).mockImplementationOnce(() => { throw new Error('private') })
+  expect(await bridge.chatGPTSignIn.account()).toBeNull()
+  expect(await bridge.chatGPTSignIn.account()).toBeNull()
+  expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'invalid' })
+  expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'invalid' })
+  expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'error' })
 })
 
 test('ChatGPT sign-in hides internal errors and allows retry', async () => {

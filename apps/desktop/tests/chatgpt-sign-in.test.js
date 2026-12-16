@@ -1,3 +1,4 @@
+import { createHash, generateKeyPairSync, sign, webcrypto } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { get } from 'node:http'
 import { tmpdir } from 'node:os'
@@ -5,12 +6,39 @@ import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { createChatGPTSignIn } from '../chatgpt-sign-in.cjs'
 
+const approval = { client_id: 'oaiapp_test123', code: 'synthetic-code' }
+const account = { email: 'alex@example.com', name: 'Alex' }
+const issuer = 'https://auth.openai.com'
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key', use: 'sig', alg: 'RS256' }
+
+function mockIdentity(fetchImpl, params, overrides = {}, tamper = false) {
+  const now = Math.floor(Date.now() / 1000)
+  const claims = {
+    iss: issuer, aud: approval.client_id, sub: 'test-user', nonce: params.get('nonce'),
+    iat: now, exp: now + 600, ...account, email_verified: true, ...overrides,
+  }
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
+  const data = encode({ alg: 'RS256', kid: jwk.kid }) + '.' + encode(claims)
+  const signature = sign('sha256', Buffer.from(data), privateKey)
+  if (tamper) signature[0] ^= 1
+  const tokens = {
+    id_token: data + '.' + signature.toString('base64url'),
+    access_token: 'private-access', refresh_token: 'private-refresh', expires_in: 600,
+  }
+  fetchImpl.mockResolvedValueOnce(Response.json(tokens))
+    .mockResolvedValueOnce(Response.json({ keys: [jwk] }))
+}
+
 function setupSignIn(timeoutMs) {
+  vi.stubGlobal('crypto', webcrypto)
+  const fetchImpl = vi.fn()
+  vi.stubGlobal('fetch', fetchImpl)
   const directory = mkdtempSync(join(tmpdir(), 'redstein-sign-in-'))
   const openExternal = vi.fn(async () => {})
   const instances = []
   function launch() {
-    const signIn = createChatGPTSignIn({ directory, openExternal, timeoutMs })
+    const signIn = createChatGPTSignIn({ directory, openExternal, timeoutMs, fetchImpl })
     instances.push(signIn)
     return signIn
   }
@@ -25,7 +53,7 @@ function setupSignIn(timeoutMs) {
     const url = new URL(openExternal.mock.calls[count][0])
     return { result, url, params: url.searchParams }
   }
-  return { signIn: launch(), launch, begin, openExternal }
+  return { signIn: launch(), launch, begin, openExternal, fetchImpl }
 }
 
 function callback(params, values) {
@@ -37,8 +65,10 @@ function callback(params, values) {
   url.search = new URLSearchParams({ state: params.get('state'), ...values }).toString()
   return new Promise((resolve, reject) => {
     get(url.href, { agent: false }, response => {
-      response.resume()
-      response.on('end', () => resolve(response.statusCode))
+      let body = ''
+      response.setEncoding('utf8')
+      response.on('data', chunk => { body += chunk })
+      response.on('end', () => resolve({ status: response.statusCode, body, headers: response.headers }))
     }).on('error', reject)
   })
 }
@@ -89,20 +119,107 @@ test('cancelling during installation setup opens only the retried browser reques
 })
 
 test('a mismatched state cannot end the attempt and denial permits a fresh retry', async () => {
-  const { signIn, begin } = setupSignIn()
+  const { signIn, begin, fetchImpl } = setupSignIn()
   const first = await begin(signIn)
-  expect(await callback(first.params, { state: 'wrong', error: 'access_denied' })).toBe(400)
+  expect((await callback(first.params, { state: 'wrong', error: 'access_denied' })).status).toBe(400)
   await callback(first.params, { error: 'access_denied' })
   await expect(first.result).resolves.toEqual({ status: 'denied' })
 
   const retry = await begin(signIn)
-  const request = vi.fn()
-  vi.stubGlobal('fetch', request)
-  const approval = { client_id: 'issued-client', code: 'synthetic-code' }
-  expect(await callback(retry.params, { ...approval, state: first.params.get('state') })).toBe(400)
-  await callback(retry.params, approval)
-  await expect(retry.result).resolves.toEqual({ status: 'returned' })
-  expect(request).not.toHaveBeenCalled()
+  expect((await callback(retry.params, { ...approval, state: first.params.get('state') })).status).toBe(400)
+  await callback(retry.params, { code: approval.code })
+  await expect(retry.result).resolves.toEqual({ status: 'invalid' })
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+test('the code exchange uses the original PKCE challenge and exposes only the verified account', async () => {
+  const { signIn, begin, fetchImpl, launch } = setupSignIn()
+  const { params, result } = await begin(signIn)
+  mockIdentity(fetchImpl, params)
+  const page = await callback(params, approval)
+  await expect(result).resolves.toEqual({ status: 'signed-in', account })
+  expect(signIn.account()).toEqual(account)
+  expect(launch().account()).toBeNull()
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+  const [[endpoint, options], [keyEndpoint]] = fetchImpl.mock.calls
+  expect(endpoint).toBe(issuer + '/api/accounts/oauth/token')
+  expect(keyEndpoint).toBe(issuer + '/.well-known/jwks.json')
+  expect(options.method).toBe('POST')
+  const form = new URLSearchParams(options.body)
+  expect(Object.fromEntries(form)).toEqual({
+    ...approval, grant_type: 'authorization_code', resource: params.get('resource'),
+    redirect_uri: params.get('redirect_uri'), code_verifier: expect.any(String),
+  })
+  expect(createHash('sha256').update(form.get('code_verifier')).digest('base64url'))
+    .toBe(params.get('code_challenge'))
+  expect(page.status).toBe(200)
+  expect(page.headers['content-type']).toContain('text/html')
+  expect(page.headers['cache-control']).toContain('no-store')
+  expect(page.headers['referrer-policy']).toBe('no-referrer')
+  expect(page.body).toContain('history.replaceState')
+  expect(page.body).toContain('Signed in to Redstein')
+  expect(page.body).toContain('Redstein')
+  for (const secret of [approval.code, params.get('state'), account.email, 'private-access', 'private-refresh']) {
+    expect(page.body).not.toContain(secret)
+  }
+})
+
+test.each([
+  ['signature', {}, true],
+  ['issuer', { iss: 'https://example.org' }],
+  ['audience', { aud: 'other-client' }],
+  ['nonce', { nonce: 'another-attempt' }],
+  ['expiration', { exp: 1 }],
+  ['missing expiration', { exp: undefined }],
+  ['subject', { sub: '' }],
+])('rejects an invalid identity token (%s)', async (_, overrides, tamper) => {
+  const { signIn, begin, fetchImpl } = setupSignIn()
+  const { params, result } = await begin(signIn)
+  mockIdentity(fetchImpl, params, overrides, tamper)
+  await callback(params, approval)
+  await expect(result).resolves.toEqual({ status: 'invalid' })
+  expect(signIn.account()).toBeNull()
+})
+
+test('a retry reuses the issued registration and rejects a different client ID', async () => {
+  const { signIn, begin, fetchImpl } = setupSignIn()
+  const first = await begin(signIn)
+  fetchImpl.mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }))
+  await callback(first.params, approval)
+  await expect(first.result).resolves.toEqual({ status: 'invalid' })
+
+  const wrong = await begin(signIn)
+  expect(wrong.params.get('client_id')).toBe(approval.client_id)
+  expect(wrong.params.has('agent_name_hint')).toBe(false)
+  await callback(wrong.params, { ...approval, client_id: 'oaiapp_different' })
+  await expect(wrong.result).resolves.toEqual({ status: 'invalid' })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+
+  const retry = await begin(signIn)
+  mockIdentity(fetchImpl, retry.params)
+  await callback(retry.params, { code: 'fresh-code' })
+  await expect(retry.result).resolves.toEqual({ status: 'signed-in', account })
+})
+
+test('a failed exchange keeps error details private and the next exchange can be cancelled', async () => {
+  const { signIn, begin, fetchImpl } = setupSignIn()
+  const first = await begin(signIn)
+  fetchImpl.mockRejectedValueOnce(new Error('private-access'))
+  const page = await callback(first.params, approval)
+  expect(page.body).not.toContain('private-access')
+  await expect(first.result).resolves.toEqual({ status: 'error' })
+
+  const retry = await begin(signIn)
+  fetchImpl.mockImplementationOnce((_, { signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason))
+  }))
+  const pending = callback(retry.params, approval).catch(() => null)
+  await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(2))
+  signIn.cancel()
+  await expect(retry.result).resolves.toEqual({ status: 'cancelled' })
+  expect(fetchImpl.mock.calls[1][1].signal.aborted).toBe(true)
+  await pending
+  expect(signIn.account()).toBeNull()
 })
 
 test('a failed browser launch and a timeout both release the pending attempt', async () => {

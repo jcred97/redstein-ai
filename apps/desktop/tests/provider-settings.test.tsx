@@ -3,6 +3,7 @@ import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
 test('ChatGPT stays disconnected while the OpenAI API key is saved, replaced and disconnected', async () => {
+  vi.stubGlobal('chatGPTSignIn', { account: async () => null })
   const settings = {
     status: async () => ({ suffix: null }),
     testAndSave: vi.fn(async (key: string) => ({ suffix: key.slice(-4) })),
@@ -48,6 +49,7 @@ async function openSignIn() {
     disconnect: vi.fn(),
   }
   const signIn = {
+    account: vi.fn<Window['chatGPTSignIn']['account']>().mockResolvedValue(null),
     start: vi.fn<Window['chatGPTSignIn']['start']>(),
     cancel: vi.fn(async () => {}),
   }
@@ -64,13 +66,38 @@ async function openSignIn() {
   return { user, signIn, settings, chatGPT, api, button, bridge }
 }
 
+test('a verified account is visible during this session without enabling plan chat or changing the API key', async () => {
+  const { user, signIn, chatGPT, button, api, settings, bridge } = await openSignIn()
+  const account = { name: 'Alex Smith', email: 'alex@example.com' }
+  signIn.start.mockResolvedValueOnce({ status: 'signed-in', account })
+  await user.click(button)
+  expect(chatGPT.getByRole('status')).toHaveTextContent('Signed in')
+  expect(chatGPT.getByText(account.name)).toBeVisible()
+  expect(chatGPT.getByText(account.email)).toBeVisible()
+  expect(chatGPT.getByText(/until you close Redstein.*plan is unavailable/)).toBeVisible()
+  expect(chatGPT.queryByRole('button')).not.toBeInTheDocument()
+  expect(api.getByText('••••1234')).toBeVisible()
+  expect(settings.testAndSave).not.toHaveBeenCalled()
+  expect(settings.disconnect).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+
+  await user.click(screen.getByRole('button', { name: 'Profile' }))
+  signIn.account.mockResolvedValue({ ...account, name: null })
+  await user.click(screen.getByRole('button', { name: 'AI providers' }))
+  expect(await screen.findByText(account.email)).toBeVisible()
+  expect(screen.queryByText(account.name)).not.toBeInTheDocument()
+  expect(signIn.start).toHaveBeenCalledTimes(1)
+  expect(signIn.cancel).not.toHaveBeenCalled()
+})
+
 test('ChatGPT can cancel and retry independently of the API key and ignore an old browser result', async () => {
   const { user, signIn, settings, chatGPT, api, button, bridge } = await openSignIn()
   let finish!: () => void
   signIn.start.mockImplementationOnce(() => new Promise(resolve => {
-    finish = () => resolve({ status: 'returned' })
+    finish = () => resolve({ status: 'signed-in', account: { name: 'Stale', email: null } })
   })).mockImplementationOnce(() => new Promise(() => {}))
-  expect(button).toHaveAccessibleDescription(/Cancel before approving access/)
+  expect(button).toHaveAccessibleDescription(/Sign in through your browser/)
   await user.dblClick(button)
   expect(signIn.start).toHaveBeenCalledTimes(1)
   expect(button).toBeDisabled()
@@ -81,6 +108,7 @@ test('ChatGPT can cancel and retry independently of the API key and ignore an ol
   await user.click(button)
   expect(signIn.start).toHaveBeenCalledTimes(2)
   await act(async () => finish())
+  expect(chatGPT.queryByText('Stale')).not.toBeInTheDocument()
   expect(chatGPT.getByRole('status')).toHaveTextContent('Connecting')
   expect(api.getByText('••••1234')).toBeVisible()
   expect(settings.testAndSave).not.toHaveBeenCalled()
@@ -96,11 +124,11 @@ test('ChatGPT sign-in stays disconnected and allows retry after errors and brows
   const { user, signIn, chatGPT, button } = await openSignIn()
   signIn.start.mockRejectedValueOnce(new Error('private details'))
   await user.click(button)
-  expect(chatGPT.getByText(/Could not start/)).toBeVisible()
+  expect(chatGPT.getByText(/Could not complete/)).toBeVisible()
   expect(chatGPT.queryByText(/private details/)).not.toBeInTheDocument()
   for (const [status, message] of [
-    ['denied', /declined/], ['timeout', /timed out/], ['error', /Could not start/],
-    ['busy', /in progress/], ['cancelled', /cancelled/], ['returned', /No account was connected/],
+    ['denied', /declined/], ['timeout', /timed out/], ['error', /Could not complete/],
+    ['busy', /in progress/], ['cancelled', /cancelled/], ['invalid', /could not verify/],
   ] as const) {
     signIn.start.mockResolvedValueOnce({ status })
     await user.click(button)
