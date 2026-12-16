@@ -11,6 +11,7 @@ const chat = '00000000-0000-4000-8000-000000000001'
 const turn = '00000000-0000-4000-8000-000000000002'
 const projectId = '00000000-0000-4000-8000-000000000003'
 const fileId = '00000000-0000-4000-8000-000000000004'
+const documentId = '00000000-0000-4000-8000-000000000005'
 const projectFile = { name: 'plan.txt', mime: 'text/plain', data: 'SGk=' }
 const model = 'gpt-6-luna'
 const models = { models: [model], reasoning_efforts: { [model]: ['medium'] } }
@@ -45,6 +46,9 @@ test('other frames cannot access chat history, sources, replies or provider sett
     bridge.desktopChats.projectContext(projectId), bridge.desktopChats.saveInstructions(projectId, 'Plan'),
     bridge.desktopChats.addProjectFiles(projectId, [projectFile]), bridge.desktopChats.projectFile(projectId, fileId),
     bridge.desktopChats.removeProjectFile(projectId, fileId),
+    bridge.desktopChats.documents(projectId), bridge.desktopChats.createDocument(projectId, 'Plan', ''),
+    bridge.desktopChats.document(projectId, documentId), bridge.desktopChats.deleteDocument(projectId, documentId, 1),
+    bridge.desktopChats.saveDocument(projectId, documentId, 'Plan', '', 1),
     bridge.desktopChats.list(), bridge.desktopChats.load(chat), bridge.desktopChats.delete(chat),
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
     bridge.desktopChats.branch(chat, turn, 'Hi', model),
@@ -121,6 +125,53 @@ test('project context rejects bad IDs and invalid inputs before calling the API'
     expect(await desktopChats.addProjectFiles(projectId, files)).toHaveProperty('error')
   }
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('documents preserve whitespace, scope requests to a project and pass through conflicts', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const route = `desktop/projects/${projectId}/documents`
+  const item = `${route}/${documentId}`
+  const headers = { 'Content-Type': 'application/json' }
+  const original = { id: documentId, title: 'Plan', content: '', version: 1 }
+  const content = '  Day one\n   Day two\n'
+  const updated = { ...original, content, version: 2 }
+  const conflict = { error: 'Document changed.' }
+  apiRequest.mockResolvedValueOnce({ data: { documents: [] } }).mockResolvedValueOnce({ data: original })
+    .mockResolvedValueOnce({ data: original }).mockResolvedValueOnce({ data: updated })
+    .mockResolvedValueOnce(conflict).mockResolvedValueOnce({ data: { deleted: true } })
+  expect(await desktopChats.documents(projectId)).toEqual({ documents: [] })
+  expect(await desktopChats.createDocument(projectId, ' Plan ', '')).toEqual(original)
+  expect(await desktopChats.document(projectId, documentId)).toEqual(original)
+  expect(await desktopChats.saveDocument(projectId, documentId, ' Plan ', content, 1)).toEqual(updated)
+  expect(await desktopChats.deleteDocument(projectId, documentId, 1)).toEqual(conflict)
+  expect(await desktopChats.deleteDocument(projectId, documentId, 2)).toEqual({ deleted: true })
+  expect(apiRequest.mock.calls).toEqual([
+    [route, undefined, undefined],
+    [route, { method: 'POST', headers, body: JSON.stringify({ title: 'Plan', content: '' }) }, undefined],
+    [item, undefined, undefined],
+    [item, { method: 'PATCH', headers, body: JSON.stringify({ title: 'Plan', content, version: 1 }) }, undefined],
+    [`${item}?version=1`, { method: 'DELETE' }, undefined],
+    [`${item}?version=2`, { method: 'DELETE' }, undefined],
+  ])
+})
+
+test('document validation blocks invalid IDs, versions and text before calling the API', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  expect(await desktopChats.documents('../')).toHaveProperty('error')
+  expect(await desktopChats.document(projectId, 'bad')).toHaveProperty('error')
+  expect(await desktopChats.saveDocument(projectId, 'bad', 'Plan', '', 1)).toHaveProperty('error')
+  expect(await desktopChats.deleteDocument(projectId, 'bad', 1)).toHaveProperty('error')
+  for (const version of [0, -1, 1.5, '1', undefined, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(await desktopChats.saveDocument(projectId, documentId, 'Plan', '', version)).toHaveProperty('error')
+    expect(await desktopChats.deleteDocument(projectId, documentId, version)).toHaveProperty('error')
+  }
+  for (const [title, body] of [[' ', ''], ['a'.repeat(101), ''], [null, ''], ['Plan', 5], ['Plan', 'a'.repeat(200001)]]) {
+    expect(await desktopChats.createDocument(projectId, title, body)).toHaveProperty('error')
+    expect(await desktopChats.saveDocument(projectId, documentId, title, body, 1)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValue({ data: { version: 1 } })
+  expect(await desktopChats.createDocument(projectId, '🌍'.repeat(100), 'a'.repeat(200000))).toEqual({ version: 1 })
 })
 
 test('project membership is optional on save and can be assigned or cleared on update', async () => {

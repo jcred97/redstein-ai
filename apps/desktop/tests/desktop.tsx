@@ -26,6 +26,11 @@ export function setupDesktop() {
   const bridge = {
     openChatSource: vi.fn<Window['openChatSource']>().mockResolvedValue(true),
     desktopChats: {
+      documents: vi.fn<Window['desktopChats']['documents']>().mockResolvedValue({ documents: [] }),
+      createDocument: vi.fn<Window['desktopChats']['createDocument']>(),
+      document: vi.fn<Window['desktopChats']['document']>(),
+      saveDocument: vi.fn<Window['desktopChats']['saveDocument']>(),
+      deleteDocument: vi.fn<Window['desktopChats']['deleteDocument']>(),
       projectContext: vi.fn<Window['desktopChats']['projectContext']>().mockResolvedValue({ instructions: '', files: [] }),
       saveInstructions: vi.fn<Window['desktopChats']['saveInstructions']>(),
       addProjectFiles: vi.fn<Window['desktopChats']['addProjectFiles']>(),

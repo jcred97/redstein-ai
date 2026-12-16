@@ -98,13 +98,27 @@ The folder selector shows **No project** or the current project name. Select an 
 
 In a saved conversation, the folder selector moves the entire chat immediately. Choose **No project** to remove its assignment. The available project context changes with the folder. Review any text and attachments already copied into the draft before sending. These selectors also work with the sidebar collapsed.
 
-Pages, tasks and delegation below are proposals.
+## Step 8.1.13 · Project Canvas
+
+Select a project and open **Canvas** below the composer. The panel opens beside chat or fills the chat area in narrow windows. Choose **New document** or use **Open reply in canvas** on an assistant reply to edit a copy. The original conversation stays intact.
+
+Edit the title and Markdown, then use **Preview** to check formatting. Choose **Save document** or press **Ctrl+S** to save locally. Hiding Canvas or switching projects keeps edits in memory during the session. Save before restarting. If another editor saved a newer version, Redstein blocks the stale save or deletion.
+
+All chats in a project share its documents. **Insert into message** appends the current Markdown to your draft for review. Sending the message shares that copy with OpenAI. Deleting a project removes its documents but keeps its chats, including text already sent.
+
+## Step 8.1.13.1 · Chat and reply export
+
+Open **… → Export chat** beside a saved chat title or in Recents. Choose **Word (.docx)** for an editable transcript, **PDF (.pdf)** for printing or **Markdown (.md)** for the original reply formatting. To save just one answer, hover over it or use Tab and choose **Export reply**.
+
+Redstein generates the file locally. A chat export reads the saved messages in order, including available local timestamps and attachment names. It excludes attachment contents, unsent drafts, Canvas documents and temporary activity. Reply exports omit the chat title, questions and other turns. Neither action calls OpenAI.
+
+Word and PDF format headings, tables and code for reading. PDF tables wider than six columns use text rows. Use Markdown to retain the exact reply markup.
 
 ## Working on a project
 
-A workspace groups related records and permissions, such as Finance. A project groups work toward a goal, such as planning a trip. Pages and tasks could join the conversations, files and instructions already available in projects.
+A workspace groups related records and permissions, such as Finance. A project groups conversations, files, instructions and documents around a goal, such as planning a trip.
 
-For example, attach a trip itinerary, ask Redstein for a budget and open the resulting page beside the conversation. Edit the estimate, review the changes and save it locally. Reopen the project later to continue from the same page. Add file, canvas and task controls as each capability becomes available.
+For example, attach a trip itinerary, ask Redstein for a budget and open the reply in Canvas. Edit the estimates, preview the table and save the budget. Reopen it from another chat in the project to plan the next part of the trip. Tasks and delegation remain proposals.
 
 ## Delegating work
 

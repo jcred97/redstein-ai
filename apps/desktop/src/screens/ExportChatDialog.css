@@ -1,0 +1,27 @@
+.export-formats {
+  display: grid;
+  gap: 6px;
+  margin-top: 18px;
+}
+
+.export-formats button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 42px;
+  font-size: 14px;
+}
+
+.export-formats span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.export-chat-dialog footer {
+  align-items: center;
+  margin-top: 16px;
+}
+
+.export-chat-dialog footer p {
+  margin-right: auto;
+}

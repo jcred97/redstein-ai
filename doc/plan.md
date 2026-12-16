@@ -10,7 +10,7 @@
 
 ## Ask Redstein proposal
 
-The [Projects sidebar](design/ask-redstein.md#step-8110--projects-and-sidebar) groups desktop chats locally. [Project context](design/ask-redstein.md#step-8111--project-context) lets you reuse selected files and instructions across those chats. The engineering sequence below covers conversation isolation and Finance.
+The [Projects sidebar](design/ask-redstein.md#step-8110--projects-and-sidebar) groups desktop chats locally. [Project context](design/ask-redstein.md#step-8111--project-context) lets you reuse selected files and instructions across those chats. [Canvas](design/ask-redstein.md#step-8113--project-canvas) lets you edit, preview and save local Markdown documents beside project chats. [Export chats and replies](design/ask-redstein.md#step-81131--chat-and-reply-export) locally as Word, PDF or Markdown files. The engineering sequence below covers conversation isolation and Finance.
 
 ## Build order
 

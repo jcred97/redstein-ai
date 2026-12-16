@@ -55,10 +55,11 @@ type ChatHistoryProps = {
   onDelete: (id: string) => void
   onUpdate: (id: string, changes: ChatChanges) => Promise<boolean>
   onRename: (chat: ChatSummary) => void
+  onExport: (chat: ChatSummary) => void
   disabled: boolean
 }
 
-export function ChatHistory({ projectList, chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, disabled }: ChatHistoryProps) {
+export function ChatHistory({ projectList, chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, onExport, disabled }: ChatHistoryProps) {
   const [filter, setFilter] = useState('recent')
   const [today, setToday] = useState(() => calendarDay(new Date()))
   useEffect(() => {
@@ -89,7 +90,7 @@ export function ChatHistory({ projectList, chats, selectedId, busyIds, protected
       return <span className="chat-spinner" role="status" aria-label={`Reply in progress for ${chat.title}`} />
     }
     if (disabled || protectedIds.has(chat.id)) return null
-    return <ChatActions chat={chat} projects={projectList.projects} onDelete={onDelete} onUpdate={onUpdate} onRename={onRename} />
+    return <ChatActions chat={chat} projects={projectList.projects} onDelete={onDelete} onUpdate={onUpdate} onRename={onRename} onExport={onExport} />
   }
 
   return (

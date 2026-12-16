@@ -39,6 +39,7 @@ class DesktopProjectTests(unittest.TestCase):
         project = self.create("Existing")
         self.client.put(self.turn, json={**self.message, "projectId": project})
         with self.db:
+            self.db.execute("DROP TABLE desktop_documents")
             self.db.execute("DROP TABLE desktop_project_files")
             self.db.execute("ALTER TABLE desktop_projects DROP COLUMN instructions")
             self.db.execute("PRAGMA user_version = 5")
@@ -99,6 +100,73 @@ class DesktopProjectTests(unittest.TestCase):
             self.assertEqual(self.client.post(files, json={"attachments": [note]}).status_code, 400)
         self.assertEqual(self.client.get(url).json(), existing)
         self.assertEqual(len(self.client.post(files, json={"attachments": [note] * 3}).json()["files"]), 4)
+
+    def test_migrate_project_and_reopen_documents_in_update_order(self):
+        project = self.create("Trip")
+        context = f"{self.projects}/{project}/context"
+        instructions = {"instructions": "Use pesos."}
+        self.client.patch(context, json=instructions)
+        with self.db:
+            self.db.execute("DROP TABLE desktop_documents")
+            self.db.execute("PRAGMA user_version = 6")
+        session.init_db()
+        self.assertEqual(self.client.get(context).json()["instructions"], instructions["instructions"])
+        url = f"{self.projects}/{project}/documents"
+        self.assertEqual(self.client.get(url).json(), {"documents": []})
+        body = {"title": "  Itinerary  ", "content": "  # Cebu 🌊\n\n  "}
+        first = self.client.post(url, json=body).json()
+        self.assertEqual(first["version"], 1)
+        self.assertEqual(first["title"], "Itinerary")
+        self.assertEqual(first["content"], body["content"])
+        second = self.client.post(url, json={"title": "Ideas", "content": ""}).json()
+        destination = f"{url}/{first['id']}"
+        changes = {"title": "Plans", "content": "  New draft\n", "version": 1}
+        saved = self.client.patch(destination, json=changes).json()
+        self.assertEqual(saved["version"], 2)
+        self.assertEqual(saved["id"], first["id"])
+        self.assertEqual(saved["title"], changes["title"])
+        self.assertEqual(saved["content"], changes["content"])
+        session.init_db()
+        self.assertEqual(self.client.get(destination).json(), saved)
+        listing = self.client.get(url)
+        self.assertEqual(listing.headers["cache-control"], "no-store")
+        self.assertEqual(listing.json()["documents"], [
+            {key: doc[key] for key in ("id", "title", "updatedAt", "version")} for doc in (saved, second)
+        ])
+        self.assertEqual(self.client.patch(destination, json=changes).status_code, 409)
+        self.assertEqual(self.client.delete(destination + "?version=1").status_code, 409)
+        self.assertEqual(self.client.get(destination).json(), saved)
+        self.assertEqual(self.client.delete(destination + "?version=2").json(), {"deleted": True})
+        self.assertEqual(self.client.get(destination).status_code, 404)
+
+    def test_documents_cannot_cross_projects_and_are_removed_with_their_owner(self):
+        first = f"{self.projects}/{self.create('First')}"
+        other = f"{self.projects}/{self.create('Other')}"
+        body = {"title": "Draft", "content": "Private"}
+        doc = self.client.post(first + "/documents", json=body).json()
+        path = f"/documents/{doc['id']}"
+        self.assertEqual(self.client.get(other + "/documents").json(), {"documents": []})
+        self.assertEqual(self.client.get(other + path).status_code, 404)
+        self.assertEqual(self.client.patch(other + path, json={**body, "version": 1}).status_code, 404)
+        self.assertEqual(self.client.delete(other + path + "?version=1").status_code, 404)
+        self.assertEqual(self.client.get(first + path).json(), doc)
+        self.client.delete(first)
+        self.assertEqual(self.client.get(first + "/documents").status_code, 404)
+        self.assertEqual(self.client.post(first + "/documents", json=body).status_code, 404)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM desktop_documents").fetchone()[0], 0)
+
+    def test_document_input_limits_and_required_version(self):
+        url = f"{self.projects}/{self.create('Limits')}/documents"
+        body = {"title": "x" * 100, "content": "a" * 200_000}
+        doc = self.client.post(url, json=body).json()
+        destination = f"{url}/{doc['id']}"
+        for invalid in ({"title": " "}, {"title": "x" * 101}, {"content": "b" * 200_001}):
+            self.assertEqual(self.client.post(url, json={**body, **invalid}).status_code, 422)
+        changes = {"title": "New", "content": ""}
+        for invalid in ({}, {"version": True}, {"version": 0}, {"version": "1"}):
+            self.assertEqual(self.client.patch(destination, json={**changes, **invalid}).status_code, 422)
+        self.assertEqual(self.client.delete(destination).status_code, 422)
+        self.assertEqual(self.client.get(destination).json(), doc)
 
     def test_names_and_persistence(self):
         for name in (" ", "a" * 81, None, 43):

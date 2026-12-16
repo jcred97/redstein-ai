@@ -8,6 +8,8 @@ type MessageActionsProps = {
   timestamp?: string
   hasFiles?: boolean
   onEdit?: () => void
+  onCanvas?: () => void
+  onExport?: () => void
   onRetry?: () => void
   onRegenerate?: () => void
 }
@@ -26,7 +28,7 @@ function Action({ label, title = label, onClick, children, showLabel }: ActionPr
   )
 }
 
-export function MessageActions({ text, kind, timestamp, hasFiles, onEdit, onRetry, onRegenerate }: MessageActionsProps) {
+export function MessageActions({ text, kind, timestamp, hasFiles, onEdit, onCanvas, onExport, onRetry, onRegenerate }: MessageActionsProps) {
   const time = formatChatTime(timestamp)
   const [feedback, setFeedback] = useState('')
   useEffect(() => {
@@ -53,6 +55,12 @@ export function MessageActions({ text, kind, timestamp, hasFiles, onEdit, onRetr
       </Action>
       {onEdit && <Action label="Edit message" onClick={onEdit}>
         <path d="m3 13 10-10a2.83 2.83 0 0 1 4 4L7 17l-5 1 1-5Zm9-9 4 4" />
+      </Action>}
+      {onCanvas && <Action label="Open reply in canvas" onClick={onCanvas}>
+        <path d="M9 3H3v14h14v-6M10 10l7-7M11 3h6v6" />
+      </Action>}
+      {onExport && <Action label="Export reply" onClick={onExport}>
+        <path d="M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5" />
       </Action>}
       {onRetry && <Action label="Retry" onClick={onRetry} showLabel
         title={hasFiles ? 'Retry and resend files to OpenAI' : 'Retry'}>

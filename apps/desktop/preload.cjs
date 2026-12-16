@@ -10,6 +10,12 @@ contextBridge.exposeInMainWorld('desktopChats', {
   addProjectFiles: (id, files) => ipcRenderer.invoke('desktop-project-files-add', id, files),
   projectFile: (id, fileId) => ipcRenderer.invoke('desktop-project-file', id, fileId),
   removeProjectFile: (id, fileId) => ipcRenderer.invoke('desktop-project-file-remove', id, fileId),
+  documents: id => ipcRenderer.invoke('desktop-documents-list', id),
+  createDocument: (id, title, content) => ipcRenderer.invoke('desktop-document-create', id, title, content),
+  document: (id, documentId) => ipcRenderer.invoke('desktop-document-load', id, documentId),
+  saveDocument: (id, documentId, title, content, version) =>
+    ipcRenderer.invoke('desktop-document-save', id, documentId, title, content, version),
+  deleteDocument: (id, documentId, version) => ipcRenderer.invoke('desktop-document-delete', id, documentId, version),
   list: () => ipcRenderer.invoke('desktop-chats-list'),
   load: chatId => ipcRenderer.invoke('desktop-chat-load', chatId),
   image: (chatId, turnId, position) => ipcRenderer.invoke('desktop-chat-image', chatId, turnId, position),

@@ -63,7 +63,7 @@ export function ProjectDialog({ action, close, confirm }: {
       <form onSubmit={event => { event.preventDefault(); void submit() }}>
         <h2 id="project-heading">{title}</h2>
         {deleting ? (
-          <p id="project-description">Deleting “{action.project.name}” removes its project files and instructions. Chats and their sent attachments stay in All chats.</p>
+          <p id="project-description">Deleting “{action.project.name}” removes its Canvas documents, project files and instructions. Chats and their sent attachments stay in All chats.</p>
         ) : (
           <>
             <input ref={input} aria-label="Project name" placeholder="Project name" aria-describedby="project-length"

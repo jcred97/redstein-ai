@@ -8,6 +8,8 @@ import type { Project } from '../../screens/ProjectList'
 import './ChatComposer.css'
 
 type ChatComposerProps = {
+  canvasOpen: boolean
+  onCanvas: () => void
   selectors: ComposerSelectorsProps
   project?: Project
   attachments: Attachment[]
@@ -33,7 +35,7 @@ type ChatComposerProps = {
 }
 
 export function ChatComposer({
-  project, selectors,
+  project, selectors, canvasOpen, onCanvas,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
@@ -183,6 +185,16 @@ export function ChatComposer({
       {form}
       <div className="composer-tools">
         <ComposerSelectors {...selectors} disabled={selectors.disabled || blocked || reading || editing} />
+        {project && <button type="button" className="canvas-trigger" onClick={onCanvas}
+          aria-label={canvasOpen ? 'Hide canvas' : 'Open canvas'} aria-expanded={canvasOpen}
+          disabled={selectors.disabled} title={canvasOpen ? 'Hide canvas' : 'Open canvas'}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2" y="3" width="16" height="14" rx="2" />
+            <path d="M8 3v14m3-10h4m-4 3h4" />
+          </svg>
+          Canvas
+        </button>}
         {project && <ProjectContextBar key={project.id} project={project} disabled={blocked || reading || selectors.disabled}
           attachments={attachments} onAdd={(instructions, files) => {
             setFileError('')

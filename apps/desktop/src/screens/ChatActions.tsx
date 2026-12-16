@@ -7,11 +7,12 @@ type ChatActionsProps = {
   projects: Project[]
   chat: ChatSummary
   onRename: (chat: ChatSummary) => void
+  onExport: (chat: ChatSummary) => void
   onUpdate: (id: string, changes: ChatChanges) => Promise<boolean>
   onDelete: (id: string) => void
 }
 
-export function ChatActions({ chat, projects, onRename, onUpdate, onDelete }: ChatActionsProps) {
+export function ChatActions({ chat, projects, onRename, onExport, onUpdate, onDelete }: ChatActionsProps) {
   const menuId = useId()
   const menu = useRef<HTMLDivElement>(null)
 
@@ -55,6 +56,7 @@ export function ChatActions({ chat, projects, onRename, onUpdate, onDelete }: Ch
         {action(chat.archived ? 'Restore chat' : 'Archive chat',
           chat.archived ? 'M3 5v6h6M3 11a7 7 0 1 1 2 4' : 'M2 3h16v4H2zM4 7v10h12V7M8 10h4',
           () => onUpdate(chat.id, { archived: !chat.archived }))}
+        {action('Export chat', 'M10 2v10m-4-4 4 4 4-4M3 12v5h14v-5', () => onExport(chat))}
         <hr />
         {action('Delete chat', 'M2 5h16M7 5V2h6v3M4 5l1 13h10l1-13M8 9v5m4-5v5', () => onDelete(chat.id))}
       </div>

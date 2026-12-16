@@ -1,5 +1,5 @@
 const path = require('node:path')
-const { app, BrowserWindow, ipcMain, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } = require('electron')
 const { createLocalApi } = require('./local-api.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
@@ -37,6 +37,14 @@ function openDesktop() {
   })
   window.removeMenu()
   window.webContents.on('will-navigate', event => event.preventDefault())
+  window.webContents.on('will-prevent-unload', event => {
+    const choice = dialog.showMessageBoxSync(window, {
+      type: 'warning', buttons: ['Keep editing', 'Discard changes'], defaultId: 0, cancelId: 0,
+      message: 'Leave Canvas with unsaved changes?',
+      detail: 'Save your documents before leaving to keep your edits.'
+    })
+    if (choice === 1) event.preventDefault()
+  })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   registerChatHandlers({ ipcMain, window, shell, apiRequest })
   registerProviderHandlers({ ipcMain, window, apiRequest })
@@ -60,7 +68,7 @@ if (process.send) {
 }
 
 let stopping
-app.on('before-quit', event => {
+app.on('will-quit', event => {
   event.preventDefault()
   stopping ??= localApi.stop().catch(error => console.error(error.message)).finally(() => app.exit())
 })

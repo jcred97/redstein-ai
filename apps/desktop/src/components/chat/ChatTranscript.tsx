@@ -16,13 +16,15 @@ type ChatTranscriptProps = {
   onScroll: UIEventHandler<HTMLDivElement>
   onOpenSource: (href: string) => void
   onEdit?: (exchange: Exchange) => void
+  onCanvas?: (exchange: Exchange) => void
+  onExport?: (exchange: Exchange) => void
   onRetry?: (exchange: Exchange) => void
   onRegenerate?: (exchange: Exchange) => void
   assistantName?: string
 }
 
 export function ChatTranscript({
-  chatId, onImageLoad,
+  chatId, onImageLoad, onCanvas, onExport,
   exchanges, pending, ref, onScroll, onOpenSource, onEdit, onRetry, onRegenerate, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
   let previousModel: string | null | undefined
@@ -52,6 +54,8 @@ export function ChatTranscript({
                 <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />
                 {pending !== exchange.id && (
                   <MessageActions kind="reply" text={exchange.reply} timestamp={exchange.replyAt}
+                    onCanvas={onCanvas && (() => onCanvas(exchange))}
+                    onExport={onExport && (() => onExport(exchange))}
                     hasFiles={!!exchange.attachments?.length}
                     onRegenerate={onRegenerate && (() => onRegenerate(exchange))} />
                 )}

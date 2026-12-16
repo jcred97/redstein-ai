@@ -311,6 +311,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             self.db.execute("ALTER TABLE conversations DROP COLUMN archived")
             self.db.execute("ALTER TABLE conversations DROP COLUMN manual_title")
             self.db.execute("ALTER TABLE conversations DROP COLUMN project_id")
+            self.db.execute("DROP TABLE desktop_documents")
             self.db.execute("DROP TABLE desktop_project_files")
             self.db.execute("DROP TABLE desktop_projects")
             self.db.execute("PRAGMA user_version = 2")

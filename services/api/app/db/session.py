@@ -107,6 +107,19 @@ def init_db():
             )
             connection.execute("CREATE INDEX project_file_owner ON desktop_project_files(project_id)")
             connection.execute("PRAGMA user_version = 6")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 7:
+            connection.execute(
+                """CREATE TABLE desktop_documents (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    project_id TEXT NOT NULL REFERENCES desktop_projects(id),
+                    title TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    version INTEGER NOT NULL DEFAULT 1
+                )"""
+            )
+            connection.execute("CREATE INDEX document_owner ON desktop_documents(project_id, updated_at)")
+            connection.execute("PRAGMA user_version = 7")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_attachments (

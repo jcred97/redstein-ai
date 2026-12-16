@@ -1,0 +1,70 @@
+import type { Content } from 'pdfmake/interfaces'
+import type { ExportBlock, ExportDocument } from './exportTypes'
+
+const accent = '#902f40'
+const muted = '#525865'
+
+function table(rows: string[][]): Content {
+  const columns = rows.reduce((max, row) => Math.max(max, row.length), 0)
+  if (!columns) return ''
+  if (columns > 6) {
+    return rows.map((row, index) => ({
+      text: row.join('  |  '), bold: index === 0, marginBottom: 6, fontSize: 10,
+    }))
+  }
+
+  const tokenLimit = Math.floor(40 / columns)
+  const longToken = new RegExp(`\\S{${tokenLimit}}(?=\\S)`, 'gu')
+  return {
+    table: {
+      widths: Array(columns).fill('*'),
+      headerRows: rows[0].every(cell => cell.length < 200 && !/[\r\n]/.test(cell)) ? 1 : 0,
+      body: rows.map((row, index) => Array.from({ length: columns }, (_, column) => ({
+        text: (row[column] ?? '').replace(longToken, '$&\u200b'),
+        bold: index === 0,
+        fillColor: index === 0 ? '#eee9ea' : undefined,
+      }))),
+    },
+    layout: 'lightHorizontalLines', fontSize: 10, marginBottom: 8,
+  }
+}
+
+function blockContent(block: ExportBlock): Content {
+  switch (block.kind) {
+    case 'table': return table(block.rows)
+    case 'heading': return { text: block.text, bold: true, fontSize: 14, margin: [0, 6, 0, 5] }
+    case 'code': return {
+      text: block.text.replaceAll('\t', '    '), fontSize: 9, preserveLeadingSpaces: true,
+      background: '#f0f2f5', margin: [10, 2, 0, 8],
+    }
+    case 'quote': return { text: block.text, italics: true, color: muted, margin: [12, 0, 0, 8] }
+    case 'paragraph': return { text: block.text, marginBottom: 8 }
+  }
+}
+
+export async function exportPdf(doc: ExportDocument): Promise<Blob> {
+  const [{ default: pdfMake }, { default: fonts }] = await Promise.all([
+    import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts'),
+  ])
+  pdfMake.addVirtualFileSystem(fonts)
+  const content: Content[] = [{ text: doc.title, fontSize: 22, bold: true, marginBottom: 8 }]
+  for (const message of doc.messages) {
+    content.push({
+      text: [
+        { text: message.author, bold: true, color: accent, fontSize: 12 },
+        { text: message.time ? '   ' + message.time : '', color: muted, fontSize: 9 },
+      ],
+      margin: [0, 10, 0, 5],
+    })
+    for (const block of message.blocks) content.push(blockContent(block))
+  }
+  return pdfMake.createPdf({
+    info: { title: doc.title, author: 'Redstein' },
+    pageSize: 'A4', pageMargins: [48, 44, 48, 52],
+    defaultStyle: { fontSize: 11, lineHeight: 1.2, color: '#222632' },
+    content,
+    footer: (page, pages) => ({
+      text: `Redstein   ·   ${page} / ${pages}`, color: muted, fontSize: 9, alignment: 'center', marginTop: 14,
+    }),
+  }).getBlob()
+}

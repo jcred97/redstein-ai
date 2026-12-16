@@ -90,6 +90,38 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
     if (!isChatId(fileId)) return { error: 'Invalid project file.' }
     return desktopRequest(`${route}/files/${fileId}`, { method: 'DELETE' })
   })
+  function handleDocuments(channel, handle) {
+    ipcMain.handle(channel, (event, projectId, ...args) => {
+      if (event.senderFrame !== window.webContents.mainFrame || !isChatId(projectId)) return { error: 'Invalid project.' }
+      return handle(`projects/${projectId}/documents`, ...args)
+    })
+  }
+  function writeDocument(route, method, title, content, version) {
+    const trimmed = typeof title === 'string' ? title.trim() : ''
+    if (!trimmed || Array.from(trimmed).length > 100) return { error: 'Enter a title of 1 to 100 characters.' }
+    if (typeof content !== 'string' || Array.from(content).length > 200000) {
+      return { error: 'Enter up to 200,000 characters of document text.' }
+    }
+    return desktopRequest(route, {
+      method, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: trimmed, content, version })
+    })
+  }
+  const validVersion = version => Number.isSafeInteger(version) && version > 0
+  handleDocuments('desktop-documents-list', route => desktopRequest(route))
+  handleDocuments('desktop-document-create', (route, title, content) => writeDocument(route, 'POST', title, content))
+  handleDocuments('desktop-document-load', (route, id) => {
+    if (!isChatId(id)) return { error: 'Invalid document.' }
+    return desktopRequest(`${route}/${id}`)
+  })
+  handleDocuments('desktop-document-save', (route, id, title, content, version) => {
+    if (!isChatId(id) || !validVersion(version)) return { error: 'Invalid document or version.' }
+    return writeDocument(`${route}/${id}`, 'PATCH', title, content, version)
+  })
+  handleDocuments('desktop-document-delete', (route, id, version) => {
+    if (!isChatId(id) || !validVersion(version)) return { error: 'Invalid document or version.' }
+    return desktopRequest(`${route}/${id}?version=${version}`, { method: 'DELETE' })
+  })
   ipcMain.handle('desktop-chats-list', event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid history request.' }
     return historyRequest('')

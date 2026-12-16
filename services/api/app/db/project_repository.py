@@ -1,5 +1,6 @@
 import base64
 import sqlite3
+from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from app.ai.attachments import Attachment, validate_attachments
@@ -11,6 +12,10 @@ class ProjectNotFound(Exception):
 
 
 class DuplicateProject(Exception):
+    pass
+
+
+class DocumentConflict(Exception):
     pass
 
 
@@ -56,6 +61,7 @@ def delete_project(project_id: UUID):
         key = require_project(connection, project_id)
         connection.execute("UPDATE conversations SET project_id = NULL WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_project_files WHERE project_id = ?", (key,))
+        connection.execute("DELETE FROM desktop_documents WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_projects WHERE id = ?", (key,))
 
 
@@ -124,3 +130,73 @@ def delete_file(project_id: UUID, file_id: UUID):
         if not deleted.rowcount:
             raise ProjectNotFound("This project file could not be found.")
         return _context(connection, key)
+
+
+def list_documents(project_id: UUID):
+    with get_connection() as connection:
+        connection.execute("BEGIN")
+        key = require_project(connection, project_id)
+        rows = connection.execute(
+            """SELECT id, title, updated_at AS updatedAt, version FROM desktop_documents
+               WHERE project_id = ? ORDER BY updated_at DESC, rowid DESC""", (key,),
+        )
+        return [dict(row) for row in rows]
+
+
+def _document(connection, project_id: UUID, document_id: UUID):
+    row = connection.execute(
+        """SELECT id, title, content, updated_at AS updatedAt, version FROM desktop_documents
+           WHERE project_id = ? AND id = ?""", (str(project_id), str(document_id)),
+    ).fetchone()
+    if row is None:
+        raise ProjectNotFound("This document could not be found in the project.")
+    return dict(row)
+
+
+def get_document(project_id: UUID, document_id: UUID):
+    with get_connection() as connection:
+        return _document(connection, project_id, document_id)
+
+
+def create_document(project_id: UUID, title: str, content: str):
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        key = require_project(connection, project_id)
+        document_id = uuid4()
+        connection.execute(
+            "INSERT INTO desktop_documents(id, project_id, title, content, updated_at) VALUES (?, ?, ?, ?, ?)",
+            (str(document_id), key, title, content, datetime.now(timezone.utc).isoformat()),
+        )
+        return _document(connection, project_id, document_id)
+
+
+def _check_version(connection, project_id: UUID, document_id: UUID, version: int):
+    row = connection.execute(
+        "SELECT version FROM desktop_documents WHERE project_id = ? AND id = ?",
+        (str(project_id), str(document_id)),
+    ).fetchone()
+    if row is None:
+        raise ProjectNotFound("This document could not be found in the project.")
+    if row["version"] != version:
+        raise DocumentConflict("This document has changed. Reopen it to see the latest version.")
+
+
+def update_document(project_id: UUID, document_id: UUID, title: str, content: str, version: int):
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _check_version(connection, project_id, document_id, version)
+        connection.execute(
+            """UPDATE desktop_documents SET title = ?, content = ?, updated_at = ?, version = version + 1
+               WHERE project_id = ? AND id = ?""",
+            (title, content, datetime.now(timezone.utc).isoformat(), str(project_id), str(document_id)),
+        )
+        return _document(connection, project_id, document_id)
+
+
+def delete_document(project_id: UUID, document_id: UUID, version: int):
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        _check_version(connection, project_id, document_id, version)
+        connection.execute(
+            "DELETE FROM desktop_documents WHERE project_id = ? AND id = ?", (str(project_id), str(document_id)),
+        )
