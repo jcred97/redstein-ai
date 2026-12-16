@@ -6,16 +6,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 The desktop checks used synthetic data, jsdom and a simulated Electron bridge. API checks used in-memory SQLite and mock providers. Export checks describe the specific output inspected.
 
-### BUG-016
-
-**High · Clearing a restored draft silently removes its project.**
-
-**Reproduce** · Type a text-only draft in Travel, select **All projects** and reopen the draft from the sidebar. Erase all text, type a replacement and send.
-
-**Observed** · The [project selector](../../apps/desktop/src/screens/ChatScreen.tsx) initially showed Travel. Clearing the text changed it to **No project**. The save request omitted the project ID.
-
-**Expected** · The draft and its first saved message stay in Travel until the user changes the assignment.
-
 ### BUG-015
 
 **Medium · Reopening a draft resets the selected model and intelligence level.**
@@ -179,6 +169,14 @@ Verified on 2026-12-16 with [billing regression tests](../../apps/desktop/tests/
 [Fix a3b1869](https://github.com/jcred97/redstein-ai/commit/a3b18698177fb524f9f7a4228f8191bd70608d1c) makes the [conversation repository](../../services/api/app/db/conversation_repository.py) apply the [BUG-008 budget check](#bug-008) before saving a new question or creating a branch. Older chats have no record of why a question went unanswered. Redstein checks which unanswered questions could fit and omits those that exceeded the budget from later replies and summaries. The [SQLite upgrade](../engineering/backend.md#sqlite-ownership-and-migrations) preserves the local transcript and distinguishes new questions checked against filtered history.
 
 Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/test_chat_context.py), in-memory SQLite and a mock provider. Invalid saves and branches returned HTTP 400 without changing the chat. For both follow-up sizes, the retry sent only the original exchange and `Short` in one request. Tests also covered streaming, summaries, a growing partial reply and branching after an upgrade with several rejected retries. Valid unanswered messages stayed in context.
+
+### BUG-016
+
+**Clearing a restored draft removed its project.** After reopening a Travel draft from **All projects**, erasing the last character changed the composer to **No project**. The first save omitted the project ID because clearing the text also discarded the draft’s assignment.
+
+[Fix 9d49ff8](https://github.com/jcred97/redstein-ai/commit/9d49ff86efd510ba14b71f1066b3231e673969c5) makes the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) keep the current draft’s project when it differs from the sidebar filter, even while the composer is empty. Opening another chat releases the empty draft so it cannot hide a different draft in the same project.
+
+Verified on 2026-12-17 with [composer selector regression tests](../../apps/desktop/tests/composer-selectors.test.tsx) in jsdom and a simulated Electron bridge. Replacing `Flights` with `Hotels` kept Travel selected, left the sidebar on **All projects** and sent the Travel ID with the first save. Explicitly choosing Work or **No project** changed the save destination. Visiting **My desk** and returning preserved the assignment, and **New chat** opened an unassigned composer without losing a second Travel draft.
 
 ## Maintaining this register
 
