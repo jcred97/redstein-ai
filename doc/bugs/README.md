@@ -4,17 +4,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-Reproduced on 2026-12-16 in jsdom with synthetic data.
-
-### BUG-010
-
-**Low · SPayLater creates unpaid ₱0.00 bills.** The [expense editor](../../apps/desktop/src/finance/ExpenseEditor.tsx) accepts a purchase with fewer centavos than installments. The [billing calculation](../../apps/desktop/src/finance/sampleBilling.ts) includes every installment.
-
-**Reproduce** · In a group with no other bills, add a ₱0.01 SPayLater purchase over 12 months due on the 5th. Check Billing for one ₱0.01 installment and eleven unpaid ₱0.00 bills.
-
-**Observed** · With the test date set to December 14, 2026, we created a Flights category in Travel and enabled Shopee SPayLater. The Finance screen showed twelve unpaid bills for 2027. January showed ₱0.01 and February through December each showed ₱0.00. In separate runs, ₱0.12 split into twelve ₱0.01 bills and ₱0.13 split into one ₱0.02 bill followed by eleven ₱0.01 bills.
-
-**Expected** · No zero-value bills appear. Over 12 months, ₱0.12 should produce twelve ₱0.01 installments and ₱0.13 should still total exactly ₱0.13.
+No open reports.
 
 ## Deferred
 
@@ -87,6 +77,14 @@ Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/
 [Fix 3f283b4](https://github.com/jcred97/redstein-ai/commit/3f283b415b35a6b6b7acf20205ef67469a8fc892) makes the [chat panel](../../apps/web/src/components/chat-panel.tsx) [send only the new question](../../apps/web/src/lib/api.ts) on every turn. FastAPI loads up to ten recent messages from the saved web conversation. The [web regression test](../../apps/web/tests/chat.test.mjs) caught the original request format. The [API regression test](../../services/api/tests/test_web_chat.py) checks message order and the ten-message limit across seven turns.
 
 Verified on 2026-12-16 by remounting the panel in jsdom and replaying its requests through FastAPI with in-memory SQLite and a mocked Ollama endpoint. Both follow-ups included the original exchange exactly once. The greeting and a simulated connection error stayed out of the model input.
+
+### BUG-010
+
+**SPayLater created unpaid ₱0.00 bills.** In Travel, a ₱0.01 purchase over 12 months due on the 5th produced one ₱0.01 bill for January 2027 and eleven unpaid ₱0.00 bills for February through December.
+
+[Fix b292c1a](https://github.com/jcred97/redstein-ai/commit/b292c1a4a815febe53f0d3ccccf95ae2b8632a87) updates the [billing calculation](../../apps/desktop/src/finance/sampleBilling.ts) to skip zero-centavo installments before grouping payments by expense group and due date. This keeps the original payment term and dates intact and prevents empty line items on bills shared with other purchases.
+
+Verified on 2026-12-16 with [billing regression tests](../../apps/desktop/tests/billing.test.tsx). The Finance screen in jsdom showed one bill due January 5 and one expense totaling ₱0.01. A ₱0.12 purchase still produced twelve ₱0.01 bills. A ₱0.13 purchase produced one ₱0.02 bill followed by eleven ₱0.01 bills. A separate check across 1,024 combinations of amounts, dates and terms found no zero-value bills and preserved every purchase total.
 
 ## Maintaining this register
 
