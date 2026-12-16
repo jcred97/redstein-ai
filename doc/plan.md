@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · Step 8.1.13.2, Canvas document export.** Export the edited document independently of its source chat.
+**Next up · [P1.1, ChatGPT connection card](#p1--chatgpt-connection).** Add a disconnected preview in Settings → AI Providers. Keep the existing API key connection working.
 
 ## Development focus
 
@@ -16,19 +16,103 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | 8.1.10–8.1.12 | Projects, reusable instructions and files, and workspace and project selectors |
 | 8.1.13 | Editable Markdown documents in [project Canvas](design/ask-redstein.md#step-8113--project-canvas) |
 | 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
+| Provider selector | Animated OpenAI, Anthropic and Google tabs. Only OpenAI is connected to live models. Anthropic and Google show preview lists. |
 
 ## Build order
 
-Review each step before starting the next. See [desktop architecture](engineering/architecture.md) for implementation details.
+Review each step before starting the next. P1–P4 identify provider work within Step 8, separate from the [product phases](#product-phases). See [desktop architecture](engineering/architecture.md) for implementation details.
 
 | Order | Proposed scope | How to verify it |
 |---|---|---|
+| [P1 · ChatGPT connection](#p1--chatgpt-connection) | Connect an eligible account in Settings. | Sign in, restart and disconnect without changing the API key. |
+| [P2 · ChatGPT conversations](#p2--chatgpt-conversations) | Use ChatGPT plan allowance for text chat. | Complete a follow-up with the API key disconnected. |
+| [P3 · Codex chat](#p3--codex-chat) | Run Codex locally with the same authorization. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
-| **8.1.14 · Local repositories** | Connect a project to a user-selected local code repository. Start with browsing and selecting files for context. | Confirm that selecting a folder alone sends no files to a provider. Review the files chosen for a request and verify that unrelated files remain private. |
+| **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents)** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
 | **Remaining Step 8 · Conversation isolation** | Introduce stable workspace and assistant IDs. Assign existing desktop chats to Ask Redstein and enforce access in FastAPI. | Test listing, opening, saving, exporting, deleting and loading history across workspaces. A rename must preserve the correct threads. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |
+
+## Provider implementation steps
+
+Build one row at a time. Add a regression test for each behavior change, run the [relevant checks](setup.md#useful-checks) and review the visible result. Commit each approved change separately so it can be reverted independently.
+
+- Keep API key chat available as an explicit choice. Never switch to the key automatically, including for retries, titles or summaries. Leave Finance, receipt scanning and browser chat unchanged.
+- Share one authorized ChatGPT connection between direct chat and Codex. Keep credentials out of React, logs and chat history. Inference still sends requests to OpenAI and consumes eligible plan allowance.
+- Start with text only. Keep unsupported actions disabled. Verify attachments, web search and citations, regeneration and branching in separate changes before enabling each for a new connection.
+
+### P1 · ChatGPT connection
+
+Use the [Sign in with ChatGPT desktop example](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) to distinguish account sign-in from permission to use the plan.
+
+| Step | Change | Review check |
+|---|---|---|
+| P1.1 | Add a ChatGPT card and relabel the existing card **OpenAI API**. | See **Disconnected** and a disabled **Sign in with ChatGPT** button. API key controls still work. No backend or database changes. |
+| P1.2 | Preview connection states with sample data. | Check disconnected, connecting, signed in without plan permission, ready and error states. |
+| P1.3 | Start browser sign-in using a stable installation ID. | Open the official sign-in page. Cancel and retry without leaving Settings stuck. |
+| P1.4 | Validate the sign-in result and display the account. | Confirm the expected account appears. Reject an invalid callback. |
+| P1.5 | Check permission to use the ChatGPT plan. | Deny permission and confirm the account is visible but plan chat stays disabled. |
+| P1.6 | Save credentials in protected local storage. | Restart and confirm the connection survives without exposing tokens to the UI. |
+| P1.7 | Refresh expired sessions. | Simulate expiry, then failed refresh. Prompt for sign-in when recovery fails. |
+| P1.8 | Disconnect ChatGPT locally. | Restart and verify the session is gone, saved chats remain and API key chat still works. |
+
+### P2 · ChatGPT conversations
+
+Follow the [model discovery and streaming guide](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference). Test each request path with the key absent and with a configured test key. Assert zero key-based calls in plan mode.
+
+| Step | Change | Review check |
+|---|---|---|
+| P2.1 | Load the signed-in account's model catalog. | Switch accounts or disconnect and verify stale models disappear. |
+| P2.2 | Add ChatGPT to the animated picker alongside OpenAI API. | Switching lists preserves the draft and sends no message. |
+| P2.3 | Store model preferences separately by connection and account. Bind each request to the active chat's provider before enabling Send. | Switch chats and restart. Verify the last model used elsewhere cannot override the active chat's provider. |
+| P2.4 | Send one isolated text prompt with plan authorization. | Consume the stream through completion with the API key disconnected. Save no chat yet. |
+| P2.5 | Display streamed text in the chat. | See incremental output. An interrupted stream never appears complete. |
+| P2.6 | Wire up Stop. | Cancel mid-reply and verify later chunks are ignored. |
+| P2.7 | Save completed turns and their connection locally. | Reopen a new chat and a legacy API chat. Keep automatic title requests off for plan chats. |
+| P2.8 | Include the active conversation in follow-ups. | Recall a detail after reopening. A separate chat cannot recall it. |
+| P2.9 | Use a local title for plan chats. | Send the first message and verify the sidebar title persists without a second AI request. |
+| P2.10 | Handle long histories. | Test the context limit. Show a clear error if the history cannot fit without a key-based summary. |
+| P2.11 | Handle unavailable models and exhausted allowances. | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
+| P2.12 | Default new chats to ChatGPT when authorized and no explicit preference exists. | Chat with the key disconnected. Preserve existing chats and explicit API choices. |
+
+### P3 · Codex chat
+
+Use the [Codex App Server integration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) with the P1 connection. Keep repository access, file edits and command execution disabled throughout P3.
+
+| Step | Change | Review check |
+|---|---|---|
+| P3.1 | Detect the local Codex CLI and version. | Check installed and missing CLI states without starting a task. |
+| P3.2 | Start the local app server and initialize communication. | Verify a successful handshake and a readable startup failure. |
+| P3.3 | Use the authorized ChatGPT session for Codex. | Verify a disconnected account blocks the request even if an API key exists. |
+| P3.4 | Load the Codex model catalog. | Handle an empty list. A listed model still needs a successful request to confirm access. |
+| P3.5 | Add Codex to the animated picker. | Switch between ChatGPT and Codex without losing either model preference. |
+| P3.6 | Complete a text-only Codex turn. | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
+| P3.7 | Display Codex response events as streaming text. | Check ordering and ensure the final text appears once. |
+| P3.8 | Cancel an active turn. | Stop generation and start another turn without receiving stale output. |
+| P3.9 | Associate each saved chat with its Codex thread. | Reopen two conversations and verify each resumes its own context. |
+| P3.10 | Handle shutdown, disconnect and recovery. | Exit Redstein and verify its child process stops. Recover from an unexpected exit without resending a prompt. |
+
+**After P3** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.
+
+### P4 · Local repositories and coding agents
+
+Begin at Step 8.1.14. Keep each permission separate so browsing a repository never grants permission to change it.
+
+| Step | Change | Review check |
+|---|---|---|
+| P4.1 | Select a repository for one project. | Cancel or change the folder. Confirm no files are sent. |
+| P4.2 | Browse the local file tree. | Verify browsing stays inside the selected folder and makes no AI request. |
+| P4.3 | Allow read-only exploration of selected context. | Review files before sending. Confirm unrelated files remain private and writes fail. |
+| P4.4 | Show agent activity. | Identify the current action, completion and errors. |
+| P4.5 | Preview proposed file changes. | Inspect the affected paths and proposed content while files remain unchanged. |
+| P4.6 | Approve or reject edits. | Reject a change and verify the file is untouched. Approve another and check only that change applies. |
+| P4.7 | Show file differences. | Compare additions and deletions with the approved preview. |
+| P4.8 | Request approval for terminal commands. | Review the exact command and working directory. Verify rejection prevents execution. |
+| P4.9 | Run approved tests and display results. | Check passing, failing and cancelled runs. |
+| P4.10 | Display Git status and changes. | Compare with Git and verify existing edits remain intact. |
+| P4.11 | Enable subagents where supported. | Delegate a small task and verify the same access limits apply. |
+| P4.12 | Display progress per subagent. | Track two tasks independently through completion, failure or cancellation. |
 
 ## Product phases
 
