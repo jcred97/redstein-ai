@@ -6,22 +6,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 The desktop checks used synthetic data, jsdom and a simulated Electron bridge. API checks used in-memory SQLite and mock providers. Export checks describe the specific output inspected.
 
-### BUG-013
-
-**Medium · Quoted Markdown tables lose cell boundaries in Word and PDF export preparation.**
-
-**Reproduce** · Pass the following Markdown to [`replyBlocks`](../../apps/desktop/src/components/chat/exportChat.ts), then repeat without the quote markers.
-
-```markdown
-> | Item | Price |
-> | --- | --- |
-> | Tea | 50 |
-```
-
-**Observed** · The shared parser returned one quote containing `ItemPriceTea50`. The unquoted table retained two rows and two columns. This check covered the parser only.
-
-**Expected** · Both exports preserve readable row and column boundaries inside the quote.
-
 ### BUG-018
 
 **Medium · Whole-chat Markdown exports can point to the wrong sources.**
@@ -139,6 +123,14 @@ Verified on 2026-12-16 with [billing regression tests](../../apps/desktop/tests/
 [Fix a3b1869](https://github.com/jcred97/redstein-ai/commit/a3b18698177fb524f9f7a4228f8191bd70608d1c) makes the [conversation repository](../../services/api/app/db/conversation_repository.py) apply the [BUG-008 budget check](#bug-008) before saving a new question or creating a branch. Older chats have no record of why a question went unanswered. Redstein checks which unanswered questions could fit and omits those that exceeded the budget from later replies and summaries. The [SQLite upgrade](../engineering/backend.md#sqlite-ownership-and-migrations) preserves the local transcript and distinguishes new questions checked against filtered history.
 
 Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/test_chat_context.py), in-memory SQLite and a mock provider. Invalid saves and branches returned HTTP 400 without changing the chat. For both follow-up sizes, the retry sent only the original exchange and `Short` in one request. Tests also covered streaming, summaries, a growing partial reply and branching after an upgrade with several rejected retries. Valid unanswered messages stayed in context.
+
+### BUG-013
+
+**Quoted Markdown tables lost their cell boundaries in Word and PDF exports.** Adding `>` to every line of a two-column table with headings `Item` and `Price` and one row of `Tea` and `50` collapsed it into `ItemPriceTea50`. The same table outside a quote kept all four cells.
+
+[Fix dc5bcac](https://github.com/jcred97/redstein-ai/commit/dc5bcac26eeb76638402b93e7965dbebe289474b) makes the [shared export parser](../../apps/desktop/src/components/chat/exportChat.ts) keep quoted tables separate from the text around them. Both exporters indent the table and italicize its contents to match the quote. Tables inside list items and footnotes use line breaks between rows and vertical bars between cells.
+
+Verified on 2026-12-17. The [Word test](../../apps/desktop/tests/export-word.test.ts) found two rows of two editable cells in the generated DOCX, indented between the original quoted paragraphs. The [PDF test](../../apps/desktop/tests/export-pdf.test.ts) checked the positions of all four labels in the generated file and confirmed two aligned columns on two distinct rows. [Parser tests](../../apps/desktop/tests/export-chat.test.ts) cover nested quotes, list items, strikethrough, footnotes and a missing cell.
 
 ### BUG-015
 

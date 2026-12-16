@@ -129,7 +129,7 @@ Redstein generates the file locally. A chat export reads the saved messages in o
 
 Word and PDF preserve strikethrough in replies, including table cells. Numbered references such as `[1]` point to a **Notes** section at the end of each reply. Repeated references share a number, and numbering restarts with the next reply.
 
-Both formats style headings, tables and code for reading. PDF tables wider than six columns use text rows.
+Both formats style headings, tables and code for reading. Tables in block quotes keep their rows and columns and follow the quote’s indentation. PDF tables wider than six columns use text rows.
 
 ## Which action saves my work?
 
