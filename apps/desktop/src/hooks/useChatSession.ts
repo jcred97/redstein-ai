@@ -107,6 +107,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       const next = reply.text.codePointAt(reply.shown)
       if (next !== undefined) {
         reply.shown = motionEnabled() ? reply.shown + String.fromCodePoint(next).length : reply.text.length
+        if (!reply.complete) hasUnsavedReply.current = true
         showReply(pending, reply.text.slice(0, reply.shown))
       }
       if (reply.complete && reply.shown >= reply.text.length) {
@@ -116,7 +117,13 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
         const length = reply.shown
         nextCheckpoint = Date.now() + CHECKPOINT_INTERVAL_MS
         checkpoint.current = window.desktopChats.save(reply.chatId, reply.id, reply.question, reply.text.slice(0, length), reply.model)
-          .then(result => { if (!('error' in result)) savedLength = length })
+          .then(result => {
+            if ('error' in result) return
+            savedLength = length
+            if (incoming.current === reply && !reply.complete && reply.shown === length) {
+              hasUnsavedReply.current = false
+            }
+          })
           .catch(() => {})
           .finally(() => { checkpoint.current = null })
       }

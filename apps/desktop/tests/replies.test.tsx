@@ -207,16 +207,80 @@ test('skipping reveals the full reply and closing stays guarded until a failed s
   }
 })
 
-test('closing is guarded while the final reply waits for an outstanding partial save', async () => {
-  const { bridge, emit, finish, requests, chats } = await startReply()
-  const save = bridge.desktopChats.save
+test('closing is guarded whenever visible streamed text is ahead of the last successful save', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  try {
+    const { emit, bridge, chats, requests, remount, user } = await startReply()
+    const turn = chats.get(requests[0].chatId)!.exchanges[0]
+    expect(closeBlocked()).toBe(false)
+    act(() => emit(0, 'Part'))
+    act(() => { vi.advanceTimersByTime(100) })
+    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Part$/)
+    expect(closeBlocked()).toBe(true)
+
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(turn.reply).toBe('Part')
+    expect(closeBlocked()).toBe(false)
+
+    act(() => emit(0, ' two'))
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Part two$/)
+    expect(turn.reply).toBe('Part')
+    expect(closeBlocked()).toBe(true)
+
+    bridge.desktopChats.save.mockResolvedValueOnce({ error: 'Save failed' })
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(turn.reply).toBe('Part')
+    expect(closeBlocked()).toBe(true)
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(turn.reply).toBe('Part two')
+    expect(closeBlocked()).toBe(false)
+
+    remount()
+    await user.click(await screen.findByRole('button', { name: 'Check my plan' }))
+    expect(await screen.findByLabelText('Redstein’s reply')).toHaveTextContent(/^Part two$/)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+async function startDelayedCheckpoint() {
+  const desktop = await startReply()
+  const save = desktop.bridge.desktopChats.save
   let release!: () => void
   const checkpoint = new Promise<void>(resolve => { release = resolve })
   save.mockImplementationOnce(async () => {
     await checkpoint
     return { title: 'Check my plan', needs_title: false }
   })
-  act(() => emit(0, 'Part'))
+  act(() => desktop.emit(0, 'Part'))
+  return { ...desktop, save, release }
+}
+
+test('a delayed partial save cannot clear the close warning for newer visible text', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
+  try {
+    const { save, emit, release } = await startDelayedCheckpoint()
+    act(() => { vi.advanceTimersByTime(1600) })
+    expect(save.mock.calls[1][3]).toBe('Part')
+    expect(closeBlocked()).toBe(true)
+
+    act(() => emit(0, ' two'))
+    act(() => { vi.advanceTimersByTime(200) })
+    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Part two$/)
+    await act(async () => release())
+    expect(closeBlocked()).toBe(true)
+
+    await act(async () => { vi.advanceTimersByTime(1500) })
+    expect(save.mock.calls[2][3]).toBe('Part two')
+    expect(closeBlocked()).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test('closing is guarded while the final reply waits for an outstanding partial save', async () => {
+  const { save, release, finish, requests, chats } = await startDelayedCheckpoint()
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 })
   expect(save.mock.calls[1][3]).toBe('Part')
   await act(async () => finish(0, 'Part two'))
@@ -231,12 +295,17 @@ test('closing is guarded while the final reply waits for an outstanding partial 
 
 test('Stop keeps the visible partial answer and ignores late chunks', async () => {
   const { emit, user, bridge, requests, chats } = await startReply()
+  let release!: () => void
+  bridge.stopRedstein.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve }))
   act(() => emit(0, 'Partial'))
   await screen.findByText('Partial')
   await user.click(screen.getByRole('button', { name: 'Stop response' }))
   expect(screen.queryByRole('button', { name: /Writing reply…|Worked for/ })).toBeNull()
   expect(bridge.stopRedstein).toHaveBeenCalledWith(requests[0].id)
+  expect(closeBlocked()).toBe(true)
   act(() => emit(0, ' late'))
+  await act(async () => release())
+  expect(closeBlocked()).toBe(false)
   expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Partial$/)
   expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('Partial')
   expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false')
