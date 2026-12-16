@@ -11,9 +11,11 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r services\api\requirements.txt
 ```
 
-If you plan to use OpenAI, [configure encryption](#configure-openai) before starting FastAPI for the first time.
+For desktop chat or OpenAI receipt scanning, [configure API key encryption](#configure-openai) before starting FastAPI for the first time. [ChatGPT sign-in](#sign-in-with-chatgpt) works independently of the API key.
 
 ## Windows desktop preview
+
+Upgrading from **Redstein Desk**? Check the [Windows profile](#windows-profile) before launching the renamed app.
 
 Install the desktop dependencies on first use and again when the lockfile changes.
 
@@ -27,7 +29,7 @@ For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens **
 
 Electron checks `127.0.0.1:8000` and starts FastAPI from the root `.venv` if needed. To use backend auto-reload, start the [manual API command](#manual-api-startup) before opening Electron. On Windows, closing the desktop app stops this project's API, including a verified instance started manually. Restart the API if you are still using the browser app.
 
-Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing `main.cjs`, `preload.cjs` or modules under `ipc/`. Close the development window before testing the built preview.
+Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing `main.cjs`, `preload.cjs`, `chatgpt-*.cjs` or modules under `ipc/`. Close the development window before testing the built preview.
 
 ```powershell
 Set-Location apps\desktop
@@ -45,9 +47,18 @@ Select **Finance → Overview**, choose a month and open a category to compare t
 
 In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) runs on the device. **Scan with OpenAI** sends the receipt image to OpenAI and may incur charges.
 
+### Sign in with ChatGPT
+
+1. Open **JR → Settings → AI providers** and select **Continue with ChatGPT**.
+2. Choose your account and review permissions in the browser. To stop, select **Cancel** in Redstein and close the browser tab.
+3. After **Signed in to Redstein** appears, return to Settings. Check the account details and **ChatGPT plan access**. Both **Granted** and **Not granted** can appear for a verified account. Plan chat is still unavailable.
+4. Close and reopen Redstein. A valid saved connection should show **Signed in** without opening a browser.
+
+If the session expires or Redstein cannot read it, sign in again with the same account. If Windows credential protection is unavailable, retry when it is available. Redstein never saves a plaintext fallback. Automatic refresh and ChatGPT disconnect are [planned for P1.7 and P1.8](plan.md#p1--chatgpt-connection).
+
 ### Configure OpenAI
 
-After installing the backend, run this once to generate or validate the encryption key. The helper reads the repository's root `.env` and creates `PROVIDER_ENCRYPTION_KEY` there if no key is configured.
+Use the **OpenAI API** card for Ask Redstein and **Scan with OpenAI**, even if ChatGPT plan access shows **Granted**. After installing the backend, run this once to generate or validate the encryption key. The helper reads the repository's root `.env` and creates `PROVIDER_ENCRYPTION_KEY` there if no key is configured.
 
 ```powershell
 Push-Location services\api
@@ -58,7 +69,7 @@ try {
 }
 ```
 
-If FastAPI was already running, restart it to load the new setting. In the desktop app, open **JR → Settings → AI providers**, choose **OpenAI**, enter the API key and select **Test & Save**. FastAPI checks access to the model list and saves the encrypted key in SQLite. The connected card shows the last four characters. Use **Replace key** to test a replacement or **Disconnect** to remove the locally saved key.
+If FastAPI was already running, restart it to load the new setting. In the desktop app, open **JR → Settings → AI providers**, choose **OpenAI** under **OpenAI API**, enter the API key and select **Test & Save**. FastAPI checks access to the model list and saves the encrypted key in SQLite. The connected card shows the last four characters. Use **Replace key** to test a replacement or **Disconnect** to remove the locally saved API key. These controls leave ChatGPT sign-in unchanged.
 
 ### Ask Redstein
 
@@ -107,6 +118,14 @@ Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides
 - Save Canvas edits with **Ctrl+S** before closing. Unsent drafts and unsaved changes live in memory. The desktop keeps the last model used to send a message, per-model intelligence levels and animation preferences in local storage.
 - Finance uses sample data. Expense and group changes, imported purchases, categories, payment providers, recurring schedules, paid status and budgets for new or copied groups last for the window session. Export any sample purchases you want to keep before closing the window.
 - Budget overrides for **Personal**, **Household** and **Travel**, the scanning method and the last successful OpenAI receipt model use local storage and can survive restarts.
+
+### Windows profile
+
+Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. The encrypted file `chatgpt-session.enc` holds the verified account, registration, tokens, granted permissions and expiry. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI. Other apps running as your Windows user may be able to decrypt the file.
+
+Keep the profile private and out of Git. A SQLite backup omits the ChatGPT connection. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
+
+**Upgrading from Redstein Desk.** Close all Redstein windows and let the app exit. Back up the old profile privately. If only `%APPDATA%\redstein-desk` exists, rename that entire folder to `Redstein` before first launch. Keep `Local State`, the installation ID and the encrypted session together. If both folders exist, preserve both and avoid merging or overwriting them. After restarting, check Settings and your saved preferences. Earlier releases with session-only sign-in require a fresh sign-in.
 
 ## Useful checks
 

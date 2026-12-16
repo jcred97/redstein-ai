@@ -1,6 +1,6 @@
 # Ask Redstein workspace
 
-To send messages in the Windows app, [connect OpenAI](../setup.md#configure-openai). Redstein saves your chats and project documents locally. Sending a message shares its contents and any attached files with OpenAI.
+To send messages in the Windows app, [connect an OpenAI API key](../setup.md#configure-openai). Redstein saves your chats and project documents locally. Sending a message shares its contents and any attached files with OpenAI.
 
 | I want to… | Go to |
 |---|---|
@@ -8,6 +8,14 @@ To send messages in the Windows app, [connect OpenAI](../setup.md#configure-open
 | Review an answer | [Reply activity](#step-816--reply-activity) · [Edit, regenerate or retry](#step-817--message-actions) · [Animation settings](#step-8161--animation-preferences) |
 | Organize my work | [Chat history](#step-818--conversation-management) · [Projects](#step-8110--projects-and-sidebar) · [Reusable instructions and files](#step-8111--project-context) |
 | Keep a copy | [Save or export](#which-action-saves-my-work) · [Canvas](#step-8113--project-canvas) · [Word, PDF and Markdown](#step-81131--chat-and-reply-export) |
+
+## ChatGPT sign-in and chat access
+
+Open **JR → Settings → AI providers**. The **OpenAI API** card controls the key used for model discovery, messages, retries and regenerated replies. The separate **ChatGPT** card lets you choose **Continue with ChatGPT** to sign in through your browser.
+
+After verification, **Signed in** appears with your name and email when available. **ChatGPT plan access** shows **Granted** if you authorized plan use or **Not granted** if you signed in without that permission. Both states leave your API key unchanged. [Chat using your ChatGPT plan](../plan.md#p2--chatgpt-conversations) is still planned.
+
+Redstein restores a valid encrypted sign-in when you reopen the app. If Settings says the session expired or could not be read, choose **Continue with ChatGPT** again.
 
 ## Step 8.1.1 · Shell and sidebar
 
@@ -31,7 +39,9 @@ Assistant replies display Markdown tables with a shaded header and bordered cell
 
 ## Step 8.1.4 · Model and intelligence dropdowns
 
-Open the model menu and search by name or model ID. Search filters the loaded list locally. **Refresh** requests an updated list. Press **Enter** to choose a single match, or use the up and down arrows to focus an option and **Enter** to select it. The chat draft stays in place.
+Open the model menu and choose **OpenAI** for available API models. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
+
+Search by name or model ID. Search filters the loaded list locally. **Refresh** requests an updated list. Press **Enter** to choose a single match, or use the up and down arrows to focus an option and **Enter** to select it. The chat draft stays in place.
 
 Both menus mark the current selection with a checkmark. The intelligence menu shows the levels available for the selected model with a short description of each.
 

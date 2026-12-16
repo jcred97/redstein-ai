@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [P1.1, ChatGPT connection card](#p1--chatgpt-connection).** Add a disconnected preview in Settings → AI Providers. Keep the existing API key connection working.
+**Next up · [P1.7, automatic session refresh](#p1--chatgpt-connection).** Refresh expired ChatGPT sessions and prompt for sign-in when recovery fails. Today, an expired session requires a new browser sign-in.
 
 ## Development focus
 
@@ -17,6 +17,8 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | 8.1.13 | Editable Markdown documents in [project Canvas](design/ask-redstein.md#step-8113--project-canvas) |
 | 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
 | Provider selector | Animated OpenAI, Anthropic and Google tabs. Only OpenAI is connected to live models. Anthropic and Google show preview lists. |
+| P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. Desktop chat still requires the OpenAI API key. |
+| Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 
 ## Build order
 
@@ -24,7 +26,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 
 | Order | Proposed scope | How to verify it |
 |---|---|---|
-| [P1 · ChatGPT connection](#p1--chatgpt-connection) | Connect an eligible account in Settings. | Sign in, restart and disconnect without changing the API key. |
+| [P1 · ChatGPT connection](#p1--chatgpt-connection) · In progress | Finish automatic refresh and local disconnect. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) | Use ChatGPT plan allowance for text chat. | Complete a follow-up with the API key disconnected. |
 | [P3 · Codex chat](#p3--codex-chat) | Run Codex locally with the same authorization. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
@@ -44,18 +46,18 @@ Build one row at a time. Add a regression test for each behavior change, run the
 
 ### P1 · ChatGPT connection
 
-Use the [Sign in with ChatGPT desktop example](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt) to distinguish account sign-in from permission to use the plan.
+**Signed in** confirms identity. **ChatGPT plan access** reports the permission granted at sign-in. P2 will verify actual model access and chat requests. See the [Sign in with ChatGPT desktop example](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt).
 
 | Step | Change | Review check |
 |---|---|---|
-| P1.1 | Add a ChatGPT card and relabel the existing card **OpenAI API**. | See **Disconnected** and a disabled **Sign in with ChatGPT** button. API key controls still work. No backend or database changes. |
-| P1.2 | Preview connection states with sample data. | Check disconnected, connecting, signed in without plan permission, ready and error states. |
-| P1.3 | Start browser sign-in using a stable installation ID. | Open the official sign-in page. Cancel and retry without leaving Settings stuck. |
-| P1.4 | Validate the sign-in result and display the account. | Confirm the expected account appears. Reject an invalid callback. |
-| P1.5 | Check permission to use the ChatGPT plan. | Deny permission and confirm the account is visible but plan chat stays disabled. |
-| P1.6 | Save credentials in protected local storage. | Restart and confirm the connection survives without exposing tokens to the UI. |
-| P1.7 | Refresh expired sessions. | Simulate expiry, then failed refresh. Prompt for sign-in when recovery fails. |
-| P1.8 | Disconnect ChatGPT locally. | Restart and verify the session is gone, saved chats remain and API key chat still works. |
+| P1.1 · Complete | Separate **ChatGPT** and **OpenAI API** cards. | API key controls work independently. |
+| P1.2 · Complete | Previewed five connection states with sample data. | The temporary selector was removed when browser sign-in shipped. |
+| P1.3 · Complete | Start browser sign-in with a stable installation ID. | **Continue with ChatGPT** opens the browser. Cancel and retry from Settings. |
+| P1.4 · Complete | Verify identity and show the account. | Confirm the browser result and account details. Reject invalid callbacks and identity tokens. |
+| P1.5 · Complete | Check granted plan permission. | A verified account without permission stays signed in and shows **Not granted**. Cancelling sign-in creates no session. |
+| P1.6 · Complete | Encrypt credentials locally and restore unexpired sessions. | Restart and verify the account and permission reappear without exposing tokens to React. |
+| **P1.7 · Next** | Refresh expired sessions. | Simulate expiry and verify the refreshed session survives restart. Simulate failed recovery and confirm the sign-in prompt appears. |
+| P1.8 · Planned | Disconnect ChatGPT locally. | Restart and verify the session is gone, saved chats remain and API key chat still works. |
 
 ### P2 · ChatGPT conversations
 

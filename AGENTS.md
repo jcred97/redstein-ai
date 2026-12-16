@@ -41,6 +41,18 @@ Use this file as the operating guide for coding sessions. Follow
 5. Keep project documentation in the top-level `doc/` folder and link to it
    from the root README. Commit only once the user approves.
 
+## Desktop providers
+
+- [P1.1–P1.6](doc/plan.md#p1--chatgpt-connection) cover ChatGPT sign-in,
+  plan permission and encrypted local storage. Automatic refresh is next in P1.7.
+  Desktop chat still uses the OpenAI API key through FastAPI.
+- Keep ChatGPT tokens in Electron's main process and encrypted storage. Pass
+  only display fields and status to React. Use synthetic credentials and
+  temporary profiles for tests. Keep callback URLs and tokens out of logs.
+- The Electron product is Redstein. The npm package remains `redstein-desk`.
+  Follow the [Windows profile guide](doc/setup.md#windows-profile) when moving
+  existing data. Keep profile files and the installation ID out of Git.
+
 ## Local Commands
 
 Start each block at the repository root. Follow [setup](doc/setup.md#setup)
@@ -107,6 +119,6 @@ npm.cmd run build
 - Frontend: keep UI practical and focused on the working assistant, not a
   marketing page.
 - SQLite is enough for the current MVP.
-- Ollama powers browser chat. Desktop chat uses OpenAI. Manual Finance and
-  Tesseract receipt scanning work without a provider key.
+- Ollama powers browser chat. Manual Finance and Tesseract receipt scanning
+  work without a provider key.
 - Prefer clear names over clever abstractions.

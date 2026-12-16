@@ -7,6 +7,8 @@ Follow a desktop message from React through Electron to FastAPI, or jump to [pro
 ```mermaid
 flowchart LR
     UI[Desktop React] -->|Preload bridge| Main[Electron main]
+    Main -->|ChatGPT sign-in| Auth[OpenAI authorization]
+    Main -->|Encrypted session| Profile[Redstein profile]
     Main -->|Local HTTP| API[FastAPI]
     Web[Browser app] -->|Local HTTP| API
     API --> DB[(SQLite)]
@@ -18,9 +20,21 @@ flowchart LR
 | Layer | Responsibility |
 |---|---|
 | React renderer | [App](../../apps/desktop/src/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Each chat has an independent [session](../../apps/desktop/src/hooks/useChatSession.ts) for draft text, streaming, retries, cancellation and partial saves. |
-| Electron | The [preload bridge](../../apps/desktop/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/main.cjs) registers [chat and project handlers](../../apps/desktop/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/ipc/provider-handlers.cjs). Handlers check the calling frame and use a shared [API client](../../apps/desktop/ipc/api-client.cjs). The [local launcher](../../apps/desktop/local-api.cjs) manages FastAPI startup and shutdown. |
+| Electron | The [preload bridge](../../apps/desktop/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/main.cjs) registers [chat and project handlers](../../apps/desktop/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/ipc/api-client.cjs). The [local launcher](../../apps/desktop/local-api.cjs) manages FastAPI startup and shutdown. |
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
-| AI providers | Desktop chat uses the [OpenAI client](../../services/api/app/ai/openai_client.py) through FastAPI. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
+| AI providers | Desktop chat still requires an OpenAI API key. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
+
+## ChatGPT sign-in and storage
+
+[Settings](../../apps/desktop/src/screens/ProviderSettings.tsx) uses `window.chatGPTSignIn` to start or cancel sign-in and read the saved account. Electron accepts these calls only from the main frame. React receives status, name, email and a plan permission flag. Tokens stay in Electron’s main process and encrypted local storage.
+
+1. The [sign-in handler](../../apps/desktop/chatgpt-sign-in.cjs) checks that protected storage is available, starts a callback listener on `127.0.0.1` and opens the system browser. Each attempt uses fresh OAuth state, a nonce and a PKCE verifier. Electron checks the returned state before exchanging the code.
+2. The [identity verifier](../../apps/desktop/chatgpt-identity.cjs) checks the ID token’s signature, issuer, audience, expiry and nonce. Settings shows **Granted** only when the [token response](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) includes the exact scope `chatgpt.tokens.use.direct`. Without it, a verified account remains signed in with **Not granted**.
+3. The [storage module](../../apps/desktop/chatgpt-storage.cjs) encrypts the verified identity, client ID, tokens, scopes and expiry before atomically replacing `chatgpt-session.enc`. On startup, Electron checks the decrypted record against the installation ID in `chatgpt-host-id`. Expired or unreadable sessions prompt for sign-in.
+
+The [product name](../../apps/desktop/package.json) sets the Windows profile to `%APPDATA%\Redstein`. The rename from `redstein-desk` was a one-time local migration. Keep the whole profile together, including Electron’s `Local State`. On Windows, [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses DPAPI. Other apps running under the same Windows account may be able to decrypt the file.
+
+P1.1–P1.6 cover the connection through protected storage. The [desktop plan](../plan.md#build-order) schedules automatic refresh for P1.7, local disconnect for P1.8 and plan-powered conversations for P2.
 
 ## How a message travels
 

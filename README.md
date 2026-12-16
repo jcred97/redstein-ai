@@ -4,12 +4,13 @@ Redstein is a local-first personal assistant. The Windows desktop app is the foc
 
 ## Start here
 
-[Install the backend](doc/setup.md#setup), then try the Windows preview.
+If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.md#windows-profile) before launching Redstein. For a new installation, start with [backend setup](doc/setup.md#setup) and the [Windows preview](doc/setup.md#windows-desktop-preview).
 
 | Goal | Start | What to expect |
 |---|---|---|
-| Chat and work on documents | [Connect OpenAI](doc/setup.md#configure-openai) and [run the desktop preview](doc/setup.md#windows-desktop-preview). | [Ask Redstein](doc/design/ask-redstein.md) sends chat requests to OpenAI. Projects, chats and saved Canvas documents stay in local SQLite. |
-| Try Finance | [Run the desktop preview](doc/setup.md#windows-desktop-preview) and select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
+| Chat and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) currently uses the API key for all desktop chat requests. Projects, chats and saved Canvas documents stay in local SQLite. |
+| Check ChatGPT plan access | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) in **Settings → AI providers**. | Redstein shows your account and plan permission. It encrypts your credentials on this PC. [P2](doc/plan.md#p2--chatgpt-conversations) will add chat using your plan. |
+| Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export is planned after ChatGPT and Codex chat](doc/plan.md#build-order).
 
