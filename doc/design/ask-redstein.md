@@ -63,6 +63,8 @@ Hover over a message or use **Tab** to see its saved date and time alongside the
 
 Both actions create a separate local conversation labeled **Branch ·** in Recents. It contains only the history before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
 
+If you switch chats or workspaces while Redstein creates a branch, the reply starts in the background. Open the branch in **Recents** to follow the reply or retry a failed request.
+
 **Retry** appears on the latest unanswered question after a failure or stop. It reuses that turn with the same model. Choosing a different model starts a separate chat. For a partial reply, use **Regenerate reply** to keep the partial answer in the original chat.
 
 If Redstein restores a saved question to the composer after a failed reply, pressing **Enter** or choosing **Send message** with the text unchanged works like **Retry**. Changing the text in the composer or adding a file sends a new message in the original chat.

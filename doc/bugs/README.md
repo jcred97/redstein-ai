@@ -6,16 +6,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 The desktop checks used synthetic data, jsdom and a simulated Electron bridge. API checks used in-memory SQLite and mock providers. Export checks describe the specific output inspected.
 
-### BUG-019
-
-**Medium · Navigating away during branch creation can leave a new chat unanswered.**
-
-**Reproduce** · In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), open a saved exchange with `Walk?` and `Yes.`. Delay `desktopChats.branch`, choose **Regenerate reply** and click **New chat** before releasing the delay. Reopen the branch from Recents. Repeat by editing the question to `Eat?` and choosing **Send in new chat**. For each action, run a control with the same delay and stay in the original view.
-
-**Observed** · Both navigation runs added a [branch](../../apps/desktop/src/screens/ChatScreen.tsx) to Recents but made zero `askRedstein` calls, even after reopening. The branch showed the question, an empty reply and **Retry**, with no error. Both controls sent one request and saved `New answer`. The original reply stayed intact in all four runs.
-
-**Expected** · The requested reply runs once in the new branch without taking focus away from the user’s current chat. If it cannot start, the app clearly reports that the question was not sent.
-
 ### BUG-013
 
 **Medium · Quoted Markdown tables lose cell boundaries in Word and PDF export preparation.**
@@ -173,6 +163,14 @@ Verified on 2026-12-17 with [composer selector regression tests](../../apps/desk
 [Fix c771de2](https://github.com/jcred97/redstein-ai/commit/c771de21903d952894b72e32b9c317706661be23) makes the [chat session](../../apps/desktop/src/hooks/useChatSession.ts) check whether the restored text still matches the saved, unanswered turn. The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) applies the same [retry behavior](../design/ask-redstein.md#step-817--message-actions) to all three actions. Keeping the same model reuses the turn. Switching models creates a separate chat.
 
 Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/message-actions.test.tsx) and [reply tests](../../apps/desktop/tests/replies.test.tsx) in jsdom with a simulated Electron bridge. Each action created one branch and sent one Luna request, leaving the original Sol turn intact. A failed branch could be retried with the selected intelligence level. Editing the text or attaching a file sent a new turn in the original chat. When the first save failed, resending saved the question once in that chat.
+
+### BUG-019
+
+**Navigating away during branch creation left the new chat unanswered.** With branch creation delayed, choosing **New chat** after **Regenerate reply** or **Send in new chat** added the branch to Recents but made no reply request. Reopening it showed **Retry** with no error. Staying in the original view sent one request and saved the answer.
+
+[Fix c2c4988](https://github.com/jcred97/redstein-ai/commit/c2c498867ca82d157ee16672d937a1dbf895914c) makes the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) start each confirmed branch in its own chat session. Navigation determines whether the branch opens on screen. If the user has moved elsewhere, the reply runs in the background with the model and intelligence level chosen for that branch.
+
+Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/message-actions.test.tsx) in jsdom and a [simulated Electron bridge](../../apps/desktop/tests/desktop.tsx). Both actions sent one request and saved one answer whether the user stayed or moved to a new chat. The original exchange stayed intact, and the new draft kept its text, model and keyboard focus. Switching to **My desk** preserved the original chat on return. Reopening a running branch created by **Retry** sent no duplicate request, and a simulated failure appeared in that branch and could be retried there.
 
 ## Maintaining this register
 
