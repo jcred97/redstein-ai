@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { calculateSPayLaterSchedule } from '../src/finance/sampleBilling'
+import { calculateSPayLaterSchedule, getSampleBills } from '../src/finance/sampleBilling'
 import { getSampleExpenses } from '../src/finance/sampleData'
 import { FinanceScreen } from '../src/screens/FinanceScreen'
 
@@ -103,7 +103,7 @@ test('finishing a legacy schedule links to the selected expense even when every 
   expect(region('Expense history')).toHaveTextContent('2 matching expenses · ₱724.50 total')
 })
 
-test('a first purchase from empty Billing splits across three bills without tripling spending', () => {
+function addTravelPurchase(amount: string, months: string) {
   openBilling('Travel')
   expect(region('Billing')).toHaveTextContent('No bills yet')
   click('+ New Category')
@@ -118,10 +118,38 @@ test('a first purchase from empty Billing splits across three bills without trip
   expect(dialog().getByLabelText('Payment Method')).toHaveValue('Pay Later')
   expect(dialog().getByLabelText('Payment Provider')).toHaveValue('SPayLater')
   change(dialog().getByLabelText('Title'), 'Plane ticket')
-  change(dialog().getByLabelText(/^Amount/), '1000')
+  change(dialog().getByLabelText(/^Amount/), amount)
   change(dialog().getByLabelText('Monthly due day'), '5')
-  change(dialog().getByLabelText('Payment term'), '3')
+  change(dialog().getByLabelText('Payment term'), months)
   click('Save expense')
+}
+
+test('a one-centavo purchase over twelve months creates only one payable bill', () => {
+  addTravelPurchase('0.01', '12')
+  expect(bill('Jan 5, 2027')).toHaveTextContent('₱0.01')
+  expect(within(region('Upcoming bills')).getAllByRole('button', { name: 'Mark as paid' })).toHaveLength(1)
+  click('Expenses')
+  expect(region('Expense history')).toHaveTextContent('1 matching expense · ₱0.01 total')
+})
+
+test('twelve-month bills allocate every centavo without zero-value installments', () => {
+  const purchase = { ...getSampleExpenses('2026-12-14')[0], spayLaterMonths: 12 }
+  function payments(amountCentavos: number) {
+    return getSampleBills([{ ...purchase, amountCentavos }], []).map(bill => bill.totalCentavos)
+  }
+  expect(payments(1)).toEqual([1])
+  expect(payments(12)).toEqual(Array(12).fill(1))
+  expect(payments(13)).toEqual([2, ...Array(11).fill(1)])
+
+  const tiny = { ...purchase, id: 'tiny', amountCentavos: 1 }
+  const regular = { ...purchase, amountCentavos: 12 }
+  const [first, second] = getSampleBills([tiny, regular], [])
+  expect(first.totalCentavos).toBe(2)
+  expect(second.installments).toEqual([{ expense: regular, installmentNumber: 2, amountCentavos: 1 }])
+})
+
+test('a first purchase from empty Billing splits across three bills without tripling spending', () => {
+  addTravelPurchase('1000', '3')
   expect(bill('Jan 5, 2027')).toHaveTextContent('₱333.34')
   expect(bill('Feb 5, 2027')).toHaveTextContent('₱333.33')
   expect(bill('Mar 5, 2027')).toHaveTextContent('₱333.33')

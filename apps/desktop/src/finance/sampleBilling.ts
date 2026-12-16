@@ -68,6 +68,7 @@ export function getSampleBills(expenses: SampleExpense[], paidBillIds: string[])
     const { groupId } = expense
     for (const payment of scheduleForExpense(expense) ?? []) {
       const { dueDate, periodStart, periodEnd, amountCentavos, installmentNumber } = payment
+      if (amountCentavos === 0) continue
       const id = billId(groupId, dueDate)
       let bill = bills.get(id)
       if (!bill) {
