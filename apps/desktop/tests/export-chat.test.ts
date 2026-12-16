@@ -66,6 +66,25 @@ test('printable blocks retain links, task state, table cells and literal code', 
   ])
 })
 
+test('nested quotes keep the same formatted cells and notes as ordinary tables', () => {
+  const table = '| Item | Price |\n| --- | --- |\n| Tea | ~~60~~ 50[^fee] |\n| Coffee |'
+  const quoted = table.split('\n').map(row => '> > ' + row).join('\n')
+  const note = '\n\n[^fee]: Includes tax.'
+  const [plain, ...notes] = replyBlocks(table + note)
+  expect(replyBlocks('> Menu\n>\n> Today\n>\n' + quoted + '\n>\n> End' + note)).toEqual([
+    { kind: 'quote', text: 'Menu\nToday' },
+    { ...plain, quoted: true },
+    { kind: 'quote', text: 'End' },
+    ...notes,
+  ])
+})
+
+test('tables in quoted list items keep readable row and cell separators', () => {
+  expect(replyBlocks('> - | Item | Price |\n>   | --- | --- |\n>   | Tea | 50 |')).toEqual([
+    { kind: 'quote', text: '• Item | Price\nTea | 50' },
+  ])
+})
+
 test('only deleted text is struck in formatted lists and table cells', () => {
   expect(replyBlocks([
     '- [x] ~~Book **hotel**~~ Reserve hostel\n- Pack',

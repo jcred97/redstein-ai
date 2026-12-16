@@ -5,6 +5,7 @@ import {
 import type { ExportBlock, ExportDocument, ExportRun, ExportText } from './exportTypes'
 
 const accent = '882F3D'
+const blockIndent = 240
 
 function wordText(text: string) {
   return text.replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '�')
@@ -24,7 +25,8 @@ function wordRuns(value: ExportText, style: IRunOptions) {
 function blockContent(block: ExportBlock) {
   if (block.kind === 'table') {
     return new Table({
-      width: { size: 100, type: WidthType.PERCENTAGE },
+      width: { size: block.quoted ? 97 : 100, type: WidthType.PERCENTAGE },
+      indent: block.quoted ? { size: blockIndent, type: WidthType.DXA } : undefined,
       margins: { top: 70, bottom: 70, left: 100, right: 100 },
       rows: block.rows.map((row, index) => new TableRow({
         tableHeader: index === 0,
@@ -32,7 +34,7 @@ function blockContent(block: ExportBlock) {
           shading: index === 0 ? { fill: 'F4E9EB' } : undefined,
           children: [new Paragraph({
             spacing: { after: 0 },
-            children: wordRuns(text, { bold: index === 0 }),
+            children: wordRuns(text, { bold: index === 0, italics: block.quoted }),
           })],
         })),
       })),
@@ -46,7 +48,7 @@ function blockContent(block: ExportBlock) {
     heading: heading ? HeadingLevel.HEADING_2 : undefined,
     keepNext: heading,
     spacing: { before: heading ? 150 : 60, after: 100 },
-    indent: quote || code ? { left: 240 } : undefined,
+    indent: quote || code ? { left: blockIndent } : undefined,
     shading: code ? { fill: 'F3F4F6' } : undefined,
     children: wordRuns(block.text, {
       bold: heading, italics: quote,

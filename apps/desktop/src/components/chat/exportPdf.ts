@@ -3,6 +3,7 @@ import type { ExportBlock, ExportDocument, ExportText } from './exportTypes'
 
 const accent = '#902f40'
 const muted = '#525865'
+const quoteStyle = { italics: true, color: muted, marginLeft: 12 }
 
 function inline(value: ExportText, longToken?: RegExp): string | ContentText[] {
   const wrap = (text: string) => longToken ? text.replace(longToken, '$&\u200b') : text
@@ -54,13 +55,16 @@ function table(rows: ExportText[][]): Content {
 
 function blockContent(block: ExportBlock): Content {
   switch (block.kind) {
-    case 'table': return table(block.rows)
+    case 'table': {
+      const content = table(block.rows)
+      return block.quoted ? { stack: [content], ...quoteStyle } : content
+    }
     case 'heading': return { text: inline(block.text), bold: true, fontSize: 14, margin: [0, 6, 0, 5] }
     case 'code': return {
       text: block.text.replaceAll('\t', '    '), fontSize: 9, preserveLeadingSpaces: true,
       background: '#f0f2f5', margin: [10, 2, 0, 8],
     }
-    case 'quote': return { text: inline(block.text), italics: true, color: muted, margin: [12, 0, 0, 8] }
+    case 'quote': return { text: inline(block.text), ...quoteStyle, marginBottom: 8 }
     case 'paragraph': return { text: inline(block.text), marginBottom: 8 }
   }
 }

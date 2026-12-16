@@ -1,4 +1,4 @@
-import type { FootnoteDefinition, Nodes } from 'mdast'
+import type { Blockquote, FootnoteDefinition, Nodes, Table } from 'mdast'
 import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
@@ -39,9 +39,11 @@ function inlineText(node: Nodes, noteNumber: (id: string) => number, prefix = ''
       return
     }
 
-    const multiline = part.type === 'listItem' || part.type === 'blockquote' || part.type === 'footnoteDefinition'
+    const multiline = part.type === 'listItem' || part.type === 'blockquote' ||
+      part.type === 'footnoteDefinition' || part.type === 'table'
     part.children.forEach((child, index) => {
       if (index && multiline) append('\n', strike)
+      if (index && part.type === 'tableRow') append(' | ', strike)
       visit(child, strike || part.type === 'delete')
     })
     if (part.type === 'link' && /^https?:\/\//i.test(part.url)) {
@@ -76,19 +78,37 @@ export function replyBlocks(body: string): ExportBlock[] {
     node.children = node.children.filter(child => child.type !== 'footnoteDefinition')
   }
 
-  collectNotes(root)
-  const blocks = root.children.map((node): ExportBlock => {
-    switch (node.type) {
-      case 'table': {
-        const width = node.children[0].children.length
-        const rows = node.children.map(row =>
-          Array.from({ length: width }, (_, i) => row.children[i] ? inlineText(row.children[i], noteNumber) : '')
-        )
-        return { kind: 'table', rows }
+  function tableRows(node: Table) {
+    const width = node.children[0].children.length
+    return node.children.map(row =>
+      Array.from({ length: width }, (_, i) => row.children[i] ? inlineText(row.children[i], noteNumber) : '')
+    )
+  }
+
+  function quoteBlocks(quote: Blockquote): ExportBlock[] {
+    const parts: (Blockquote | Table)[] = []
+    function collect(node: Blockquote) {
+      for (const child of node.children) {
+        const last = parts.at(-1)
+        if (child.type === 'blockquote') collect(child)
+        else if (child.type === 'table') parts.push(child)
+        else if (last?.type === 'blockquote') last.children.push(child)
+        else parts.push({ type: 'blockquote', children: [child] })
       }
+    }
+    collect(quote)
+    return parts.map(part => part.type === 'table'
+      ? { kind: 'table', rows: tableRows(part), quoted: true }
+      : { kind: 'quote', text: inlineText(part, noteNumber) })
+  }
+
+  collectNotes(root)
+  const blocks = root.children.flatMap((node): ExportBlock | ExportBlock[] => {
+    switch (node.type) {
+      case 'table': return { kind: 'table', rows: tableRows(node) }
       case 'heading': return { kind: 'heading', text: inlineText(node, noteNumber) }
       case 'code': return { kind: 'code', text: node.value }
-      case 'blockquote': return { kind: 'quote', text: inlineText(node, noteNumber) }
+      case 'blockquote': return quoteBlocks(node)
       case 'thematicBreak': return { kind: 'paragraph', text: '———' }
       case 'definition': return { kind: 'paragraph', text: node.identifier + ': ' + node.url }
       default: return { kind: 'paragraph', text: inlineText(node, noteNumber) }

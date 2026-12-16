@@ -2,6 +2,41 @@ import { expect, test, vi } from 'vitest'
 import { replyBlocks } from '../src/components/chat/exportChat'
 import { exportPdf } from '../src/components/chat/exportPdf'
 
+async function readPdf(file: Blob) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const data = await new Promise<Uint8Array>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsArrayBuffer(file)
+  })
+  return getDocument({ data, useSystemFonts: false })
+}
+
+test('PDF aligns quoted table cells in two distinct rows and columns', async () => {
+  const blocks = replyBlocks('> | Item | Price |\n> | --- | --- |\n> | Tea | 50 |')
+  const file = await exportPdf({ title: 'Prices', messages: [{ author: 'Redstein', blocks }] })
+  const task = await readPdf(file)
+  try {
+    const pdf = await task.promise
+    const page = await pdf.getPage(1)
+    const { items } = await page.getTextContent()
+    const labels = ['Prices', 'Item', 'Price', 'Tea', '50']
+    const text = items.filter(item => 'str' in item).filter(item => labels.includes(item.str))
+    expect(text.map(item => item.str)).toEqual(labels)
+    const [title, item, price, tea, amount] = text.map(item => ({ x: item.transform[4], y: item.transform[5] }))
+    expect(item.x).toBeGreaterThan(title.x)
+    expect(price.x).toBeGreaterThan(item.x)
+    expect(price.y).toBeCloseTo(item.y)
+    expect(tea.y).toBeLessThan(item.y)
+    expect(tea.x).toBeCloseTo(item.x)
+    expect(amount.x).toBeCloseTo(price.x)
+    expect(amount.y).toBeCloseTo(tea.y)
+  } finally {
+    await task.destroy()
+  }
+})
+
 test('PDF strikes only deleted text in paragraphs, table cells and wide rows', async () => {
   const { default: pdfMake } = await import('pdfmake/build/pdfmake')
   const render = pdfMake.createPdf.bind(pdfMake)
@@ -29,7 +64,6 @@ test('PDF strikes only deleted text in paragraphs, table cells and wide rows', a
 })
 
 test('chat PDF preserves speaker order, formatted blocks and content across pages', async () => {
-  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const file = await exportPdf({
     title: 'Cebu weekend',
     messages: [
@@ -45,13 +79,7 @@ test('chat PDF preserves speaker order, formatted blocks and content across page
     ],
   })
   expect(file.type).toBe('application/pdf')
-  const data = await new Promise<Uint8Array>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsArrayBuffer(file)
-  })
-  const task = getDocument({ data, useSystemFonts: false })
+  const task = await readPdf(file)
   try {
     const pdf = await task.promise
     expect(pdf.numPages).toBeGreaterThan(1)

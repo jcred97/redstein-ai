@@ -39,6 +39,20 @@ test('Word exports ordered messages, editable tables, code formatting and litera
   expect(strFromU8(files['word/footer1.xml'])).toContain('NUMPAGES')
 })
 
+test('Word keeps a quoted table editable and indented between quoted paragraphs', async () => {
+  const blocks = replyBlocks('> Menu\n>\n> | Item | Price |\n> | --- | --- |\n> | Tea | 50 |\n>\n> End')
+  const file = await exportWord({ title: 'Prices', messages: [{ author: 'Redstein', blocks }] })
+  const { xml } = await readWord(file)
+  const rows = Array.from(xml.getElementsByTagName('w:tr'), row =>
+    Array.from(row.getElementsByTagName('w:tc'), cell => cell.textContent),
+  )
+  expect(rows).toEqual([['Item', 'Price'], ['Tea', '50']])
+  const table = xml.getElementsByTagName('w:tbl')[0]
+  expect(table.previousElementSibling?.textContent).toBe('Menu')
+  expect(table.nextElementSibling?.textContent).toBe('End')
+  expect(Number(table.getElementsByTagName('w:tblInd')[0]?.getAttribute('w:w'))).toBeGreaterThan(0)
+})
+
 test('Word strikes only deleted reply text in paragraphs and tables and numbers notes per reply', async () => {
   const literal = 'Compare ~~old~~ and new[^price]'
   const file = await exportWord({
