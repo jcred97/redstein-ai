@@ -72,19 +72,61 @@ export function ProviderSettings({ motion, onMotionChange, animationsEnabled }: 
   )
 }
 
+const chatGPTPreviews = [
+  {
+    id: 'disconnected', label: 'Disconnected', action: 'Sign in with ChatGPT',
+    message: 'Use your ChatGPT account with Ask Redstein.',
+  },
+  {
+    id: 'connecting', label: 'Connecting', action: 'Cancel',
+    message: 'Waiting for you to finish signing in through your browser.',
+  },
+  {
+    id: 'signed-in', label: 'Signed in', action: 'Allow plan access',
+    message: 'Plan permission required. Allow Redstein to use your ChatGPT plan to start chatting.',
+  },
+  {
+    id: 'ready', label: 'Ready', action: 'Disconnect',
+    message: 'Redstein has permission to use your ChatGPT plan.',
+  },
+  {
+    id: 'error', label: 'Error', action: 'Try again',
+    message: 'Sign-in timed out. Try signing in again.',
+  },
+]
+
 function ChatGPTConnectionCard() {
+  const [preview, setPreview] = useState(chatGPTPreviews[0])
+  const showAccount = preview.id === 'signed-in' || preview.id === 'ready'
+
   return (
     <section className="provider-card" aria-labelledby="chatgpt-title">
       <div className="provider-card-header">
-        <h2 id="chatgpt-title">ChatGPT</h2>
-        <span className="provider-status">Disconnected</span>
-      </div>
-      <p>Use your ChatGPT account with Ask Redstein.</p>
-      <div>
-        <div className="provider-actions">
-          <button type="button" disabled aria-describedby="chatgpt-hint">Sign in with ChatGPT</button>
+        <div className="chatgpt-title">
+          <h2 id="chatgpt-title">ChatGPT</h2>
+          <span>Sample data</span>
         </div>
-        <small id="chatgpt-hint">ChatGPT sign-in is coming soon.</small>
+        <span className="provider-status" role="status" data-state={preview.id}>{preview.label}</span>
+      </div>
+      {showAccount && (
+        <dl className="provider-summary">
+          <div><dt>Account</dt><dd>alex@example.com</dd></div>
+        </dl>
+      )}
+      <p>{preview.message}</p>
+      <div className="provider-actions">
+        <button type="button" disabled aria-describedby="chatgpt-hint">{preview.action}</button>
+      </div>
+      <div className="chatgpt-preview">
+        <label>Preview state
+          <select value={preview.id} aria-describedby="chatgpt-hint"
+            onChange={event => setPreview(chatGPTPreviews[event.target.selectedIndex])}>
+            {chatGPTPreviews.map(state => (
+              <option key={state.id} value={state.id}>{state.label}</option>
+            ))}
+          </select>
+        </label>
+        <small id="chatgpt-hint">Preview only. No account is connected or changed here.</small>
       </div>
     </section>
   )

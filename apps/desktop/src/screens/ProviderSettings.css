@@ -63,7 +63,22 @@
 }
 
 .provider-card h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
+.chatgpt-title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.chatgpt-title span {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: #333;
+  color: #d4d4d4;
+  font-size: 12px;
+}
+.chatgpt-preview { border-top: 1px solid #333; padding-top: 16px; }
+.provider-card .chatgpt-preview label { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.provider-card .chatgpt-preview select { width: 12rem; max-width: 100%; }
 .provider-status { display: flex; align-items: center; gap: 8px; color: #a3a3a3; font-size: 14px; }
+.provider-status[data-state="connecting"] { color: #9bcaff; }
+.provider-status[data-state="signed-in"] { color: #efca88; }
+.provider-status[data-state="ready"] { color: #88d9ac; }
+.provider-status[data-state="error"] { color: #ffaaaa; }
 .provider-status::before {
   content: "";
   width: 8px;
