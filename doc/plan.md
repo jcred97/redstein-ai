@@ -2,6 +2,10 @@
 
 **Next up · Step 8.1.13.2, Canvas document export.** Export the edited document independently of its source chat.
 
+## Development focus
+
+Focus new feature work on the Windows app in `apps/desktop`. Development of the legacy browser app in `apps/web` is paused. Preserve its Ollama chat, history and saved memories when changing the shared backend. Revisit [BUG-004](bugs/README.md#bug-004) if browser development resumes.
+
 ## Completed desktop milestones
 
 The [Finance review](engineering/finance-review.md#step-720-verification) closed Phase 3. The [Ask Redstein guide](design/ask-redstein.md) covers the desktop features added since then.

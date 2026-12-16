@@ -1,14 +1,16 @@
 # Bugs and fixes
 
-Start with [BUG-004](#bug-004) to check whether Memory is reachable on narrow screens. The [desktop plan](../plan.md) tracks feature work.
+The [desktop plan](../plan.md) tracks active development. The legacy browser app is paused.
 
-## Needs reproduction
+## Deferred
 
 ### BUG-004
 
-**Memory may be unreachable on narrow screens.** The [browser layout](../../apps/web/src/app/page.tsx) stacks two tall panels while hiding overflow.
+**Confirmed in the legacy browser app.** Below 1024 px, the [browser layout](../../apps/web/src/app/page.tsx) stacks Memory below Chat and hides overflow. The fix is deferred while [browser development is paused](../plan.md#development-focus).
 
-**Next check** — At 390 × 844 and 768 × 1024, try reaching the Memory fields, Save Memory and the last saved item with scrolling and keyboard navigation. Record any unreachable control and compare with a wide window.
+With 15 sample memories in Chromium, wheel scrolling could not reveal Memory at 390 × 844, 768 × 1024 or 844 × 390. A simulated swipe also failed at 390 × 844. Tab reached the fields, Save Memory and the last Delete button. At 1440 × 900, both panels were visible and the list scrolled normally.
+
+If web development resumes, allow the page to scroll and Memory to expand on stacked layouts. A temporary CSS preview passed these checks. Repeat them against the implementation and verify that wide screens retain independent panel scrolling.
 
 ## Fixed
 
