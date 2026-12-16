@@ -6,16 +6,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 The desktop checks used synthetic data, jsdom and a simulated Electron bridge. API checks used in-memory SQLite and mock providers. Export checks describe the specific output inspected.
 
-### BUG-015
-
-**Medium · Reopening a draft resets the selected model and intelligence level.**
-
-**Reproduce** · With Sol and Medium last used, type `Sample`, choose Luna and None, then select **New chat**. Reopen **Draft · Sample** and send.
-
-**Observed** · The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) restored the text but displayed Sol and Medium. The outgoing request used those settings.
-
-**Expected** · Restore the draft’s explicit choices while they remain available. Other chats should keep their own defaults.
-
 ### BUG-017
 
 **Medium · Resending after a model change duplicates the question in the original chat.**
@@ -169,6 +159,14 @@ Verified on 2026-12-16 with [billing regression tests](../../apps/desktop/tests/
 [Fix a3b1869](https://github.com/jcred97/redstein-ai/commit/a3b18698177fb524f9f7a4228f8191bd70608d1c) makes the [conversation repository](../../services/api/app/db/conversation_repository.py) apply the [BUG-008 budget check](#bug-008) before saving a new question or creating a branch. Older chats have no record of why a question went unanswered. Redstein checks which unanswered questions could fit and omits those that exceeded the budget from later replies and summaries. The [SQLite upgrade](../engineering/backend.md#sqlite-ownership-and-migrations) preserves the local transcript and distinguishes new questions checked against filtered history.
 
 Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/test_chat_context.py), in-memory SQLite and a mock provider. Invalid saves and branches returned HTTP 400 without changing the chat. For both follow-up sizes, the retry sent only the original exchange and `Short` in one request. Tests also covered streaming, summaries, a growing partial reply and branching after an upgrade with several rejected retries. Valid unanswered messages stayed in context.
+
+### BUG-015
+
+**Reopening a draft reset the selected model and intelligence level.** With Sol and Medium last used, choosing Luna and None for `Sample` and opening **New chat** cleared both choices. Reopening **Draft · Sample** restored the text but displayed and sent Sol and Medium.
+
+[Fix c0aa6fb](https://github.com/jcred97/redstein-ai/commit/c0aa6fba6fb473408641231e4d1c96aacb00edde) makes the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) keep explicit choices with each draft when switching chats or workspaces. Only sending a message updates the defaults. If the selected model becomes unavailable, the user must choose another one before sending. If only the intelligence level becomes unavailable, the draft keeps its model and uses a supported level.
+
+Verified on 2026-12-17 with [model picker tests](../../apps/desktop/tests/models.test.tsx) and a [saved chat regression test](../../apps/desktop/tests/conversations.test.tsx) in jsdom with a simulated Electron bridge. The new chat kept Sol and Medium. The reopened draft displayed and sent Luna and None. A Sol draft kept its High setting even after another chat sent a message with Astra. Tests also covered a missing model and a change in supported levels after visiting **My desk**.
 
 ### BUG-016
 
