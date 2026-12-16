@@ -43,14 +43,14 @@ test('ChatGPT stays disconnected while the OpenAI API key is saved, replaced and
   expectDisconnected()
 })
 
-async function openSignIn() {
+async function openSignIn(issue?: 'expired' | 'storage-error') {
   const settings = {
     status: async () => ({ suffix: '1234' }),
     testAndSave: vi.fn(),
     disconnect: vi.fn(),
   }
   const signIn = {
-    account: vi.fn<Window['chatGPTSignIn']['account']>().mockResolvedValue(null),
+    account: vi.fn<Window['chatGPTSignIn']['account']>().mockResolvedValue(issue ? { status: issue } : null),
     start: vi.fn<Window['chatGPTSignIn']['start']>(),
     cancel: vi.fn(async () => {}),
   }
@@ -80,7 +80,7 @@ test.each([
   expect(chatGPT.getByText(account.email)).toBeVisible()
   expect(chatGPT.getByText('ChatGPT plan access')).toBeVisible()
   expect(chatGPT.getByText(label)).toBeVisible()
-  expect(chatGPT.getByText(/until you close Redstein.*plan is unavailable/)).toBeVisible()
+  expect(chatGPT.getByText(/encrypted on this PC.*restored.*plan is unavailable/)).toBeVisible()
   expect(chatGPT.queryByRole('button')).not.toBeInTheDocument()
   expect(api.getByText('••••1234')).toBeVisible()
   expect(settings.testAndSave).not.toHaveBeenCalled()
@@ -96,6 +96,25 @@ test.each([
   expect(screen.queryByText(account.name)).not.toBeInTheDocument()
   expect(signIn.start).toHaveBeenCalledTimes(1)
   expect(signIn.cancel).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['expired', /session expired/],
+  ['storage-error', /could not read/],
+] as const)('a saved session with %s prompts for sign-in before replacement', async (issue, reason) => {
+  const { user, signIn, chatGPT, button } = await openSignIn(issue)
+  expect(button).toHaveAccessibleDescription(reason)
+  expect(button).toHaveAccessibleDescription(/replace the saved session only after verifying/)
+  expect(signIn.start).not.toHaveBeenCalled()
+  signIn.start.mockResolvedValueOnce({ status: 'storage-error' })
+  await user.click(button)
+  expect(chatGPT.getByText(/could not save/)).toBeVisible()
+  expect(button).toHaveAccessibleDescription(reason)
+  const account = { name: 'Alex', email: null, planAccess: false }
+  signIn.start.mockResolvedValueOnce({ status: 'signed-in', account })
+  await user.click(button)
+  expect(chatGPT.getByText('Alex')).toBeVisible()
+  expect(chatGPT.queryByText(reason)).not.toBeInTheDocument()
 })
 
 test('ChatGPT can cancel and retry independently of the API key and ignore an old browser result', async () => {
@@ -136,6 +155,7 @@ test('ChatGPT sign-in stays disconnected and allows retry after errors and brows
   for (const [status, message] of [
     ['denied', /declined/], ['timeout', /timed out/], ['error', /Could not complete/],
     ['busy', /in progress/], ['cancelled', /cancelled/], ['invalid', /could not verify/],
+    ['unavailable', /Windows credential protection is unavailable/], ['storage-error', /could not save/],
   ] as const) {
     signIn.start.mockResolvedValueOnce({ status })
     await user.click(button)

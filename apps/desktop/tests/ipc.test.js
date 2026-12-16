@@ -65,11 +65,26 @@ test.each([
   const display = { email: 'alex@example.com', name: null, planAccess: granted }
   const account = { ...display, planAccess, sub: 'private', refreshToken: 'private', scope: 'chatgpt.tokens.use.direct' }
   chatGPTSignIn.start.mockResolvedValueOnce({ status: 'signed-in', account, accessToken: 'private' })
-  chatGPTSignIn.account.mockReturnValueOnce(null).mockReturnValueOnce(account)
+  chatGPTSignIn.account.mockResolvedValueOnce(null).mockResolvedValueOnce(account)
   expect(await bridge.chatGPTSignIn.account()).toBeNull()
   expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'signed-in', account: display })
   expect(await bridge.chatGPTSignIn.account('ignored')).toStrictEqual(display)
   expect(chatGPTSignIn.account).toHaveBeenLastCalledWith()
+})
+
+test('ChatGPT storage and expiry errors expose only recognized status codes', async () => {
+  const { bridge, chatGPTSignIn } = setupBridge()
+  const privateFields = { email: 'private', name: 'private', refreshToken: 'private' }
+  for (const status of ['storage-error', 'expired']) {
+    chatGPTSignIn.account.mockResolvedValueOnce({ status, ...privateFields })
+    expect(await bridge.chatGPTSignIn.account()).toStrictEqual({ status })
+  }
+  chatGPTSignIn.account.mockResolvedValueOnce({ status: 'private', ...privateFields })
+  expect(await bridge.chatGPTSignIn.account()).toBeNull()
+  for (const status of ['storage-error', 'unavailable']) {
+    chatGPTSignIn.start.mockResolvedValueOnce({ status, ...privateFields })
+    expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status })
+  }
 })
 
 test('ChatGPT sign-in rejects malformed display fields and suppresses private errors', async () => {
@@ -78,9 +93,9 @@ test('ChatGPT sign-in rejects malformed display fields and suppresses private er
   chatGPTSignIn.start.mockResolvedValueOnce({ status: 'signed-in', account })
     .mockResolvedValueOnce({ status: 'invalid', details: 'private' })
     .mockResolvedValueOnce({ status: 'private' })
-  chatGPTSignIn.account.mockReturnValueOnce(account).mockImplementationOnce(() => { throw new Error('private') })
+  chatGPTSignIn.account.mockResolvedValueOnce(account).mockRejectedValueOnce(new Error('private'))
   expect(await bridge.chatGPTSignIn.account()).toBeNull()
-  expect(await bridge.chatGPTSignIn.account()).toBeNull()
+  expect(await bridge.chatGPTSignIn.account()).toStrictEqual({ status: 'storage-error' })
   expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'invalid' })
   expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'invalid' })
   expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'error' })

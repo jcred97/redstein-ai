@@ -1,7 +1,8 @@
 const path = require('node:path')
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } = require('electron')
 const { createLocalApi } = require('./local-api.cjs')
 const { createChatGPTSignIn } = require('./chatgpt-sign-in.cjs')
+const { createChatGPTStorage } = require('./chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
@@ -48,8 +49,10 @@ function openDesktop() {
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   registerChatHandlers({ ipcMain, window, shell, apiRequest })
+  const directory = app.getPath('userData')
   const chatGPTSignIn = createChatGPTSignIn({
-    directory: app.getPath('userData'),
+    directory,
+    storage: createChatGPTStorage({ directory, safeStorage }),
     openExternal: url => shell.openExternal(url)
   })
   registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
@@ -73,7 +76,11 @@ if (process.send) {
 }
 
 let stopping
-app.on('will-quit', event => {
+function stopBeforeQuit(event) {
   event.preventDefault()
-  stopping ??= localApi.stop().catch(error => console.error(error.message)).finally(() => app.exit())
-})
+  stopping ??= localApi.stop().catch(error => console.error(error.message)).finally(() => {
+    app.off('will-quit', stopBeforeQuit)
+    app.quit()
+  })
+}
+app.on('will-quit', stopBeforeQuit)

@@ -1,6 +1,8 @@
 const receiptFields = new Set(['title', 'merchant', 'amount', 'date', 'time', 'paymentMethod', 'bank'])
 const maxImageBytes = 8 * 1024 * 1024
-const signInFailures = new Set(['invalid', 'cancelled', 'busy', 'error', 'denied', 'timeout'])
+const signInFailures = new Set([
+  'invalid', 'cancelled', 'busy', 'error', 'denied', 'timeout', 'storage-error', 'unavailable',
+])
 
 function displayAccount(account) {
   if (!account) return null
@@ -46,12 +48,16 @@ function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }
   window.webContents.on('render-process-gone', cancelWindowOperations)
   window.webContents.once('destroyed', cancelWindowOperations)
 
-  ipcMain.handle('chatgpt-sign-in-account', event => {
+  ipcMain.handle('chatgpt-sign-in-account', async event => {
     if (event.senderFrame !== window.webContents.mainFrame) return null
     try {
-      return displayAccount(chatGPTSignIn.account())
+      const account = await chatGPTSignIn.account()
+      if (account?.status === 'storage-error' || account?.status === 'expired') {
+        return { status: account.status }
+      }
+      return account?.status === undefined ? displayAccount(account) : null
     } catch {
-      return null
+      return { status: 'storage-error' }
     }
   })
 

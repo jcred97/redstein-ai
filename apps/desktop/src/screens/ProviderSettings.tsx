@@ -7,12 +7,13 @@ import './ProviderSettings.css'
 type ProviderResult = { suffix: string | null } | { error: string }
 type Operation = 'save' | 'disconnect'
 type ChatGPTAccount = { email: string | null, name: string | null, planAccess: boolean }
+type SavedAccount = ChatGPTAccount | { status: 'storage-error' | 'expired' } | null
 type SignInResult = { status: 'signed-in', account: ChatGPTAccount } | { status: keyof typeof signInMessages }
 
 declare global {
   interface Window {
     chatGPTSignIn: {
-      account(): Promise<ChatGPTAccount | null>
+      account(): Promise<SavedAccount>
       start(): Promise<SignInResult>
       cancel(): Promise<void>
     }
@@ -86,10 +87,14 @@ const signInMessages = {
   timeout: 'Sign-in timed out. Close the old browser tab and try again.',
   error: 'Could not complete ChatGPT sign-in. Try again.',
   busy: 'Another sign-in is in progress. Wait for it to finish and try again.',
+  'storage-error': 'Redstein could not save your ChatGPT sign-in. Please try again.',
+  unavailable: 'Windows credential protection is unavailable. Redstein cannot save your sign-in. Try again later.',
 }
 
 function ChatGPTConnectionCard() {
-  const [account, setAccount] = useState<ChatGPTAccount | null>(null)
+  const [saved, setSaved] = useState<SavedAccount>(null)
+  const account = saved && 'planAccess' in saved ? saved : null
+  const issue = saved && 'status' in saved ? saved.status : null
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState<'start' | 'cancel' | null>(null)
   const [message, setMessage] = useState('')
@@ -100,7 +105,7 @@ function ChatGPTConnectionCard() {
     async function loadAccount() {
       try {
         const current = await window.chatGPTSignIn.account()
-        if (active) setAccount(current)
+        if (active) setSaved(current)
       } catch {
         if (active) setMessage('Could not check your ChatGPT account. Reopen Settings to try again.')
       } finally {
@@ -131,7 +136,7 @@ function ChatGPTConnectionCard() {
       } else {
         const result = await window.chatGPTSignIn.start()
         if (attempt.current !== id) return
-        if (result.status === 'signed-in') setAccount(result.account)
+        if (result.status === 'signed-in') setSaved(result.account)
         else setMessage(signInMessages[result.status])
       }
     } catch {
@@ -163,8 +168,12 @@ function ChatGPTConnectionCard() {
         </dl>
       )}
       <p id="chatgpt-hint">
-        {!account && 'Sign in through your browser. '}
-        Sign-in lasts until you close Redstein. Chat with your ChatGPT plan is unavailable for now.
+        {account && 'Your sign-in is encrypted on this PC and restored when Redstein restarts. '}
+        {!account && !issue && 'Sign in through your browser. Redstein will encrypt your sign-in on this PC. '}
+        {issue === 'expired' && 'Your ChatGPT session expired. '}
+        {issue === 'storage-error' && 'Redstein could not read your saved ChatGPT sign-in. '}
+        {issue && 'Sign in again. Redstein will replace the saved session only after verifying your account. '}
+        Chat with your ChatGPT plan is unavailable for now.
       </p>
       {!account && (
         <div className="provider-actions">

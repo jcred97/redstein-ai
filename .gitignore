@@ -9,6 +9,11 @@ data/sqlite/*.db-*
 data/chroma/
 data/notes/
 
+# Local ChatGPT credentials
+chatgpt-session.enc
+chatgpt-session.enc.*.tmp
+chatgpt-host-id
+
 # Environment
 .env
 .env.*

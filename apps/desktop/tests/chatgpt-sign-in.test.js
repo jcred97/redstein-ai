@@ -39,9 +39,15 @@ function setupSignIn(timeoutMs) {
   vi.stubGlobal('fetch', fetchImpl)
   const directory = mkdtempSync(join(tmpdir(), 'redstein-sign-in-'))
   const openExternal = vi.fn(async () => {})
+  let saved = null
+  const storage = {
+    available: vi.fn(async () => true),
+    load: vi.fn(async () => saved),
+    save: vi.fn(async record => { saved = structuredClone(record) }),
+  }
   const instances = []
   function launch() {
-    const signIn = createChatGPTSignIn({ directory, openExternal, timeoutMs, fetchImpl })
+    const signIn = createChatGPTSignIn({ directory, storage, openExternal, timeoutMs, fetchImpl })
     instances.push(signIn)
     return signIn
   }
@@ -56,7 +62,7 @@ function setupSignIn(timeoutMs) {
     const url = new URL(openExternal.mock.calls[count][0])
     return { result, url, params: url.searchParams }
   }
-  return { signIn: launch(), launch, begin, openExternal, fetchImpl }
+  return { signIn: launch(), launch, begin, openExternal, fetchImpl, storage }
 }
 
 function callback(params, values) {
@@ -127,7 +133,7 @@ test('a mismatched state cannot end the attempt and denial permits a fresh retry
   expect((await callback(first.params, { state: 'wrong', error: 'access_denied' })).status).toBe(400)
   await callback(first.params, { error: 'access_denied' })
   await expect(first.result).resolves.toEqual({ status: 'denied' })
-  expect(signIn.account()).toBeNull()
+  expect(await signIn.account()).toBeNull()
 
   const retry = await begin(signIn)
   expect((await callback(retry.params, { ...approval, state: first.params.get('state') })).status).toBe(400)
@@ -137,13 +143,21 @@ test('a mismatched state cannot end the attempt and denial permits a fresh retry
 })
 
 test('the code exchange uses the original PKCE challenge and exposes only the verified account', async () => {
-  const { signIn, begin, fetchImpl, launch } = setupSignIn()
+  const { signIn, begin, fetchImpl, launch, storage, openExternal } = setupSignIn()
   const { params, result } = await begin(signIn)
   mockIdentity(fetchImpl, params)
   const page = await callback(params, approval)
   await expect(result).resolves.toEqual({ status: 'signed-in', account })
-  expect(signIn.account()).toEqual(account)
-  expect(launch().account()).toBeNull()
+  expect(await signIn.account()).toEqual(account)
+  const restarted = launch()
+  expect(await restarted.account()).toStrictEqual(account)
+  expect(await restarted.start()).toStrictEqual({ status: 'signed-in', account })
+  expect(openExternal).toHaveBeenCalledTimes(1)
+  expect(await storage.load()).toMatchObject({
+    issuer, subject: 'test-user', clientId: approval.client_id, hostId: params.get('ext_agent_host_id'),
+    accessToken: 'private-access', refreshToken: 'private-refresh', idToken: expect.any(String),
+    expiresAt: expect.any(Number), scopes: ['openid', 'chatgpt.tokens.use.direct', 'resource.invoke'],
+  })
   expect(fetchImpl).toHaveBeenCalledTimes(2)
   const [[endpoint, options], [keyEndpoint]] = fetchImpl.mock.calls
   expect(endpoint).toBe(issuer + '/api/accounts/oauth/token')
@@ -181,7 +195,7 @@ test.each([
   await callback(params, { ...approval, scope: requested })
   const expected = { ...profile, planAccess: false }
   await expect(result).resolves.toEqual({ status: 'signed-in', account: expected })
-  expect(signIn.account()).toEqual(expected)
+  expect(await signIn.account()).toEqual(expected)
   expect(fetchImpl).toHaveBeenCalledTimes(2)
 })
 
@@ -199,7 +213,7 @@ test.each([
   mockIdentity(fetchImpl, params, overrides, tamper)
   await callback(params, approval)
   await expect(result).resolves.toEqual({ status: 'invalid' })
-  expect(signIn.account()).toBeNull()
+  expect(await signIn.account()).toBeNull()
 })
 
 test('a retry reuses the issued registration and rejects a different client ID', async () => {
@@ -240,7 +254,47 @@ test('a failed exchange keeps error details private and the next exchange can be
   await expect(retry.result).resolves.toEqual({ status: 'cancelled' })
   expect(fetchImpl.mock.calls[1][1].signal.aborted).toBe(true)
   await pending
-  expect(signIn.account()).toBeNull()
+  expect(await signIn.account()).toBeNull()
+})
+
+test('unavailable protection stops sign-in before the browser opens', async () => {
+  const { signIn, storage, openExternal } = setupSignIn()
+  storage.available.mockResolvedValue(false)
+  expect(await signIn.start()).toEqual({ status: 'unavailable' })
+  expect(openExternal).not.toHaveBeenCalled()
+})
+
+test('a failed save does not report success or expose the storage error', async () => {
+  const { signIn, storage, fetchImpl, begin } = setupSignIn()
+  storage.save.mockRejectedValueOnce(new Error('private-refresh'))
+  const { params, result } = await begin(signIn)
+  mockIdentity(fetchImpl, params)
+  const page = await callback(params, approval)
+  expect(page.body).not.toContain('private-refresh')
+  expect(page.body).toContain('could not save')
+  expect(await result).toStrictEqual({ status: 'storage-error' })
+  expect(await signIn.account()).toBeNull()
+})
+
+test('expired credentials are preserved and reauthorization must verify the same identity', async () => {
+  const { signIn, launch, storage, begin, fetchImpl } = setupSignIn()
+  const first = await begin(signIn)
+  mockIdentity(fetchImpl, first.params)
+  await callback(first.params, approval)
+  await first.result
+  const saved = await storage.load()
+  storage.load.mockResolvedValueOnce({ ...saved, hostId: 'different-host' })
+  expect(await launch().account()).toEqual({ status: 'storage-error' })
+  storage.load.mockResolvedValueOnce({ ...saved, expiresAt: 1 })
+  const restarted = launch()
+  expect(await restarted.account()).toEqual({ status: 'expired' })
+  const retry = await begin(restarted)
+  expect(retry.params.get('client_id')).toBe(approval.client_id)
+  mockIdentity(fetchImpl, retry.params, { sub: 'different-user' })
+  await callback(retry.params, approval)
+  expect(await retry.result).toEqual({ status: 'invalid' })
+  expect(storage.save).toHaveBeenCalledTimes(1)
+  expect(await restarted.account()).toEqual({ status: 'expired' })
 })
 
 test('a failed browser launch and a timeout both release the pending attempt', async () => {

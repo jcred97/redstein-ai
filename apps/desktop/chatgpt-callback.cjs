@@ -5,7 +5,8 @@ function showCallback(response, status, httpStatus = 200) {
   const title = success ? 'Signed in to Redstein' :
     status === 'denied' || status === 'cancelled' ? 'Sign-in cancelled' :
     status === 'timeout' ? 'Sign-in timed out' : 'Sign-in unsuccessful'
-  const note = success ? 'Your ChatGPT identity is verified for this session.' :
+  const note = success ? 'Your ChatGPT connection is saved securely on this PC.' :
+    status === 'storage-error' ? 'Redstein could not save your connection. Return to Settings to try again.' :
     'Return to AI providers in Redstein to try again.'
   const nonce = randomBytes(18).toString('base64')
   response.writeHead(httpStatus, {

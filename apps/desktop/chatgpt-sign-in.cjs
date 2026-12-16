@@ -3,7 +3,7 @@ const { mkdir, readFile, writeFile } = require('node:fs/promises')
 const { createServer } = require('node:http')
 const { join } = require('node:path')
 const { showCallback } = require('./chatgpt-callback.cjs')
-const { verifyAccount } = require('./chatgpt-identity.cjs')
+const { verifyAccount, validSession } = require('./chatgpt-identity.cjs')
 
 async function installationId(directory) {
   const file = join(directory, 'chatgpt-host-id')
@@ -44,23 +44,45 @@ function authorizationUrl(attempt, hostId, redirectUri) {
   return url.href
 }
 
-function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000, fetchImpl = fetch }) {
+function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300000, fetchImpl = fetch }) {
   let active
   let hostId
   let registration
   let session
+  let storageError = false
+  const ready = restore()
 
-  function account() {
-    return session ? { ...session.account } : null
+  async function restore() {
+    try {
+      const saved = await storage.load()
+      if (saved === null) return
+      const id = await readFile(join(directory, 'chatgpt-host-id'), 'utf8')
+      if (!validSession(saved, id)) throw new Error('Invalid saved connection')
+      session = saved
+      registration = saved.clientId
+    } catch {
+      storageError = true
+    }
+  }
+
+  function displayAccount() {
+    return { name: session.name, email: session.email, planAccess: session.scopes.includes('chatgpt.tokens.use.direct') }
+  }
+
+  async function account() {
+    await ready
+    if (storageError) return { status: 'storage-error' }
+    if (!session) return null
+    if (session.expiresAt <= Date.now()) return { status: 'expired' }
+    return displayAccount()
   }
 
   function start() {
-    if (session) return Promise.resolve({ status: 'signed-in', account: account() })
     if (active) return Promise.resolve({ status: 'busy' })
     return new Promise(resolve => {
       const attempt = {
         state: randomValue(), nonce: randomValue(), verifier: randomValue(),
-        clientId: registration, controller: new AbortController(), finish,
+        controller: new AbortController(), finish,
       }
       active = attempt
       const server = createServer(handleCallback)
@@ -73,7 +95,7 @@ function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000, fetc
         attempt.controller.abort()
         server.close()
         if (attempt.response) showCallback(attempt.response, status)
-        resolve(session ? { status, account: account() } : { status })
+        resolve(status === 'signed-in' ? { status, account: displayAccount() } : { status })
       }
 
       async function handleCallback(request, response) {
@@ -105,23 +127,46 @@ function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000, fetc
         }
         registration = clientId
         attempt.clientId = clientId
+        let identity
         try {
-          const identity = await verifyAccount(attempt, code, fetchImpl)
-          if (active !== attempt) return
-          if (identity) session = identity
-          finish(identity ? 'signed-in' : 'invalid')
+          identity = await verifyAccount(attempt, code, fetchImpl)
         } catch {
           finish('error')
+          return
         }
+        if (active !== attempt) return
+        if (!validSession(identity, attempt.hostId) || identity.expiresAt <= Date.now() ||
+            (session && session.subject !== identity.subject)) {
+          finish('invalid')
+          return
+        }
+        try {
+          await storage.save(identity, attempt.controller.signal)
+        } catch {
+          finish('storage-error')
+          return
+        }
+        if (active !== attempt) return
+        session = identity
+        storageError = false
+        finish('signed-in')
       }
 
       server.on('error', () => finish('error'))
-      hostId ??= installationId(directory).catch(error => {
-        hostId = undefined
-        throw error
-      })
-      hostId.then(id => {
+      async function launch() {
+        await ready
         if (active !== attempt) return
+        if (session && session.expiresAt > Date.now()) return finish('signed-in')
+        if (!await storage.available()) return finish('unavailable')
+        if (active !== attempt) return
+        attempt.clientId = registration
+        hostId ??= installationId(directory).catch(error => {
+          hostId = undefined
+          throw error
+        })
+        const id = await hostId
+        if (active !== attempt) return
+        attempt.hostId = id
         server.listen(0, '127.0.0.1', async () => {
           if (active !== attempt) return
           try {
@@ -131,7 +176,8 @@ function createChatGPTSignIn({ directory, openExternal, timeoutMs = 300000, fetc
             finish('error')
           }
         })
-      }).catch(() => finish('error'))
+      }
+      launch().catch(() => finish('error'))
     })
   }
 

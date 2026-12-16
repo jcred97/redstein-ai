@@ -4,6 +4,16 @@ function displayText(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : null
 }
 
+function validSession(record, hostId) {
+  return record?.version === 1 && record.issuer === issuer && record.hostId === hostId &&
+    record.clientId !== 'dynamic_agent_client' &&
+    [record.clientId, record.subject, record.idToken, record.accessToken].every(displayText) &&
+    (record.refreshToken === null || !!displayText(record.refreshToken)) &&
+    [record.email, record.name].every(value => value === null || typeof value === 'string') &&
+    Array.isArray(record.scopes) && record.scopes.every(scope => typeof scope === 'string') &&
+    Number.isSafeInteger(record.expiresAt) && record.expiresAt > 0
+}
+
 async function verifyAccount(attempt, code, fetchImpl) {
   const { signal } = attempt.controller
   const response = await fetchImpl(issuer + '/api/accounts/oauth/token', {
@@ -24,6 +34,8 @@ async function verifyAccount(attempt, code, fetchImpl) {
   if (!response.ok) throw new Error('Token request failed')
   const tokens = await response.json()
   if (typeof tokens?.id_token !== 'string' || !tokens.id_token) return null
+  if (!Number.isSafeInteger(tokens.expires_in) || tokens.expires_in <= 0) return null
+  const expiresAt = Date.now() + tokens.expires_in * 1000
 
   signal.throwIfAborted()
   const keys = await fetchImpl(issuer + '/.well-known/jwks.json', { redirect: 'error', signal })
@@ -42,17 +54,22 @@ async function verifyAccount(attempt, code, fetchImpl) {
     if (payload.azp !== undefined && payload.azp !== attempt.clientId) return null
     if (Array.isArray(payload.aud) && payload.aud.length > 1 && !payload.azp) return null
     return {
+      version: 1,
+      issuer,
+      hostId: attempt.hostId,
       subject: payload.sub,
       clientId: attempt.clientId,
-      account: {
-        name: displayText(payload.name),
-        email: displayText(payload.email),
-        planAccess: typeof tokens.scope === 'string' && tokens.scope.split(' ').includes('chatgpt.tokens.use.direct'),
-      },
+      name: displayText(payload.name),
+      email: displayText(payload.email),
+      scopes: typeof tokens.scope === 'string' ? tokens.scope.split(' ').filter(Boolean) : [],
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token ?? null,
+      idToken: tokens.id_token,
+      expiresAt,
     }
   } catch {
     return null
   }
 }
 
-module.exports = { verifyAccount }
+module.exports = { verifyAccount, validSession }
