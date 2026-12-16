@@ -6,16 +6,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 Reproduced on 2026-12-16 with synthetic data. These were one-time checks. Desktop checks ran in jsdom. The chat tests used a mock Electron bridge and in-memory storage, so native window behavior and persistence to disk remain unverified.
 
-### BUG-007
-
-**Medium · New chat cycles between unsent drafts.** [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) looks for an existing draft both when switching projects and when starting a chat.
-
-**Reproduce** · In one project, type `A` and attach a sample file. Choose **New chat**, type `B`, then choose **New chat** twice. Check whether the first click restores A and its file and the second restores B.
-
-**Observed** · In the Travel project, the first **New chat** after A opened a blank composer. After typing B, the next click restored A with `sample.txt`. The following click restored B without a file. No message was sent.
-
-**Expected** · Each explicit **New chat** opens a blank composer without attachments. Both drafts remain accessible in the sidebar. Switching projects still restores the appropriate draft.
-
 ### BUG-008
 
 **Medium · A large question or recent exchange can exceed the chat context budget.** [History preparation](../../services/api/app/ai/chat_context.py) preserves the newest exchange even when it exceeds the [64,000-character budget](../engineering/backend.md) with the new question.
@@ -93,6 +83,14 @@ We repeated both delays with disposable databases and automated dialog choices. 
 [Fix e4caf39](https://github.com/jcred97/redstein-ai/commit/e4caf3911d4609cafe53a9e5e799c66e76d842fd) makes the [chat session](../../apps/desktop/src/hooks/useChatSession.ts) warn on close whenever visible streaming text is unsaved. A partial save clears the warning only if it covers all visible text in the same active stream. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover the first partial save, delayed and failed saves, retry, reopening the chat and closing while Stop is pending.
 
 Verified on 2026-12-16 in the built Electron app with a simulated stream and in-memory saves. Closing with `Part two` visible and only `Part` saved triggered the [close warning](../../apps/desktop/main.cjs). Automatically choosing **Stay in Redstein** kept the window open. After the final save of `Part two`, the window closed without another warning.
+
+### BUG-007
+
+**New chat cycled between unsent drafts.** In Travel, we typed `A` and attached `sample.txt`, chose **New chat**, typed `B` and chose **New chat** again. The second click restored `A` with its attachment. Another click restored `B`.
+
+[Fix 77ed438](https://github.com/jcred97/redstein-ai/commit/77ed43823e767e4691515db00106522e57d5e499) makes [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) open a blank composer in the selected project for every **New chat** click. Existing drafts stay in the sidebar. Switching projects and deleting the active conversation still resume an available project draft.
+
+Verified on 2026-12-16 in the desktop React test harness. The [project regression test](../../apps/desktop/tests/projects.test.tsx) failed before the fix and passed afterward. With drafts named `Flights` and `Hotels`, the third composer opened empty. Both drafts reopened from the sidebar with `sample.txt` only on `Flights`. No message was sent or saved. The [composer selector test](../../apps/desktop/tests/composer-selectors.test.tsx) also verifies that an existing draft remains accessible after sending another message in its project.
 
 ## Maintaining this register
 
