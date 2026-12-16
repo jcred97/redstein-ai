@@ -13,9 +13,9 @@ Follow the [local setup guide](../setup.md#run-locally) to start FastAPI and Nex
 
 ## How chat context works
 
-The [chat panel](../../apps/web/src/components/chat-panel.tsx) sends the new question and up to ten previous messages from the current page. The [chat endpoint](../../services/api/app/api/chat.py) also includes up to ten of the newest saved memories in each Ollama request. The Memory panel lists all saved facts.
+The [chat panel](../../apps/web/src/components/chat-panel.tsx) sends only the new question. For each Ollama request, the [chat endpoint](../../services/api/app/api/chat.py) loads up to ten recent messages from the web conversation in SQLite and up to ten of the newest saved memories. Desktop chats stay separate.
 
-Reloading restores the memories and starts the chat display with a greeting. SQLite retains the web conversation separately from desktop chats. The API falls back to the ten most recent stored messages only when a request supplies no usable history. The browser includes the greeting, so the first question after a refresh normally starts without earlier turns.
+After a refresh, the page shows the greeting and reloads the Memory panel. You can ask a follow-up about a recent exchange even though earlier messages no longer appear on screen. The greeting and connection errors stay on the page and never enter the conversation sent to Ollama.
 
 ## Configure the API address
 

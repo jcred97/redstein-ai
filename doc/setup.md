@@ -131,10 +131,11 @@ Check a running API. Expect `ok` to be true and `service` to be `redstein-api`.
 Invoke-RestMethod http://127.0.0.1:8000/api/health
 ```
 
-Check the web app. Next.js may need network access to fetch fonts during the build.
+Run the web request tests with Node.js 24, then check the web app. Next.js may need network access to fetch fonts during the build.
 
 ```powershell
 Set-Location apps\web
+npm.cmd test
 npm.cmd run lint
 npm.cmd run build
 ```

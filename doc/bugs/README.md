@@ -4,17 +4,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-Reproduced on 2026-12-16 with synthetic data. These were one-time checks. Desktop checks ran in jsdom. The chat tests used a mock Electron bridge and in-memory storage, so native window behavior and persistence to disk remain unverified.
-
-### BUG-009
-
-**Medium · Browser chat omits saved context after refresh.** The [browser](../../apps/web/src/components/chat-panel.tsx) sends its greeting as history, so [FastAPI](../../services/api/app/api/chat.py) skips loading the saved exchange. Browser work remains [paused](../plan.md#development-focus).
-
-**Reproduce** · Send `Our code is mango`, wait for a reply, refresh and ask `What is our code?`. Inspect the mock Ollama request for the greeting and the original exchange. Repeat with one more follow-up.
-
-**Observed** · We simulated a refresh by remounting ChatPanel in jsdom and replayed its three request bodies through the chat handler with in-memory SQLite. Both follow-ups sent the greeting to the mocked Ollama endpoint and omitted the mango exchange. SQLite retained all six messages. A control request with empty history retrieved the original exchange exactly once.
-
-**Expected** · Each request includes the original exchange once. The greeting and any connection errors stay out of the conversation sent to Ollama.
+Reproduced on 2026-12-16 in jsdom with synthetic data.
 
 ### BUG-010
 
@@ -89,6 +79,14 @@ Verified on 2026-12-16 in the desktop React test harness. The [project regressio
 [Fix 6e032cb](https://github.com/jcred97/redstein-ai/commit/6e032cb99f4fd4b9d873e33b7d0159158ebaee93) makes the [ask route](../../services/api/app/api/ask.py) [check the budget](../../services/api/app/ai/chat_context.py) before opening a stream or contacting the provider. The newest exchange stays intact. Both new and cached summaries must fit the remaining space. If the required text cannot fit, the API returns HTTP 400 with guidance to shorten the message or start a new chat. The [desktop chat routes](../../services/api/app/api/desktop_chats.py) also reject questions over 63,984 characters before saving a new draft or creating a branch.
 
 Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/test_chat_context.py), in-memory SQLite and a mock provider. Both complete and streamed replies accepted exactly 64,000 characters with and without history. The oversized cases produced no provider calls and left stored transcripts unchanged. A shorter retry succeeded after an oversized draft was rejected.
+
+### BUG-009
+
+**Browser chat lost context after refresh.** After sending `Our code is mango` and refreshing, we asked `What is our code?` and then `Repeat it`. Both requests included the page greeting as history. FastAPI skipped the saved exchange even though it was still in SQLite.
+
+[Fix 3f283b4](https://github.com/jcred97/redstein-ai/commit/3f283b415b35a6b6b7acf20205ef67469a8fc892) makes the [chat panel](../../apps/web/src/components/chat-panel.tsx) [send only the new question](../../apps/web/src/lib/api.ts) on every turn. FastAPI loads up to ten recent messages from the saved web conversation. The [web regression test](../../apps/web/tests/chat.test.mjs) caught the original request format. The [API regression test](../../services/api/tests/test_web_chat.py) checks message order and the ten-message limit across seven turns.
+
+Verified on 2026-12-16 by remounting the panel in jsdom and replaying its requests through FastAPI with in-memory SQLite and a mocked Ollama endpoint. Both follow-ups included the original exchange exactly once. The greeting and a simulated connection error stayed out of the model input.
 
 ## Maintaining this register
 
