@@ -2,7 +2,7 @@ import json
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
 from itertools import chain
 
-from app.ai.openai_client import OPENAI_MODEL
+from app.ai.openai_client import reasoning_efforts
 
 
 CHAT_CONTEXT_CHARACTERS = 64_000
@@ -43,7 +43,7 @@ def summary_batches(messages: list[Message]) -> Iterator[list[Message]]:
 
 async def prepare_history(
     messages: list[Message], question: str, summarize: Callable[[dict], Awaitable[str]],
-    *, cached_summary: Callable[[dict], str | None] | None = None,
+    *, model: str, cached_summary: Callable[[dict], str | None] | None = None,
 ) -> AsyncIterator[str | list[Message]]:
     available = CHAT_CONTEXT_CHARACTERS - len(question) - MESSAGE_OVERHEAD
     sizes = [len(message["content"]) + MESSAGE_OVERHEAD for message in messages]
@@ -76,10 +76,10 @@ async def prepare_history(
 
     summary = ""
     compacting = False
+    efforts = reasoning_efforts(model)
     for batch in chain.from_iterable(summary_batches(block) for block in blocks):
         payload = {
-            "model": OPENAI_MODEL,
-            "reasoning": {"effort": "none"},
+            "model": model,
             "store": False,
             "instructions": (
                 "Update a concise factual summary of this conversation using the previous summary "
@@ -92,6 +92,8 @@ async def prepare_history(
             "input": json.dumps({"previous_summary": summary, "messages": batch}, ensure_ascii=False),
             "max_output_tokens": min(1024, summary_limit),
         }
+        if efforts:
+            payload["reasoning"] = {"effort": efforts[0]}
         saved = cached_summary(payload) if cached_summary else None
         if saved is None:
             if not compacting:

@@ -42,7 +42,9 @@ class HistoryBudgetTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(chat_context, "CHAT_CONTEXT_CHARACTERS", 4000), \
              patch.object(chat_context, "SUMMARY_RESERVE_CHARACTERS", 500), \
              patch.object(chat_context, "SUMMARY_CHUNK_CHARACTERS", 1800):
-            updates = [item async for item in chat_context.prepare_history(history, "What should I pick?", summary)]
+            updates = [item async for item in chat_context.prepare_history(
+                history, "What should I pick?", summary, model=openai_client.OPENAI_MODEL,
+            )]
             result = updates[-1]
 
         self.assertIn("The user only plays support.", result[0]["content"])
@@ -62,7 +64,8 @@ class HistoryBudgetTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_empty_history_starts_fresh_without_summarizing(self):
         summarize = AsyncMock()
-        self.assertEqual([item async for item in chat_context.prepare_history([], "Hello", summarize)], [[]])
+        updates = chat_context.prepare_history([], "Hello", summarize, model=openai_client.OPENAI_MODEL)
+        self.assertEqual([item async for item in updates], [[]])
         summarize.assert_not_awaited()
 
 
@@ -381,7 +384,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         turn = self.save(chat, "Question")
         body = ask.AskRequest(chat_id=chat, turn_id=turn, question="Question")
         history = ask.active_history(body, body.question)
-        updates = chat_service.chat_context_updates(chat, history, body.question, None, "test-key")
+        updates = chat_service.chat_context_updates(chat, history, body.question, None, "test-key", model=body.model)
         self.assertEqual(await anext(updates), "compacting")
         await self.client.delete(f"/api/desktop/chats/{chat}")
         with patch.object(openai_client, "request_text", return_value="Late summary"):
@@ -414,12 +417,21 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         for index in range(12):
             self.save(chat, f"Exchange {index}", "Long reply " * 650)
         turn = self.save(chat, "Follow-up")
-        body = {"question": "Follow-up", "chat_id": str(chat), "turn_id": str(turn)}
+        body = {
+            "question": "Follow-up", "chat_id": str(chat), "turn_id": str(turn),
+            "model": "gpt-6.2-sol", "reasoning_effort": "high",
+        }
         transcript = desktop_chats.open_chat(chat)
         first = await self.client.post("/api/ask", json=body)
         self.assertEqual(first.json(), {"reply": "Verified"})
         self.assertGreater(self.provider.await_count, 1)
+        for call in self.provider.await_args_list[:-1]:
+            payload = json.loads(call.args[0].content)
+            self.assertEqual(payload["model"], "gpt-6.2-sol")
+            self.assertEqual(payload["reasoning"], {"effort": "low"})
         original_payload = json.loads(self.provider.await_args.args[0].content)
+        self.assertEqual(original_payload["model"], "gpt-6.2-sol")
+        self.assertEqual(original_payload["reasoning"], {"effort": "high"})
         self.provider.reset_mock()
         second = await self.client.post("/api/ask", json=body)
         self.assertEqual(second.json(), {"reply": "Verified"})
@@ -436,6 +448,42 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         ])
         self.provider.assert_awaited_once()
         self.assertEqual(json.loads(self.provider.await_args.args[0].content), {**original_payload, "stream": True})
+
+    async def test_switching_models_rebuilds_summaries_with_supported_reasoning(self):
+        chat = uuid4()
+        self.save(chat, "Old", "A" * 65000)
+        self.save(chat, "Recent", "Reply")
+        turn = self.save(chat, "Follow-up")
+        body = {"question": "Follow-up", "chat_id": str(chat), "turn_id": str(turn)}
+        for model in ("gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-mini"):
+            with self.subTest(model=model):
+                self.provider.reset_mock()
+                result = await self.client.post("/api/ask", json={**body, "model": model})
+                self.assertEqual(result.json(), {"reply": "Verified"})
+                self.assertGreater(self.provider.await_count, 1)
+                for call in self.provider.await_args_list[:-1]:
+                    payload = json.loads(call.args[0].content)
+                    self.assertEqual(payload["model"], model)
+                    if model == "gpt-6-mini":
+                        self.assertNotIn("reasoning", payload)
+                    else:
+                        self.assertEqual(payload["reasoning"], {"effort": "low"})
+
+    async def test_failed_summary_stops_stream_without_caching_or_switching_models(self):
+        chat = uuid4()
+        self.save(chat, "Old", "A" * 65000)
+        self.save(chat, "Recent", "Reply")
+        turn = self.save(chat, "Follow-up")
+        body = {"question": "Follow-up", "chat_id": str(chat), "turn_id": str(turn), "model": "gpt-6.2-sol"}
+        self.provider.return_value = httpx.Response(429)
+        result = await self.client.post("/api/ask", json=body, headers={"Accept": ask.STREAM_TYPE})
+        self.assertEqual([json.loads(line) for line in result.text.splitlines()], [
+            {"status": "compacting"},
+            {"error": "OpenAI reached a usage limit. Check your billing or try again later."},
+        ])
+        self.provider.assert_awaited_once()
+        self.assertEqual(json.loads(self.provider.await_args.args[0].content)["model"], body["model"])
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM desktop_chat_summaries").fetchone()[0], 0)
 
     async def test_stream_shows_compaction_while_summary_is_pending(self):
         chat = uuid4()
@@ -454,7 +502,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         request = Request({"type": "http", "headers": [(b"accept", ask.STREAM_TYPE.encode())]})
 
         async def stream(turn):
-            body = ask.AskRequest(question="Follow-up", chat_id=chat, turn_id=turn)
+            body = ask.AskRequest(question="Follow-up", chat_id=chat, turn_id=turn, model="gpt-6.2-sol")
             response = await ask.ask_redstein(body, request)
             return response.body_iterator
 
@@ -480,6 +528,8 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             release_summary.set()
         self.assertEqual([json.loads(row) async for row in events], [{"status": "thinking"}, *answer_events])
         self.assertGreater(summary.await_count, 0)
+        for call in summary.await_args_list:
+            self.assertEqual(call.args[2]["model"], "gpt-6.2-sol")
 
         summary.reset_mock()
         self.assertEqual([json.loads(row) async for row in await stream(follow_up)], answer_events)

@@ -1,16 +1,8 @@
 # Bugs and fixes
 
-Start with [BUG-003](#bug-003) to check whether long chats can stall when the summary model is unavailable. The [desktop plan](../plan.md) tracks feature work.
+Start with [BUG-004](#bug-004) to check whether Memory is reachable on narrow screens. The [desktop plan](../plan.md) tracks feature work.
 
 ## Needs reproduction
-
-These reports came from code review. Each check describes what would confirm a defect.
-
-### BUG-003
-
-**Long chats may stop working when Luna is unavailable.** [History summarization](../../services/api/app/ai/chat_context.py) requests Luna even when the user selects another model. The [chat service](../../services/api/app/services/chat_service.py) waits for that summary before requesting the reply.
-
-**Next check** — Simulate a provider that accepts the selected model and rejects Luna. Send a short chat, then repeat with enough older turns to trigger an uncached summary. Record whether the selected model receives the second request and what the user sees. Use [the existing context tests](../../services/api/tests/test_chat_context.py) as a starting point.
 
 ### BUG-004
 
@@ -31,6 +23,14 @@ These reports came from code review. Each check describes what would confirm a d
 **A failed browser memory save cleared both fields.** Returning HTTP 500 from `POST /api/memory` reproduced the loss of the title and content.
 
 [Fix 61701fc](https://github.com/jcred97/redstein-ai/commit/61701fc8a1ff06e3b043dae5c0a2192742287452) clears the fields only after validating the saved row. One-time simulations checked HTTP errors, network failure and malformed responses. To recheck, submit a sample draft against a mocked failure, confirm both fields survive, then retry successfully and verify the row appears once.
+
+### BUG-003
+
+**Long chats failed when Luna was unavailable.** A simulated provider accepted Sol and rejected Luna. Short chats worked, but a 12-turn chat with no cached summary failed before Sol received the question. Both reply formats reported a key or model error.
+
+The [chat service](../../services/api/app/services/chat_service.py) now passes the selected model to [history summarization](../../services/api/app/ai/chat_context.py). Summaries use the lowest supported reasoning effort when available. The answer keeps the user's setting. Switching models can require new summaries.
+
+Repeating the test with an empty cache for each reply format produced two Sol summaries and a Sol answer each time. A cached retry requested only the answer. The saved transcript stayed intact. [Regression tests](../../services/api/tests/test_chat_context.py) cover reasoning settings, model changes, cache reuse and provider errors.
 
 ### BUG-005
 
