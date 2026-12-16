@@ -1,17 +1,13 @@
 import type { Blockquote, FootnoteDefinition, Nodes, Table } from 'mdast'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
 import type { Exchange } from '../../hooks/useChatSession'
 import type { ChatSummary } from '../../screens/ChatHistory'
 import { formatChatTime } from './chatTime'
+import { markdown, markdownTranscript } from './exportMarkdown'
 import type { ExportBlock, ExportDocument, ExportRun, ExportText } from './exportTypes'
 
 export type ExportFormat = 'docx' | 'pdf' | 'md'
 type Target = { chat: ChatSummary } | { reply: Exchange }
 type Message = { author: string; time?: string; body: string }
-
-const markdown = unified().use(remarkParse).use(remarkGfm, { singleTilde: false })
 
 function inlineText(node: Nodes, noteNumber: (id: string) => number, prefix = ''): ExportText {
   const runs: ExportRun[] = []
@@ -153,7 +149,8 @@ async function generate(title: string, messages: Message[], format: ExportFormat
     const sections = messages.map(({ author, time, body }) =>
       '## ' + author + (time ? ' · ' + time : '') + '\n\n' + body
     )
-    return new Blob(['# ' + title + '\n\n' + sections.join('\n\n') + '\n'], { type: 'text/markdown;charset=utf-8' })
+    const text = markdownTranscript(['# ' + title, ...sections])
+    return new Blob([text + '\n'], { type: 'text/markdown;charset=utf-8' })
   }
   const document: ExportDocument = {
     title,
