@@ -2,6 +2,50 @@
 
 The [desktop plan](../plan.md) tracks active development. The legacy browser app is paused.
 
+## Open
+
+Reproduced on 2026-12-16 with synthetic data. These were one-time checks. Desktop checks ran in jsdom. The chat tests used a mock Electron bridge and in-memory storage, so native window behavior and persistence to disk remain unverified.
+
+### BUG-007
+
+**Medium · New chat cycles between unsent drafts.** [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) looks for an existing draft both when switching projects and when starting a chat.
+
+**Reproduce** · In one project, type `A` and attach a sample file. Choose **New chat**, type `B`, then choose **New chat** twice. Check whether the first click restores A and its file and the second restores B.
+
+**Observed** · In the Travel project, the first **New chat** after A opened a blank composer. After typing B, the next click restored A with `sample.txt`. The following click restored B without a file. No message was sent.
+
+**Expected** · Each explicit **New chat** opens a blank composer without attachments. Both drafts remain accessible in the sidebar. Switching projects still restores the appropriate draft.
+
+### BUG-008
+
+**Medium · A large question or recent exchange can exceed the chat context budget.** [History preparation](../../services/api/app/ai/chat_context.py) preserves the newest exchange even when it exceeds the [64,000-character budget](../engineering/backend.md) with the new question.
+
+**Reproduce** · Use a mock provider for both streamed and complete replies. Supply a one-character question, a 50,000-character reply and a 20,000-character follow-up. Check whether the request includes all 70,049 characters counting 16 per message for overhead. Also try first questions of 63,984 and 63,985 characters.
+
+**Observed** · With the [API test harness](../../services/api/tests/test_chat_context.py) and in-memory SQLite, both reply modes forwarded contexts of 64,000, 64,001 and 70,049 characters. All six `POST /api/ask` calls returned HTTP 200 and reached the mock provider once each. Neither oversized case triggered summarization or rejection. Stored transcripts stayed unchanged.
+
+**Expected** · The 63,984-character question fits exactly. Keep requests within budget or return a clear error before sending an oversized request. Preserve the saved transcript.
+
+### BUG-009
+
+**Medium · Browser chat omits saved context after refresh.** The [browser](../../apps/web/src/components/chat-panel.tsx) sends its greeting as history, so [FastAPI](../../services/api/app/api/chat.py) skips loading the saved exchange. Browser work remains [paused](../plan.md#development-focus).
+
+**Reproduce** · Send `Our code is mango`, wait for a reply, refresh and ask `What is our code?`. Inspect the mock Ollama request for the greeting and the original exchange. Repeat with one more follow-up.
+
+**Observed** · We simulated a refresh by remounting ChatPanel in jsdom and replayed its three request bodies through the chat handler with in-memory SQLite. Both follow-ups sent the greeting to the mocked Ollama endpoint and omitted the mango exchange. SQLite retained all six messages. A control request with empty history retrieved the original exchange exactly once.
+
+**Expected** · Each request includes the original exchange once. The greeting and any connection errors stay out of the conversation sent to Ollama.
+
+### BUG-010
+
+**Low · SPayLater creates unpaid ₱0.00 bills.** The [expense editor](../../apps/desktop/src/finance/ExpenseEditor.tsx) accepts a purchase with fewer centavos than installments. The [billing calculation](../../apps/desktop/src/finance/sampleBilling.ts) includes every installment.
+
+**Reproduce** · In a group with no other bills, add a ₱0.01 SPayLater purchase over 12 months due on the 5th. Check Billing for one ₱0.01 installment and eleven unpaid ₱0.00 bills.
+
+**Observed** · With the test date set to December 14, 2026, we created a Flights category in Travel and enabled Shopee SPayLater. The Finance screen showed twelve unpaid bills for 2027. January showed ₱0.01 and February through December each showed ₱0.00. In separate runs, ₱0.12 split into twelve ₱0.01 bills and ₱0.13 split into one ₱0.02 bill followed by eleven ₱0.01 bills.
+
+**Expected** · No zero-value bills appear. Over 12 months, ₱0.12 should produce twelve ₱0.01 installments and ₱0.13 should still total exactly ₱0.13.
+
 ## Deferred
 
 ### BUG-004
@@ -41,6 +85,14 @@ Repeating the test with an empty cache for each reply format produced two Sol su
 The [chat session](../../apps/desktop/src/hooks/useChatSession.ts) now guards closing before it waits for the partial save. The [desktop warning](../../apps/desktop/main.cjs) defaults to **Stay in Redstein**. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover pending saves, failure and retry, and closing during animation after a successful save.
 
 We repeated both delays with disposable databases and automated dialog choices. **Stay in Redstein** kept the window open. Closing again after the save preserved `Part two` in both databases. Closing after a normal save showed no warning. **Discard and close** during the delayed final request left only `Part`, as expected.
+
+### BUG-006
+
+**Closing during streaming could lose visible reply text.** In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), we saved `Part`, streamed ` two` and tried to close before the next partial save. The app allowed the close without warning. Reopening the chat restored only `Part`. [BUG-005](#bug-005) covers completed replies.
+
+[Fix e4caf39](https://github.com/jcred97/redstein-ai/commit/e4caf3911d4609cafe53a9e5e799c66e76d842fd) makes the [chat session](../../apps/desktop/src/hooks/useChatSession.ts) warn on close whenever visible streaming text is unsaved. A partial save clears the warning only if it covers all visible text in the same active stream. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover the first partial save, delayed and failed saves, retry, reopening the chat and closing while Stop is pending.
+
+Verified on 2026-12-16 in the built Electron app with a simulated stream and in-memory saves. Closing with `Part two` visible and only `Part` saved triggered the [close warning](../../apps/desktop/main.cjs). Automatically choosing **Stay in Redstein** kept the window open. After the final save of `Part two`, the window closed without another warning.
 
 ## Maintaining this register
 
