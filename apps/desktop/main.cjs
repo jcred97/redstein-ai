@@ -1,6 +1,7 @@
 const path = require('node:path')
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } = require('electron')
 const { createLocalApi } = require('./local-api.cjs')
+const { createChatGPTSignIn } = require('./chatgpt-sign-in.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
@@ -47,7 +48,11 @@ function openDesktop() {
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   registerChatHandlers({ ipcMain, window, shell, apiRequest })
-  registerProviderHandlers({ ipcMain, window, apiRequest })
+  const chatGPTSignIn = createChatGPTSignIn({
+    directory: app.getPath('userData'),
+    openExternal: url => shell.openExternal(url)
+  })
+  registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
 
   window.once('ready-to-show', () => window.show())
   const devPort = process.argv.find(arg => /^--desktop-dev-port=\d+$/.test(arg))

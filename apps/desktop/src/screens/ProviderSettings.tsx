@@ -9,6 +9,10 @@ type Operation = 'save' | 'disconnect'
 
 declare global {
   interface Window {
+    chatGPTSignIn: {
+      start(): Promise<{ status: keyof typeof signInMessages }>
+      cancel(): Promise<void>
+    }
     openAISettings: {
       status(): Promise<ProviderResult>
       testAndSave(key: string): Promise<ProviderResult>
@@ -72,62 +76,69 @@ export function ProviderSettings({ motion, onMotionChange, animationsEnabled }: 
   )
 }
 
-const chatGPTPreviews = [
-  {
-    id: 'disconnected', label: 'Disconnected', action: 'Sign in with ChatGPT',
-    message: 'Use your ChatGPT account with Ask Redstein.',
-  },
-  {
-    id: 'connecting', label: 'Connecting', action: 'Cancel',
-    message: 'Waiting for you to finish signing in through your browser.',
-  },
-  {
-    id: 'signed-in', label: 'Signed in', action: 'Allow plan access',
-    message: 'Plan permission required. Allow Redstein to use your ChatGPT plan to start chatting.',
-  },
-  {
-    id: 'ready', label: 'Ready', action: 'Disconnect',
-    message: 'Redstein has permission to use your ChatGPT plan.',
-  },
-  {
-    id: 'error', label: 'Error', action: 'Try again',
-    message: 'Sign-in timed out. Try signing in again.',
-  },
-]
+const signInMessages = {
+  cancelled: 'Sign-in cancelled. You can close the browser tab.',
+  returned: 'The browser returned to Redstein. No account was connected.',
+  denied: 'Access was declined. You can try again.',
+  timeout: 'Sign-in timed out. Close the old browser tab and try again.',
+  error: 'Could not start ChatGPT sign-in. Try again.',
+  busy: 'Another sign-in is in progress. Wait for it to finish and try again.',
+}
 
 function ChatGPTConnectionCard() {
-  const [preview, setPreview] = useState(chatGPTPreviews[0])
-  const showAccount = preview.id === 'signed-in' || preview.id === 'ready'
+  const [pending, setPending] = useState<'start' | 'cancel' | null>(null)
+  const [message, setMessage] = useState('')
+  const attempt = useRef<symbol | null>(null)
+
+  useEffect(() => () => {
+    if (attempt.current) {
+      attempt.current = null
+      void window.chatGPTSignIn.cancel().catch(() => {})
+    }
+  }, [])
+
+  async function signIn(action: 'start' | 'cancel') {
+    if (action === 'start' && attempt.current) return
+    if (action === 'cancel' && !attempt.current) return
+    const id = Symbol()
+    attempt.current = id
+    setPending(action)
+    setMessage('')
+    try {
+      if (action === 'cancel') {
+        await window.chatGPTSignIn.cancel()
+        if (attempt.current === id) setMessage(signInMessages.cancelled)
+      } else {
+        const { status } = await window.chatGPTSignIn.start()
+        if (attempt.current === id) setMessage(signInMessages[status])
+      }
+    } catch {
+      if (attempt.current === id) setMessage(action === 'cancel'
+        ? 'Could not confirm cancellation. Close the browser tab.'
+        : signInMessages.error)
+    } finally {
+      if (attempt.current === id) {
+        attempt.current = null
+        setPending(null)
+      }
+    }
+  }
 
   return (
     <section className="provider-card" aria-labelledby="chatgpt-title">
       <div className="provider-card-header">
-        <div className="chatgpt-title">
-          <h2 id="chatgpt-title">ChatGPT</h2>
-          <span>Sample data</span>
-        </div>
-        <span className="provider-status" role="status" data-state={preview.id}>{preview.label}</span>
+        <h2 id="chatgpt-title">ChatGPT</h2>
+        <span className="provider-status" role="status" data-state={pending ? 'connecting' : 'disconnected'}>
+          {pending === 'cancel' ? 'Cancelling' : pending ? 'Connecting' : 'Disconnected'}
+        </span>
       </div>
-      {showAccount && (
-        <dl className="provider-summary">
-          <div><dt>Account</dt><dd>alex@example.com</dd></div>
-        </dl>
-      )}
-      <p>{preview.message}</p>
+      <p id="chatgpt-hint">This step only opens ChatGPT sign-in in your browser. Cancel before approving access. Redstein won’t connect an account yet.</p>
       <div className="provider-actions">
-        <button type="button" disabled aria-describedby="chatgpt-hint">{preview.action}</button>
+        <button type="button" className="provider-save" disabled={!!pending} onClick={() => signIn('start')}
+          aria-describedby="chatgpt-hint">Continue with ChatGPT</button>
+        {pending === 'start' && <button type="button" onClick={() => signIn('cancel')}>Cancel</button>}
       </div>
-      <div className="chatgpt-preview">
-        <label>Preview state
-          <select value={preview.id} aria-describedby="chatgpt-hint"
-            onChange={event => setPreview(chatGPTPreviews[event.target.selectedIndex])}>
-            {chatGPTPreviews.map(state => (
-              <option key={state.id} value={state.id}>{state.label}</option>
-            ))}
-          </select>
-        </label>
-        <small id="chatgpt-hint">Preview only. No account is connected or changed here.</small>
-      </div>
+      {message && <p aria-live="polite">{message}</p>}
     </section>
   )
 }

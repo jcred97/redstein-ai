@@ -27,15 +27,51 @@ function setupBridge(apiRequest = vi.fn()) {
   const window = { webContents, isDestroyed: () => false }
   const shell = { openExternal: vi.fn() }
   registerChatHandlers({ ipcMain, window, shell, apiRequest })
-  registerProviderHandlers({ ipcMain, window, apiRequest })
+  const chatGPTSignIn = { start: vi.fn(), cancel: vi.fn() }
+  registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
 
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, event, webContents, apiRequest, shell }
+  return { bridge, event, webContents, apiRequest, shell, chatGPTSignIn }
 }
+
+test('only the main frame can start or cancel ChatGPT sign-in', async () => {
+  const { bridge, chatGPTSignIn, event, apiRequest } = setupBridge()
+  chatGPTSignIn.start.mockResolvedValueOnce({ status: 'returned' })
+  expect(await bridge.chatGPTSignIn.start('ignored')).toEqual({ status: 'returned' })
+  expect(chatGPTSignIn.start).toHaveBeenCalledWith()
+  await bridge.chatGPTSignIn.cancel()
+  event.senderFrame = {}
+  expect(await bridge.chatGPTSignIn.start()).toEqual({ status: 'error' })
+  await bridge.chatGPTSignIn.cancel()
+  expect(chatGPTSignIn.start).toHaveBeenCalledTimes(1)
+  expect(chatGPTSignIn.cancel).toHaveBeenCalledTimes(1)
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('ChatGPT sign-in hides internal errors and allows retry', async () => {
+  const { bridge, chatGPTSignIn } = setupBridge()
+  chatGPTSignIn.start.mockRejectedValueOnce(new Error('private sign-in details'))
+    .mockResolvedValueOnce({ status: 'cancelled' })
+  expect(await bridge.chatGPTSignIn.start()).toEqual({ status: 'error' })
+  expect(await bridge.chatGPTSignIn.start()).toEqual({ status: 'cancelled' })
+})
+
+test('ChatGPT sign-in is cancelled when the main document or renderer goes away', () => {
+  const { webContents, chatGPTSignIn } = setupBridge()
+  webContents.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false })
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+  expect(chatGPTSignIn.cancel).not.toHaveBeenCalled()
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(chatGPTSignIn.cancel).toHaveBeenCalledTimes(1)
+  webContents.emit('render-process-gone')
+  expect(chatGPTSignIn.cancel).toHaveBeenCalledTimes(2)
+  webContents.emit('destroyed')
+  expect(chatGPTSignIn.cancel).toHaveBeenCalledTimes(3)
+})
 
 test('other frames cannot access chat history, sources, replies or provider settings', async () => {
   const { bridge, event, apiRequest, shell } = setupBridge()

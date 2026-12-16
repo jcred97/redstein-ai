@@ -10,7 +10,7 @@ function validReceiptImage(image) {
     /^[A-Za-z0-9+/]+={0,2}$/.test(payload)
 }
 
-function registerProviderHandlers({ ipcMain, window, apiRequest }) {
+function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }) {
   async function providerRequest(options) {
     const result = await apiRequest('providers/openai', options)
     return result.error ? result : { suffix: result.data.key_suffix }
@@ -26,11 +26,29 @@ function registerProviderHandlers({ ipcMain, window, apiRequest }) {
     activeScan = undefined
   }
 
+  function cancelWindowOperations() {
+    cancelScan()
+    chatGPTSignIn.cancel()
+  }
+
   window.webContents.on('did-start-navigation', details => {
-    if (details.isMainFrame && !details.isSameDocument) cancelScan()
+    if (details.isMainFrame && !details.isSameDocument) cancelWindowOperations()
   })
-  window.webContents.on('render-process-gone', cancelScan)
-  window.webContents.once('destroyed', cancelScan)
+  window.webContents.on('render-process-gone', cancelWindowOperations)
+  window.webContents.once('destroyed', cancelWindowOperations)
+
+  ipcMain.handle('chatgpt-sign-in-start', async event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { status: 'error' }
+    try {
+      return await chatGPTSignIn.start()
+    } catch {
+      return { status: 'error' }
+    }
+  })
+
+  ipcMain.handle('chatgpt-sign-in-cancel', event => {
+    if (event.senderFrame === window.webContents.mainFrame) chatGPTSignIn.cancel()
+  })
 
   async function changeProvider(options) {
     if (pendingChange) return { error: 'A provider change is already in progress.' }
