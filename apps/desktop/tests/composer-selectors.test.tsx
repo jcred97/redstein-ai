@@ -35,6 +35,64 @@ test('the workspace selector opens Finance and preserves the project draft on re
   expect(requests).toHaveLength(0)
 })
 
+async function restoreTravelDraft(otherDraft?: string) {
+  const desktop = await setupSelectors()
+  const { user } = desktop
+  await user.click(button('Travel'))
+  await user.type(composer(), 'Flights')
+  if (otherDraft) {
+    await user.click(button('New chat'))
+    await user.type(composer(), otherDraft)
+  }
+  await user.click(button('All projects'))
+  await user.click(button('Draft · Flights'))
+  expect(composer()).toHaveValue('Flights')
+  expect(project()).toHaveValue('trip')
+  return desktop
+}
+
+test('clearing a restored draft keeps its project through the first save in All projects', async () => {
+  const { user, api, requests } = await restoreTravelDraft()
+  await user.clear(composer())
+  expect(project()).toHaveValue('trip')
+  expect(button('Travel')).toHaveAttribute('aria-pressed', 'false')
+  await user.type(composer(), 'Hotels')
+  expect(project()).toHaveValue('trip')
+  expect(api.save).not.toHaveBeenCalled()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0].question).toBe('Hotels')
+  expect(api.save.mock.calls[0][6]).toBe('trip')
+})
+
+test.each([
+  ['Work', 'work'],
+  ['No project', ''],
+])('a cleared draft respects an explicit switch to %s', async (name, destination) => {
+  const { user, api, requests } = await restoreTravelDraft()
+  await user.clear(composer())
+  await user.selectOptions(project(), destination)
+  expect(project()).toHaveDisplayValue(name)
+  await user.type(composer(), 'Hotels{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(api.save.mock.calls[0][6]).toBe(destination || undefined)
+  expect(api.update).not.toHaveBeenCalled()
+})
+
+test('a cleared draft keeps its project across workspaces without hiding another project draft', async () => {
+  const { user, api } = await restoreTravelDraft('Hotels')
+  await user.clear(composer())
+  await user.click(button('My desk'))
+  await user.click(button('Ask Redstein'))
+  expect(project()).toHaveValue('trip')
+  expect(composer()).toHaveValue('')
+  await user.click(button('New chat'))
+  expect(project()).toHaveValue('')
+  await user.click(button('Travel'))
+  expect(composer()).toHaveValue('Hotels')
+  expect(api.save).not.toHaveBeenCalled()
+})
+
 test('choosing a project keeps the current text and files alongside the destination draft', async () => {
   const { user, api, requests, finish } = await setupSelectors()
   await user.click(button('Travel'))

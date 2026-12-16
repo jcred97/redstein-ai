@@ -363,18 +363,20 @@ export function ChatScreen({ active, onWorkspaceChange }: {
         onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
       {Array.from(sessionIds, id => {
         const assigned = assignedProject(id)
+        const isSaved = chatProjects.has(id)
         const project = projects.find(item => item.id === assigned)
         const panel = project && canvas.panels[project.id]
         return (
           <ChatSession key={id} chatId={id} active={active && id === current.id}
             project={project} selection={selection}
+            keepDraftProject={id === current.id && !isSaved && assigned !== projectId}
             insertRef={active && id === current.id ? canvas.insert : null}
             canvasOpen={!!panel?.visible}
             onCanvas={() => project && canvas.open(project.id)}
             onReplyCanvas={project && !panel?.dirty ? reply => canvas.open(project.id, reply) : undefined}
             onExportReply={reply => setExportTarget({ reply })}
             selectors={{
-              projects, projectId: assigned ?? null, moving: chatProjects.has(id),
+              projects, projectId: assigned ?? null, moving: isSaved,
               disabled: deleting || updating, onWorkspaceChange, onProjectChange: assignProject,
             }}
             start={id === current.id ? current.start : undefined} onBranch={branchChat}
@@ -382,7 +384,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
             archived={selected?.archived}
             actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)
               ? <ChatActions chat={selected} {...actions} /> : null}
-            saveTurn={turn => saveTurn(turn, chatProjects.has(id) ? undefined : project?.id)}
+            saveTurn={turn => saveTurn(turn, isSaved ? undefined : project?.id)}
             updateSession={updateSession} historyError={historyError} />
         )
       })}
@@ -412,6 +414,7 @@ type ChatSessionProps = {
   onExportReply: (reply: Exchange) => void
   selectors: ComposerSelectorsProps
   project?: Project
+  keepDraftProject: boolean
   start?: BranchStart
   onBranch: (turnId: string, question: string, model: string, effort?: string, files?: Attachment[]) => Promise<void>
   selection: ReturnType<typeof useChatModel>
@@ -426,7 +429,7 @@ type ChatSessionProps = {
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-function ChatSession({ chatId, project, selectors, active, initialExchanges, title: chatTitle, actions, archived,
+function ChatSession({ chatId, project, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
   historyError, saveTurn, updateSession, selection, start, onBranch, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
@@ -455,7 +458,7 @@ function ChatSession({ chatId, project, selectors, active, initialExchanges, tit
   const followLatest = useRef(true)
 
   const firstQuestion = exchanges[0]?.question
-  const keepDraft = Boolean(question || attachments.length || error || edit || branchError)
+  const keepDraft = Boolean(keepDraftProject || question || attachments.length || error || edit || branchError)
   const draftName = question.trim() || attachments[0]?.name
   const draftTitle = !active && !firstQuestion && draftName
     ? `Draft · ${draftName.slice(0, 60)}`
