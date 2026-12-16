@@ -1,6 +1,6 @@
 # Redstein desktop architecture
 
-Follow a desktop message from React through Electron to FastAPI, or jump to [projects, Canvas and downloads](#projects-canvas-and-downloads). The [backend guide](backend.md) covers the API and SQLite. The [desktop plan](../plan.md#build-order) tracks milestones and review checks.
+Use [feature ownership](#feature-ownership) to decide where code belongs and the [architecture cleanup](#architecture-cleanup) to plan a move. The [desktop plan](../plan.md#build-order) tracks product milestones. The [backend guide](backend.md) covers FastAPI and SQLite.
 
 ## Runtime boundaries
 
@@ -19,7 +19,7 @@ flowchart LR
 
 | Layer | Responsibility |
 |---|---|
-| React renderer | [App](../../apps/desktop/src/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Each chat has an independent [session](../../apps/desktop/src/hooks/useChatSession.ts) for draft text, streaming, retries, cancellation and partial saves. |
+| React renderer | [App](../../apps/desktop/src/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Finance and Settings mount only while selected. This lets [chat sessions](#how-a-message-travels) continue working in the background. |
 | Electron | The [preload bridge](../../apps/desktop/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/main.cjs) registers [chat and project handlers](../../apps/desktop/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/ipc/api-client.cjs). The [local launcher](../../apps/desktop/local-api.cjs) manages FastAPI startup and shutdown. |
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
 | AI providers | Desktop chat still requires an OpenAI API key. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
@@ -38,10 +38,10 @@ P1.1–P1.6 cover the connection through protected storage. The [desktop plan](.
 
 ## How a message travels
 
-1. The [composer](../../apps/desktop/src/components/chat/ChatComposer.tsx) holds a draft with selected files. Previewing an attachment stays local. Choosing project context copies the selected text or files into the draft for review.
+1. The [composer](../../apps/desktop/src/components/chat/ChatComposer.tsx) displays and edits the draft. [useChatSession](../../apps/desktop/src/hooks/useChatSession.ts) owns the draft text and conversation turns. The [ChatSession component](../../apps/desktop/src/screens/ChatScreen.tsx) tracks attachments, message edits and the draft's model and reasoning effort. Previewing an attachment stays local. Choosing project context copies the selected text or files into the draft for review.
 2. On send, the desktop saves the question, model and attachments locally. Electron passes the chat and turn IDs to [FastAPI](backend.md#what-happens-when-you-send-a-desktop-message) to request a reply.
 3. Sending, retrying or regenerating can share that turn’s text and attachments with OpenAI. Web search remains available. The provider instructions ask for public search terms and omission of sensitive details.
-4. Electron forwards streamed updates to the matching request. React displays progress and saves visible text at intervals and on completion. Sessions with active work stay mounted and keyed by chat ID so background replies and drafts stay with their chat.
+4. Electron forwards streamed updates to the matching request. `useChatSession` handles streaming, retries, cancellation and partial saves. `ChatScreen` coordinates turn saves, history and titles. It keeps sessions with active work mounted and keyed by chat ID so background replies and drafts stay with their chat.
 
 ## Projects, Canvas and downloads
 
@@ -54,6 +54,64 @@ P1.1–P1.6 cover the connection through protected storage. The [desktop plan](.
 The [Markdown exporter](../../apps/desktop/src/components/chat/exportMarkdown.ts) preserves the source of individual replies. For whole chats it checks for link, image and footnote labels shared across messages. It parses each affected message separately and edits only conflicting labels in the download. [Regression tests](../../apps/desktop/tests/export-markdown.test.tsx) render the exported Markdown and check where the references lead.
 
 The [Word writer](../../apps/desktop/src/components/chat/exportWord.ts) and [PDF writer](../../apps/desktop/src/components/chat/exportPdf.ts) load on demand. Both consume the same [document blocks](../../apps/desktop/src/components/chat/exportTypes.ts). The parser marks struck text within a line or table cell and collects numbered footnotes under **Notes** for each reply.
+
+## Feature ownership
+
+Today, [screens](../../apps/desktop/src/screens/), [chat components](../../apps/desktop/src/components/chat/) and [hooks](../../apps/desktop/src/hooks/) share responsibility for chat. [Finance](../../apps/desktop/src/finance/) already groups most of its code by feature. The table describes the **target layout** under `apps/desktop/src/`. Create folders as their code moves. Links elsewhere in this guide point to the current files.
+
+| Target | What belongs here |
+|---|---|
+| `app/` | The application shell, navigation rail, active workspace and app-wide preference state. Keep `src/main.tsx` as the renderer entry point. |
+| `screens/` | Top-level Chat, Finance and Settings screens. Each screen assembles features and connects them through props and callbacks. |
+| `chat/` | Group the conversation UI and logic under `session/`, `composer/`, `transcript/`, `history/`, `models/` and `attachments/`. Keep draft choices separate from the last model used to send a message. |
+| `coding/` (planned) | [Development tools inside Ask Redstein](#coding-in-ask-redstein), including the repository tree, file diffs, approval prompts, agent activity and terminal output. |
+| `projects/` | Project lists, membership controls, instructions and reusable files. The user chooses which context to copy into a chat. |
+| `canvas/` | Project document lists, editing, preview, version checks and unsaved changes. Keep each open panel keyed by project ID. |
+| `documents/` | Reusable Markdown rendering and parsing, document blocks and local Word, PDF and Markdown writers. The caller selects the content to export. |
+| `finance/` | Group workflows by overview, groups, expenses, categories, budgets, billing, recurring expenses, payments, receipts, imports, exports and reporting. Keep Finance controls in `ui/` and sample records and their storage in `sample/`. |
+| `settings/` | Group the ChatGPT and API key cards in `providers/`, animation controls and previews in `appearance/`, and profile details in `profile/`. |
+| `shared/` | Reusable controls in `ui/`, hooks such as `useMotionPreference` in `hooks/` and helpers such as `modelName.ts`. Keep this code independent of features. |
+| `bridge/` | TypeScript declarations for the operations that Electron exposes to the renderer. Group request and result types by capability. |
+| `styles/` | Global styles, theme variables and design tokens. Keep component CSS beside its component. |
+
+### Coding in Ask Redstein
+
+Users can already discuss code they paste into Ask Redstein. Coding conversations use the same composer, transcript, streaming, history and per-chat session as other conversations. [P3](../plan.md#p3--codex-chat) will add Codex to the existing picker for text-only chat.
+
+In [P4](../plan.md#p4--local-repositories-and-coding-agents), `ChatScreen` will connect the selected project's development tools to the conversation. For example, `coding/` will display a proposed diff and return the user's decision through a callback. The chat session keeps its draft and history. The process performing the operation must enforce project scope and permissions outside React.
+
+### Connecting features
+
+- **Let screens connect workflows.** The app imports screens. Screens import features and pass data and callbacks between them. For example, `ChatScreen` can supply project controls to the composer and route a reply to Canvas. Canvas returns text through `onInsert`. The user still decides when to send it.
+- **Keep state close to its owner.** Use React state for local interactions, feature hooks for coordinated state and side effects, and pure functions for calculations and formatting. A Finance report belongs in Finance even when several tabs display it.
+- **Share the smallest useful piece.** Both [receipt controls](../../apps/desktop/src/finance/ReceiptScannerControls.tsx) and the [chat picker](../../apps/desktop/src/components/chat/ModelPicker.tsx) need `modelName`. Share the formatter while keeping their model lists and saved choices independent. Give reused styles an explicit owner so a dialog can load without another dialog's stylesheet.
+- **Keep document tools independent.** Chat and Canvas can both import the Markdown renderer from `documents/`. For [exports](#projects-canvas-and-downloads), chat prepares the selected messages, speaker labels, times and attachment names. Writers accept that content without reading chat history or Canvas state. Load Word and PDF writers on demand.
+
+### Electron and the renderer
+
+In the target layout, `src/bridge/window.d.ts` brings together the `Window` declarations for chat, models, projects, Canvas, providers and receipts. Use plain data types that can be checked without importing React components or sample records. Keep project and Canvas operations under `window.desktopChats`. Preserve method names, argument order, error results and subscription cleanup functions.
+
+The [preload script](../../apps/desktop/preload.cjs) implements the runtime bridge. [IPC tests](../../apps/desktop/tests/ipc.test.js) exercise it separately from the [simulated renderer bridge](../../apps/desktop/tests/desktop.tsx). The target `apps/desktop/electron/` groups main, preload and the local API launcher with `ipc/` handlers and `auth/` modules. Preserve caller validation and the [ChatGPT storage boundary](#chatgpt-sign-in-and-storage). FastAPI continues to own API key storage and SQLite.
+
+## Architecture cleanup
+
+These steps reorganize the desktop while preserving its behavior. [P1.7](../plan.md#p1--chatgpt-connection) remains the next provider milestone. Provider work is paused during the cleanup. Review each step before starting the next. Split larger moves into individually reviewable changes.
+
+| Step | Scope | Review check |
+|---|---|---|
+| **A1 · Documented** | Record feature ownership and [coding conventions](../../AGENTS.md#desktop-architecture). | Check the links and distinguish current files from target paths. |
+| **A2 · Next** | Group the picker, provider tabs, styles and `useChatModel` in `chat/models/`. Move `modelName` to `shared/` and model declarations to `bridge/`. | Check keyboard selection, provider previews, draft choices and receipt labels. Verify Finance no longer imports the chat picker. |
+| A3 | Separate Settings navigation, provider cards, profile and appearance. | Cancel a sign-in, ignore a late result and verify API key controls and animation previews still work independently. |
+| A4 | Gather the remaining renderer bridge declarations by capability. | Type-check the renderer and test doubles. Verify the actual preload surface with the IPC tests. |
+| A5 | Group the shell and navigation in `app/`. Extract shared dialog styles, controls and motion helpers separately. | Check workspace switching, animation preferences, dialog focus, Escape and layout at narrow widths. |
+| A6 | Group chat controls, history and attachments. Extract reusable Markdown rendering and writers into `documents/`. | Check attachment previews, citations, Canvas preview and the contents of chat and reply exports in all three formats. |
+| A7 | Group project controls and Canvas editing by feature. | Switch projects with unsaved edits. Verify context and draft isolation, save conflicts and insertion without sending. |
+| A8 | Extract `ChatSession` and simplify `ChatScreen`. | Finish a reply while viewing Finance or Settings. Return to the right chat, verify one saved reply and check other drafts, retries and cancellation. |
+| A9 | Organize Finance by workflow and isolate sample data. | Repeat the [Finance checks](finance-review.md#step-720-verification), including offline entry, receipt scanning and report totals. |
+| A10 | Group Electron files and update the package entry point, preload, built HTML and backend paths. | Check dev and built launches, local API startup and shutdown, IPC and encrypted session restoration with a temporary profile. |
+| A11 | Automate dependency checks and verify the complete migration. | Detect circular imports, features importing screens and shared code importing features. Repeat the desktop workflows and review the final layout. |
+
+For each code move, check the affected behavior before and after, update imports and documentation links, then run the [desktop regression suite and production build](../setup.md#useful-checks). Check affected interactions in the Windows app, especially focus, layout and navigation. Keep [existing bugs](../bugs/README.md#open) and new features in separate changes so each move can be reviewed and reverted independently.
 
 ## Step 1 — Protect conversation history
 

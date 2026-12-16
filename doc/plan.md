@@ -28,7 +28,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 |---|---|---|
 | [P1 · ChatGPT connection](#p1--chatgpt-connection) · In progress | Finish automatic refresh and local disconnect. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) | Use ChatGPT plan allowance for text chat. | Complete a follow-up with the API key disconnected. |
-| [P3 · Codex chat](#p3--codex-chat) | Run Codex locally with the same authorization. | Resume a text conversation with file access and commands disabled. |
+| [P3 · Codex chat](#p3--codex-chat) | Add local Codex to Ask Redstein’s model picker using the same ChatGPT authorization. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
@@ -80,7 +80,7 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 
 ### P3 · Codex chat
 
-Use the [Codex App Server integration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) with the P1 connection. Keep repository access, file edits and command execution disabled throughout P3.
+Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-in-ask-redstein). Reuse the existing composer, transcript, history and session management. Use the [Codex App Server integration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) with the P1 connection. Keep repository access, file edits and command execution disabled throughout P3.
 
 | Step | Change | Review check |
 |---|---|---|
@@ -99,7 +99,7 @@ Use the [Codex App Server integration](https://developers.openai.com/siwc/token-
 
 ### P4 · Local repositories and coding agents
 
-Begin at Step 8.1.14. Keep each permission separate so browsing a repository never grants permission to change it.
+At Step 8.1.14, add development tools to the selected project in Ask Redstein. Use `apps/desktop/src/coding/` for the file tree, change previews, approval prompts and command output. Keep each permission separate so browsing a repository never grants permission to change it.
 
 | Step | Change | Review check |
 |---|---|---|

@@ -5,7 +5,7 @@
 You are Codex working on Redstein AI.
 
 Use this file as the operating guide for coding sessions. Follow
-[the desktop plan](doc/plan.md) for current decisions and phase order.
+[the desktop plan](doc/plan.md) for product decisions and phase order.
 `doc/REDSTEIN_OVERVIEW.md` is historical, local-only background.
 
 ## How To Work
@@ -32,19 +32,43 @@ Use this file as the operating guide for coding sessions. Follow
 ## Current Build Order
 
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
-   and TypeScript. Use the desktop plan to select the next milestone.
+   and TypeScript. Follow the
+   [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
+   while provider work is paused. P1.7 remains the next provider milestone.
 2. Take one small, visible step at a time. Explain what the user will see and
-   how to verify it.
+   how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
    Add backend persistence when the user is ready to connect the UI.
 4. Preserve the existing web chat and memory features as the desktop app grows.
 5. Keep project documentation in the top-level `doc/` folder and link to it
    from the root README. Commit only once the user approves.
 
+## Desktop architecture
+
+- Use the [feature ownership guide](doc/engineering/architecture.md#feature-ownership)
+  when placing desktop code. The layout is a migration target. Work on the
+  approved step only and leave unrelated files in place.
+- Let screens compose features through props and callbacks. Keep feature
+  components, hooks, types and CSS together. Extract complex state and side
+  effects into hooks and keep calculations in pure functions.
+- Share controls and helpers when multiple features need them. Keep shared
+  code independent of features and keep features independent of screens.
+- Keep renderer bridge types separate from UI components. Preserve the
+  preload API, Electron caller checks and FastAPI storage responsibilities.
+- Keep chat sessions keyed by chat ID and Canvas panels keyed by project ID.
+  Preserve drafts, background replies and unsaved edits across navigation.
+- Keep [coding inside Ask Redstein](doc/engineering/architecture.md#coding-in-ask-redstein).
+  Reuse the chat UI and sessions. Avoid a separate coding workspace or chat
+  implementation. Keep P3 text-only. In P4, use `apps/desktop/src/coding/` for
+  development tools and enforce repository permissions outside React.
+- For code moves, verify the affected behavior before and after, update links,
+  run the [desktop tests and build](doc/setup.md#useful-checks) and check the
+  affected UI. Keep bug fixes and new features separate from file moves.
+
 ## Desktop providers
 
 - [P1.1–P1.6](doc/plan.md#p1--chatgpt-connection) cover ChatGPT sign-in,
-  plan permission and encrypted local storage. Automatic refresh is next in P1.7.
+  plan permission and encrypted local storage. P1.7 will add automatic refresh.
   Desktop chat still uses the OpenAI API key through FastAPI.
 - Keep ChatGPT tokens in Electron's main process and encrypted storage. Pass
   only display fields and status to React. Use synthetic credentials and
