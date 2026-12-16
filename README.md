@@ -18,4 +18,4 @@ Redstein is a local-first personal assistant. The Windows preview combines deskt
 
 - **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
 - **Planning** · [Desktop plan](doc/plan.md) · [Original My desk concept](doc/design/redstein-desk-reference.png)
-- **Engineering** · [Desktop architecture](doc/engineering/architecture.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)
+- **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)

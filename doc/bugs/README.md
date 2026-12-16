@@ -1,0 +1,50 @@
+# Bugs and fixes
+
+Start with [BUG-003](#bug-003) to check whether long chats can stall when the summary model is unavailable. The [desktop plan](../plan.md) tracks feature work.
+
+## Needs reproduction
+
+These reports came from code review. Each check describes what would confirm a defect.
+
+### BUG-003
+
+**Long chats may stop working when Luna is unavailable.** [History summarization](../../services/api/app/ai/chat_context.py) requests Luna even when the user selects another model. The [chat service](../../services/api/app/services/chat_service.py) waits for that summary before requesting the reply.
+
+**Next check** — Simulate a provider that accepts the selected model and rejects Luna. Send a short chat, then repeat with enough older turns to trigger an uncached summary. Record whether the selected model receives the second request and what the user sees. Use [the existing context tests](../../services/api/tests/test_chat_context.py) as a starting point.
+
+### BUG-004
+
+**Memory may be unreachable on narrow screens.** The [browser layout](../../apps/web/src/app/page.tsx) stacks two tall panels while hiding overflow.
+
+**Next check** — At 390 × 844 and 768 × 1024, try reaching the Memory fields, Save Memory and the last saved item with scrolling and keyboard navigation. Record any unreachable control and compare with a wide window.
+
+### BUG-005
+
+**Closing the desktop during a pending save may lose a completed reply.** [BUG-001](#bug-001) covers closing after the save succeeds, while the animation is still playing.
+
+**Next check** — Use a disposable test database and delay the final write. Close the desktop before the write completes, reopen the chat and compare the saved reply with the full response. Record whether the window warned the user or waited for the write.
+
+## Fixed
+
+### BUG-001
+
+**Closing during typing lost part of a completed reply.** With animation enabled, a simulated 10,000-character reply had only 250 characters saved after 1.8 seconds.
+
+[Fix d49bb1e](https://github.com/jcred97/redstein-ai/commit/d49bb1eac4b608e1857c98e6bf103169529ac367) starts the final save on receipt. The same simulation saved all 10,000 characters while 300 were visible. [Desktop regression tests](../../apps/desktop/tests/replies.test.tsx) cover reopening mid-animation and skipping during a delayed save.
+
+### BUG-002
+
+**A failed browser memory save cleared both fields.** Returning HTTP 500 from `POST /api/memory` reproduced the loss of the title and content.
+
+[Fix 61701fc](https://github.com/jcred97/redstein-ai/commit/61701fc8a1ff06e3b043dae5c0a2192742287452) clears the fields only after validating the saved row. One-time simulations checked HTTP errors, network failure and malformed responses. To recheck, submit a sample draft against a mocked failure, confirm both fields survive, then retry successfully and verify the row appears once.
+
+## Maintaining this register
+
+1. Search for the symptom first. Give each new report the next unused `BUG-NNN` ID. Keep its heading stable so links survive status changes.
+2. Start under **Needs reproduction**. Move confirmed reports to **Open** with steps, expected behavior and observed behavior. Use synthetic examples and omit credentials and personal data.
+3. Move the same entry to **Fixed** after verification. Link the commit and describe the regression check. If the symptom returns, reopen the entry and preserve its history.
+4. For a lengthy investigation, link a file such as `bug-003-long-chat-summaries.md` from the entry. Keep the cause, fix and test evidence together in that file.
+
+## Other review findings
+
+SQLite foreign-key enforcement, splitting up `ChatScreen`, permanent browser tests and bundle size are maintenance work. Closing the Windows desktop currently stops a matching manually started API by [documented design](../setup.md#windows-desktop-preview). Track a change to that behavior as a product decision.
