@@ -123,6 +123,19 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         desktop_chats.save_turn(chat_id, turn_id, desktop_chats.DesktopTurn(question=question, reply=reply))
         return turn_id
 
+    def save_legacy_question(self, chat_id, question):
+        turn_id = uuid4()
+        with self.db:
+            self.db.execute(
+                "INSERT OR IGNORE INTO conversations(desktop_id, title) VALUES (?, 'Legacy chat')", (str(chat_id),)
+            )
+            self.db.execute(
+                """INSERT INTO messages(conversation_id, desktop_turn_id, role, content)
+                   SELECT id, ?, 'user', ? FROM conversations WHERE desktop_id = ?""",
+                (str(turn_id), question, str(chat_id)),
+            )
+        return turn_id
+
     async def test_chat_management_preserves_history_and_activity_time(self):
         chat = uuid4()
         self.save(chat, "Question", "Reply")
@@ -337,6 +350,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             self.db.execute(
                 "INSERT INTO messages(conversation_id, role, content) VALUES (?, 'user', 'Web question')", (web_id,),
             )
+            self.db.execute("ALTER TABLE messages DROP COLUMN desktop_context_checked")
             self.db.execute("ALTER TABLE messages DROP COLUMN desktop_model")
             self.db.execute("ALTER TABLE conversations DROP COLUMN pinned")
             self.db.execute("ALTER TABLE conversations DROP COLUMN archived")
@@ -471,8 +485,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             if turns:
                 self.save(chat, "Q", "A" * 50_000)
             question = "X" * length
-            turn = uuid4()
-            conversation_repository.save_turn(chat, turn, question, "", None)
+            turn = self.save_legacy_question(chat, question)
             body = {"chat_id": str(chat), "turn_id": str(turn), "question": question}
             transcript = desktop_chats.open_chat(chat)
             for accept in ("application/json", ask.STREAM_TYPE):
@@ -483,6 +496,134 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
                     self.assertIn("shorten", result.json()["detail"].lower())
                     self.provider.assert_not_awaited()
                     self.assertEqual(desktop_chats.open_chat(chat), transcript)
+
+    async def test_rejected_follow_up_is_not_saved_or_branched(self):
+        chat, turn = uuid4(), uuid4()
+        self.save(chat, "Q", "A" * 50_000)
+        url = f"/api/desktop/chats/{chat}/turns/{turn}"
+        original = desktop_chats.open_chat(chat)
+        draft = {"question": "X" * 20_000, "model": "gpt-6.2-sol"}
+        saved = await self.client.put(url, json={**draft, "reply": ""})
+        self.assertEqual(saved.status_code, 400)
+        self.assertEqual(desktop_chats.open_chat(chat), original)
+
+        replacement = {**draft, "question": "Short"}
+        retry = await self.client.put(url, json={**replacement, "reply": ""})
+        self.assertEqual(retry.status_code, 200)
+        before = desktop_chats.open_chat(chat)
+        branch = await self.client.post(f"{url}/branch", json=draft)
+        self.assertEqual(branch.status_code, 400)
+        self.assertEqual(desktop_chats.open_chat(chat), before)
+        self.assertEqual(len(conversation_repository.list_chats()), 1)
+        self.provider.assert_not_awaited()
+
+        completed = {"type": "response.completed", "response": self.provider.return_value.json()}
+        self.provider.return_value = httpx.Response(200, text=f"data: {json.dumps(completed)}\n\n")
+        body = {**replacement, "chat_id": str(chat), "turn_id": str(turn)}
+        result = await self.client.post("/api/ask", json=body, headers={"Accept": ask.STREAM_TYPE})
+        self.assertEqual(json.loads(result.text.splitlines()[-1]), {"done": True, "reply": "Verified"})
+        self.provider.assert_awaited_once()
+        self.assertEqual(json.loads(self.provider.await_args.args[0].content)["input"], [
+            {"role": "user", "content": "Q"},
+            {"role": "assistant", "content": "A" * 50_000},
+            {"role": "user", "content": "Short"},
+        ])
+
+    async def test_rejected_follow_up_stays_out_of_a_shorter_retry(self):
+        reply = "A" * 50_000
+        for length in (20_000, 63_984):
+            with self.subTest(length=length):
+                chat = uuid4()
+                self.save(chat, "Q", reply)
+                rejected = "REJECTED".ljust(length, "X")
+                turn = self.save_legacy_question(chat, rejected)
+                self.provider.reset_mock()
+                result = await self.client.post("/api/ask", json={
+                    "chat_id": str(chat), "turn_id": str(turn), "question": rejected,
+                })
+                self.assertEqual(result.status_code, 400)
+                self.provider.assert_not_awaited()
+
+                retry = self.save(chat, "Short")
+                result = await self.client.post("/api/ask", json={
+                    "chat_id": str(chat), "turn_id": str(retry), "question": "Short",
+                })
+                self.assertEqual(result.json(), {"reply": "Verified"})
+                self.provider.assert_awaited_once()
+                self.assertEqual(json.loads(self.provider.await_args.args[0].content)["input"], [
+                    {"role": "user", "content": "Q"},
+                    {"role": "assistant", "content": reply},
+                    {"role": "user", "content": "Short"},
+                ])
+
+    async def test_follow_up_rejected_after_a_partial_reply_grows_stays_out_of_history(self):
+        chat = uuid4()
+        first = self.save(chat, "Q", "A")
+        question = "X" * 20_000
+        turn = self.save(chat, question)
+        updated = await self.client.put(f"/api/desktop/chats/{chat}/turns/{first}", json={
+            "question": "Q", "reply": "A" * 50_000,
+        })
+        self.assertEqual(updated.status_code, 200)
+        result = await self.client.post("/api/ask", json={
+            "chat_id": str(chat), "turn_id": str(turn), "question": question,
+        })
+        self.assertEqual(result.status_code, 400)
+        self.provider.assert_not_awaited()
+        retry = self.save(chat, "Short")
+        self.assertEqual(conversation_repository.active_history(chat, retry, "Short", openai_client.OPENAI_MODEL), [
+            {"role": "user", "content": "Q"},
+            {"role": "assistant", "content": "A" * 50_000},
+        ])
+
+    async def test_legacy_rejected_follow_up_is_excluded_from_summary_requests(self):
+        chat = uuid4()
+        self.save(chat, "Q", "A" * 50_000)
+        self.save_legacy_question(chat, "REJECTED".ljust(20_000, "X"))
+        self.save(chat, "Recent", "B" * 20_000)
+        turn = self.save(chat, "Short")
+        transcript = desktop_chats.open_chat(chat)
+        result = await self.client.post("/api/ask", json={
+            "chat_id": str(chat), "turn_id": str(turn), "question": "Short",
+        })
+        self.assertEqual(result.json(), {"reply": "Verified"})
+        self.assertGreater(self.provider.await_count, 1)
+        for call in self.provider.await_args_list:
+            self.assertFalse(b"REJECTED" in call.args[0].content, "Rejected text reached the provider")
+        self.assertEqual(desktop_chats.open_chat(chat), transcript)
+
+    async def test_upgraded_branch_preserves_valid_unanswered_turns_around_rejected_retries(self):
+        chat = uuid4()
+        self.save_legacy_question(chat, "Earlier detail")
+        self.save(chat, "Q", "A" * 50_000)
+        for question in ("X" * 63_984, "Old retry", "Y" * 63_984):
+            self.save_legacy_question(chat, question)
+        original = desktop_chats.open_chat(chat)
+        with self.db:
+            self.db.execute("ALTER TABLE messages DROP COLUMN desktop_context_checked")
+            self.db.execute("PRAGMA user_version = 7")
+        session.init_db()
+        self.assertEqual(desktop_chats.open_chat(chat), original)
+
+        self.save(chat, "New detail")
+        selected = self.save(chat, "Replace me", "B" * 65_000)
+        draft = {"question": "Next", "model": "gpt-6.2-sol"}
+        branch = await self.client.post(f"/api/desktop/chats/{chat}/turns/{selected}/branch", json=draft)
+        self.assertEqual(branch.status_code, 200)
+        copy = branch.json()
+        self.assertEqual(copy["exchanges"][:-2], original["exchanges"])
+        result = await self.client.post("/api/ask", json={
+            **draft, "chat_id": copy["id"], "turn_id": copy["exchanges"][-1]["id"],
+        })
+        self.assertEqual(result.json(), {"reply": "Verified"})
+        self.provider.assert_awaited_once()
+        self.assertEqual(json.loads(self.provider.await_args.args[0].content)["input"], [
+            {"role": "user", "content": "Earlier detail"},
+            {"role": "user", "content": "Q"},
+            {"role": "assistant", "content": "A" * 50_000},
+            {"role": "user", "content": "New detail"},
+            {"role": "user", "content": "Next"},
+        ])
 
     async def test_oversized_draft_does_not_block_a_shorter_retry_or_create_a_branch(self):
         chat, turn = uuid4(), uuid4()

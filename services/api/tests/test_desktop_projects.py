@@ -39,6 +39,7 @@ class DesktopProjectTests(unittest.TestCase):
         project = self.create("Existing")
         self.client.put(self.turn, json={**self.message, "projectId": project})
         with self.db:
+            self.db.execute("ALTER TABLE messages DROP COLUMN desktop_context_checked")
             self.db.execute("DROP TABLE desktop_documents")
             self.db.execute("DROP TABLE desktop_project_files")
             self.db.execute("ALTER TABLE desktop_projects DROP COLUMN instructions")
@@ -107,6 +108,7 @@ class DesktopProjectTests(unittest.TestCase):
         instructions = {"instructions": "Use pesos."}
         self.client.patch(context, json=instructions)
         with self.db:
+            self.db.execute("ALTER TABLE messages DROP COLUMN desktop_context_checked")
             self.db.execute("DROP TABLE desktop_documents")
             self.db.execute("PRAGMA user_version = 6")
         session.init_db()

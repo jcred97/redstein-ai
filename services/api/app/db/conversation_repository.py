@@ -2,6 +2,7 @@ import base64
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
+from app.ai.chat_context import ContextLimitExceeded, plan_history
 from app.db.session import get_connection
 from app.db.project_repository import require_project
 
@@ -149,6 +150,32 @@ def _short_title(text: str) -> str:
     return title if len(title) <= 60 else title[:59].rstrip() + "…"
 
 
+def _context_history(connection, conversation_id: int, before_id: int | None = None) -> list[dict[str, str]]:
+    rows = connection.execute(
+        """SELECT desktop_turn_id, role, content, desktop_context_checked FROM messages
+           WHERE conversation_id = ? AND (? IS NULL OR id < ?) AND role IN ('user', 'assistant')
+           ORDER BY id""",
+        (conversation_id, before_id, before_id),
+    ).fetchall()
+    answered = {row["desktop_turn_id"] for row in rows if row["role"] == "assistant"}
+    original = []
+    history = []
+    for row in rows:
+        message = {"role": row["role"], "content": row["content"]}
+        if row["role"] == "user" and row["desktop_turn_id"] not in answered:
+            # Older clients counted even rejected questions. New drafts use filtered
+            # history, but an earlier partial reply can grow after the draft was saved.
+            previous = history if row["desktop_context_checked"] else original
+            try:
+                plan_history(previous, message["content"])
+            except ContextLimitExceeded:
+                original.append(message)
+                continue
+        original.append(message)
+        history.append(message)
+    return history
+
+
 def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachments: list[dict] | None = None):
     branch_id = str(uuid4())
     title = _short_title("Branch · " + question)
@@ -162,14 +189,16 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
         ).fetchone()
         if selected is None:
             raise ChatNotFound("This message could not be found in the selected chat.")
+        plan_history(_context_history(connection, selected["conversation_id"], selected["id"]), question)
         branch, updated_at = connection.execute(
             "INSERT INTO conversations(desktop_id, title, title_pending, updated_at, project_id) VALUES (?, ?, 0, ?, ?)"
             " RETURNING id, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at)",
             (branch_id, title, datetime.now(timezone.utc).isoformat(), selected["project_id"]),
         ).fetchone()
         connection.execute(
-            """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at)
-               SELECT ?, desktop_turn_id, role, content, desktop_model, created_at FROM messages
+            """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at,
+                                    desktop_context_checked)
+               SELECT ?, desktop_turn_id, role, content, desktop_model, created_at, desktop_context_checked FROM messages
                WHERE conversation_id = ? AND id < ? AND role IN ('user', 'assistant') ORDER BY id""",
             (branch, selected["conversation_id"], selected["id"]),
         )
@@ -183,8 +212,8 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
             (branch, selected["conversation_id"]),
         )
         message_id = connection.execute(
-            "INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model)"
-            " VALUES (?, ?, 'user', ?, ?)",
+            "INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, desktop_context_checked)"
+            " VALUES (?, ?, 'user', ?, ?, 1)",
             (branch, str(uuid4()), question, model),
         ).lastrowid
         if attachments is None:
@@ -274,10 +303,12 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("This turn already contains a different reply.")
 
         if "user" not in saved:
+            if not reply:
+                plan_history(_context_history(connection, chat["id"]), question)
             message_id = connection.execute(
-                "INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model)"
-                " VALUES (?, ?, 'user', ?, ?)",
-                (*identifiers, question, model),
+                """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model,
+                                        desktop_context_checked) VALUES (?, ?, 'user', ?, ?, ?)""",
+                (*identifiers, question, model, not reply),
             ).lastrowid
             if attachments:
                 _store_files(connection, message_id, attachments)
@@ -343,13 +374,7 @@ def active_history(chat_id: UUID, turn_id: UUID, question: str, model: str) -> l
         if current["desktop_model"] is not None and model != current["desktop_model"]:
             raise TurnConflict("The selected model does not match the saved message.")
 
-        rows = connection.execute(
-            """SELECT role, content FROM messages
-               WHERE conversation_id = ? AND id < ? AND role IN ('user', 'assistant')
-               ORDER BY id""",
-            (current["conversation_id"], current["id"]),
-        ).fetchall()
-    return [dict(row) for row in rows]
+        return _context_history(connection, current["conversation_id"], current["id"])
 
 
 def get_summary(chat_id: UUID, input_hash: str) -> str | None:

@@ -120,6 +120,9 @@ def init_db():
             )
             connection.execute("CREATE INDEX document_owner ON desktop_documents(project_id, updated_at)")
             connection.execute("PRAGMA user_version = 7")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 8:
+            connection.execute("ALTER TABLE messages ADD COLUMN desktop_context_checked INTEGER NOT NULL DEFAULT 0")
+            connection.execute("PRAGMA user_version = 8")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_attachments (

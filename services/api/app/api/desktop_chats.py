@@ -4,7 +4,7 @@ from fastapi import APIRouter, HTTPException, Path, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.ai.attachments import Attachment, validate_attachments
-from app.ai.chat_context import history_budget
+from app.ai.chat_context import ContextLimitExceeded, history_budget
 from app.ai.openai_client import generate_chat_title, is_supported_chat_model
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
@@ -103,7 +103,7 @@ def question_to_save(text: str, reply: str = "") -> str:
     if not reply:
         try:
             history_budget(question)
-        except ValueError as error:
+        except ContextLimitExceeded as error:
             raise HTTPException(400, str(error)) from None
     return question
 
@@ -113,6 +113,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
     question = question_to_save(turn.question, turn.reply)
     try:
         return conversations.save_turn(chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id)
+    except ContextLimitExceeded as error:
+        raise HTTPException(400, str(error)) from None
     except ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
     except conversations.ChatDeleted as error:
@@ -128,6 +130,8 @@ def branch_chat(chat_id: UUID, turn_id: UUID, request: BranchRequest):
         raise HTTPException(400, "Choose a supported chat model.")
     try:
         return conversations.branch_chat(chat_id, turn_id, question, request.model, request.files())
+    except ContextLimitExceeded as error:
+        raise HTTPException(400, str(error)) from None
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
 

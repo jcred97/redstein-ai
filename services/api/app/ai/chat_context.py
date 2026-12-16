@@ -15,6 +15,10 @@ SUMMARY_LABEL = "Summary of earlier messages in this chat:\n"
 Message = dict[str, str]
 
 
+class ContextLimitExceeded(ValueError):
+    pass
+
+
 @dataclass
 class HistoryPlan:
     recent: list[Message]
@@ -51,7 +55,7 @@ def summary_batches(messages: list[Message]) -> Iterator[list[Message]]:
 def history_budget(question: str) -> int:
     limit = CHAT_CONTEXT_CHARACTERS - MESSAGE_OVERHEAD
     if len(question) > limit:
-        raise ValueError(f"Shorten your message to {limit:,} characters or fewer.")
+        raise ContextLimitExceeded(f"Shorten your message to {limit:,} characters or fewer.")
     return limit - len(question)
 
 
@@ -82,7 +86,9 @@ def plan_history(messages: list[Message], question: str) -> HistoryPlan:
     summary_space = min(SUMMARY_RESERVE_CHARACTERS, available - remaining)
     summary_limit = summary_space - len(SUMMARY_LABEL) - MESSAGE_OVERHEAD
     if summary_limit < 1:
-        raise ValueError("This message and recent chat history are too long. Shorten your message or start a new chat.")
+        raise ContextLimitExceeded(
+            "This message and recent chat history are too long. Shorten your message or start a new chat."
+        )
     return HistoryPlan(messages[block_start:], blocks, summary_limit)
 
 
