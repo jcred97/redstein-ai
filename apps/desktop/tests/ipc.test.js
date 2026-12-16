@@ -54,10 +54,16 @@ test('only the main frame can read the ChatGPT account or start or cancel sign-i
   expect(apiRequest).not.toHaveBeenCalled()
 })
 
-test('ChatGPT sign-in and account lookup return only display fields', async () => {
+test.each([
+  [true, true],
+  [false, false],
+  [undefined, false],
+  ['true', false],
+  [1, false],
+])('ChatGPT sign-in and account lookup expose only display fields for planAccess=%j', async (planAccess, granted) => {
   const { bridge, chatGPTSignIn } = setupBridge()
-  const display = { email: 'alex@example.com', name: null }
-  const account = { ...display, sub: 'private', refreshToken: 'private' }
+  const display = { email: 'alex@example.com', name: null, planAccess: granted }
+  const account = { ...display, planAccess, sub: 'private', refreshToken: 'private', scope: 'chatgpt.tokens.use.direct' }
   chatGPTSignIn.start.mockResolvedValueOnce({ status: 'signed-in', account, accessToken: 'private' })
   chatGPTSignIn.account.mockReturnValueOnce(null).mockReturnValueOnce(account)
   expect(await bridge.chatGPTSignIn.account()).toBeNull()

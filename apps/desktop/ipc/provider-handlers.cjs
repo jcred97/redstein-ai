@@ -7,7 +7,7 @@ function displayAccount(account) {
   const { email, name } = account
   if (email !== null && typeof email !== 'string') return null
   if (name !== null && typeof name !== 'string') return null
-  return { email, name }
+  return { email, name, planAccess: account.planAccess === true }
 }
 
 function validReceiptImage(image) {

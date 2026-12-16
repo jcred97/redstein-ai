@@ -44,7 +44,11 @@ async function verifyAccount(attempt, code, fetchImpl) {
     return {
       subject: payload.sub,
       clientId: attempt.clientId,
-      account: { name: displayText(payload.name), email: displayText(payload.email) },
+      account: {
+        name: displayText(payload.name),
+        email: displayText(payload.email),
+        planAccess: typeof tokens.scope === 'string' && tokens.scope.split(' ').includes('chatgpt.tokens.use.direct'),
+      },
     }
   } catch {
     return null

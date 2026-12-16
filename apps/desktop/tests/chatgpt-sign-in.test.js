@@ -7,16 +7,17 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 import { createChatGPTSignIn } from '../chatgpt-sign-in.cjs'
 
 const approval = { client_id: 'oaiapp_test123', code: 'synthetic-code' }
-const account = { email: 'alex@example.com', name: 'Alex' }
+const profile = { email: 'alex@example.com', name: 'Alex' }
+const account = { ...profile, planAccess: true }
 const issuer = 'https://auth.openai.com'
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key', use: 'sig', alg: 'RS256' }
 
-function mockIdentity(fetchImpl, params, overrides = {}, tamper = false) {
+function mockIdentity(fetchImpl, params, overrides = {}, tamper = false, tokenFields = {}) {
   const now = Math.floor(Date.now() / 1000)
   const claims = {
     iss: issuer, aud: approval.client_id, sub: 'test-user', nonce: params.get('nonce'),
-    iat: now, exp: now + 600, ...account, email_verified: true, ...overrides,
+    iat: now, exp: now + 600, ...profile, email_verified: true, ...overrides,
   }
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
   const data = encode({ alg: 'RS256', kid: jwk.kid }) + '.' + encode(claims)
@@ -25,6 +26,8 @@ function mockIdentity(fetchImpl, params, overrides = {}, tamper = false) {
   const tokens = {
     id_token: data + '.' + signature.toString('base64url'),
     access_token: 'private-access', refresh_token: 'private-refresh', expires_in: 600,
+    scope: 'openid chatgpt.tokens.use.direct resource.invoke',
+    ...tokenFields,
   }
   fetchImpl.mockResolvedValueOnce(Response.json(tokens))
     .mockResolvedValueOnce(Response.json({ keys: [jwk] }))
@@ -124,6 +127,7 @@ test('a mismatched state cannot end the attempt and denial permits a fresh retry
   expect((await callback(first.params, { state: 'wrong', error: 'access_denied' })).status).toBe(400)
   await callback(first.params, { error: 'access_denied' })
   await expect(first.result).resolves.toEqual({ status: 'denied' })
+  expect(signIn.account()).toBeNull()
 
   const retry = await begin(signIn)
   expect((await callback(retry.params, { ...approval, state: first.params.get('state') })).status).toBe(400)
@@ -162,6 +166,23 @@ test('the code exchange uses the original PKCE challenge and exposes only the ve
   for (const secret of [approval.code, params.get('state'), account.email, 'private-access', 'private-refresh']) {
     expect(page.body).not.toContain(secret)
   }
+})
+
+test.each([
+  ['missing', undefined],
+  ['identity only', 'openid email profile resource.invoke'],
+  ['similar permission', 'openid chatgpt.tokens.use.direct.extra'],
+  ['malformed', ['chatgpt.tokens.use.direct']],
+])('keeps the verified account without plan access when token scopes are %s', async (_, scope) => {
+  const { signIn, begin, fetchImpl } = setupSignIn()
+  const { params, result } = await begin(signIn)
+  const requested = params.get('scope')
+  mockIdentity(fetchImpl, params, { scope: requested }, false, { scope })
+  await callback(params, { ...approval, scope: requested })
+  const expected = { ...profile, planAccess: false }
+  await expect(result).resolves.toEqual({ status: 'signed-in', account: expected })
+  expect(signIn.account()).toEqual(expected)
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
 })
 
 test.each([

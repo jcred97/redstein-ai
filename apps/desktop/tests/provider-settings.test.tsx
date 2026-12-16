@@ -17,6 +17,7 @@ test('ChatGPT stays disconnected while the OpenAI API key is saved, replaced and
   function expectDisconnected() {
     const chatGPT = within(screen.getByRole('region', { name: 'ChatGPT' }))
     expect(chatGPT.getByRole('status')).toHaveTextContent('Disconnected')
+    expect(chatGPT.queryByText('ChatGPT plan access')).not.toBeInTheDocument()
     expect(chatGPT.getByRole('button', { name: 'Continue with ChatGPT' })).toBeEnabled()
   }
 
@@ -66,14 +67,19 @@ async function openSignIn() {
   return { user, signIn, settings, chatGPT, api, button, bridge }
 }
 
-test('a verified account is visible during this session without enabling plan chat or changing the API key', async () => {
+test.each([
+  { planAccess: true, label: 'Granted' },
+  { planAccess: false, label: 'Not granted' },
+])('a verified account shows plan access as $label without enabling chat or changing the API key', async ({ planAccess, label }) => {
   const { user, signIn, chatGPT, button, api, settings, bridge } = await openSignIn()
-  const account = { name: 'Alex Smith', email: 'alex@example.com' }
+  const account = { name: 'Alex Smith', email: 'alex@example.com', planAccess }
   signIn.start.mockResolvedValueOnce({ status: 'signed-in', account })
   await user.click(button)
   expect(chatGPT.getByRole('status')).toHaveTextContent('Signed in')
   expect(chatGPT.getByText(account.name)).toBeVisible()
   expect(chatGPT.getByText(account.email)).toBeVisible()
+  expect(chatGPT.getByText('ChatGPT plan access')).toBeVisible()
+  expect(chatGPT.getByText(label)).toBeVisible()
   expect(chatGPT.getByText(/until you close Redstein.*plan is unavailable/)).toBeVisible()
   expect(chatGPT.queryByRole('button')).not.toBeInTheDocument()
   expect(api.getByText('••••1234')).toBeVisible()
@@ -86,6 +92,7 @@ test('a verified account is visible during this session without enabling plan ch
   signIn.account.mockResolvedValue({ ...account, name: null })
   await user.click(screen.getByRole('button', { name: 'AI providers' }))
   expect(await screen.findByText(account.email)).toBeVisible()
+  expect(screen.getByText(label)).toBeVisible()
   expect(screen.queryByText(account.name)).not.toBeInTheDocument()
   expect(signIn.start).toHaveBeenCalledTimes(1)
   expect(signIn.cancel).not.toHaveBeenCalled()
@@ -95,7 +102,7 @@ test('ChatGPT can cancel and retry independently of the API key and ignore an ol
   const { user, signIn, settings, chatGPT, api, button, bridge } = await openSignIn()
   let finish!: () => void
   signIn.start.mockImplementationOnce(() => new Promise(resolve => {
-    finish = () => resolve({ status: 'signed-in', account: { name: 'Stale', email: null } })
+    finish = () => resolve({ status: 'signed-in', account: { name: 'Stale', email: null, planAccess: true } })
   })).mockImplementationOnce(() => new Promise(() => {}))
   expect(button).toHaveAccessibleDescription(/Sign in through your browser/)
   await user.dblClick(button)

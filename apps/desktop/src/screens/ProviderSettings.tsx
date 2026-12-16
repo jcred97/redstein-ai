@@ -6,7 +6,7 @@ import './ProviderSettings.css'
 
 type ProviderResult = { suffix: string | null } | { error: string }
 type Operation = 'save' | 'disconnect'
-type ChatGPTAccount = { email: string | null, name: string | null }
+type ChatGPTAccount = { email: string | null, name: string | null, planAccess: boolean }
 type SignInResult = { status: 'signed-in', account: ChatGPTAccount } | { status: keyof typeof signInMessages }
 
 declare global {
@@ -159,6 +159,7 @@ function ChatGPTConnectionCard() {
           {account.name && <div><dt>Name</dt><dd>{account.name}</dd></div>}
           {account.email && <div><dt>Email</dt><dd>{account.email}</dd></div>}
           {!account.name && !account.email && <div><dt>Account</dt><dd>Verified by OpenAI</dd></div>}
+          <div><dt>ChatGPT plan access</dt><dd>{account.planAccess ? 'Granted' : 'Not granted'}</dd></div>
         </dl>
       )}
       <p id="chatgpt-hint">
