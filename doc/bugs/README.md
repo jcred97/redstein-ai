@@ -6,16 +6,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 Reproduced on 2026-12-16 with synthetic data. These were one-time checks. Desktop checks ran in jsdom. The chat tests used a mock Electron bridge and in-memory storage, so native window behavior and persistence to disk remain unverified.
 
-### BUG-008
-
-**Medium · A large question or recent exchange can exceed the chat context budget.** [History preparation](../../services/api/app/ai/chat_context.py) preserves the newest exchange even when it exceeds the [64,000-character budget](../engineering/backend.md) with the new question.
-
-**Reproduce** · Use a mock provider for both streamed and complete replies. Supply a one-character question, a 50,000-character reply and a 20,000-character follow-up. Check whether the request includes all 70,049 characters counting 16 per message for overhead. Also try first questions of 63,984 and 63,985 characters.
-
-**Observed** · With the [API test harness](../../services/api/tests/test_chat_context.py) and in-memory SQLite, both reply modes forwarded contexts of 64,000, 64,001 and 70,049 characters. All six `POST /api/ask` calls returned HTTP 200 and reached the mock provider once each. Neither oversized case triggered summarization or rejection. Stored transcripts stayed unchanged.
-
-**Expected** · The 63,984-character question fits exactly. Keep requests within budget or return a clear error before sending an oversized request. Preserve the saved transcript.
-
 ### BUG-009
 
 **Medium · Browser chat omits saved context after refresh.** The [browser](../../apps/web/src/components/chat-panel.tsx) sends its greeting as history, so [FastAPI](../../services/api/app/api/chat.py) skips loading the saved exchange. Browser work remains [paused](../plan.md#development-focus).
@@ -91,6 +81,14 @@ Verified on 2026-12-16 in the built Electron app with a simulated stream and in-
 [Fix 77ed438](https://github.com/jcred97/redstein-ai/commit/77ed43823e767e4691515db00106522e57d5e499) makes [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) open a blank composer in the selected project for every **New chat** click. Existing drafts stay in the sidebar. Switching projects and deleting the active conversation still resume an available project draft.
 
 Verified on 2026-12-16 in the desktop React test harness. The [project regression test](../../apps/desktop/tests/projects.test.tsx) failed before the fix and passed afterward. With drafts named `Flights` and `Hotels`, the third composer opened empty. Both drafts reopened from the sidebar with `sample.txt` only on `Flights`. No message was sent or saved. The [composer selector test](../../apps/desktop/tests/composer-selectors.test.tsx) also verifies that an existing draft remains accessible after sending another message in its project.
+
+### BUG-008
+
+**Desktop chat could exceed its 64,000-character context budget.** Both reply modes sent a 63,985-character first question to the mock provider, totaling 64,001 with overhead. A one-character question, a 50,000-character reply and a 20,000-character follow-up reached 70,049.
+
+[Fix 6e032cb](https://github.com/jcred97/redstein-ai/commit/6e032cb99f4fd4b9d873e33b7d0159158ebaee93) makes the [ask route](../../services/api/app/api/ask.py) [check the budget](../../services/api/app/ai/chat_context.py) before opening a stream or contacting the provider. The newest exchange stays intact. Both new and cached summaries must fit the remaining space. If the required text cannot fit, the API returns HTTP 400 with guidance to shorten the message or start a new chat. The [desktop chat routes](../../services/api/app/api/desktop_chats.py) also reject questions over 63,984 characters before saving a new draft or creating a branch.
+
+Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/test_chat_context.py), in-memory SQLite and a mock provider. Both complete and streamed replies accepted exactly 64,000 characters with and without history. The oversized cases produced no provider calls and left stored transcripts unchanged. A shorter retry succeeded after an oversized draft was rejected.
 
 ## Maintaining this register
 
