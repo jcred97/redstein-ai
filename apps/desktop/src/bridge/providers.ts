@@ -1,0 +1,18 @@
+export type ProviderResult = { suffix: string | null } | { error: string }
+export type ChatGPTAccount = { email: string | null; name: string | null; planAccess: boolean }
+export type SavedAccount = ChatGPTAccount | { status: 'storage-error' | 'expired' } | null
+export type SignInFailure = 'cancelled' | 'invalid' | 'denied' | 'timeout' | 'error' | 'busy' | 'storage-error' | 'unavailable'
+export type SignInResult = { status: 'signed-in'; account: ChatGPTAccount } | { status: SignInFailure }
+
+export interface ProviderBridge {
+  chatGPTSignIn: {
+    account(): Promise<SavedAccount>
+    start(): Promise<SignInResult>
+    cancel(): Promise<void>
+  }
+  openAISettings: {
+    status(): Promise<ProviderResult>
+    testAndSave(key: string): Promise<ProviderResult>
+    disconnect(): Promise<ProviderResult>
+  }
+}

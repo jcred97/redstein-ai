@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState } from 'react'
+import type { SavedAccount, SignInFailure } from '../../bridge/providers'
+
+const signInMessages: Record<SignInFailure, string> = {
+  cancelled: 'Sign-in cancelled. You can close the browser tab.',
+  invalid: 'Redstein could not verify your ChatGPT account. Please sign in again.',
+  denied: 'Access was declined. You can try again.',
+  timeout: 'Sign-in timed out. Close the old browser tab and try again.',
+  error: 'Could not complete ChatGPT sign-in. Try again.',
+  busy: 'Another sign-in is in progress. Wait for it to finish and try again.',
+  'storage-error': 'Redstein could not save your ChatGPT sign-in. Please try again.',
+  unavailable: 'Windows credential protection is unavailable. Redstein cannot save your sign-in. Try again later.',
+}
+
+export function ChatGPTConnectionCard() {
+  const [saved, setSaved] = useState<SavedAccount>(null)
+  const account = saved && 'planAccess' in saved ? saved : null
+  const issue = saved && 'status' in saved ? saved.status : null
+  const [loading, setLoading] = useState(true)
+  const [pending, setPending] = useState<'start' | 'cancel' | null>(null)
+  const [message, setMessage] = useState('')
+  const attempt = useRef<symbol | null>(null)
+
+  useEffect(() => {
+    let active = true
+    async function loadAccount() {
+      try {
+        const current = await window.chatGPTSignIn.account()
+        if (active) setSaved(current)
+      } catch {
+        if (active) setMessage('Could not check your ChatGPT account. Reopen Settings to try again.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    void loadAccount()
+    return () => {
+      active = false
+      if (attempt.current) {
+        attempt.current = null
+        void window.chatGPTSignIn.cancel().catch(() => {})
+      }
+    }
+  }, [])
+
+  async function signIn(action: 'start' | 'cancel') {
+    if (action === 'start' && attempt.current) return
+    if (action === 'cancel' && !attempt.current) return
+    const id = Symbol()
+    attempt.current = id
+    setPending(action)
+    setMessage('')
+    try {
+      if (action === 'cancel') {
+        await window.chatGPTSignIn.cancel()
+        if (attempt.current === id) setMessage(signInMessages.cancelled)
+      } else {
+        const result = await window.chatGPTSignIn.start()
+        if (attempt.current !== id) return
+        if (result.status === 'signed-in') setSaved(result.account)
+        else setMessage(signInMessages[result.status])
+      }
+    } catch {
+      if (attempt.current === id) setMessage(action === 'cancel'
+        ? 'Could not confirm cancellation. Close the browser tab.'
+        : signInMessages.error)
+    } finally {
+      if (attempt.current === id) {
+        attempt.current = null
+        setPending(null)
+      }
+    }
+  }
+
+  return (
+    <section className="provider-card" aria-labelledby="chatgpt-title">
+      <div className="provider-card-header">
+        <h2 id="chatgpt-title">ChatGPT</h2>
+        <span className="provider-status" role="status" data-state={account ? 'signed-in' : pending ? 'connecting' : 'disconnected'}>
+          {loading ? 'Checking…' : account ? 'Signed in' : pending === 'cancel' ? 'Cancelling' : pending ? 'Connecting' : 'Disconnected'}
+        </span>
+      </div>
+      {account && (
+        <dl className="provider-summary">
+          {account.name && <div><dt>Name</dt><dd>{account.name}</dd></div>}
+          {account.email && <div><dt>Email</dt><dd>{account.email}</dd></div>}
+          {!account.name && !account.email && <div><dt>Account</dt><dd>Verified by OpenAI</dd></div>}
+          <div><dt>ChatGPT plan access</dt><dd>{account.planAccess ? 'Granted' : 'Not granted'}</dd></div>
+        </dl>
+      )}
+      <p id="chatgpt-hint">
+        {account && 'Your sign-in is encrypted on this PC and restored when Redstein restarts. '}
+        {!account && !issue && 'Sign in through your browser. Redstein will encrypt your sign-in on this PC. '}
+        {issue === 'expired' && 'Your ChatGPT session expired. '}
+        {issue === 'storage-error' && 'Redstein could not read your saved ChatGPT sign-in. '}
+        {issue && 'Sign in again. Redstein will replace the saved session only after verifying your account. '}
+        Chat with your ChatGPT plan is unavailable for now.
+      </p>
+      {!account && (
+        <div className="provider-actions">
+          <button type="button" className="provider-save" disabled={loading || !!pending} onClick={() => signIn('start')}
+            aria-describedby="chatgpt-hint">Continue with ChatGPT</button>
+          {pending === 'start' && <button type="button" onClick={() => signIn('cancel')}>Cancel</button>}
+        </div>
+      )}
+      {message && <p aria-live="polite">{message}</p>}
+    </section>
+  )
+}

@@ -3,7 +3,7 @@ import { useMotionPreference } from './hooks/useMotionPreference'
 import { NavigationRail, type Screen } from './components/NavigationRail'
 import { ChatScreen } from './screens/ChatScreen'
 import { FinanceScreen } from './screens/FinanceScreen'
-import { ProviderSettings } from './screens/ProviderSettings'
+import { SettingsScreen } from './screens/SettingsScreen'
 import './App.css'
 
 export function App() {
@@ -32,7 +32,7 @@ export function App() {
         {screen === 'desk' && <main><h1>My desk</h1></main>}
         <ChatScreen active={screen === 'chat'} onWorkspaceChange={setScreen} />
         {screen === 'finance' && <FinanceScreen />}
-        {screen === 'settings' && <ProviderSettings motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled} />}
+        {screen === 'settings' && <SettingsScreen motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled} />}
       </div>
     </>
   )

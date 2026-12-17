@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CHARACTER_DELAY_MS, playComposerTransition } from '../chatMotion'
-import { WorkingDots } from '../components/chat/WorkingDots'
+import { CHARACTER_DELAY_MS, playComposerTransition } from '../../chatMotion'
+import { WorkingDots } from '../../components/chat/WorkingDots'
 import './AnimationPreviews.css'
 
 function Preview({ label, children }: { label: string; children: ReactNode }) {

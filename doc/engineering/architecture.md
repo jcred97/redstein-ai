@@ -26,7 +26,9 @@ flowchart LR
 
 ## ChatGPT sign-in and storage
 
-[Settings](../../apps/desktop/src/screens/ProviderSettings.tsx) uses `window.chatGPTSignIn` to start or cancel sign-in and read the saved account. Electron accepts these calls only from the main frame. React receives status, name, email and a plan permission flag. Tokens stay in Electron’s main process and encrypted local storage.
+[SettingsScreen](../../apps/desktop/src/screens/SettingsScreen.tsx) manages section navigation and heading focus. It mounts only the selected section. Leaving **AI providers** cancels a pending browser sign-in and clears unsaved key input. The [OpenAI API card](../../apps/desktop/src/settings/providers/OpenAIAPICard.tsx) manages key changes independently of ChatGPT sign-in.
+
+The [ChatGPT card](../../apps/desktop/src/settings/providers/ChatGPTConnectionCard.tsx) uses [`window.chatGPTSignIn`](../../apps/desktop/src/bridge/providers.ts) to start or cancel sign-in and read the saved account. Electron accepts these calls only from the main frame. React receives status, name, email and a plan permission flag. Tokens stay in Electron’s main process and encrypted local storage.
 
 1. The [sign-in handler](../../apps/desktop/chatgpt-sign-in.cjs) checks that protected storage is available, starts a callback listener on `127.0.0.1` and opens the system browser. Each attempt uses fresh OAuth state, a nonce and a PKCE verifier. Electron checks the returned state before exchanging the code.
 2. The [identity verifier](../../apps/desktop/chatgpt-identity.cjs) checks the ID token’s signature, issuer, audience, expiry and nonce. Settings shows **Granted** only when the [token response](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) includes the exact scope `chatgpt.tokens.use.direct`. Without it, a verified account remains signed in with **Not granted**.
@@ -103,8 +105,8 @@ These steps reorganize the desktop while preserving its behavior. [P1.7](../plan
 |---|---|---|
 | **A1 · Documented** | Record feature ownership and [coding conventions](../../AGENTS.md#desktop-architecture). | Check the links and distinguish current files from target paths. |
 | A2 · Complete | Group the picker, provider tabs, styles and `useChatModel` in `chat/models/`. Move `modelName` to `shared/` and model declarations to `bridge/`. | Check keyboard selection, provider previews, draft choices and receipt labels. Verify Finance no longer imports the chat picker. |
-| **A3 · Next** | Separate Settings navigation, provider cards, profile and appearance. | Cancel a sign-in, ignore a late result and verify API key controls and animation previews still work independently. |
-| A4 | Gather the remaining renderer bridge declarations by capability. | Type-check the renderer and test doubles. Verify the actual preload surface with the IPC tests. |
+| A3 · Complete | Separate Settings navigation, provider cards, [profile](../../apps/desktop/src/settings/profile/ProfileSettings.tsx) and [appearance](../../apps/desktop/src/settings/appearance/AppearanceSettings.tsx). | Cancel a sign-in, ignore a late result and verify API key controls and animation previews still work independently. |
+| **A4 · Next** | Gather the remaining renderer bridge declarations by capability. | Type-check the renderer and test doubles. Verify the actual preload surface with the IPC tests. |
 | A5 | Group the shell and navigation in `app/`. Extract shared dialog styles, controls and motion helpers separately. | Check workspace switching, animation preferences, dialog focus, Escape and layout at narrow widths. |
 | A6 | Group chat controls, history and attachments. Extract reusable Markdown rendering and writers into `documents/`. | Check attachment previews, citations, Canvas preview and the contents of chat and reply exports in all three formats. |
 | A7 | Group project controls and Canvas editing by feature. | Switch projects with unsaved edits. Verify context and draft isolation, save conflicts and insertion without sending. |

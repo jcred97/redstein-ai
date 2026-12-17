@@ -67,6 +67,24 @@ async function openSignIn(issue?: 'expired' | 'storage-error') {
   return { user, signIn, settings, chatGPT, api, button, bridge }
 }
 
+test('switching settings sections focuses the heading and discards an unsaved replacement key', async () => {
+  const { user, api, settings } = await openSignIn()
+  const navigation = within(screen.getByRole('navigation', { name: 'Settings sections' }))
+  await user.click(api.getByRole('button', { name: 'Replace key' }))
+  await user.type(api.getByLabelText('API key'), 'test-unsaved')
+
+  for (const name of ['Profile', 'Appearance', 'AI providers']) {
+    await user.click(navigation.getByRole('button', { name }))
+    expect(navigation.getByRole('button', { current: 'page' })).toHaveAccessibleName(name)
+    expect(screen.getByRole('heading', { level: 1, name })).toHaveFocus()
+  }
+
+  expect(await screen.findByText('••••1234')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Replace key' }))
+  expect(screen.getByLabelText('API key')).toHaveValue('')
+  expect(settings.testAndSave).not.toHaveBeenCalled()
+})
+
 test.each([
   { planAccess: true, label: 'Granted' },
   { planAccess: false, label: 'Not granted' },
