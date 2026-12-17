@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Attachment } from '../bridge/attachments'
-import type { ActivityEvent, Exchange, MessageTimes } from '../bridge/chat'
-import { motionEnabled } from '../shared/hooks/useMotionPreference'
-import { CHARACTER_DELAY_MS } from '../shared/motion'
+import type { Attachment } from '../../bridge/attachments'
+import type { ActivityEvent, Exchange, MessageTimes } from '../../bridge/chat'
+import { motionEnabled } from '../../shared/hooks/useMotionPreference'
+import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
 export type SavedTurn = Exchange & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
 type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean }

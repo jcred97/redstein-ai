@@ -40,10 +40,10 @@ P1.1–P1.6 cover the connection through protected storage. The [desktop plan](.
 
 ## How a message travels
 
-1. The [composer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) displays and edits the draft. [useChatSession](../../apps/desktop/src/hooks/useChatSession.ts) owns the draft text and conversation turns. The [ChatSession component](../../apps/desktop/src/screens/ChatScreen.tsx) tracks attachments, message edits and the draft's model and reasoning effort. Previewing an attachment stays local. Choosing project context copies the selected text or files into the draft for review.
+1. The [composer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) displays and edits the draft. [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts) owns the draft text and conversation turns. The [ChatSession component](../../apps/desktop/src/chat/session/ChatSession.tsx) tracks attachments, message edits and the draft's model and reasoning effort. Previewing an attachment stays local. Choosing project context copies the selected text or files into the draft for review.
 2. On send, the desktop saves the question, model and attachments locally. Electron passes the chat and turn IDs to [FastAPI](backend.md#what-happens-when-you-send-a-desktop-message) to request a reply.
 3. Sending, retrying or regenerating can share that turn’s text and attachments with OpenAI. Web search remains available. The provider instructions ask for public search terms and omission of sensitive details.
-4. Electron forwards streamed updates to the matching request. `useChatSession` handles streaming, retries, cancellation and partial saves. `ChatScreen` coordinates turn saves, history and titles. It keeps sessions with active work mounted and keyed by chat ID so background replies and drafts stay with their chat.
+4. Electron forwards streamed updates to the matching request. `useChatSession` handles streaming, retries, cancellation and partial saves. `ChatScreen` coordinates turn saves, history and titles. It keeps sessions with active work mounted and keyed by chat ID so background replies and drafts stay with their chat. The [conversation tests](../../apps/desktop/tests/conversations.test.tsx) verify that a reply finishing in Finance or Settings saves once and appears in the correct chat on return.
 
 ## Projects, Canvas and downloads
 
@@ -59,7 +59,7 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ## Feature ownership
 
-[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects [history](../../apps/desktop/src/chat/history/), the [composer](../../apps/desktop/src/chat/composer/), [attachments](../../apps/desktop/src/chat/attachments/) and the [transcript](../../apps/desktop/src/chat/transcript/) to project controls. Session state still lives in the screen and [useChatSession](../../apps/desktop/src/hooks/useChatSession.ts) until A8. [Finance](../../apps/desktop/src/finance/) already groups most of its code by feature. The table describes the **target layout** under `apps/desktop/src/`. Create folders as their code moves. Links elsewhere in this guide point to the current files.
+[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects history, projects and Canvas. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). Only the visible session receives the Canvas insertion ref. [Finance](../../apps/desktop/src/finance/) already groups most of its code by feature. The table describes the **target layout** under `apps/desktop/src/`. Create folders as their code moves. Links elsewhere in this guide point to the current files.
 
 | Target | What belongs here |
 |---|---|
@@ -118,8 +118,8 @@ These steps reorganize the desktop while preserving its behavior. [P1.7](../plan
 | A5 · Complete | Group the shell and navigation in `app/`. Extract shared dialog styles, controls and motion helpers separately. | Check workspace switching, animation preferences, dialog focus, Escape and layout at narrow widths. |
 | A6 · Complete | Group chat controls, history and attachments. Extract reusable Markdown rendering and writers into `documents/`. | Check attachment previews, citations, Canvas preview and the contents of chat and reply exports in all three formats. |
 | A7 · Complete | Group project controls and Canvas editing by feature. | Switch projects with unsaved edits. Verify context and draft isolation, save conflicts and insertion without sending. |
-| **A8 · Next** | Extract `ChatSession` and simplify `ChatScreen`. | Finish a reply while viewing Finance or Settings. Return to the right chat, verify one saved reply and check other drafts, retries and cancellation. |
-| A9 | Organize Finance by workflow and isolate sample data. | Repeat the [Finance checks](finance-review.md#step-720-verification), including offline entry, receipt scanning and report totals. |
+| A8 · Complete | Extract `ChatSession` and simplify `ChatScreen`. | Finish a reply while viewing Finance or Settings. Return to the right chat, verify one saved reply and check other drafts, retries and cancellation. |
+| **A9 · Next** | Organize Finance by workflow and isolate sample data. | Repeat the [Finance checks](finance-review.md#step-720-verification), including offline entry, receipt scanning and report totals. |
 | A10 | Group Electron files and update the package entry point, preload, built HTML and backend paths. | Check dev and built launches, local API startup and shutdown, IPC and encrypted session restoration with a temporary profile. |
 | A11 | Automate dependency checks and verify the complete migration. | Detect circular imports, features importing screens and shared code importing features. Repeat the desktop workflows and review the final layout. |
 

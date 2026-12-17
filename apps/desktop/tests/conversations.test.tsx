@@ -1,5 +1,5 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
 const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
@@ -58,6 +58,31 @@ test('Send requires a nonblank draft and switches to Stop while the reply stream
   await act(async () => finish(0, 'Hi there'))
   expect(await screen.findByRole('button', { name: 'Send message' })).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'Stop response' })).toBeNull()
+})
+
+test.each(['Finance', 'Settings'])('a reply finishes and saves once while viewing %s', async workspace => {
+  const { user, requests, finish, chats, bridge } = await startChat()
+  const { chatId } = requests[0]
+  const button = (name: string) => screen.getByRole('button', { name })
+  if (workspace === 'Settings') {
+    vi.stubGlobal('chatGPTSignIn', { account: async () => null })
+    vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
+    await user.click(button('JR profile and settings'))
+  }
+  await user.click(button(workspace))
+  expect(screen.queryByRole('textbox', { name: 'Message Redstein' })).toBeNull()
+
+  await act(async () => finish(0, 'Background answer'))
+  await waitFor(() => expect(chats.get(chatId)?.exchanges).toMatchObject([
+    { question: 'First question', reply: 'Background answer' },
+  ]))
+  await user.click(button('Ask Redstein'))
+  expect(screen.getByRole('heading', { name: 'First question' })).toBeVisible()
+  expect(await screen.findByText('Background answer')).toBeVisible()
+  const saves = bridge.desktopChats.save.mock.calls
+  expect(saves.filter(([id, , , reply]) => id === chatId && reply === 'Background answer')).toHaveLength(1)
+  expect(requests).toHaveLength(1)
+  expect(bridge.stopRedstein).not.toHaveBeenCalled()
 })
 
 test('a background reply finishes in its own chat while another reply is streaming', async () => {

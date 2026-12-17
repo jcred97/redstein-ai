@@ -10,7 +10,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Reproduce** · Open a saved chat ending in an unanswered Sol question. Type `Separate followup`, select High and choose **Retry** on the earlier question. After the reply finishes, send `Second` in **New chat** using Luna and Medium. Reopen the original chat and send the draft. Repeat without choosing **Retry**.
 
-**Observed** · In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), the draft kept its text but displayed and sent Luna with Medium. The control sent Sol with High. The [chat session](../../apps/desktop/src/hooks/useChatSession.ts) preserves the separate draft’s text while the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) clears its selections.
+**Observed** · In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), the draft kept its text but displayed and sent Luna with Medium. The control sent Sol with High. The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) preserves the separate draft’s text while the [session component](../../apps/desktop/src/chat/session/ChatSession.tsx) clears its selections.
 
 **Expected** · Retrying the earlier question preserves the separate draft’s text, model and intelligence level.
 
@@ -30,7 +30,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Reproduce** · Run the [chat handlers](../../apps/desktop/ipc/chat-handlers.cjs) with the [API client](../../apps/desktop/ipc/api-client.cjs) and a mocked `fetch`. For `desktop-chats-list`, return HTTP 200 with truncated JSON such as `{"chats":[`, then repeat with a body stream that fails during reading. Test `desktop-turn-save` with truncated JSON too.
 
-**Observed** · All three calls returned `{}` as a success. Code review showed that missing fields could break chat history or [Canvas](../../apps/desktop/src/canvas/CanvasPanel.tsx) rendering, or clear the [unsaved reply warning](../../apps/desktop/src/hooks/useChatSession.ts) without a valid acknowledgement. The probes confirmed the bridge behavior only. No UI crash or data loss was observed.
+**Observed** · All three calls returned `{}` as a success. Code review showed that missing fields could break chat history or [Canvas](../../apps/desktop/src/canvas/CanvasPanel.tsx) rendering, or clear the [unsaved reply warning](../../apps/desktop/src/chat/session/useChatSession.ts) without a valid acknowledgement. The probes confirmed the bridge behavior only. No UI crash or data loss was observed.
 
 **Expected** · An unreadable response returns a recoverable error. The app retains the current state and protects unsaved work.
 
@@ -126,7 +126,7 @@ Repeating the test with an empty cache for each reply format produced two Sol su
 
 **Closing the desktop during a pending save lost the end of a completed reply.** Electron displayed `Part two` but closed without warning and left only `Part` in SQLite. This happened when we delayed either the partial save acknowledgement or the final request by four seconds.
 
-The [chat session](../../apps/desktop/src/hooks/useChatSession.ts) now guards closing before it waits for the partial save. The [desktop warning](../../apps/desktop/main.cjs) defaults to **Stay in Redstein**. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover pending saves, failure and retry, and closing during animation after a successful save.
+The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) now guards closing before it waits for the partial save. The [desktop warning](../../apps/desktop/main.cjs) defaults to **Stay in Redstein**. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover pending saves, failure and retry, and closing during animation after a successful save.
 
 We repeated both delays with disposable databases and automated dialog choices. **Stay in Redstein** kept the window open. Closing again after the save preserved `Part two` in both databases. Closing after a normal save showed no warning. **Discard and close** during the delayed final request left only `Part`, as expected.
 
@@ -134,7 +134,7 @@ We repeated both delays with disposable databases and automated dialog choices. 
 
 **Closing during streaming could lose visible reply text.** In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), we saved `Part`, streamed ` two` and tried to close before the next partial save. The app allowed the close without warning. Reopening the chat restored only `Part`. [BUG-005](#bug-005) covers completed replies.
 
-[Fix e4caf39](https://github.com/jcred97/redstein-ai/commit/e4caf3911d4609cafe53a9e5e799c66e76d842fd) makes the [chat session](../../apps/desktop/src/hooks/useChatSession.ts) warn on close whenever visible streaming text is unsaved. A partial save clears the warning only if it covers all visible text in the same active stream. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover the first partial save, delayed and failed saves, retry, reopening the chat and closing while Stop is pending.
+[Fix e4caf39](https://github.com/jcred97/redstein-ai/commit/e4caf3911d4609cafe53a9e5e799c66e76d842fd) makes the [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) warn on close whenever visible streaming text is unsaved. A partial save clears the warning only if it covers all visible text in the same active stream. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover the first partial save, delayed and failed saves, retry, reopening the chat and closing while Stop is pending.
 
 Verified on 2026-12-16 in the built Electron app with a simulated stream and in-memory saves. Closing with `Part two` visible and only `Part` saved triggered the [close warning](../../apps/desktop/main.cjs). Automatically choosing **Stay in Redstein** kept the window open. After the final save of `Part two`, the window closed without another warning.
 
@@ -190,7 +190,7 @@ Verified on 2026-12-17. The [Word test](../../apps/desktop/tests/export-word.tes
 
 **Reopening a draft reset the selected model and intelligence level.** With Sol and Medium last used, choosing Luna and None for `Sample` and opening **New chat** cleared both choices. Reopening **Draft · Sample** restored the text but displayed and sent Sol and Medium.
 
-[Fix c0aa6fb](https://github.com/jcred97/redstein-ai/commit/c0aa6fba6fb473408641231e4d1c96aacb00edde) makes the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) keep explicit choices with each draft when switching chats or workspaces. Only sending a message updates the defaults. If the selected model becomes unavailable, the user must choose another one before sending. If only the intelligence level becomes unavailable, the draft keeps its model and uses a supported level.
+[Fix c0aa6fb](https://github.com/jcred97/redstein-ai/commit/c0aa6fba6fb473408641231e4d1c96aacb00edde) makes the [session component](../../apps/desktop/src/chat/session/ChatSession.tsx) keep explicit choices with each draft when switching chats or workspaces. Only sending a message updates the defaults. If the selected model becomes unavailable, the user must choose another one before sending. If only the intelligence level becomes unavailable, the draft keeps its model and uses a supported level.
 
 Verified on 2026-12-17 with [model picker tests](../../apps/desktop/tests/models.test.tsx) and a [saved chat regression test](../../apps/desktop/tests/conversations.test.tsx) in jsdom with a simulated Electron bridge. The new chat kept Sol and Medium. The reopened draft displayed and sent Luna and None. A Sol draft kept its High setting even after another chat sent a message with Astra. Tests also covered a missing model and a change in supported levels after visiting **My desk**.
 
@@ -206,7 +206,7 @@ Verified on 2026-12-17 with [composer selector regression tests](../../apps/desk
 
 **Resending a failed question after switching models duplicated it in the original chat.** When Sol failed before displaying a reply to `Sample`, switching to Luna and pressing **Enter** or **Send message** added a second turn to the same conversation. Only **Retry** created a separate chat.
 
-[Fix c771de2](https://github.com/jcred97/redstein-ai/commit/c771de21903d952894b72e32b9c317706661be23) makes the [chat session](../../apps/desktop/src/hooks/useChatSession.ts) check whether the restored text still matches the saved, unanswered turn. The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) applies the same [retry behavior](../design/ask-redstein.md#step-817--message-actions) to all three actions. Keeping the same model reuses the turn. Switching models creates a separate chat.
+[Fix c771de2](https://github.com/jcred97/redstein-ai/commit/c771de21903d952894b72e32b9c317706661be23) makes the [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) check whether the restored text still matches the saved, unanswered turn. The [session component](../../apps/desktop/src/chat/session/ChatSession.tsx) applies the same [retry behavior](../design/ask-redstein.md#step-817--message-actions) to all three actions. Keeping the same model reuses the turn. Switching models creates a separate chat.
 
 Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/message-actions.test.tsx) and [reply tests](../../apps/desktop/tests/replies.test.tsx) in jsdom with a simulated Electron bridge. Each action created one branch and sent one Luna request, leaving the original Sol turn intact. A failed branch could be retried with the selected intelligence level. Editing the text or attaching a file sent a new turn in the original chat. When the first save failed, resending saved the question once in that chat.
 
@@ -235,4 +235,4 @@ Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/mess
 
 ## Other review findings
 
-SQLite foreign-key enforcement, splitting up `ChatScreen`, permanent browser tests and bundle size are maintenance work. Closing the Windows desktop currently stops a matching manually started API by [documented design](../setup.md#windows-desktop-preview). Track a change to that behavior as a product decision.
+SQLite foreign-key enforcement, permanent browser tests and bundle size are maintenance work. Closing the Windows desktop currently stops a matching manually started API by [documented design](../setup.md#windows-desktop-preview). Track a change to that behavior as a product decision.
