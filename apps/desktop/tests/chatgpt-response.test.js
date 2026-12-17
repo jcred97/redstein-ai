@@ -1,0 +1,70 @@
+import { expect, test, vi } from 'vitest'
+import { fetchChatGPTResponse } from '../electron/auth/chatgpt-response.cjs'
+
+const request = { model: 'plan-model', prompt: 'Hello' }
+const signal = new AbortController().signal
+const event = value => 'data: ' + JSON.stringify(value) + '\n\n'
+const delta = text => event({ type: 'response.output_text.delta', delta: text })
+const completed = event({ type: 'response.completed' })
+
+test.each(['\r\n', '\r', '\n'])('one plan request consumes fragmented UTF-8 text through completion (%j)', async newline => {
+  const events = ': heartbeat\n\nevent: response.created\ndata: {"type":\ndata: "response.created"}\n\n' +
+    delta('Hi ') + delta('🌍') + event({ type: 'response.output_text.done', text: 'Hi 🌍' }) + completed
+  const body = new ReadableStream({
+    start(controller) {
+      for (const byte of new TextEncoder().encode(events.replaceAll('\n', newline))) {
+        controller.enqueue(Uint8Array.of(byte))
+      }
+      controller.close()
+    },
+  })
+  const fetchImpl = vi.fn().mockResolvedValue(new Response(body))
+  const result = await fetchChatGPTResponse('synthetic-token', { ...request, effort: 'high' }, fetchImpl, signal)
+  expect(result).toEqual({ text: 'Hi 🌍' })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  const [url, options] = fetchImpl.mock.calls[0]
+  expect(url).toBe('https://api.openai.com/v1/responses')
+  expect(options).toMatchObject({
+    method: 'POST', redirect: 'error', signal,
+    headers: { Authorization: 'Bearer synthetic-token', 'Content-Type': 'application/json' },
+  })
+  expect(JSON.parse(options.body)).toEqual({
+    model: 'plan-model', input: [{ role: 'user', content: 'Hello' }], reasoning: { effort: 'high' },
+    store: false, stream: true,
+  })
+})
+
+test.each([
+  ['', 'incomplete'],
+  ['data: [DONE]\n\n', 'incomplete'],
+  ['data: invalid\n\n', 'failed'],
+  [event({ type: 'response.incomplete' }), 'incomplete'],
+  [event({ type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded' } } }), 'usage-limit'],
+  [event({ type: 'error', code: 'subscription_sharing_usage_unavailable' }), 'unavailable'],
+  [event({ type: 'error', message: 'private failure' }) + completed, 'failed'],
+])('discards partial text when the stream ends with %s', async (ending, error) => {
+  const fetchImpl = vi.fn().mockResolvedValue(new Response(delta('partial') + ending))
+  expect(await fetchChatGPTResponse('synthetic', request, fetchImpl, signal)).toEqual({ error })
+  expect(JSON.parse(fetchImpl.mock.calls[0][1].body)).not.toHaveProperty('reasoning')
+})
+
+test.each([
+  [401, 'private', 'unauthorized'],
+  [429, 'subscription_sharing_usage_limit_exceeded', 'usage-limit'],
+  [403, 'subscription_sharing_usage_unavailable', 'unavailable'],
+  [400, 'private', 'failed'],
+  [503, 'private', 'unavailable'],
+])('sanitizes HTTP %i errors without retrying', async (status, code, error) => {
+  const fetchImpl = vi.fn().mockResolvedValue(Response.json({ error: { code } }, { status }))
+  expect(await fetchChatGPTResponse('synthetic', request, fetchImpl, signal)).toEqual({ error })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+})
+
+test('an expired deadline discards even a late completed response', async () => {
+  const controller = new AbortController()
+  const fetchImpl = vi.fn(async () => {
+    controller.abort(new DOMException('private', 'TimeoutError'))
+    return new Response(delta('late') + completed)
+  })
+  expect(await fetchChatGPTResponse('synthetic', request, fetchImpl, controller.signal)).toEqual({ error: 'timeout' })
+})

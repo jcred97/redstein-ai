@@ -1,0 +1,75 @@
+function failure(code, status) {
+  if (code === 'subscription_sharing_usage_limit_exceeded') return { error: 'usage-limit' }
+  if (code === 'subscription_sharing_usage_unavailable') return { error: 'unavailable' }
+  if (status === 401 || status === 403) return { error: 'unauthorized' }
+  if (status === 429 || status >= 500) return { error: 'unavailable' }
+  return { error: 'failed' }
+}
+
+async function* responseEvents(body) {
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  let buffer = ''
+  let afterCR = false
+  let data = []
+  for await (const chunk of body) {
+    const decoded = decoder.decode(chunk, { stream: true })
+    if (!decoded) continue
+    buffer += afterCR && decoded.startsWith('\n') ? decoded.slice(1) : decoded
+    afterCR = decoded.endsWith('\r')
+    const lines = buffer.split(/\r\n|\n|\r/)
+    buffer = lines.pop()
+    for (const line of lines) {
+      if (line.startsWith('data:')) data.push(line.slice(5).trimStart())
+      if (line !== '' || !data.length) continue
+      const payload = data.join('\n')
+      data = []
+      if (payload === '[DONE]') return
+      yield JSON.parse(payload)
+    }
+  }
+}
+
+async function fetchChatGPTResponse(accessToken, { model, effort, prompt }, fetchImpl, signal) {
+  const request = { model, input: [{ role: 'user', content: prompt }], store: false, stream: true }
+  if (effort) request.reasoning = { effort }
+  try {
+    signal.throwIfAborted()
+    const response = await fetchImpl('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+      redirect: 'error',
+      body: JSON.stringify(request),
+      signal,
+    })
+    if (!response.ok) {
+      const details = await response.json().catch(() => null)
+      signal.throwIfAborted()
+      return failure(details?.error?.code, response.status)
+    }
+
+    let text = ''
+    for await (const event of responseEvents(response.body)) {
+      signal.throwIfAborted()
+      switch (event.type) {
+        case 'response.output_text.delta':
+          if (typeof event.delta !== 'string') return { error: 'failed' }
+          text += event.delta
+          break
+        case 'response.completed':
+          return text.trim() ? { text } : { error: 'incomplete' }
+        case 'response.incomplete':
+          return { error: 'incomplete' }
+        case 'response.failed':
+        case 'error':
+          return failure(event.response?.error?.code ?? event.error?.code ?? event.code)
+      }
+    }
+    signal.throwIfAborted()
+    return { error: 'incomplete' }
+  } catch {
+    if (signal.aborted) return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
+    return { error: 'failed' }
+  }
+}
+
+module.exports = { fetchChatGPTResponse }

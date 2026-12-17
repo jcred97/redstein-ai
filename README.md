@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. Sending messages still requires an OpenAI API key. Next is [P2.4, an isolated ChatGPT text request](doc/plan.md#p2--chatgpt-conversations).
+In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. Sending messages in the composer still requires an OpenAI API key. Next is [P2.5, streamed ChatGPT replies](doc/plan.md#p2--chatgpt-conversations).
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 

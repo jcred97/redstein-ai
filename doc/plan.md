@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [P2.4, an isolated ChatGPT text request](#p2--chatgpt-conversations).** Ask Redstein remembers each account’s ChatGPT model and intelligence preferences. Sending messages in the composer still requires the OpenAI API key.
+**Next up · [P2.5, streamed ChatGPT replies](#p2--chatgpt-conversations).** The isolated ChatGPT request works with plan access. Sending messages in the composer still requires the OpenAI API key.
 
 ## Development focus
 
@@ -24,6 +24,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.2 | The [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) lets you browse and search ChatGPT models without changing the API model or draft. |
 | P2.3 | The composer labels each chat’s connection and keeps API requests separate from [ChatGPT model preferences](engineering/architecture.md#model-preferences-and-chat-binding). |
 | P2.3.1 | [Intelligence levels](setup.md#how-redstein-chooses-intelligence-levels) are saved per ChatGPT model and account. |
+| P2.4 | The [live ChatGPT check](setup.md#live-chatgpt-connection-check) verified a complete text reply using plan access without starting FastAPI or saving a chat. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 | A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. See the [migration verification results](engineering/architecture.md#migration-verification). |
 
@@ -76,8 +77,8 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 | P2.2 · Complete | Add ChatGPT to the animated picker alongside OpenAI API. | Switching lists preserves the draft and sends no message. |
 | P2.3 · Complete | Store model preferences separately by connection and account. Bind each request to the active chat's provider before enabling Send. | Switch chats and restart. Verify the last model used elsewhere cannot override the active chat's provider. |
 | P2.3.1 · Complete | Reuse the intelligence picker for ChatGPT models with supported levels. | Refresh and restart. Check that preferences stay separate by account, model and connection. |
-| **P2.4 · Next** | Send one isolated text prompt with plan authorization. | Consume the stream through completion with the API key disconnected. Save no chat yet. |
-| P2.5 | Display streamed text in the chat. | See incremental output. An interrupted stream never appears complete. |
+| P2.4 · Complete | Send one isolated text prompt with plan authorization. | Consume the stream through completion with the API key disconnected. Save no chat yet. |
+| **P2.5 · Next** | Display streamed text in the chat. | See incremental output. An interrupted stream never appears complete. |
 | P2.6 | Wire up Stop. | Cancel mid-reply and verify later chunks are ignored. |
 | P2.7 | Save completed turns and their connection locally. | Reopen a new chat and a legacy API chat. Keep automatic title requests off for plan chats. |
 | P2.8 | Include the active conversation in follow-ups. | Recall a detail after reopening. A separate chat cannot recall it. |

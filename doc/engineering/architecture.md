@@ -56,6 +56,12 @@ An explicit ChatGPT selection sets `chat.connection` in local storage. Choosing 
 
 Returning to a ChatGPT draft revalidates the account and available models. If the account changes or permission is missing, the draft stays blocked until the user restores access or selects another model. Existing saved chats use the API connection. Saving completed ChatGPT turns is planned for P2.7.
 
+### Isolated ChatGPT text request
+
+The [live check](../setup.md#live-chatgpt-connection-check) runs on explicit request in development under the desktop single-instance lock. Electron skips window creation and FastAPI startup. The [sign-in service](../../apps/desktop/electron/auth/chatgpt-sign-in.cjs) checks plan access, the opaque account key and the requested model and optional effort against the account catalog. Disconnecting or replacing a session aborts its pending requests.
+
+The [response reader](../../apps/desktop/electron/auth/chatgpt-response.cjs) sends one user message to the [public Responses endpoint](https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference) with `stream: true` and `store: false`. It combines text deltas and requires `response.completed`. Errors, interrupted streams and timeouts discard partial output. There is no automatic retry, key fallback, title request or chat write.
+
 ### ChatGPT session refresh verification
 
 At [commit 903747a](https://github.com/jcred97/redstein-ai/commit/903747afb82955892bfb6fb86cb81774259b9a0f), all 368 desktop tests passed. Three separate Electron processes used the built Settings screen, a temporary Windows profile and native `safeStorage`. The checks used synthetic credentials and simulated provider and backend responses.

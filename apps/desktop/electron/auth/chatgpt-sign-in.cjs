@@ -5,6 +5,7 @@ const { join } = require('node:path')
 const { showCallback } = require('./chatgpt-callback.cjs')
 const { verifyAccount, validSession, refreshSession } = require('./chatgpt-identity.cjs')
 const { fetchChatGPTModels } = require('./chatgpt-models.cjs')
+const { fetchChatGPTResponse } = require('./chatgpt-response.cjs')
 
 async function installationId(directory) {
   const file = join(directory, 'chatgpt-host-id')
@@ -53,6 +54,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let pendingRefresh
   let pendingDisconnect
   let catalog
+  let sessionRequests = new AbortController()
   let preferenceQueue = Promise.resolve()
   let storageError = false
   const ready = restore()
@@ -74,7 +76,9 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     return { name: session.name, email: session.email, planAccess: session.scopes.includes('chatgpt.tokens.use.direct') }
   }
 
-  function clearCatalog() {
+  function invalidateSessionRequests() {
+    sessionRequests.abort()
+    sessionRequests = new AbortController()
     catalog?.controller.abort()
     catalog = undefined
   }
@@ -141,6 +145,33 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     return operation
   }
 
+  async function requestText(input) {
+    const { accountKey, model, effort, prompt } = input ?? {}
+    if (typeof prompt !== 'string' || !prompt.trim() || typeof model !== 'string' || !model.trim() ||
+        typeof accountKey !== 'string' || !accountKey) return { error: 'invalid-request' }
+    try {
+      const preference = await modelPreference()
+      if (preference.accountKey !== accountKey) return { error: 'unauthorized' }
+      const owner = session
+      const signal = AbortSignal.any([sessionRequests.signal, AbortSignal.timeout(120000)])
+      const { models } = await listModels()
+      const selected = models?.find(item => item.slug === model)
+      if (!selected || (effort !== undefined && !selected.reasoningEfforts?.includes(effort))) {
+        return { error: 'unavailable' }
+      }
+      if (signal.aborted || pendingDisconnect || !owner || owner !== session || owner.expiresAt <= Date.now()) {
+        return { error: 'unauthorized' }
+      }
+      const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, prompt }, fetchImpl, signal)
+      if (owner !== session || pendingDisconnect || signal.aborted) {
+        return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
+      }
+      return result
+    } catch {
+      return { error: 'unavailable' }
+    }
+  }
+
   async function renewAccount() {
     let renewed
     try {
@@ -168,7 +199,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     if (storageError) return { status: 'storage-error' }
     if (!session) return null
     if (session.expiresAt > Date.now()) return displayAccount()
-    clearCatalog()
+    invalidateSessionRequests()
     if (pendingRefresh) return pendingRefresh
     if (active || !session.refreshToken) return { status: 'expired' }
     pendingRefresh = renewAccount().finally(() => { pendingRefresh = undefined })
@@ -176,7 +207,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   }
 
   async function removeSession() {
-    clearCatalog()
+    invalidateSessionRequests()
     active?.finish('cancelled')
     await ready
     if (pendingRefresh) await pendingRefresh
@@ -266,7 +297,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
           return
         }
         if (active !== attempt) return
-        clearCatalog()
+        invalidateSessionRequests()
         session = identity
         storageError = false
         finish('signed-in')
@@ -302,7 +333,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     })
   }
 
-  return { start, account, listModels, modelPreference, disconnect, cancel: () => active?.finish('cancelled') }
+  return { start, account, listModels, modelPreference, requestText, disconnect, cancel: () => active?.finish('cancelled') }
 }
 
 module.exports = { createChatGPTSignIn }

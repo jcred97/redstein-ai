@@ -6,9 +6,11 @@ const { createChatGPTStorage } = require('./auth/chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
+const { checkChatGPT } = require('./auth/chatgpt-check.cjs')
 
 const localApi = createLocalApi()
 const { startLocalApi, apiRequest } = createApiClient(localApi)
+const checkingChatGPT = !app.isPackaged && process.argv.includes('--check-chatgpt')
 
 if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {
@@ -16,9 +18,32 @@ if (app.requestSingleInstanceLock()) {
     if (window?.isMinimized()) window.restore()
     window?.focus()
   })
-  app.whenReady().then(openDesktop)
+  if (checkingChatGPT) {
+    app.whenReady().then(async () => {
+      const result = await checkChatGPT(desktopSignIn())
+      console.log(result.message)
+      app.exit(result.ok ? 0 : 1)
+    }).catch(() => {
+      console.error('Could not start the ChatGPT check.')
+      app.exit(1)
+    })
+  } else {
+    app.whenReady().then(openDesktop)
+  }
+} else if (checkingChatGPT) {
+  console.error('Close Redstein before running the ChatGPT check.')
+  app.exit(1)
 } else {
   app.quit()
+}
+
+function desktopSignIn() {
+  const directory = app.getPath('userData')
+  return createChatGPTSignIn({
+    directory,
+    storage: createChatGPTStorage({ directory, safeStorage }),
+    openExternal: url => shell.openExternal(url)
+  })
 }
 
 function openDesktop() {
@@ -49,12 +74,7 @@ function openDesktop() {
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   registerChatHandlers({ ipcMain, window, shell, apiRequest })
-  const directory = app.getPath('userData')
-  const chatGPTSignIn = createChatGPTSignIn({
-    directory,
-    storage: createChatGPTStorage({ directory, safeStorage }),
-    openExternal: url => shell.openExternal(url)
-  })
+  const chatGPTSignIn = desktopSignIn()
   registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
 
   window.once('ready-to-show', () => window.show())

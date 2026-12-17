@@ -75,6 +75,90 @@ test('a refreshed session restores from the encrypted file without another refre
 
 const planModels = { models: ['first', 'second'].map(slug => ({ slug, display_name: slug, visibility: 'list' })) }
 
+async function setupTextRequest() {
+  const fixture = await setupExpiredProfile()
+  const signIn = fixture.launch()
+  const { accountKey } = await signIn.modelPreference()
+  fixture.fetchImpl.mockResolvedValueOnce(Response.json(planModels))
+  await signIn.listModels()
+  await signIn.modelPreference({ accountKey, model: 'second' })
+  fixture.fetchImpl.mockClear()
+  return { ...fixture, signIn, request: { accountKey, model: 'first', prompt: 'Say hello' } }
+}
+
+const hello = 'data: {"type":"response.output_text.delta","delta":"Hello"}\n\n'
+const completed = 'data: {"type":"response.completed","response":{"status":"completed"}}\n\n'
+
+test.each([undefined, 'synthetic-api-key'])('plan text uses only the refreshed account and draft model with API key %s', async key => {
+  vi.stubEnv('OPENAI_API_KEY', key)
+  onTestFinished(() => vi.unstubAllEnvs())
+  const { launch, storage, expired, request, fetchImpl, directory } = await setupTextRequest()
+  await storage.save(expired)
+  const signIn = launch()
+  fetchImpl.mockResolvedValueOnce(Response.json({
+    access_token: 'fresh-plan-token', refresh_token: 'rotated', expires_in: 3600,
+    scope: 'openid chatgpt.tokens.use.direct',
+  })).mockResolvedValueOnce(Response.json({ models: [
+    { ...planModels.models[0], supported_reasoning_levels: [{ effort: 'low' }] },
+  ] })).mockResolvedValueOnce(new Response(hello + completed, { headers: { 'Content-Type': 'text/event-stream' } }))
+  expect(await signIn.requestText({ ...request, effort: 'low' })).toStrictEqual({ text: 'Hello' })
+  expect(fetchImpl).toHaveBeenCalledTimes(3)
+  const [url, options] = fetchImpl.mock.calls[2]
+  expect(url).toBe('https://api.openai.com/v1/responses')
+  expect(new Headers(options.headers).get('authorization')).toBe('Bearer fresh-plan-token')
+  expect(JSON.parse(options.body)).toStrictEqual({
+    model: 'first', input: [{ role: 'user', content: request.prompt }], reasoning: { effort: 'low' },
+    stream: true, store: false,
+  })
+  expect(await signIn.modelPreference()).toStrictEqual({ accountKey: request.accountKey, model: 'second' })
+  expect(readdirSync(directory).sort()).toEqual(['chatgpt-host-id', 'chatgpt-model-preferences.enc', 'chatgpt-session.enc'])
+})
+
+test('invalid text requests, lost plan access and disconnect never send a prompt', async () => {
+  const { signIn, request, launch, storage, fetchImpl } = await setupTextRequest()
+  const failure = { error: expect.any(String) }
+  for (const change of [{ accountKey: 'other' }, { model: 'missing' }, { effort: 'high' }, { prompt: '  ' }, { prompt: [] }]) {
+    expect(await signIn.requestText({ ...request, ...change })).toStrictEqual(failure)
+  }
+  await storage.save({ ...await storage.load(), scopes: ['openid'] })
+  expect(await launch().requestText(request)).toStrictEqual(failure)
+  await signIn.disconnect()
+  expect(await signIn.requestText(request)).toStrictEqual(failure)
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+test('a rejected plan request never retries or falls back to a configured API key', async () => {
+  vi.stubEnv('OPENAI_API_KEY', 'synthetic-api-key')
+  onTestFinished(() => vi.unstubAllEnvs())
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  fetchImpl.mockResolvedValueOnce(new Response('private details', { status: 401 }))
+  const result = await signIn.requestText(request)
+  expect(result).toStrictEqual({ error: expect.any(String) })
+  expect(result.error).not.toContain('private details')
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+})
+
+test('disconnect aborts an active text stream and discards late completion', async () => {
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  let stream
+  const body = new ReadableStream({
+    start(controller) {
+      stream = controller
+      stream.enqueue(new TextEncoder().encode(hello))
+    },
+  })
+  fetchImpl.mockResolvedValueOnce(new Response(body, { headers: { 'Content-Type': 'text/event-stream' } }))
+  const pending = signIn.requestText(request)
+  await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1))
+  await signIn.disconnect()
+  expect(fetchImpl.mock.calls[0][1].signal.aborted).toBe(true)
+  if (stream.desiredSize > 0) {
+    stream.enqueue(new TextEncoder().encode(completed))
+    stream.close()
+  }
+  expect(await pending).toStrictEqual({ error: expect.any(String) })
+})
+
 test('saved intelligence levels are validated per model and restored only for their account', async () => {
   const { launch, storage, fetchImpl } = await setupExpiredProfile()
   const signIn = launch()

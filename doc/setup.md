@@ -92,6 +92,17 @@ To check **ChatGPT** preferences, start a new chat and choose a ChatGPT model. C
 
 Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projects, Canvas and exports.
 
+### Live ChatGPT connection check
+
+This optional developer check sends one real prompt to OpenAI and can consume ChatGPT plan allowance. Sign in with plan access, choose a ChatGPT model in a new chat and close Redstein after saving any work. From the repository root, run
+
+```powershell
+Set-Location apps\desktop
+npm.cmd run check:chatgpt
+```
+
+Electron uses the current Windows profile and the saved ChatGPT model and optional intelligence level. The fixed prompt is `Reply with exactly "Hello, Redstein!"`. A pass requires the expected reply and a completed stream. The command prints a status and exits without starting FastAPI, reading the API key or saving a conversation. It never sends your draft or history. If the selection is unavailable, check **AI connections**, refresh the ChatGPT list and select a supported model and level before running another check.
+
 ### How Redstein chooses intelligence levels
 
 **ChatGPT** uses only recognized levels reported by the selected model. Redstein prefers your saved level when supported, then the model default, then **Medium**, then the first available level. If none are reported, the picker stays hidden. Choose **Refresh** in the ChatGPT model menu to recheck support.
