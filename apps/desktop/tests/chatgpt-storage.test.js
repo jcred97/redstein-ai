@@ -75,6 +75,28 @@ test('a refreshed session restores from the encrypted file without another refre
 
 const planModels = { models: ['first', 'second'].map(slug => ({ slug, display_name: slug, visibility: 'list' })) }
 
+test('saved intelligence levels are validated per model and restored only for their account', async () => {
+  const { launch, storage, fetchImpl } = await setupExpiredProfile()
+  const signIn = launch()
+  const { accountKey } = await signIn.modelPreference()
+  const session = await storage.load()
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [
+    { ...planModels.models[0], supported_reasoning_levels: [{ effort: 'low' }, { effort: 'medium' }] },
+    { ...planModels.models[1], supported_reasoning_levels: [{ effort: 'medium' }, { effort: 'high' }] },
+  ] }))
+  await signIn.listModels()
+  await signIn.modelPreference({ accountKey, model: 'first', effort: 'low' })
+  await signIn.modelPreference({ accountKey, model: 'second', effort: 'high' })
+  await signIn.modelPreference({ accountKey, model: 'first' })
+  await expect(signIn.modelPreference({ accountKey, model: 'second', effort: 'low' })).rejects.toThrow()
+  expect(await launch().modelPreference()).toStrictEqual({
+    accountKey, model: 'first', efforts: { first: 'low', second: 'high' },
+  })
+  await signIn.disconnect()
+  await storage.save({ ...session, subject: 'other-account' })
+  expect(await launch().modelPreference()).toStrictEqual({ accountKey: expect.any(String), model: null })
+})
+
 test('encrypted model preferences survive restart and isolate accounts sharing display fields', async () => {
   const { launch, storage, directory, fetchImpl } = await setupExpiredProfile()
   const first = launch()

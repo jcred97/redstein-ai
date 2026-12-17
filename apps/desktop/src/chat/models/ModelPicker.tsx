@@ -14,10 +14,10 @@ const previewModels = {
 }
 
 const effortLabels: Record<string, string> = {
-  none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max',
+  none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max',
 }
 const effortHints: Record<string, string> = {
-  none: 'Skip reasoning', low: 'Quick questions', medium: 'Everyday tasks',
+  none: 'Skip reasoning', minimal: 'Simple tasks', low: 'Quick questions', medium: 'Everyday tasks',
   high: 'Complex tasks', xhigh: 'Deeper analysis', max: 'Most demanding tasks',
 }
 
@@ -37,8 +37,8 @@ export type PlanPickerProps = {
   planModel?: ChatGPTModel
   planAccountKey?: string
   planNotice?: string
-  onPlanModelChange?: (model: ChatGPTModel, accountKey: string) => void
-  onPlanUnavailable?: () => void
+  onPlanModelChange?: (model: ChatGPTModel, accountKey: string, effort?: string) => void
+  onPlanCatalogChange?: (model?: ChatGPTModel) => void
 }
 
 type ModelPickerProps = PlanPickerProps & {
@@ -49,7 +49,7 @@ type ModelPickerProps = PlanPickerProps & {
 }
 
 export function ModelPicker({ selection, model, onChoose, disabled, planModel, planNotice,
-  planAccountKey, onPlanModelChange, onPlanUnavailable }: ModelPickerProps) {
+  planAccountKey, onPlanModelChange, onPlanCatalogChange }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -72,11 +72,12 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
 
   useEffect(() => {
     if (!browsingPlan || !planModel) return
-    const invalidSelection = chatGPT.preference && chatGPT.models && (
-      chatGPT.preference.accountKey !== planAccountKey || !chatGPT.models.some(item => item.slug === planModel.slug)
-    )
-    if (chatGPT.error || invalidSelection) onPlanUnavailable?.()
-  }, [browsingPlan, planModel, planAccountKey, chatGPT.error, chatGPT.preference, chatGPT.models, onPlanUnavailable])
+    if (chatGPT.error) return onPlanCatalogChange?.()
+    if (!chatGPT.preference || !chatGPT.models) return
+    const updated = chatGPT.preference.accountKey === planAccountKey
+      ? chatGPT.models.find(item => item.slug === planModel.slug) : undefined
+    if (updated !== planModel) onPlanCatalogChange?.(updated)
+  }, [browsingPlan, planModel, planAccountKey, chatGPT.error, chatGPT.preference, chatGPT.models, onPlanCatalogChange])
 
   function switchConnection(next: typeof connections[number]) {
     if (connection === next) return
@@ -94,7 +95,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
     if (readOnly || disabled) return
     if (browsingPlan) {
       if (!chatGPT.preference || !onPlanModelChange) return
-      onPlanModelChange(value, chatGPT.preference.accountKey)
+      onPlanModelChange(value, chatGPT.preference.accountKey, chatGPT.preference.efforts?.[value.slug])
     } else onChoose(value.slug)
     setConnection(undefined)
     setQuery('')

@@ -43,7 +43,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   return { bridge, event, webContents, apiRequest, shell, chatGPTSignIn }
 }
 
-test('ChatGPT preferences expose only the current opaque key and model to the main frame', async () => {
+test('ChatGPT preferences expose only the opaque key, model and intelligence levels to the main frame', async () => {
   const { bridge, event, chatGPTSignIn, apiRequest } = setupBridge()
   const preferences = bridge.chatGPTModelPreference
   const record = { accountKey: chat, model }
@@ -52,6 +52,11 @@ test('ChatGPT preferences expose only the current opaque key and model to the ma
   expect(request).toHaveBeenCalledWith()
   expect(await preferences.save(chat, model)).toStrictEqual({ ok: true })
   expect(request).toHaveBeenLastCalledWith(record)
+  const efforts = { [model]: 'high' }
+  request.mockResolvedValueOnce({ ...record, efforts, subject: 'private' })
+  expect(await preferences.read()).toStrictEqual({ ...record, efforts })
+  expect(await preferences.save(chat, model, 'high')).toStrictEqual({ ok: true })
+  expect(request).toHaveBeenLastCalledWith({ ...record, effort: 'high' })
   request.mockRejectedValueOnce(new Error('private'))
   expect(await preferences.save(chat, model)).toStrictEqual({ error: 'Could not save ChatGPT model preference.' })
   request.mockResolvedValueOnce({ ...record, accountKey: 'private' })
@@ -59,6 +64,8 @@ test('ChatGPT preferences expose only the current opaque key and model to the ma
   request.mockClear()
   expect(await preferences.save(chat, ' ')).toHaveProperty('error')
   expect(await preferences.save('invalid', model)).toHaveProperty('error')
+  expect(await preferences.save(chat, model, 'unknown')).toHaveProperty('error')
+  expect(await preferences.save(chat, model, { effort: 'high' })).toHaveProperty('error')
   event.senderFrame = {}
   expect(await preferences.save(chat, model)).toHaveProperty('error')
   expect(await preferences.read()).toHaveProperty('error')
@@ -121,7 +128,9 @@ test.each([null, '1234'])('ChatGPT discovery uses only the restored plan token w
 
 test('ChatGPT models expose only display fields and safe failures to the main frame', async () => {
   const { bridge, chatGPTSignIn, event, apiRequest } = setupBridge()
-  const model = { slug: 'example', displayName: 'Example' }
+  const model = {
+    slug: 'example', displayName: 'Example', reasoningEfforts: ['low', 'high'], defaultReasoningEffort: 'low',
+  }
   chatGPTSignIn.listModels
     .mockResolvedValueOnce({ models: [{ ...model, token: 'private' }], secret: 'private' })
     .mockResolvedValueOnce({ models: [{ ...model, slug: ' ' }] })

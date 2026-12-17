@@ -31,7 +31,7 @@ Choose **New chat** and type in the multiline message box, called the composer. 
 
 ## Step 8.1.2.1 · Model intelligence levels
 
-Available [intelligence levels](../setup.md#how-redstein-chooses-intelligence-levels) depend on the model family and version. Redstein remembers the level you last used to send a message with that model.
+Available [intelligence levels](../setup.md#how-redstein-chooses-intelligence-levels) depend on the connection and model. For ChatGPT, choosing a level saves it immediately for that account and model. The control stays hidden when the catalog lists no recognized levels. For OpenAI API, Redstein remembers the level you last used to send a message with that model.
 
 ## Step 8.1.3 · Composer toolbar
 

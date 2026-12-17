@@ -75,7 +75,8 @@ Use this file as the operating guide for coding sessions. Follow
   and local disconnect. Keep saved chats and the API key intact on disconnect.
   P2.1 loads the ChatGPT model catalog in Electron and shows its count in
   Settings. P2.2 added the picker. P2.3 binds each chat to a connection
-  and remembers ChatGPT model choices per account. Desktop chat still
+  and remembers ChatGPT model choices per account. P2.3.1 saves intelligence
+  levels per account and model when the catalog reports support. Desktop chat still
   uses the OpenAI API key through FastAPI. Never fall back to it from ChatGPT.
 - Keep ChatGPT tokens in Electron's main process and encrypted storage. Pass
   only display fields and status to React. Use synthetic credentials and

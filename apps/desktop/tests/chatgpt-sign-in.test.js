@@ -378,6 +378,30 @@ async function setupExpiredSignIn() {
 
 const visibleModel = { slug: 'test-z', display_name: 'Model Z', visibility: 'list' }
 
+test('discovery keeps only supported intelligence levels and a matching default', async () => {
+  const { signIn, fetchImpl } = await setupExpiredSignIn()
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [
+    {
+      ...visibleModel,
+      supported_reasoning_levels: [
+        { effort: 'medium', description: 'private' }, null, { effort: 'unknown' },
+        { effort: 'high' }, { effort: 'medium' },
+      ],
+      default_reasoning_level: 'high',
+    },
+    {
+      ...visibleModel, slug: 'single',
+      supported_reasoning_levels: [{ effort: 'low' }], default_reasoning_level: 'high',
+    },
+    { ...visibleModel, slug: 'plain', supported_reasoning_levels: {}, default_reasoning_level: 'high' },
+  ] }))
+  expect(await signIn.listModels()).toStrictEqual({ models: [
+    { slug: 'test-z', displayName: 'Model Z', reasoningEfforts: ['medium', 'high'], defaultReasoningEffort: 'high' },
+    { slug: 'single', displayName: 'Model Z', reasoningEfforts: ['low'] },
+    { slug: 'plain', displayName: 'Model Z' },
+  ] })
+})
+
 test('model discovery uses the renewed ChatGPT token and shares the ordered display catalog', async () => {
   const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
   storage.load.mockResolvedValueOnce(saved)

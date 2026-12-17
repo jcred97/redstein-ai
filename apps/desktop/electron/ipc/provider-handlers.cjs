@@ -1,3 +1,5 @@
+const { displayChatGPTModel, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
+
 const receiptFields = new Set(['title', 'merchant', 'amount', 'date', 'time', 'paymentMethod', 'bank'])
 const maxImageBytes = 8 * 1024 * 1024
 const signInFailures = new Set([
@@ -68,19 +70,29 @@ function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }
     const unavailable = { error: 'Could not read ChatGPT model preference.' }
     if (event.senderFrame !== window.webContents.mainFrame) return unavailable
     try {
-      const { accountKey, model } = await chatGPTSignIn.modelPreference()
+      const { accountKey, model, efforts } = await chatGPTSignIn.modelPreference()
       if (!validKey(accountKey) || (model !== null && !validModel(model))) return unavailable
-      return { accountKey, model }
+      const preference = { accountKey, model }
+      if (efforts && typeof efforts === 'object' && !Array.isArray(efforts)) {
+        const entries = Object.entries(efforts).filter(([slug, effort]) => validModel(slug) && isReasoningEffort(effort))
+        if (entries.length) preference.efforts = Object.fromEntries(entries)
+      }
+      return preference
     } catch {
       return unavailable
     }
   })
 
-  ipcMain.handle('chatgpt-model-preference-save', async (event, accountKey, model) => {
+  ipcMain.handle('chatgpt-model-preference-save', async (event, accountKey, model, effort) => {
     const unavailable = { error: 'Could not save ChatGPT model preference.' }
     if (event.senderFrame !== window.webContents.mainFrame || !validKey(accountKey) || !validModel(model)) return unavailable
     try {
-      await chatGPTSignIn.modelPreference({ accountKey, model })
+      const change = { accountKey, model }
+      if (effort !== undefined) {
+        if (!isReasoningEffort(effort)) return unavailable
+        change.effort = effort
+      }
+      await chatGPTSignIn.modelPreference(change)
       return { ok: true }
     } catch {
       return unavailable
@@ -92,10 +104,8 @@ function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }
     const unavailable = { error: 'Could not load ChatGPT models. Try again.' }
     try {
       const { models } = await chatGPTSignIn.listModels(refresh === true)
-      if (!Array.isArray(models) || !models.every(model =>
-        typeof model?.slug === 'string' && model.slug.trim() &&
-        typeof model.displayName === 'string' && model.displayName.trim())) return unavailable
-      return { models: models.map(({ slug, displayName }) => ({ slug, displayName })) }
+      if (!Array.isArray(models)) return unavailable
+      return { models: models.map(displayChatGPTModel) }
     } catch {
       return unavailable
     }

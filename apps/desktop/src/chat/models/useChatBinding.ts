@@ -11,8 +11,18 @@ type PlanChoice = {
   connection: 'chatgpt'
   accountKey?: string
   model?: ChatGPTModel
+  effort?: string
+  effortError?: string
   checking?: boolean
   notice?: string
+}
+
+function planEffort(plan: PlanChoice) {
+  const levels = plan.model?.reasoningEfforts ?? []
+  if (plan.effort && levels.includes(plan.effort)) return plan.effort
+  const fallback = plan.model?.defaultReasoningEffort
+  if (fallback && levels.includes(fallback)) return fallback
+  return levels.includes('medium') ? 'medium' : levels[0]
 }
 
 function apiChoice(model: string): ApiChoice {
@@ -32,7 +42,8 @@ async function restorePlan(choice: PlanChoice): Promise<PlanChoice> {
     const catalog = await window.listChatGPTModels()
     if ('error' in catalog) return blocked
     const model = catalog.models.find(item => item.slug === slug)
-    return model ? { connection: 'chatgpt', accountKey: saved.accountKey, model } : blocked
+    const effort = choice.effort ?? saved.efforts?.[slug]
+    return model ? { connection: 'chatgpt', accountKey: saved.accountKey, model, effort } : blocked
   } catch {
     return blocked
   }
@@ -74,9 +85,9 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
     return () => { cancelled = true }
   }, [active, choice, list, loadModels])
 
-  async function choosePlan(model: ChatGPTModel, accountKey: string) {
+  async function choosePlan(model: ChatGPTModel, accountKey: string, effort?: string) {
     if (!isNew) return
-    const next: PlanChoice = { connection: 'chatgpt', accountKey, model }
+    const next: PlanChoice = { connection: 'chatgpt', accountKey, model, effort }
     setChoice(next)
     localStorage.setItem(connectionPreference, 'chatgpt')
     const result = await window.chatGPTModelPreference.save(accountKey, model.slug).catch(() => null)
@@ -87,6 +98,19 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
   }
 
   const plan = choice.connection === 'chatgpt' ? choice : undefined
+  const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
+
+  async function choosePlanEffort(value: string) {
+    if (!isNew || !plan?.accountKey || !planModel?.reasoningEfforts?.includes(value)) return
+    const next = { ...plan, effort: value, effortError: undefined }
+    setChoice(next)
+    const result = await window.chatGPTModelPreference.save(plan.accountKey, planModel.slug, value).catch(() => null)
+    if (result && 'ok' in result) return
+    setChoice(current => current === next
+      ? { ...plan, effortError: 'Could not save your ChatGPT intelligence level. Try again.' }
+      : current)
+  }
+
   const model = choice.connection === 'openai-api' && list?.models.includes(choice.model) ? choice.model : ''
   const levels = list?.reasoning_efforts[model] ?? []
   const selected = choice.connection === 'openai-api' ? choice.effort : undefined
@@ -95,12 +119,13 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
 
   return {
     request,
-    planModel: plan?.checking || plan?.notice ? undefined : plan?.model,
+    effort: plan ? planEffort(plan) : request?.effort,
+    planModel,
     planAccountKey: plan?.accountKey,
-    planNotice: plan?.checking ? 'Checking ChatGPT model…' : plan?.notice,
+    planNotice: plan?.checking ? 'Checking ChatGPT model…' : plan?.notice ?? plan?.effortError,
     onPlanModelChange: isNew ? choosePlan : undefined,
-    onPlanUnavailable: () => {
-      if (plan && !plan.notice && !plan.checking) setChoice({ ...plan, notice: unavailable })
+    onPlanCatalogChange(updated?: ChatGPTModel) {
+      if (plan && planModel) setChoice(updated ? { ...plan, model: updated } : { ...plan, notice: unavailable })
     },
     onModelChange(value: string) {
       if (!list?.models.includes(value)) return
@@ -108,6 +133,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
       if (value !== model) setChoice(apiChoice(value))
     },
     onEffortChange(value: string) {
+      if (plan) return void choosePlanEffort(value)
       if (request && levels.includes(value)) setChoice({ ...request, effort: value })
     },
   }

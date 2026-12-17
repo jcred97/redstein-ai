@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { ChatGPTModel } from '../../bridge/models'
+import type { ChatGPTModel, ChatGPTModelPreference } from '../../bridge/models'
 
 const unavailable = 'Could not load ChatGPT models. Try again.'
 
 export function useChatGPTModels(active: boolean, selectable: boolean) {
   const [models, setModels] = useState<ChatGPTModel[] | null>(null)
-  const [preference, setPreference] = useState<{ accountKey: string; model: string | null }>()
+  const [preference, setPreference] = useState<ChatGPTModelPreference>()
   const [error, setError] = useState('')
   const [refreshCount, setRefreshCount] = useState(0)
 

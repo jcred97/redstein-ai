@@ -198,7 +198,6 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
         error={branchError || (edit ? '' : error) || historyError}
         selection={selection}
         model={request?.model ?? ''}
-        effort={request?.effort}
         {...binding}
         onQuestionChange={value => {
           setBranchError('')

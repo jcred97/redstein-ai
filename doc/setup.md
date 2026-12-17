@@ -86,7 +86,7 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 
 Select an **OpenAI API** model and press **Enter** to send a question or **Shift+Enter** for a new line. Reopen the chat from **Recents**. If a reply fails to save, **Retry saving reply** stores it locally without resending the question.
 
-To check **ChatGPT** preferences, start a new chat and choose a ChatGPT model. Confirm the connection label changes and **Send** stays disabled. Restart Redstein and verify the same account’s model appears. Open a saved API chat and confirm its connection stays **OpenAI API**.
+To check **ChatGPT** preferences, start a new chat and choose a ChatGPT model. Confirm the connection label changes and **Send** stays disabled. If the intelligence picker appears, choose a level. Restart Redstein and verify the same account’s model and level appear. Open a saved API chat and confirm its connection stays **OpenAI API**.
 
 **What leaves the device.** Desktop chat sends your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
 
@@ -94,9 +94,11 @@ Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projec
 
 ### How Redstein chooses intelligence levels
 
-FastAPI [maps model IDs to available levels](../services/api/app/ai/openai_client.py). GPT-6 Astra and Sol offer **Low**, **Medium**, **High**, **Extra High** and **Max**. Luna, Terra and the original GPT-6 Sol also offer **None**. Other eligible models use the provider default.
+**ChatGPT** uses only recognized levels reported by the selected model. Redstein prefers your saved level when supported, then the model default, then **Medium**, then the first available level. If none are reported, the picker stays hidden. Choose **Refresh** in the ChatGPT model menu to recheck support.
 
-If a picker is missing after an update, restart FastAPI and choose **Refresh** in the model menu. If OpenAI rejects a level, choose another level or model and send again. Redstein never retries a rejected level automatically.
+**OpenAI API** uses FastAPI, which [maps model IDs to available levels](../services/api/app/ai/openai_client.py). GPT-6 Astra and Sol offer **Low**, **Medium**, **High**, **Extra High** and **Max**. Luna, Terra and the original GPT-6 Sol also offer **None**. Other eligible models use the provider default.
+
+If the API picker is missing after an update, restart FastAPI and choose **Refresh** in the model menu. If OpenAI rejects a level, choose another level or model and send again. Redstein never retries a rejected level automatically.
 
 ## Manual API startup
 
@@ -128,13 +130,13 @@ Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides
 
 - FastAPI creates `data/sqlite/redstein.db` on startup. It holds browser conversations and memories, desktop chats and summaries, attachment contents, projects, reusable instructions and files, Canvas documents and the encrypted provider key when configured. See [backend storage](engineering/backend.md).
 - Keep the database and root `.env` private and out of Git. Preserve the encryption key separately when backing up the database. Treat exported files as independent copies. Deleting a chat leaves its exported files on disk.
-- Save Canvas edits with **Ctrl+S** before closing. Unsent drafts and unsaved changes live in memory. The desktop keeps the last model used to send a message, per-model intelligence levels and animation preferences in local storage.
+- Save Canvas edits with **Ctrl+S** before closing. Unsent drafts and unsaved changes live in memory. The desktop keeps the last API model used to send a message, per-model API intelligence levels and animation preferences in local storage.
 - Finance uses sample data. Expense and group changes, imported purchases, categories, payment providers, recurring schedules, paid status and budgets for new or copied groups last for the window session. Export any sample purchases you want to keep before closing the window.
 - Budget overrides for **Personal**, **Household** and **Travel**, the scanning method and the last successful OpenAI receipt model use local storage and can survive restarts.
 
 ### Windows profile
 
-Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. The encrypted file `chatgpt-session.enc` holds the verified account, registration, tokens, granted permissions and expiry. The separate encrypted file `chatgpt-model-preferences.enc` remembers model choices by account. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI. Other apps running as your Windows user may be able to decrypt these files.
+Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. The encrypted file `chatgpt-session.enc` holds the verified account, registration, tokens, granted permissions and expiry. The separate encrypted file `chatgpt-model-preferences.enc` remembers model choices and per-model intelligence levels by account. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI. Other apps running as your Windows user may be able to decrypt these files.
 
 Keep the profile private and out of Git. A SQLite backup omits the ChatGPT connection. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
 

@@ -29,7 +29,7 @@ contextBridge.exposeInMainWorld('desktopChats', {
 
 contextBridge.exposeInMainWorld('chatGPTModelPreference', {
   read: () => ipcRenderer.invoke('chatgpt-model-preference-read'),
-  save: (accountKey, model) => ipcRenderer.invoke('chatgpt-model-preference-save', accountKey, model)
+  save: (accountKey, model, effort) => ipcRenderer.invoke('chatgpt-model-preference-save', accountKey, model, effort)
 })
 contextBridge.exposeInMainWorld('listChatGPTModels', refresh => ipcRenderer.invoke('chatgpt-models', refresh === true))
 contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invoke('openai-models', refresh === true))

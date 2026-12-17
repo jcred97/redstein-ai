@@ -47,7 +47,7 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
-  planModel, planAccountKey, planNotice, onPlanModelChange, onPlanUnavailable,
+  planModel, planAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -80,7 +80,7 @@ export function ChatComposer({
       if (generation.current === request) setReading(false)
     }
   }
-  const efforts = selection.list?.reasoning_efforts[model] ?? []
+  const efforts = plan ? planModel?.reasoningEfforts ?? [] : selection.list?.reasoning_efforts[model] ?? []
   const label = `Message ${assistantName}`
   const sendLabel = onCancelEdit ? 'Send in new chat' : 'Send message'
   const stopLabel = canSkipAnimation ? 'Skip animation' : 'Stop response'
@@ -177,9 +177,9 @@ export function ChatComposer({
         )}
         <ModelPicker selection={selection} model={model} disabled={pending} onChoose={onModelChange}
           planModel={planModel} planAccountKey={planAccountKey} planNotice={planNotice}
-          onPlanModelChange={onPlanModelChange} onPlanUnavailable={onPlanUnavailable} />
+          onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
         <span className="composer-connection" role="group" aria-label="Chat connection">{plan ? 'ChatGPT' : 'OpenAI API'}</span>
-        {!plan && model && effort && (
+        {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending} onChoose={onEffortChange} />
         )}
         {pending ? (

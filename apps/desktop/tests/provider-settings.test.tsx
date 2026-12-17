@@ -165,7 +165,7 @@ test('model discovery failures can be retried and an empty catalog is distinct f
   signIn.start.mockResolvedValueOnce({ status: 'signed-in', account: connected })
   await user.click(button)
   for (let attempt = 0; attempt < 2; attempt++) {
-    expect(chatGPT.getByText(/Could not load models/)).toBeVisible()
+    expect(await chatGPT.findByText(/Could not load models/)).toBeVisible()
     expect(chatGPT.queryByText(/private details/)).not.toBeInTheDocument()
     await user.click(chatGPT.getByRole('button', { name: 'Retry' }))
   }

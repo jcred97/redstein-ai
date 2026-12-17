@@ -7,6 +7,12 @@ const planCatalog = { models: [
   { slug: 'plan-only', displayName: 'Plan model' },
 ] }
 
+const sharedPlanModel = {
+  ...planCatalog.models[0],
+  reasoningEfforts: ['minimal', 'medium', 'high'],
+  defaultReasoningEffort: 'high',
+}
+
 function setupChatGPT() {
   const account = vi.fn<Window['chatGPTSignIn']['account']>().mockResolvedValue({
     name: null, email: null, planAccess: true,
@@ -14,12 +20,15 @@ function setupChatGPT() {
   const discover = vi.fn<Window['listChatGPTModels']>().mockResolvedValue(planCatalog)
   let accountKey = 'account-a'
   const preferences = new Map<string, string>()
+  const efforts = new Map<string, Record<string, string>>()
   const read = vi.fn<Window['chatGPTModelPreference']['read']>(async () => ({
     accountKey, model: preferences.get(accountKey) ?? null,
+    efforts: efforts.get(accountKey),
   }))
-  const save = vi.fn<Window['chatGPTModelPreference']['save']>(async (key, model) => {
+  const save = vi.fn<Window['chatGPTModelPreference']['save']>(async (key, model, effort) => {
     if (key !== accountKey) return { error: 'Account changed' }
     preferences.set(key, model)
+    if (effort) efforts.set(key, { ...efforts.get(key), [model]: effort })
     return { ok: true as const }
   })
   vi.stubGlobal('chatGPTModelPreference', { read, save })
@@ -81,6 +90,70 @@ test('ChatGPT search and Enter select the plan without sending or changing API p
   expect(localStorage.getItem('openai.chatModel')).toBe('gpt-6.2-sol')
   expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+async function openPlanIntelligence() {
+  const plan = setupChatGPT()
+  plan.discover.mockResolvedValue({ models: [sharedPlanModel] })
+  const desktop = await openPicker('Keep this draft')
+  const { user, bridge, menu } = desktop
+  bridge.listOpenAIModels.mockClear()
+  await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await menu.findByRole('button', { name: 'Shared model' }))
+  await user.click(await screen.findByRole('button', { name: 'Intelligence level, High' }))
+  return { ...plan, ...desktop }
+}
+
+test('ChatGPT remembers intelligence across restarts independently of the API for a shared model', async () => {
+  const apiEffortKey = 'openai.reasoningEffort.gpt-6.2-astra'
+  localStorage.setItem(apiEffortKey, 'medium')
+  const { user, bridge, save, remount } = await openPlanIntelligence()
+  const levels = within(screen.getByRole('group', { name: 'Intelligence level' }))
+  expect(levels.getAllByRole('button')).toHaveLength(3)
+  expect(levels.getByRole('button', { name: 'High', pressed: true })).toBeVisible()
+  await user.click(levels.getByRole('button', { name: 'Minimal' }))
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith('account-a', sharedPlanModel.slug, 'minimal'))
+  expect(screen.getByRole('button', { name: 'Intelligence level, Minimal' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  const draft = screen.getByRole('textbox', { name: 'Message Redstein' })
+  expect(draft).toHaveValue('Keep this draft')
+  await user.type(draft, '{Enter}')
+  remount()
+  expect(await screen.findByRole('button', { name: 'Intelligence level, Minimal' })).toBeVisible()
+  expect(localStorage.getItem(apiEffortKey)).toBe('medium')
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('a failed ChatGPT intelligence save restores the previous level and allows a retry', async () => {
+  const { user, save } = await openPlanIntelligence()
+  await user.click(screen.getByRole('button', { name: 'Minimal' }))
+  await user.click(screen.getByRole('button', { name: 'Intelligence level, Minimal' }))
+  save.mockRejectedValueOnce(new Error('private details'))
+  await user.click(screen.getByRole('button', { name: 'Medium' }))
+  const error = /Could not save your ChatGPT intelligence level/
+  expect(await screen.findByText(error)).toBeVisible()
+  expect(screen.queryByText(/private details/)).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Intelligence level, Minimal' }))
+  await user.click(screen.getByRole('button', { name: 'Medium' }))
+  expect(save).toHaveBeenLastCalledWith('account-a', sharedPlanModel.slug, 'medium')
+  expect(screen.getByRole('button', { name: 'Intelligence level, Medium' })).toBeVisible()
+  expect(screen.queryByText(error)).toBeNull()
+})
+
+test('refresh updates the selected ChatGPT model’s levels and hides intelligence when metadata disappears', async () => {
+  const { user, menu, trigger, discover } = await openPlanIntelligence()
+  await user.click(screen.getByRole('button', { name: 'Minimal' }))
+  await user.click(trigger)
+  discover.mockResolvedValue({ models: [{ ...sharedPlanModel, reasoningEfforts: ['medium', 'high'] }] })
+  await user.click(menu.getByRole('button', { name: 'Refresh' }))
+  expect(await screen.findByRole('button', { name: 'Intelligence level, High' })).toBeVisible()
+  discover.mockResolvedValue(planCatalog)
+  await user.click(menu.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() => expect(screen.queryByRole('button', { name: /Intelligence level,/ })).toBeNull())
+  expect(trigger).toHaveAccessibleName('Select model, current model Shared model')
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT')
 })
 
 test('new chats restore only the current account’s ChatGPT preference after restart', async () => {

@@ -119,7 +119,12 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       if (change) {
         if (change.accountKey !== entry.accountKey || !source) throw new Error('Invalid model preference')
         const { models } = await source.result
-        if (!models?.some(model => model.slug === change.model)) throw new Error('Unavailable model')
+        const model = models?.find(item => item.slug === change.model)
+        if (!model) throw new Error('Unavailable model')
+        if (change.effort !== undefined) {
+          if (!model.reasoningEfforts?.includes(change.effort)) throw new Error('Unavailable effort')
+          entry.efforts = { ...entry.efforts, [model.slug]: change.effort }
+        }
         entry.model = change.model
       }
       checkCurrent()
@@ -128,7 +133,9 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
         await storage.preferences.save(records, undefined, checkCurrent)
       }
       checkCurrent()
-      return { accountKey: entry.accountKey, model: entry.model }
+      const preference = { accountKey: entry.accountKey, model: entry.model }
+      if (entry.efforts) preference.efforts = entry.efforts
+      return preference
     })
     preferenceQueue = operation.catch(() => {})
     return operation

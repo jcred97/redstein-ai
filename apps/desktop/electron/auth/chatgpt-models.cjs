@@ -1,3 +1,22 @@
+const knownEfforts = new Set(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'])
+
+function isReasoningEffort(value) {
+  return knownEfforts.has(value)
+}
+
+function displayChatGPTModel({ slug, displayName, reasoningEfforts, defaultReasoningEffort }) {
+  if (typeof slug !== 'string' || !slug.trim() || typeof displayName !== 'string' || !displayName.trim()) {
+    throw new Error('Invalid ChatGPT model')
+  }
+  const model = { slug, displayName }
+  if (Array.isArray(reasoningEfforts)) {
+    const efforts = [...new Set(reasoningEfforts.filter(isReasoningEffort))]
+    if (efforts.length) model.reasoningEfforts = efforts
+    if (efforts.includes(defaultReasoningEffort)) model.defaultReasoningEffort = defaultReasoningEffort
+  }
+  return model
+}
+
 async function fetchChatGPTModels(accessToken, fetchImpl, signal) {
   const response = await fetchImpl('https://api.openai.com/v1/models', {
     headers: { Authorization: 'Bearer ' + accessToken },
@@ -11,13 +30,15 @@ async function fetchChatGPTModels(accessToken, fetchImpl, signal) {
   for (const model of data.models) {
     if (typeof model?.visibility !== 'string') throw new Error('Invalid ChatGPT visibility')
     if (model.visibility !== 'list') continue
-    const { slug, display_name: displayName } = model
-    if (typeof slug !== 'string' || !slug.trim() || typeof displayName !== 'string' || !displayName.trim()) {
-      throw new Error('Invalid ChatGPT model')
-    }
-    models.push({ slug, displayName })
+    const levels = model.supported_reasoning_levels
+    models.push(displayChatGPTModel({
+      slug: model.slug,
+      displayName: model.display_name,
+      reasoningEfforts: Array.isArray(levels) ? levels.map(level => level?.effort) : undefined,
+      defaultReasoningEffort: model.default_reasoning_level,
+    }))
   }
   return models
 }
 
-module.exports = { fetchChatGPTModels }
+module.exports = { fetchChatGPTModels, displayChatGPTModel, isReasoningEffort }
