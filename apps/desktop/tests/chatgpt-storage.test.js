@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
+import { createChatGPTSignIn } from '../electron/auth/chatgpt-sign-in.cjs'
 import { createChatGPTStorage } from '../electron/auth/chatgpt-storage.cjs'
 
 const record = { email: 'test@example.com', refreshToken: 'synthetic-token' }
@@ -34,6 +35,52 @@ test('only encrypted bytes persist across restart and replacement', async () => 
   await storage.save(updated)
   expect(await open().load()).toEqual(updated)
   expect(readdirSync(directory)).toEqual(['chatgpt-session.enc'])
+})
+
+async function setupExpiredProfile() {
+  const fixture = setup()
+  const { directory, storage, open } = fixture
+  const expired = {
+    ...record, version: 1, issuer: 'https://auth.openai.com', hostId: 'test-host',
+    clientId: 'oaiapp_test123', subject: 'test-user', name: 'Alex', scopes: ['openid'],
+    idToken: 'synthetic-id', accessToken: 'old-access', expiresAt: 1,
+  }
+  writeFileSync(join(directory, 'chatgpt-host-id'), expired.hostId)
+  await storage.save(expired)
+  const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json({
+    access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 3600,
+    scope: 'openid chatgpt.tokens.use.direct',
+  }))
+  const openExternal = vi.fn()
+  const launch = () => createChatGPTSignIn({ directory, storage: open(), fetchImpl, openExternal })
+  return { ...fixture, expired, launch, fetchImpl, openExternal }
+}
+
+test('a refreshed session restores from the encrypted file without another refresh or sign-in', async () => {
+  const { launch, directory, file, expired, open, fetchImpl, openExternal } = await setupExpiredProfile()
+  const account = { name: expired.name, email: expired.email, planAccess: true }
+  expect(await launch().account()).toStrictEqual(account)
+  expect(readFileSync(file, 'utf8')).toBe('encrypted-1')
+  expect(readdirSync(directory).sort()).toEqual(['chatgpt-host-id', 'chatgpt-session.enc'])
+  const saved = await open().load()
+  expect(saved).toStrictEqual({
+    ...expired, accessToken: 'new-access', refreshToken: 'new-refresh',
+    scopes: ['openid', 'chatgpt.tokens.use.direct'], expiresAt: expect.any(Number),
+  })
+  expect(saved.expiresAt).toBeGreaterThan(Date.now())
+  expect(await launch().account()).toStrictEqual(account)
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  expect(openExternal).not.toHaveBeenCalled()
+})
+
+test('failed refresh encryption leaves only the original encrypted session and host ID', async () => {
+  const { launch, directory, file, expired, open, safeStorage } = await setupExpiredProfile()
+  const before = readFileSync(file)
+  safeStorage.encryptStringAsync.mockRejectedValueOnce(new Error('private encryption details'))
+  expect(await launch().account()).toStrictEqual({ status: 'storage-error' })
+  expect(readFileSync(file)).toEqual(before)
+  expect(readdirSync(directory).sort()).toEqual(['chatgpt-host-id', 'chatgpt-session.enc'])
+  expect(await open().load()).toStrictEqual(expired)
 })
 
 test.each(['basic_text', 'unknown', 'unavailable', 'exception'])('rejects %s protection without overwriting a saved connection', async backend => {
