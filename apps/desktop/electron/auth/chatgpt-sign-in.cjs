@@ -3,7 +3,7 @@ const { mkdir, readFile, writeFile } = require('node:fs/promises')
 const { createServer } = require('node:http')
 const { join } = require('node:path')
 const { showCallback } = require('./chatgpt-callback.cjs')
-const { verifyAccount, validSession } = require('./chatgpt-identity.cjs')
+const { verifyAccount, validSession, refreshSession } = require('./chatgpt-identity.cjs')
 
 async function installationId(directory) {
   const file = join(directory, 'chatgpt-host-id')
@@ -49,6 +49,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let hostId
   let registration
   let session
+  let pendingRefresh
   let storageError = false
   const ready = restore()
 
@@ -69,12 +70,36 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     return { name: session.name, email: session.email, planAccess: session.scopes.includes('chatgpt.tokens.use.direct') }
   }
 
+  async function renewAccount() {
+    let renewed
+    try {
+      renewed = await refreshSession(session, fetchImpl)
+    } catch {
+      return { status: 'expired' }
+    }
+    if (!renewed) {
+      session = { ...session, refreshToken: null }
+      return { status: 'expired' }
+    }
+    try {
+      await storage.save(renewed)
+    } catch {
+      storageError = true
+      return { status: 'storage-error' }
+    }
+    session = renewed
+    return displayAccount()
+  }
+
   async function account() {
     await ready
     if (storageError) return { status: 'storage-error' }
     if (!session) return null
-    if (session.expiresAt <= Date.now()) return { status: 'expired' }
-    return displayAccount()
+    if (session.expiresAt > Date.now()) return displayAccount()
+    if (pendingRefresh) return pendingRefresh
+    if (active || !session.refreshToken) return { status: 'expired' }
+    pendingRefresh = renewAccount().finally(() => { pendingRefresh = undefined })
+    return pendingRefresh
   }
 
   function start() {
@@ -155,6 +180,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       server.on('error', () => finish('error'))
       async function launch() {
         await ready
+        if (pendingRefresh) await pendingRefresh
         if (active !== attempt) return
         if (session && session.expiresAt > Date.now()) return finish('signed-in')
         if (!await storage.available()) return finish('unavailable')

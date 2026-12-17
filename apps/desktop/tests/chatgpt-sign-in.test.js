@@ -364,18 +364,79 @@ test('refresh skips missing credentials and distinguishes rejected grants from s
   }
 })
 
-test('expired credentials are preserved and reauthorization must verify the same identity', async () => {
-  const { signIn, launch, storage, begin, fetchImpl } = setupSignIn()
+async function setupExpiredSignIn() {
+  const fixture = setupSignIn()
+  const { signIn, storage, begin, fetchImpl } = fixture
   const first = await begin(signIn)
   mockIdentity(fetchImpl, first.params)
   await callback(first.params, approval)
-  await first.result
-  const saved = await storage.load()
-  storage.load.mockResolvedValueOnce({ ...saved, hostId: 'different-host' })
-  expect(await launch().account()).toEqual({ status: 'storage-error' })
-  storage.load.mockResolvedValueOnce({ ...saved, expiresAt: 1 })
+  expect(await first.result).toEqual({ status: 'signed-in', account })
+  fetchImpl.mockClear()
+  return { ...fixture, saved: { ...await storage.load(), expiresAt: 1 } }
+}
+
+test('concurrent account checks share one refresh and expose only the updated account', async () => {
+  const { launch, storage, saved, fetchImpl, openExternal } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(saved)
+  fetchImpl.mockResolvedValueOnce(Response.json({ ...renewed, scope: 'openid' }))
+  const restarted = launch()
+  const updated = { ...profile, planAccess: false }
+  expect(await Promise.all([restarted.account(), restarted.account()])).toStrictEqual([updated, updated])
+  expect(await restarted.account()).toStrictEqual(updated)
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  expect(fetchImpl.mock.calls[0][1].body.get('refresh_token')).toBe(saved.refreshToken)
+  expect(storage.save).toHaveBeenCalledTimes(2)
+  expect(await storage.load()).toMatchObject({ refreshToken: renewed.refresh_token })
+  expect(openExternal).toHaveBeenCalledTimes(1)
+})
+
+test('sign-in waits for an ongoing refresh before deciding whether to open the browser', async () => {
+  const { launch, storage, saved, fetchImpl, openExternal } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(saved)
+  const response = Promise.withResolvers()
+  fetchImpl.mockReturnValueOnce(response.promise)
+  const restarted = launch()
+  const checking = restarted.account()
+  await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1))
+  const starting = restarted.start()
+  response.resolve(Response.json(renewed))
+  expect(await checking).toStrictEqual(account)
+  expect(await starting).toStrictEqual({ status: 'signed-in', account })
+  expect(openExternal).toHaveBeenCalledTimes(1)
+})
+
+test('a temporary refresh failure allows a later account check to recover', async () => {
+  const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(saved)
+  fetchImpl.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce(Response.json(renewed))
   const restarted = launch()
   expect(await restarted.account()).toEqual({ status: 'expired' })
+  expect(storage.save).toHaveBeenCalledTimes(1)
+  expect(await restarted.account()).toStrictEqual(account)
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+})
+
+test('a failed encrypted save never exposes the renewed account or retries the consumed token', async () => {
+  const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(saved)
+  storage.save.mockRejectedValueOnce(new Error('private storage details'))
+  fetchImpl.mockResolvedValueOnce(Response.json(renewed))
+  const restarted = launch()
+  expect(await restarted.account()).toStrictEqual({ status: 'storage-error' })
+  expect(await restarted.account()).toStrictEqual({ status: 'storage-error' })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+})
+
+test('a rejected refresh requires reauthorization with the same identity', async () => {
+  const { launch, storage, saved, begin, fetchImpl } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce({ ...saved, hostId: 'different-host' })
+  expect(await launch().account()).toEqual({ status: 'storage-error' })
+  storage.load.mockResolvedValueOnce(saved)
+  fetchImpl.mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }))
+  const restarted = launch()
+  expect(await restarted.account()).toEqual({ status: 'expired' })
+  expect(await restarted.account()).toEqual({ status: 'expired' })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
   const retry = await begin(restarted)
   expect(retry.params.get('client_id')).toBe(approval.client_id)
   mockIdentity(fetchImpl, retry.params, { sub: 'different-user' })
@@ -383,6 +444,11 @@ test('expired credentials are preserved and reauthorization must verify the same
   expect(await retry.result).toEqual({ status: 'invalid' })
   expect(storage.save).toHaveBeenCalledTimes(1)
   expect(await restarted.account()).toEqual({ status: 'expired' })
+  const original = await begin(restarted)
+  mockIdentity(fetchImpl, original.params)
+  await callback(original.params, approval)
+  expect(await original.result).toEqual({ status: 'signed-in', account })
+  expect(await restarted.account()).toStrictEqual(account)
 })
 
 test('a failed browser launch and a timeout both release the pending attempt', async () => {
