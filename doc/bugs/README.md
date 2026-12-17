@@ -30,7 +30,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Reproduce** · Run the [chat handlers](../../apps/desktop/ipc/chat-handlers.cjs) with the [API client](../../apps/desktop/ipc/api-client.cjs) and a mocked `fetch`. For `desktop-chats-list`, return HTTP 200 with truncated JSON such as `{"chats":[`, then repeat with a body stream that fails during reading. Test `desktop-turn-save` with truncated JSON too.
 
-**Observed** · All three calls returned `{}` as a success. Code review showed that missing fields could break chat history or [Canvas](../../apps/desktop/src/screens/CanvasPanel.tsx) rendering, or clear the [unsaved reply warning](../../apps/desktop/src/hooks/useChatSession.ts) without a valid acknowledgement. The probes confirmed the bridge behavior only. No UI crash or data loss was observed.
+**Observed** · All three calls returned `{}` as a success. Code review showed that missing fields could break chat history or [Canvas](../../apps/desktop/src/canvas/CanvasPanel.tsx) rendering, or clear the [unsaved reply warning](../../apps/desktop/src/hooks/useChatSession.ts) without a valid acknowledgement. The probes confirmed the bridge behavior only. No UI crash or data loss was observed.
 
 **Expected** · An unreadable response returns a recoverable error. The app retains the current state and protects unsaved work.
 

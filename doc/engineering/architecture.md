@@ -47,9 +47,9 @@ P1.1–P1.6 cover the connection through protected storage. The [desktop plan](.
 
 ## Projects, Canvas and downloads
 
-**Projects** group chats, reusable instructions, files and documents. The selector can reassign a chat. Project membership alone grants no access to Finance records. See [project storage](backend.md#projects-and-canvas) for deletion and version checks.
+**Projects** group chats, reusable instructions, files and documents. The [project list](../../apps/desktop/src/projects/ProjectList.tsx) handles selection, creation, renaming and deletion. The [context bar](../../apps/desktop/src/projects/ProjectContextBar.tsx) lets users choose which instructions and files to copy into a draft. The composer selector can reassign a chat. Project membership alone grants no access to Finance records. See [project storage](backend.md#projects-and-canvas) for deletion and version checks.
 
-**Canvas** uses [one panel per opened project](../../apps/desktop/src/screens/useProjectCanvas.ts). The [editor](../../apps/desktop/src/screens/CanvasPanel.tsx) opens saved Markdown or copies a reply into a draft. Hiding the panel keeps changes in memory. Explicit saves persist the title and body in SQLite. Inserting content copies text into the composer for review. Opening and saving a document never sends its contents to a model.
+**Canvas** uses [one panel per opened project](../../apps/desktop/src/canvas/useProjectCanvas.ts). The [editor](../../apps/desktop/src/canvas/CanvasPanel.tsx) opens saved Markdown or copies a reply into a draft. Hiding the panel keeps changes in memory. Explicit saves persist the title and body in SQLite. Inserting content copies text into the composer for review. Opening and saving a document never sends its contents to a model.
 
 **Chat exports** run in the renderer. [Export chat](../../apps/desktop/src/chat/history/exportChat.ts) reads the saved conversation through the bridge and includes attachment names only. Export reply uses just the selected reply. Both create a local download without calling a provider or including Canvas edits.
 
@@ -117,8 +117,8 @@ These steps reorganize the desktop while preserving its behavior. [P1.7](../plan
 | A4 · Complete | Gather the remaining renderer bridge declarations by capability. | Type-check the renderer and test doubles. Verify the actual preload surface with the IPC tests. |
 | A5 · Complete | Group the shell and navigation in `app/`. Extract shared dialog styles, controls and motion helpers separately. | Check workspace switching, animation preferences, dialog focus, Escape and layout at narrow widths. |
 | A6 · Complete | Group chat controls, history and attachments. Extract reusable Markdown rendering and writers into `documents/`. | Check attachment previews, citations, Canvas preview and the contents of chat and reply exports in all three formats. |
-| **A7 · Next** | Group project controls and Canvas editing by feature. | Switch projects with unsaved edits. Verify context and draft isolation, save conflicts and insertion without sending. |
-| A8 | Extract `ChatSession` and simplify `ChatScreen`. | Finish a reply while viewing Finance or Settings. Return to the right chat, verify one saved reply and check other drafts, retries and cancellation. |
+| A7 · Complete | Group project controls and Canvas editing by feature. | Switch projects with unsaved edits. Verify context and draft isolation, save conflicts and insertion without sending. |
+| **A8 · Next** | Extract `ChatSession` and simplify `ChatScreen`. | Finish a reply while viewing Finance or Settings. Return to the right chat, verify one saved reply and check other drafts, retries and cancellation. |
 | A9 | Organize Finance by workflow and isolate sample data. | Repeat the [Finance checks](finance-review.md#step-720-verification), including offline entry, receipt scanning and report totals. |
 | A10 | Group Electron files and update the package entry point, preload, built HTML and backend paths. | Check dev and built launches, local API startup and shutdown, IPC and encrypted session restoration with a temporary profile. |
 | A11 | Automate dependency checks and verify the complete migration. | Detect circular imports, features importing screens and shared code importing features. Repeat the desktop workflows and review the final layout. |

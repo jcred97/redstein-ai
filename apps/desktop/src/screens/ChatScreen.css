@@ -85,22 +85,6 @@
   align-self: start;
 }
 
-.canvas-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: 7px;
-  color: var(--muted);
-  background: transparent;
-  font: 500 13px/18px "Segoe UI", sans-serif;
-  cursor: pointer;
-}
-
-.canvas-trigger:enabled:hover { color: white; background: var(--surface); }
-.canvas-trigger[aria-expanded="true"] { color: #ffc5cc; background: #572b35; }
-.canvas-trigger:disabled { opacity: .55; cursor: default; }
 .canvas-dock:not([hidden]) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -124,10 +108,4 @@
     grid-template-rows: minmax(0, 1fr);
   }
   .chat-layout:has(.canvas-dock:not([hidden])) > :is(.chat-screen, .chat-history) { display: none; }
-}
-
-@container (width <= 520px) {
-  .composer-tools:has(.canvas-trigger) { column-gap: 2px; }
-  .composer-tools:has(.canvas-trigger) .composer-selectors { max-width: calc(100% - 36px); }
-  .canvas-trigger { font-size: 0; gap: 0; }
 }
