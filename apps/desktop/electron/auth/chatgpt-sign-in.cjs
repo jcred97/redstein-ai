@@ -50,6 +50,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let registration
   let session
   let pendingRefresh
+  let pendingDisconnect
   let storageError = false
   const ready = restore()
 
@@ -93,6 +94,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
 
   async function account() {
     await ready
+    if (pendingDisconnect) await pendingDisconnect
     if (storageError) return { status: 'storage-error' }
     if (!session) return null
     if (session.expiresAt > Date.now()) return displayAccount()
@@ -102,8 +104,28 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     return pendingRefresh
   }
 
+  async function removeSession() {
+    active?.finish('cancelled')
+    await ready
+    if (pendingRefresh) await pendingRefresh
+    try {
+      await storage.remove()
+    } catch {
+      return { status: 'storage-error' }
+    }
+    session = undefined
+    registration = undefined
+    storageError = false
+    return { status: 'disconnected' }
+  }
+
+  function disconnect() {
+    pendingDisconnect ??= removeSession().finally(() => { pendingDisconnect = undefined })
+    return pendingDisconnect
+  }
+
   function start() {
-    if (active) return Promise.resolve({ status: 'busy' })
+    if (active || pendingDisconnect) return Promise.resolve({ status: 'busy' })
     return new Promise(resolve => {
       const attempt = {
         state: randomValue(), nonce: randomValue(), verifier: randomValue(),
@@ -207,7 +229,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     })
   }
 
-  return { start, account, cancel: () => active?.finish('cancelled') }
+  return { start, account, disconnect, cancel: () => active?.finish('cancelled') }
 }
 
 module.exports = { createChatGPTSignIn }

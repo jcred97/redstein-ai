@@ -27,7 +27,7 @@ function setupBridge(apiRequest = vi.fn()) {
   const window = { webContents, isDestroyed: () => false }
   const shell = { openExternal: vi.fn() }
   registerChatHandlers({ ipcMain, window, shell, apiRequest })
-  const chatGPTSignIn = { start: vi.fn(), cancel: vi.fn(), account: vi.fn() }
+  const chatGPTSignIn = { start: vi.fn(), cancel: vi.fn(), account: vi.fn(), disconnect: vi.fn() }
   registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
 
   const bridge = {}
@@ -56,7 +56,7 @@ test('preload subscriptions forward only renderer data and stop independently', 
   expect(modelsChanged.mock.calls).toEqual([[]])
 })
 
-test('only the main frame can read the ChatGPT account or start or cancel sign-in', async () => {
+test('only the main frame can access ChatGPT sign-in and disconnect', async () => {
   const { bridge, chatGPTSignIn, event, apiRequest } = setupBridge()
   chatGPTSignIn.start.mockResolvedValueOnce({ status: 'denied' })
   expect(await bridge.chatGPTSignIn.start('ignored')).toEqual({ status: 'denied' })
@@ -66,6 +66,8 @@ test('only the main frame can read the ChatGPT account or start or cancel sign-i
   expect(await bridge.chatGPTSignIn.account()).toBeNull()
   expect(chatGPTSignIn.account).not.toHaveBeenCalled()
   expect(await bridge.chatGPTSignIn.start()).toEqual({ status: 'error' })
+  expect(await bridge.chatGPTSignIn.disconnect()).toEqual({ status: 'error' })
+  expect(chatGPTSignIn.disconnect).not.toHaveBeenCalled()
   await bridge.chatGPTSignIn.cancel()
   expect(chatGPTSignIn.start).toHaveBeenCalledTimes(1)
   expect(chatGPTSignIn.cancel).toHaveBeenCalledTimes(1)
@@ -88,6 +90,19 @@ test.each([
   expect(await bridge.chatGPTSignIn.start()).toStrictEqual({ status: 'signed-in', account: display })
   expect(await bridge.chatGPTSignIn.account('ignored')).toStrictEqual(display)
   expect(chatGPTSignIn.account).toHaveBeenLastCalledWith()
+})
+
+test('local ChatGPT disconnect exposes only known statuses and never calls the backend', async () => {
+  const { bridge, chatGPTSignIn, apiRequest } = setupBridge()
+  for (const status of ['disconnected', 'storage-error']) {
+    chatGPTSignIn.disconnect.mockResolvedValueOnce({ status, refreshToken: 'private' })
+    expect(await bridge.chatGPTSignIn.disconnect('ignored')).toStrictEqual({ status })
+    expect(chatGPTSignIn.disconnect).toHaveBeenLastCalledWith()
+  }
+  chatGPTSignIn.disconnect.mockResolvedValueOnce({ status: 'private' }).mockRejectedValueOnce(new Error('private'))
+  expect(await bridge.chatGPTSignIn.disconnect()).toStrictEqual({ status: 'error' })
+  expect(await bridge.chatGPTSignIn.disconnect()).toStrictEqual({ status: 'error' })
+  expect(apiRequest).not.toHaveBeenCalled()
 })
 
 test('ChatGPT storage and expiry errors expose only recognized status codes', async () => {

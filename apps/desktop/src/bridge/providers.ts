@@ -9,6 +9,7 @@ export interface ProviderBridge {
     account(): Promise<SavedAccount>
     start(): Promise<SignInResult>
     cancel(): Promise<void>
+    disconnect(): Promise<{ status: 'disconnected' | 'storage-error' | 'error' }>
   }
   openAISettings: {
     status(): Promise<ProviderResult>

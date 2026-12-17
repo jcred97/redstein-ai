@@ -49,7 +49,8 @@ contextBridge.exposeInMainWorld('onRedsteinUpdate', callback => {
 contextBridge.exposeInMainWorld('chatGPTSignIn', {
   account: () => ipcRenderer.invoke('chatgpt-sign-in-account'),
   start: () => ipcRenderer.invoke('chatgpt-sign-in-start'),
-  cancel: () => ipcRenderer.invoke('chatgpt-sign-in-cancel')
+  cancel: () => ipcRenderer.invoke('chatgpt-sign-in-cancel'),
+  disconnect: () => ipcRenderer.invoke('chatgpt-sign-in-disconnect')
 })
 
 contextBridge.exposeInMainWorld('openAISettings', {

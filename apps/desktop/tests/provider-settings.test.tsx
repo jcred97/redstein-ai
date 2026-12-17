@@ -53,6 +53,7 @@ async function openSignIn(issue?: 'expired' | 'storage-error') {
   const signIn = {
     account: vi.fn<Window['chatGPTSignIn']['account']>().mockResolvedValue(issue ? { status: issue } : null),
     start: vi.fn<Window['chatGPTSignIn']['start']>(),
+    disconnect: vi.fn<Window['chatGPTSignIn']['disconnect']>(),
     cancel: vi.fn(async () => {}),
   }
   vi.stubGlobal('openAISettings', settings)
@@ -100,7 +101,7 @@ test.each([
   expect(chatGPT.getByText('ChatGPT plan access')).toBeVisible()
   expect(chatGPT.getByText(label)).toBeVisible()
   expect(chatGPT.getByText(/encrypted on this PC.*restored.*plan is unavailable/)).toBeVisible()
-  expect(chatGPT.queryByRole('button')).not.toBeInTheDocument()
+  expect(chatGPT.getByRole('button', { name: 'Disconnect ChatGPT' })).toHaveAccessibleDescription(/only your ChatGPT sign-in on this PC/)
   expect(api.getByText('••••1234')).toBeVisible()
   expect(settings.testAndSave).not.toHaveBeenCalled()
   expect(settings.disconnect).not.toHaveBeenCalled()
@@ -118,6 +119,48 @@ test.each([
 })
 
 const connected = { name: 'Alex', email: null, planAccess: true }
+
+test('disconnecting ChatGPT ignores a late account check and leaves saved chats and the API key alone', async () => {
+  const { user, signIn, chatGPT, button, api, settings, bridge } = await openSignIn()
+  signIn.start.mockResolvedValueOnce({ status: 'signed-in', account: connected })
+  await user.click(button)
+  let finishCheck!: () => void
+  signIn.account.mockImplementationOnce(() => new Promise(resolve => { finishCheck = () => resolve(connected) }))
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  let finishDisconnect!: () => void
+  signIn.disconnect.mockImplementationOnce(() => new Promise(resolve => {
+    finishDisconnect = () => resolve({ status: 'disconnected' })
+  }))
+  await user.click(chatGPT.getByRole('button', { name: 'Disconnect ChatGPT' }))
+  expect(chatGPT.getByRole('button', { name: 'Disconnecting…' })).toBeDisabled()
+  expect(chatGPT.getByText('Alex')).toBeVisible()
+  await act(async () => finishDisconnect())
+  await act(async () => finishCheck())
+  expect(chatGPT.getByRole('status')).toHaveTextContent('Disconnected')
+  expect(chatGPT.queryByText('Alex')).not.toBeInTheDocument()
+  expect(chatGPT.getByText(/ChatGPT disconnected on this PC/)).toBeVisible()
+  expect(chatGPT.getByRole('button', { name: 'Continue with ChatGPT' })).toBeEnabled()
+  expect(signIn.disconnect).toHaveBeenCalledTimes(1)
+  expect(api.getByText('••••1234')).toBeVisible()
+  expect(settings.disconnect).not.toHaveBeenCalled()
+  expect(settings.testAndSave).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.delete).not.toHaveBeenCalled()
+})
+
+test('failed disconnect preserves the account and allows retry without exposing private details', async () => {
+  const { user, signIn, chatGPT, button } = await openSignIn()
+  signIn.start.mockResolvedValueOnce({ status: 'signed-in', account: connected })
+  await user.click(button)
+  const disconnect = chatGPT.getByRole('button', { name: 'Disconnect ChatGPT' })
+  signIn.disconnect.mockResolvedValueOnce({ status: 'storage-error' }).mockRejectedValueOnce(new Error('private details'))
+  await user.click(disconnect)
+  expect(chatGPT.getByText(/Could not disconnect/)).toBeVisible()
+  await user.click(disconnect)
+  expect(chatGPT.getByText(/Could not confirm disconnection/)).toBeVisible()
+  expect(chatGPT.queryByText(/private details/)).not.toBeInTheDocument()
+  expect(chatGPT.getByText('Alex')).toBeVisible()
+  expect(disconnect).toBeEnabled()
+})
 
 async function renderConnectedCard() {
   vi.useFakeTimers()
@@ -180,6 +223,7 @@ test.each([
 ] as const)('a saved session with %s prompts for sign-in before replacement', async (issue, reason) => {
   const { user, signIn, chatGPT, button } = await openSignIn(issue)
   expect(button).toHaveAccessibleDescription(reason)
+  expect(chatGPT.getByRole('button', { name: 'Disconnect ChatGPT' })).toBeEnabled()
   expect(button).toHaveAccessibleDescription(/replace the saved session only after verifying/)
   expect(signIn.start).not.toHaveBeenCalled()
   signIn.start.mockResolvedValueOnce({ status: 'storage-error' })

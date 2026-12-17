@@ -18,12 +18,13 @@ export function ChatGPTConnectionCard() {
   const signedIn = account !== null
   const issue = saved && 'status' in saved ? saved.status : null
   const [loading, setLoading] = useState(true)
+  const [disconnecting, setDisconnecting] = useState(false)
   const [pending, setPending] = useState<'start' | 'cancel' | null>(null)
   const [message, setMessage] = useState('')
   const attempt = useRef<symbol | null>(null)
 
   useEffect(() => {
-    if (!loading && !signedIn) return
+    if (disconnecting || (!loading && !signedIn)) return
     let active = true
     let checking = false
     let timer: number | undefined
@@ -57,7 +58,7 @@ export function ChatGPTConnectionCard() {
       window.clearInterval(timer)
       window.removeEventListener('focus', loadAccount)
     }
-  }, [loading, signedIn])
+  }, [loading, signedIn, disconnecting])
 
   useEffect(() => {
     return () => {
@@ -67,6 +68,25 @@ export function ChatGPTConnectionCard() {
       }
     }
   }, [])
+
+  async function disconnect() {
+    if (disconnecting || attempt.current) return
+    setDisconnecting(true)
+    setMessage('')
+    try {
+      const result = await window.chatGPTSignIn.disconnect()
+      if (result.status === 'disconnected') {
+        setSaved(null)
+        setMessage('ChatGPT disconnected on this PC. Saved chats and your API key are unchanged.')
+      } else {
+        setMessage('Could not disconnect ChatGPT on this PC. Try again.')
+      }
+    } catch {
+      setMessage('Could not confirm disconnection. Reopen Settings to check your account.')
+    } finally {
+      setDisconnecting(false)
+    }
+  }
 
   async function signIn(action: 'start' | 'cancel') {
     if (action === 'start' && attempt.current) return
@@ -120,14 +140,20 @@ export function ChatGPTConnectionCard() {
         {issue === 'storage-error' && 'Redstein could not read your saved ChatGPT sign-in. '}
         {issue && 'Sign in again. Redstein will replace the saved session only after verifying your account. '}
         Chat with your ChatGPT plan is unavailable for now.
+        {saved && <span id="chatgpt-disconnect-hint"> Disconnecting removes only your ChatGPT sign-in on this PC.</span>}
       </p>
-      {!account && (
-        <div className="provider-actions">
-          <button type="button" className="provider-save" disabled={loading || !!pending} onClick={() => signIn('start')}
+      <div className="provider-actions">
+        {!account && (
+          <button type="button" className="provider-save" disabled={loading || !!pending || disconnecting} onClick={() => signIn('start')}
             aria-describedby="chatgpt-hint">Continue with ChatGPT</button>
-          {pending === 'start' && <button type="button" onClick={() => signIn('cancel')}>Cancel</button>}
-        </div>
-      )}
+        )}
+        {pending === 'start' && <button type="button" onClick={() => signIn('cancel')}>Cancel</button>}
+        {saved && !pending && (
+          <button type="button" disabled={disconnecting} onClick={disconnect} aria-describedby="chatgpt-disconnect-hint">
+            {disconnecting ? 'Disconnecting…' : 'Disconnect ChatGPT'}
+          </button>
+        )}
+      </div>
       {message && <p aria-live="polite">{message}</p>}
     </section>
   )

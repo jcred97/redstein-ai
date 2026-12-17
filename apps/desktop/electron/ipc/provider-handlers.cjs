@@ -78,6 +78,16 @@ function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }
     if (event.senderFrame === window.webContents.mainFrame) chatGPTSignIn.cancel()
   })
 
+  ipcMain.handle('chatgpt-sign-in-disconnect', async event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { status: 'error' }
+    try {
+      const { status } = await chatGPTSignIn.disconnect()
+      return { status: status === 'disconnected' || status === 'storage-error' ? status : 'error' }
+    } catch {
+      return { status: 'error' }
+    }
+  })
+
   async function changeProvider(options) {
     if (pendingChange) return { error: 'A provider change is already in progress.' }
     cancelScan()

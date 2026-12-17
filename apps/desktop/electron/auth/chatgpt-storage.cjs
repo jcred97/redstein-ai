@@ -50,7 +50,11 @@ function createChatGPTStorage({ directory, safeStorage }) {
     }
   }
 
-  return { available, load, save }
+  function remove() {
+    rmSync(file, { force: true })
+  }
+
+  return { available, load, save, remove }
 }
 
 module.exports = { createChatGPTStorage }

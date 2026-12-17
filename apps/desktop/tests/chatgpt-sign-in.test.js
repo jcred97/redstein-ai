@@ -49,6 +49,7 @@ function setupSignIn(timeoutMs) {
     available: vi.fn(async () => true),
     load: vi.fn(async () => saved),
     save: vi.fn(async record => { saved = structuredClone(record) }),
+    remove: vi.fn(async () => { saved = null }),
   }
   const instances = []
   function launch() {
@@ -449,6 +450,57 @@ test('a rejected refresh requires reauthorization with the same identity', async
   await callback(original.params, approval)
   expect(await original.result).toEqual({ status: 'signed-in', account })
   expect(await restarted.account()).toStrictEqual(account)
+})
+
+test('disconnect permits a different account on the same installation', async () => {
+  const { signIn, saved, storage, begin, fetchImpl } = await setupExpiredSignIn()
+  expect(await signIn.disconnect()).toStrictEqual({ status: 'disconnected' })
+  expect(await signIn.account()).toBeNull()
+  expect(fetchImpl).not.toHaveBeenCalled()
+  const next = await begin(signIn)
+  expect(next.params.get('client_id')).toBe('dynamic_agent_client')
+  expect(next.params.get('ext_agent_host_id')).toBe(saved.hostId)
+  const client = 'oaiapp_another'
+  mockIdentity(fetchImpl, next.params, { aud: client, sub: 'other-user', name: 'Sam' })
+  await callback(next.params, { ...approval, client_id: client })
+  expect(await next.result).toEqual({ status: 'signed-in', account: { ...account, name: 'Sam' } })
+  expect(await storage.load()).toMatchObject({ clientId: client, subject: 'other-user' })
+})
+
+test('disconnect cancels a pending browser attempt and closes its callback', async () => {
+  const { signIn, begin, storage } = setupSignIn()
+  const { params, result } = await begin(signIn)
+  expect(await signIn.disconnect()).toStrictEqual({ status: 'disconnected' })
+  expect(await result).toEqual({ status: 'cancelled' })
+  await expect(callback(params, approval)).rejects.toThrow()
+  expect(storage.save).not.toHaveBeenCalled()
+})
+
+test('disconnect waits for refresh and prevents a competing sign-in from restoring the account', async () => {
+  const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(saved)
+  const response = Promise.withResolvers()
+  fetchImpl.mockReturnValueOnce(response.promise)
+  const restarted = launch()
+  const checking = restarted.account()
+  await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1))
+  const disconnecting = restarted.disconnect()
+  expect(await restarted.start()).toEqual({ status: 'busy' })
+  expect(storage.remove).not.toHaveBeenCalled()
+  response.resolve(Response.json(renewed))
+  await checking
+  expect(await disconnecting).toStrictEqual({ status: 'disconnected' })
+  expect(await restarted.account()).toBeNull()
+  expect(await launch().account()).toBeNull()
+})
+
+test('failed removal keeps the account available for retry without exposing storage details', async () => {
+  const { signIn, storage } = await setupExpiredSignIn()
+  storage.remove.mockRejectedValueOnce(new Error('private storage details'))
+  expect(await signIn.disconnect()).toStrictEqual({ status: 'storage-error' })
+  expect(await signIn.account()).toStrictEqual(account)
+  expect(await signIn.disconnect()).toStrictEqual({ status: 'disconnected' })
+  expect(await signIn.account()).toBeNull()
 })
 
 test('a failed browser launch and a timeout both release the pending attempt', async () => {

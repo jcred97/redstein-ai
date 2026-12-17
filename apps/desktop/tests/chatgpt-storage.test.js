@@ -73,6 +73,32 @@ test('a refreshed session restores from the encrypted file without another refre
   expect(openExternal).not.toHaveBeenCalled()
 })
 
+test('local disconnect removes only the saved session and survives restart', async () => {
+  const { launch, directory, expired, fetchImpl, openExternal } = await setupExpiredProfile()
+  const chats = join(directory, 'synthetic-chats')
+  writeFileSync(chats, 'keep')
+  const signIn = launch()
+  expect(await signIn.disconnect()).toStrictEqual({ status: 'disconnected' })
+  expect(readdirSync(directory).sort()).toEqual(['chatgpt-host-id', 'synthetic-chats'])
+  expect(readFileSync(join(directory, 'chatgpt-host-id'), 'utf8')).toBe(expired.hostId)
+  expect(readFileSync(chats, 'utf8')).toBe('keep')
+  const restarted = launch()
+  expect(await restarted.account()).toBeNull()
+  expect(await restarted.disconnect()).toStrictEqual({ status: 'disconnected' })
+  expect(fetchImpl).not.toHaveBeenCalled()
+  expect(openExternal).not.toHaveBeenCalled()
+})
+
+test('disconnect can remove a damaged session without decrypting it', async () => {
+  const { launch, file, open } = await setupExpiredProfile()
+  writeFileSync(file, 'unreadable')
+  const signIn = launch()
+  expect(await signIn.account()).toEqual({ status: 'storage-error' })
+  expect(await signIn.disconnect()).toStrictEqual({ status: 'disconnected' })
+  expect(await signIn.account()).toBeNull()
+  expect(await open().load()).toBeNull()
+})
+
 test('failed refresh encryption leaves only the original encrypted session and host ID', async () => {
   const { launch, directory, file, expired, open, safeStorage } = await setupExpiredProfile()
   const before = readFileSync(file)
