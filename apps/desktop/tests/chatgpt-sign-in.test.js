@@ -4,6 +4,7 @@ import { get } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
+import { refreshSession } from '../electron/auth/chatgpt-identity.cjs'
 import { createChatGPTSignIn } from '../electron/auth/chatgpt-sign-in.cjs'
 
 const approval = { client_id: 'oaiapp_test123', code: 'synthetic-code' }
@@ -13,7 +14,7 @@ const issuer = 'https://auth.openai.com'
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key', use: 'sig', alg: 'RS256' }
 
-function mockIdentity(fetchImpl, params, overrides = {}, tamper = false, tokenFields = {}) {
+function signedIdentity(params, overrides, tamper = false) {
   const now = Math.floor(Date.now() / 1000)
   const claims = {
     iss: issuer, aud: approval.client_id, sub: 'test-user', nonce: params.get('nonce'),
@@ -23,8 +24,12 @@ function mockIdentity(fetchImpl, params, overrides = {}, tamper = false, tokenFi
   const data = encode({ alg: 'RS256', kid: jwk.kid }) + '.' + encode(claims)
   const signature = sign('sha256', Buffer.from(data), privateKey)
   if (tamper) signature[0] ^= 1
+  return data + '.' + signature.toString('base64url')
+}
+
+function mockIdentity(fetchImpl, params, overrides = {}, tamper = false, tokenFields = {}) {
   const tokens = {
-    id_token: data + '.' + signature.toString('base64url'),
+    id_token: signedIdentity(params, overrides, tamper),
     access_token: 'private-access', refresh_token: 'private-refresh', expires_in: 600,
     scope: 'openid chatgpt.tokens.use.direct resource.invoke',
     ...tokenFields,
@@ -204,6 +209,7 @@ test.each([
   ['issuer', { iss: 'https://example.org' }],
   ['audience', { aud: 'other-client' }],
   ['nonce', { nonce: 'another-attempt' }],
+  ['missing nonce', { nonce: undefined }],
   ['expiration', { exp: 1 }],
   ['missing expiration', { exp: undefined }],
   ['subject', { sub: '' }],
@@ -274,6 +280,88 @@ test('a failed save does not report success or expose the storage error', async 
   expect(page.body).toContain('could not save')
   expect(await result).toStrictEqual({ status: 'storage-error' })
   expect(await signIn.account()).toBeNull()
+})
+
+const expired = Object.freeze({
+  ...profile, version: 1, issuer, hostId: 'test-host', clientId: approval.client_id, subject: 'test-user',
+  accessToken: 'old-access', refreshToken: 'old-refresh', expiresAt: 1,
+  idToken: signedIdentity(new URLSearchParams({ nonce: 'original' }), { exp: 1 }),
+  scopes: ['openid', 'chatgpt.tokens.use.direct'],
+})
+const renewed = { access_token: 'new-access', refresh_token: 'new-refresh', expires_in: 600 }
+
+test('refresh uses the issued client and retains the identity and scopes when omitted', async () => {
+  const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json(renewed))
+  const { signal } = new AbortController()
+  const before = Date.now()
+  const session = await refreshSession(expired, fetchImpl, signal)
+  expect(session).toEqual({
+    ...expired, accessToken: renewed.access_token, refreshToken: renewed.refresh_token, expiresAt: expect.any(Number),
+  })
+  expect(session.expiresAt).toBeGreaterThanOrEqual(before + 600000)
+  expect(session.expiresAt).toBeLessThanOrEqual(Date.now() + 600000)
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  const [endpoint, options] = fetchImpl.mock.calls[0]
+  expect(endpoint).toBe(issuer + '/api/accounts/oauth/token')
+  expect(options).toMatchObject({
+    method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  })
+  expect(options.signal).toBe(signal)
+  expect(Object.fromEntries(new URLSearchParams(options.body))).toEqual({
+    grant_type: 'refresh_token', client_id: expired.clientId, refresh_token: expired.refreshToken,
+    resource: 'https://api.openai.com/v1',
+  })
+})
+
+test('refresh accepts a verified replacement identity without a nonce and honors reduced scopes', async () => {
+  vi.stubGlobal('crypto', webcrypto)
+  const fetchImpl = vi.fn()
+  mockIdentity(fetchImpl, new URLSearchParams(), { nonce: undefined }, false, { scope: 'openid' })
+  const session = await refreshSession(expired, fetchImpl, new AbortController().signal)
+  expect(session).toMatchObject({
+    subject: expired.subject, hostId: expired.hostId, clientId: expired.clientId,
+    accessToken: 'private-access', refreshToken: 'private-refresh', scopes: ['openid'],
+    idToken: expect.stringMatching(/^.+\..+\..+$/),
+  })
+})
+
+test.each([
+  ['subject', { sub: 'different-user' }, false],
+  ['nonce', { nonce: 'different' }, false],
+  ['audience', { aud: [approval.client_id, 'extra'], azp: approval.client_id }, false],
+  ['signature', {}, true],
+])('refresh rejects a replacement identity with an invalid %s', async (_, claims, tamper) => {
+  vi.stubGlobal('crypto', webcrypto)
+  const fetchImpl = vi.fn()
+  mockIdentity(fetchImpl, new URLSearchParams(), { nonce: undefined, ...claims }, tamper)
+  await expect(refreshSession(expired, fetchImpl, new AbortController().signal)).resolves.toBeNull()
+})
+
+test.each([
+  { access_token: undefined }, { access_token: ' ' }, { access_token: expired.accessToken },
+  { refresh_token: undefined }, { refresh_token: '' }, { refresh_token: expired.refreshToken },
+  { scope: ['openid'] }, { token_type: 'Basic' }, { token_type: 1 }, { id_token: null },
+  { expires_in: 0 }, { expires_in: '600' }, { expires_in: Number.MAX_SAFE_INTEGER },
+])('refresh rejects invalid token fields %j', async fields => {
+  const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json({ ...renewed, ...fields }))
+  await expect(refreshSession(expired, fetchImpl, new AbortController().signal)).resolves.toBeNull()
+})
+
+test('refresh skips missing credentials and distinguishes rejected grants from server errors', async () => {
+  const { signal } = new AbortController()
+  const fetchImpl = vi.fn()
+  await expect(refreshSession({ ...expired, refreshToken: null }, fetchImpl, signal)).resolves.toBeNull()
+  expect(fetchImpl).not.toHaveBeenCalled()
+  for (const status of [400, 401]) {
+    fetchImpl.mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status }))
+    await expect(refreshSession(expired, fetchImpl, signal)).resolves.toBeNull()
+  }
+  fetchImpl.mockResolvedValueOnce(Response.json({ error: 'invalid_client' }, { status: 400 }))
+    .mockResolvedValueOnce(new Response('private-error', { status: 503 }))
+    .mockRejectedValueOnce(new Error('private network details'))
+  for (let i = 0; i < 3; i++) {
+    await expect(refreshSession(expired, fetchImpl, signal)).rejects.toThrow('Token refresh failed')
+  }
 })
 
 test('expired credentials are preserved and reauthorization must verify the same identity', async () => {
