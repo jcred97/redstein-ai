@@ -19,6 +19,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | Provider selector | Animated OpenAI, Anthropic and Google tabs. Only OpenAI is connected to live models. Anthropic and Google show preview lists. |
 | P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. Desktop chat still requires the OpenAI API key. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
+| A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. |
 
 ## Build order
 

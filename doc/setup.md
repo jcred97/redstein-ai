@@ -129,6 +129,8 @@ Keep the profile private and out of Git. A SQLite backup omits the ChatGPT conne
 
 ## Useful checks
 
+For a quick [architecture check](engineering/architecture.md#automated-dependency-checks), run `npm.cmd run check:architecture` from `apps/desktop`. It also runs in the desktop test suite and automatically before the production build.
+
 Run the desktop tests from the repository root after installing the desktop dependencies. Vitest uses jsdom and a simulated Electron bridge. The offline suite also exercises the preload and IPC handlers with simulated events.
 
 ```powershell

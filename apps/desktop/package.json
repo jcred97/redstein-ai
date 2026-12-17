@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "node dev.mjs",
     "test": "vitest run",
+    "check:architecture": "vitest run tests/architecture.test.js",
+    "prebuild": "npm run check:architecture",
     "build": "tsc --noEmit && vite build --base ./ --outDir out",
     "start": "electron ."
   },

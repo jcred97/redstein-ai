@@ -1,6 +1,6 @@
 # Redstein desktop architecture
 
-Use [feature ownership](#feature-ownership) to decide where code belongs and the [architecture cleanup](#architecture-cleanup) to plan a move. The [desktop plan](../plan.md#build-order) tracks product milestones. The [backend guide](backend.md) covers FastAPI and SQLite.
+Use [feature ownership](#feature-ownership) to decide where code belongs and the [architecture cleanup](#architecture-cleanup) to find regression checks for future moves. The [desktop plan](../plan.md#build-order) tracks product milestones. The [backend guide](backend.md) covers FastAPI and SQLite.
 
 ## Runtime boundaries
 
@@ -59,9 +59,9 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ## Feature ownership
 
-[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects history, projects and Canvas. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). Only the visible session receives the Canvas insertion ref. See [Finance workflows](#finance-workflows) for the reporting and sample storage boundaries. The table describes the **target layout** under `apps/desktop/src/`. Create folders as their code moves. Links elsewhere in this guide point to the current files.
+[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects history, projects and Canvas. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). Only the visible session receives the Canvas insertion ref. See [Finance workflows](#finance-workflows) for the reporting and sample storage boundaries.
 
-| Target | What belongs here |
+| Folder under `apps/desktop/src/` | What belongs here |
 |---|---|
 | `app/` | The application shell, navigation rail, active workspace and app-wide preference state. Keep `src/main.tsx` as the renderer entry point. |
 | `screens/` | Top-level Chat, Finance and Settings screens. Each screen assembles features and connects them through props and callbacks. |
@@ -113,13 +113,26 @@ Define request and response types in the relevant bridge module and import them 
 
 The [preload script](../../apps/desktop/electron/preload.cjs) implements the runtime bridge. [IPC tests](../../apps/desktop/tests/ipc.test.js) exercise it separately from the [simulated renderer bridge](../../apps/desktop/tests/desktop.tsx). The [package entry point](../../apps/desktop/package.json) starts [electron/main.cjs](../../apps/desktop/electron/main.cjs) in both modes. [dev.mjs](../../apps/desktop/dev.mjs) starts Vite and passes its port to Electron. The built preview loads `apps/desktop/out/index.html`. The [IPC handlers](../../apps/desktop/electron/ipc/) and [ChatGPT modules](../../apps/desktop/electron/auth/) run in the main process. Preserve caller validation and the [ChatGPT storage boundary](#chatgpt-sign-in-and-storage). FastAPI continues to own API key storage and SQLite.
 
+## Automated dependency checks
+
+From `apps/desktop`, run `npm.cmd run check:architecture` for a quick check. The same [tests](../../apps/desktop/tests/architecture.test.js) run with the desktop regression suite and before `npm.cmd run build`. A failure shows the importing file and its dependency, or the path around a cycle.
+
+The [dependency checker](../../apps/desktop/tests/architecture.js) visits every module in `src/` and `electron/`, including files outside the main entry points.
+
+- Keep local imports resolvable and free of cycles, including type-only imports. Keep Electron and renderer modules separate.
+- The renderer entry loads the app shell. The shell loads screens. Pass screen actions into features through props or callbacks.
+- Keep `shared/` independent of features. It can use bridge declarations and global styles. Keep `bridge/` independent of UI modules and `documents/` independent of its callers.
+- Features can reuse other features where appropriate. For example, project context reuses the chat attachment preview.
+
+The check follows relative and root-relative literal imports, re-exports, CommonJS `require`, dynamic imports with literal paths and CSS `@import` rules. It skips package names, computed paths and Vite glob patterns. Extend the checker and its test cases if new path aliases or module-loading conventions are introduced.
+
 ## Architecture cleanup
 
-These steps reorganize the desktop while preserving its behavior. [P1.7](../plan.md#p1--chatgpt-connection) remains the next provider milestone. Provider work is paused during the cleanup. Review each step before starting the next. Split larger moves into individually reviewable changes.
+Steps A1–A11 are complete. The next provider milestone is [P1.7, automatic ChatGPT session refresh](../plan.md#p1--chatgpt-connection). Use the review checks below when changing these areas.
 
 | Step | Scope | Review check |
 |---|---|---|
-| **A1 · Documented** | Record feature ownership and [coding conventions](../../AGENTS.md#desktop-architecture). | Check the links and distinguish current files from target paths. |
+| A1 · Complete | Record feature ownership and [coding conventions](../../AGENTS.md#desktop-architecture). | Check the links and distinguish current files from planned paths. |
 | A2 · Complete | Group the picker, provider tabs, styles and `useChatModel` in `chat/models/`. Move `modelName` to `shared/` and model declarations to `bridge/`. | Check keyboard selection, provider previews, draft choices and receipt labels. Verify Finance no longer imports the chat picker. |
 | A3 · Complete | Separate Settings navigation, provider cards, [profile](../../apps/desktop/src/settings/profile/ProfileSettings.tsx) and [appearance](../../apps/desktop/src/settings/appearance/AppearanceSettings.tsx). | Cancel a sign-in, ignore a late result and verify API key controls and animation previews still work independently. |
 | A4 · Complete | Gather the remaining renderer bridge declarations by capability. | Type-check the renderer and test doubles. Verify the actual preload surface with the IPC tests. |
@@ -129,7 +142,7 @@ These steps reorganize the desktop while preserving its behavior. [P1.7](../plan
 | A8 · Complete | Extract `ChatSession` and simplify `ChatScreen`. | Finish a reply while viewing Finance or Settings. Return to the right chat, verify one saved reply and check other drafts, retries and cancellation. |
 | A9 · Complete | Organize Finance by workflow and isolate sample data. | Repeat the [Finance checks](finance-review.md#step-720-verification), including offline entry, receipt scanning and report totals. |
 | A10 · Complete | Group Electron files and update the package entry point, preload, built HTML and backend paths. | Check dev and built launches, local API startup and shutdown, IPC and encrypted session restoration with a temporary profile. |
-| **A11 · Next** | Automate dependency checks and verify the complete migration. | Detect circular imports, features importing screens and shared code importing features. Repeat the desktop workflows and review the final layout. |
+| A11 · Complete | Automate dependency checks and verify the complete migration. | Detect circular imports, features importing screens and shared code importing features. Repeat the desktop workflows and review the final layout. |
 
 For each code move, check the affected behavior before and after, update imports and documentation links, then run the [desktop regression suite and production build](../setup.md#useful-checks). Check affected interactions in the Windows app, especially focus, layout and navigation. Keep [existing bugs](../bugs/README.md#open) and new features in separate changes so each move can be reviewed and reverted independently.
 

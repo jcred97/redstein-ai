@@ -32,9 +32,9 @@ Use this file as the operating guide for coding sessions. Follow
 ## Current Build Order
 
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
-   and TypeScript. Follow the
-   [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
-   while provider work is paused. P1.7 remains the next provider milestone.
+   and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
+   is complete. The next provider milestone is
+   [P1.7, automatic ChatGPT session refresh](doc/plan.md#p1--chatgpt-connection).
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -46,8 +46,8 @@ Use this file as the operating guide for coding sessions. Follow
 ## Desktop architecture
 
 - Use the [feature ownership guide](doc/engineering/architecture.md#feature-ownership)
-  when placing desktop code. The layout is a migration target. Work on the
-  approved step only and leave unrelated files in place.
+  when placing desktop code. Work on the approved step only and leave
+  unrelated files in place.
 - Let screens compose features through props and callbacks. Keep feature
   components, hooks, types and CSS together. Extract complex state and side
   effects into hooks and keep calculations in pure functions.
