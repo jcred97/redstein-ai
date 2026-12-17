@@ -1,7 +1,10 @@
 import { EventEmitter } from 'node:events'
-import { readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
+import { createChatGPTSignIn } from '../electron/auth/chatgpt-sign-in.cjs'
 import { registerChatHandlers } from '../electron/ipc/chat-handlers.cjs'
 import { registerProviderHandlers } from '../electron/ipc/provider-handlers.cjs'
 import { createApiClient } from '../electron/ipc/api-client.cjs'
@@ -17,7 +20,9 @@ const model = 'gpt-6-luna'
 const models = { models: [model], reasoning_efforts: { [model]: ['medium'] } }
 const receipt = 'data:image/png;base64,iVBORw0KGgo='
 
-function setupBridge(apiRequest = vi.fn()) {
+function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
+  start: vi.fn(), cancel: vi.fn(), account: vi.fn(), disconnect: vi.fn(), listModels: vi.fn(),
+}) {
   const handlers = new Map()
   const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
   const ipcRenderer = new EventEmitter()
@@ -27,7 +32,6 @@ function setupBridge(apiRequest = vi.fn()) {
   const window = { webContents, isDestroyed: () => false }
   const shell = { openExternal: vi.fn() }
   registerChatHandlers({ ipcMain, window, shell, apiRequest })
-  const chatGPTSignIn = { start: vi.fn(), cancel: vi.fn(), account: vi.fn(), disconnect: vi.fn() }
   registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
 
   const bridge = {}
@@ -54,6 +58,60 @@ test('preload subscriptions forward only renderer data and stop independently', 
 
   expect(updates.mock.calls).toEqual([[turn, { delta: 'Hello' }]])
   expect(modelsChanged.mock.calls).toEqual([[]])
+})
+
+test.each([null, '1234'])('ChatGPT discovery uses only the restored plan token with API key suffix %s', async suffix => {
+  const directory = mkdtempSync(join(tmpdir(), 'redstein-models-'))
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+  const hostId = 'urn:uuid:00000000-0000-4000-8000-000000000001'
+  writeFileSync(join(directory, 'chatgpt-host-id'), hostId)
+  const storage = {
+    load: async () => ({
+      version: 1, hostId, issuer: 'https://auth.openai.com', clientId: 'client', subject: 'user',
+      idToken: 'test-id', accessToken: 'test-plan', refreshToken: null, expiresAt: Date.now() + 60000,
+      scopes: ['chatgpt.tokens.use.direct'], name: null, email: null,
+    }),
+    remove: vi.fn(),
+  }
+  const fetchImpl = vi.fn(async () => Response.json({
+    models: [{ slug: 'plan-only', display_name: 'Plan model', visibility: 'list' }],
+  }))
+  const signIn = createChatGPTSignIn({ directory, storage, fetchImpl })
+  const apiRequest = vi.fn(async () => ({ data: { key_suffix: suffix } }))
+  const { bridge } = setupBridge(apiRequest, signIn)
+  expect(await bridge.openAISettings.status()).toEqual({ suffix })
+  apiRequest.mockClear()
+
+  const catalog = { models: [{ slug: 'plan-only', displayName: 'Plan model' }] }
+  expect(await bridge.listChatGPTModels()).toEqual(catalog)
+  expect(await bridge.listChatGPTModels()).toEqual(catalog)
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  expect(fetchImpl.mock.calls[0][0]).toBe('https://api.openai.com/v1/models')
+  expect(new Headers(fetchImpl.mock.calls[0][1].headers).get('authorization')).toBe('Bearer test-plan')
+  expect(await bridge.listChatGPTModels(true)).toEqual(catalog)
+  await bridge.chatGPTSignIn.disconnect()
+  expect(await bridge.listChatGPTModels()).toHaveProperty('error')
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('ChatGPT models expose only display fields and safe failures to the main frame', async () => {
+  const { bridge, chatGPTSignIn, event, apiRequest } = setupBridge()
+  const model = { slug: 'example', displayName: 'Example' }
+  chatGPTSignIn.listModels
+    .mockResolvedValueOnce({ models: [{ ...model, token: 'private' }], secret: 'private' })
+    .mockResolvedValueOnce({ models: [{ ...model, slug: ' ' }] })
+    .mockResolvedValueOnce({ error: 'private' })
+    .mockRejectedValueOnce(new Error('private'))
+  expect(await bridge.listChatGPTModels('true')).toStrictEqual({ models: [model] })
+  expect(chatGPTSignIn.listModels).toHaveBeenCalledWith(false)
+  for (let i = 0; i < 3; i++) {
+    expect(await bridge.listChatGPTModels()).toStrictEqual({ error: 'Could not load ChatGPT models. Try again.' })
+  }
+  event.senderFrame = {}
+  expect(await bridge.listChatGPTModels()).toHaveProperty('error')
+  expect(chatGPTSignIn.listModels).toHaveBeenCalledTimes(4)
+  expect(apiRequest).not.toHaveBeenCalled()
 })
 
 test('only the main frame can access ChatGPT sign-in and disconnect', async () => {

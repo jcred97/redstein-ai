@@ -1,23 +1,32 @@
 .provider-strip {
   display: flex;
   gap: 4px;
-  margin: 0 2px 8px;
 }
 
 .provider-strip .provider-tab {
   position: relative;
+  display: flex;
+  align-items: center;
   width: auto;
   min-width: 0;
   gap: 0;
   padding: 8px;
+  border: 0;
   border-radius: 16px;
+  background: transparent;
   color: var(--muted);
+  cursor: pointer;
+  font-family: inherit;
   font-size: 13px;
   font-weight: 600;
   transition: background-color 200ms ease, color 200ms ease;
 }
 
-.model-picker .provider-strip .provider-tab[aria-pressed="true"] {
+.provider-strip .provider-tab[aria-pressed="false"]:is(:hover, :focus-visible) {
+  background: #393b41;
+}
+
+.provider-strip .provider-tab:enabled[aria-pressed="true"] {
   background: #572b35;
   color: #ffb5be;
 }

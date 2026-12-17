@@ -11,11 +11,13 @@ To send messages in the Windows app, [connect an OpenAI API key](../setup.md#con
 
 ## ChatGPT sign-in and chat access
 
-Open **JR → Settings → AI providers**. The **OpenAI API** card controls the key used for model discovery, messages, retries and regenerated replies. The separate **ChatGPT** card lets you choose **Continue with ChatGPT** to sign in through your browser.
+Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls the key used for the chat picker, messages, retries and regenerated replies. Select **Sign in** in the **ChatGPT** row to open your browser. Anthropic and Google are previews.
+
+With plan access, **Available models** shows the number of ChatGPT models the account can choose from. Discovery uses the ChatGPT sign-in and sends no chat message. Disconnecting removes the count. Signing in with another account loads its own catalog.
 
 After verification, **Signed in** appears with your name and email when available. **ChatGPT plan access** shows **Granted** if you authorized plan use or **Not granted** if you signed in without that permission. Both states leave your API key unchanged. [Chat using your ChatGPT plan](../plan.md#p2--chatgpt-conversations) is still planned.
 
-Redstein restores your encrypted sign-in when you reopen the app. **AI providers** automatically tries to renew expired sessions. If you see a sign-in prompt, follow the [session recovery steps](../setup.md#sign-in-with-chatgpt).
+Redstein restores your encrypted sign-in when you reopen the app. Redstein automatically tries to renew expired sessions. If you see a sign-in prompt, follow the [session recovery steps](../setup.md#sign-in-with-chatgpt).
 
 To switch accounts or remove your sign-in from this PC, [disconnect ChatGPT](../setup.md#disconnect-chatgpt). Your saved chats and projects remain available, and Ask Redstein keeps using your configured OpenAI API key.
 

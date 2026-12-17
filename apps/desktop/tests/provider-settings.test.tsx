@@ -3,6 +3,14 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 import { ChatGPTConnectionCard } from '../src/settings/providers/ChatGPTConnectionCard'
 import { setupDesktop } from './desktop'
 
+const catalog = { models: [{ slug: 'test-one', displayName: 'First' }, { slug: 'test-two', displayName: 'Second' }] }
+
+function stubDiscovery() {
+  const discover = vi.fn<Window['listChatGPTModels']>().mockResolvedValue(catalog)
+  vi.stubGlobal('listChatGPTModels', discover)
+  return discover
+}
+
 test('ChatGPT stays disconnected while the OpenAI API key is saved, replaced and disconnected', async () => {
   vi.stubGlobal('chatGPTSignIn', { account: async () => null })
   const settings = {
@@ -19,18 +27,19 @@ test('ChatGPT stays disconnected while the OpenAI API key is saved, replaced and
     const chatGPT = within(screen.getByRole('region', { name: 'ChatGPT' }))
     expect(chatGPT.getByRole('status')).toHaveTextContent('Disconnected')
     expect(chatGPT.queryByText('ChatGPT plan access')).not.toBeInTheDocument()
-    expect(chatGPT.getByRole('button', { name: 'Continue with ChatGPT' })).toBeEnabled()
+    expect(chatGPT.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   }
 
-  const api = within(screen.getByRole('region', { name: 'OpenAI API' }))
+  const api = within(screen.getByRole('region', { name: 'API key' }))
   expectDisconnected()
-  await user.selectOptions(await api.findByRole('combobox', { name: 'Provider' }), 'openai')
+  await user.click(await api.findByRole('button', { name: 'Add key' }))
   await user.type(api.getByLabelText('API key'), 'test-1234')
   await user.click(api.getByRole('button', { name: 'Test & Save' }))
   expect(settings.testAndSave).toHaveBeenCalledWith('test-1234')
   expect(await api.findByText('••••1234')).toBeVisible()
   expectDisconnected()
 
+  await user.click(api.getByRole('button', { name: 'Manage', expanded: false }))
   await user.click(api.getByRole('button', { name: 'Replace key' }))
   await user.type(api.getByLabelText('API key'), 'test-5678')
   await user.click(api.getByRole('button', { name: 'Test & Save' }))
@@ -38,13 +47,15 @@ test('ChatGPT stays disconnected while the OpenAI API key is saved, replaced and
   expect(await api.findByText('••••5678')).toBeVisible()
   expectDisconnected()
 
+  await user.click(api.getByRole('button', { name: 'Manage', expanded: false }))
   await user.click(api.getByRole('button', { name: 'Disconnect' }))
   expect(settings.disconnect).toHaveBeenCalledTimes(1)
-  expect(await api.findByRole('combobox', { name: 'Provider' })).toHaveValue('')
+  expect(await api.findByRole('button', { name: 'Add key' })).toBeEnabled()
   expectDisconnected()
 })
 
 async function openSignIn(issue?: 'expired' | 'storage-error') {
+  const discover = stubDiscovery()
   const settings = {
     status: async () => ({ suffix: '1234' }),
     testAndSave: vi.fn(),
@@ -61,29 +72,32 @@ async function openSignIn(issue?: 'expired' | 'storage-error') {
   const { user, bridge } = setupDesktop()
   await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
   await user.click(screen.getByRole('button', { name: 'Settings' }))
-  const api = within(screen.getByRole('region', { name: 'OpenAI API' }))
+  const api = within(screen.getByRole('region', { name: 'API key' }))
   expect(await api.findByText('••••1234')).toBeVisible()
   bridge.listOpenAIModels.mockClear()
   const chatGPT = within(screen.getByRole('region', { name: 'ChatGPT' }))
-  const button = chatGPT.getByRole('button', { name: 'Continue with ChatGPT' })
-  return { user, signIn, settings, chatGPT, api, button, bridge }
+  const button = chatGPT.getByRole('button', { name: 'Sign in' })
+  expect(discover).not.toHaveBeenCalled()
+  return { user, signIn, settings, chatGPT, api, button, bridge, discover }
 }
 
 test('switching settings sections focuses the heading and discards an unsaved replacement key', async () => {
   const { user, api, settings } = await openSignIn()
   const navigation = within(screen.getByRole('navigation', { name: 'Settings sections' }))
+  await user.click(api.getByRole('button', { name: 'Manage', expanded: false }))
   await user.click(api.getByRole('button', { name: 'Replace key' }))
   await user.type(api.getByLabelText('API key'), 'test-unsaved')
 
-  for (const name of ['Profile', 'Appearance', 'AI providers']) {
+  for (const name of ['Profile', 'Appearance', 'AI connections']) {
     await user.click(navigation.getByRole('button', { name }))
     expect(navigation.getByRole('button', { current: 'page' })).toHaveAccessibleName(name)
     expect(screen.getByRole('heading', { level: 1, name })).toHaveFocus()
   }
 
   expect(await screen.findByText('••••1234')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Manage', expanded: false }))
   await user.click(screen.getByRole('button', { name: 'Replace key' }))
-  expect(screen.getByLabelText('API key')).toHaveValue('')
+  expect(screen.getByLabelText('API key', { selector: 'input' })).toHaveValue('')
   expect(settings.testAndSave).not.toHaveBeenCalled()
 })
 
@@ -91,7 +105,7 @@ test.each([
   { planAccess: true, label: 'Granted' },
   { planAccess: false, label: 'Not granted' },
 ])('a verified account shows plan access as $label without enabling chat or changing the API key', async ({ planAccess, label }) => {
-  const { user, signIn, chatGPT, button, api, settings, bridge } = await openSignIn()
+  const { user, signIn, chatGPT, button, api, settings, bridge, discover } = await openSignIn()
   const account = { name: 'Alex Smith', email: 'alex@example.com', planAccess }
   signIn.start.mockResolvedValueOnce({ status: 'signed-in', account })
   await user.click(button)
@@ -100,7 +114,11 @@ test.each([
   expect(chatGPT.getByText(account.email)).toBeVisible()
   expect(chatGPT.getByText('ChatGPT plan access')).toBeVisible()
   expect(chatGPT.getByText(label)).toBeVisible()
-  expect(chatGPT.getByText(/encrypted on this PC.*restored.*plan is unavailable/)).toBeVisible()
+  expect(discover).toHaveBeenCalledTimes(planAccess ? 1 : 0)
+  if (planAccess) expect(await chatGPT.findByText('2 models')).toBeVisible()
+  else expect(chatGPT.queryByText('Available models')).not.toBeInTheDocument()
+  expect(screen.getByText(/sign-in and API key are encrypted on this PC/)).toBeVisible()
+  expect(chatGPT.getByText(/Chat with your plan isn.t available yet/)).toBeVisible()
   expect(chatGPT.getByRole('button', { name: 'Disconnect ChatGPT' })).toHaveAccessibleDescription(/only your ChatGPT sign-in on this PC/)
   expect(api.getByText('••••1234')).toBeVisible()
   expect(settings.testAndSave).not.toHaveBeenCalled()
@@ -110,7 +128,7 @@ test.each([
 
   await user.click(screen.getByRole('button', { name: 'Profile' }))
   signIn.account.mockResolvedValue({ ...account, name: null })
-  await user.click(screen.getByRole('button', { name: 'AI providers' }))
+  await user.click(screen.getByRole('button', { name: 'AI connections' }))
   expect(await screen.findByText(account.email)).toBeVisible()
   expect(screen.getByText(label)).toBeVisible()
   expect(screen.queryByText(account.name)).not.toBeInTheDocument()
@@ -119,6 +137,42 @@ test.each([
 })
 
 const connected = { name: 'Alex', email: null, planAccess: true }
+
+test('model discovery ignores a previous account’s late response after reconnecting', async () => {
+  const { user, signIn, chatGPT, button, discover, bridge } = await openSignIn()
+  let finish!: () => void
+  discover.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(catalog) }))
+    .mockResolvedValueOnce({ models: catalog.models.slice(0, 1) })
+  signIn.start.mockResolvedValueOnce({ status: 'signed-in', account: connected })
+    .mockResolvedValueOnce({ status: 'signed-in', account: { ...connected, name: 'Taylor' } })
+  signIn.disconnect.mockResolvedValueOnce({ status: 'disconnected' })
+  await user.click(button)
+  expect(chatGPT.getByText('Loading…')).toBeVisible()
+  await user.click(chatGPT.getByRole('button', { name: 'Disconnect ChatGPT' }))
+  expect(chatGPT.queryByText('Available models')).not.toBeInTheDocument()
+  await user.click(chatGPT.getByRole('button', { name: 'Sign in' }))
+  expect(await chatGPT.findByText('1 model')).toBeVisible()
+  await act(async () => finish())
+  expect(chatGPT.getByText('1 model')).toBeVisible()
+  expect(chatGPT.queryByText('2 models')).not.toBeInTheDocument()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+})
+
+test('model discovery failures can be retried and an empty catalog is distinct from failure', async () => {
+  const { user, signIn, chatGPT, button, discover, bridge } = await openSignIn()
+  discover.mockResolvedValueOnce({ error: 'private details' }).mockRejectedValueOnce(new Error('private details'))
+    .mockResolvedValueOnce({ models: [] })
+  signIn.start.mockResolvedValueOnce({ status: 'signed-in', account: connected })
+  await user.click(button)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    expect(chatGPT.getByText(/Could not load models/)).toBeVisible()
+    expect(chatGPT.queryByText(/private details/)).not.toBeInTheDocument()
+    await user.click(chatGPT.getByRole('button', { name: 'Retry' }))
+  }
+  expect(await chatGPT.findByText('None available')).toBeVisible()
+  expect(chatGPT.getByRole('status')).toHaveTextContent('Signed in')
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+})
 
 test('disconnecting ChatGPT ignores a late account check and leaves saved chats and the API key alone', async () => {
   const { user, signIn, chatGPT, button, api, settings, bridge } = await openSignIn()
@@ -139,7 +193,7 @@ test('disconnecting ChatGPT ignores a late account check and leaves saved chats 
   expect(chatGPT.getByRole('status')).toHaveTextContent('Disconnected')
   expect(chatGPT.queryByText('Alex')).not.toBeInTheDocument()
   expect(chatGPT.getByText(/ChatGPT disconnected on this PC/)).toBeVisible()
-  expect(chatGPT.getByRole('button', { name: 'Continue with ChatGPT' })).toBeEnabled()
+  expect(chatGPT.getByRole('button', { name: 'Sign in' })).toBeEnabled()
   expect(signIn.disconnect).toHaveBeenCalledTimes(1)
   expect(api.getByText('••••1234')).toBeVisible()
   expect(settings.disconnect).not.toHaveBeenCalled()
@@ -163,6 +217,7 @@ test('failed disconnect preserves the account and allows retry without exposing 
 })
 
 async function renderConnectedCard() {
+  stubDiscovery()
   vi.useFakeTimers()
   onTestFinished(() => { vi.useRealTimers() })
   const account = vi.fn<Window['chatGPTSignIn']['account']>().mockResolvedValue(connected)
@@ -176,12 +231,14 @@ async function renderConnectedCard() {
 
 test('open Settings updates plan access each minute and prompts on expiry when focused', async () => {
   const { account } = await renderConnectedCard()
+  expect(screen.getByText('2 models')).toBeVisible()
   account.mockResolvedValueOnce({ ...connected, planAccess: false }).mockResolvedValueOnce({ status: 'expired' })
   await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
   expect(screen.getByText('Not granted')).toBeVisible()
+  expect(screen.queryByText('Available models')).not.toBeInTheDocument()
   expect(screen.getByRole('status')).toHaveTextContent('Signed in')
   await act(async () => { window.dispatchEvent(new Event('focus')) })
-  expect(screen.getByRole('button', { name: 'Continue with ChatGPT' })).toHaveAccessibleDescription(/session expired/)
+  expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAccessibleDescription(/session expired/)
   await act(async () => {
     window.dispatchEvent(new Event('focus'))
     await vi.advanceTimersByTimeAsync(60_000)
@@ -283,4 +340,24 @@ test('ChatGPT sign-in stays disconnected and allows retry after errors and brows
     expect(chatGPT.getByRole('status')).toHaveTextContent('Disconnected')
     expect(button).toBeEnabled()
   }
+})
+
+test('provider previews leave OpenAI credentials alone and clear unsaved changes', async () => {
+  const { user, api, settings, bridge } = await openSignIn()
+  const tabs = within(screen.getByRole('group', { name: 'AI providers' }))
+  await user.click(api.getByRole('button', { name: 'Manage' }))
+  await user.click(api.getByRole('button', { name: 'Replace key' }))
+  await user.type(api.getByLabelText('API key'), 'test-unsaved')
+  for (const name of ['Anthropic', 'Google']) {
+    await user.click(tabs.getByRole('button', { name: `${name} (preview)` }))
+    expect(screen.getByRole('heading', { name })).toBeVisible()
+    expect(screen.getByText(/Preview only/)).toBeVisible()
+    expect(screen.queryByLabelText('API key')).not.toBeInTheDocument()
+  }
+  await user.click(tabs.getByRole('button', { name: 'OpenAI' }))
+  expect(await screen.findByText('••••1234')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Manage', expanded: false })).toBeVisible()
+  expect(settings.testAndSave).not.toHaveBeenCalled()
+  expect(settings.disconnect).not.toHaveBeenCalled()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
 })

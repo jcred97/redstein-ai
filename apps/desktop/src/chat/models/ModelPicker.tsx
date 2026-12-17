@@ -2,7 +2,12 @@ import { useId, useRef, useState, type KeyboardEvent } from 'react'
 import { modelName } from '../../shared/modelName'
 import type { ChatModelSelection } from './useChatModel'
 import './ModelPicker.css'
-import { ProviderStrip, previewModels, type Provider } from './ProviderStrip'
+import { ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
+
+const previewModels = {
+  Anthropic: ['Claude Sonnet', 'Claude Opus', 'Claude Haiku'],
+  Google: ['Gemini Flash', 'Gemini Pro'],
+}
 
 const effortLabels: Record<string, string> = {
   none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max',

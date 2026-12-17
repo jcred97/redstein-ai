@@ -27,6 +27,7 @@ contextBridge.exposeInMainWorld('desktopChats', {
     ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model, files, projectId)
 })
 
+contextBridge.exposeInMainWorld('listChatGPTModels', refresh => ipcRenderer.invoke('chatgpt-models', refresh === true))
 contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invoke('openai-models', refresh === true))
 contextBridge.exposeInMainWorld('listReceiptModels', refresh => ipcRenderer.invoke('openai-receipt-models', refresh === true))
 contextBridge.exposeInMainWorld('scanOpenAIReceipt', (model, image) => ipcRenderer.invoke('openai-receipt-scan', model, image))

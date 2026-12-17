@@ -61,6 +61,20 @@ function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }
     }
   })
 
+  ipcMain.handle('chatgpt-models', async (event, refresh) => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
+    const unavailable = { error: 'Could not load ChatGPT models. Try again.' }
+    try {
+      const { models } = await chatGPTSignIn.listModels(refresh === true)
+      if (!Array.isArray(models) || !models.every(model =>
+        typeof model?.slug === 'string' && model.slug.trim() &&
+        typeof model.displayName === 'string' && model.displayName.trim())) return unavailable
+      return { models: models.map(({ slug, displayName }) => ({ slug, displayName })) }
+    } catch {
+      return unavailable
+    }
+  })
+
   ipcMain.handle('chatgpt-sign-in-start', async event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'error' }
     try {

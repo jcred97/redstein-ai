@@ -35,9 +35,9 @@
   width: 2px;
   background: #b92334;
 }
-.provider-settings h1 { font: 700 30px/36px "Geist Variable", Arial, sans-serif; letter-spacing: -.025em; }
+.settings-content h1 { font: 700 30px/36px "Geist Variable", Arial, sans-serif; letter-spacing: -.025em; }
 
-.workspace > .settings-layout .provider-settings h1::after { content: none; }
+.workspace > .settings-layout .settings-content h1::after { content: none; }
 
 .provider-card,
 .provider-card fieldset {
@@ -54,33 +54,13 @@
   border-radius: 12px;
 }
 
-.provider-card-header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-
 .provider-card h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; }
-.provider-status { display: flex; align-items: center; gap: 8px; color: #a3a3a3; font-size: 14px; }
-.provider-status[data-state="connecting"] { color: #9bcaff; }
-.provider-status[data-state="signed-in"] { color: #88d9ac; }
-.provider-status::before {
-  content: "";
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: currentColor;
-}
-
 .provider-card p { margin: 0; color: #d4d4d4; font-size: 14px; line-height: 20px; }
 .provider-card fieldset { margin: 0; padding: 0; border: 0; }
 .provider-summary { display: grid; gap: 4px; margin: 0; line-height: 24px; }
 .provider-summary div { display: flex; gap: 12px; }
 .provider-summary dt, .provider-card small { color: #a3a3a3; }
 .provider-summary dd { margin: 0; overflow-wrap: anywhere; }
-.key-suffix { font-family: Consolas, monospace; }
 
 .provider-card label { display: grid; gap: 4px; font-size: 14px; line-height: 20px; color: #d4d4d4; }
 .provider-card input,
@@ -104,23 +84,6 @@
   outline-offset: 2px;
 }
 
-.provider-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.provider-actions button {
-  min-height: 40px;
-  padding: 8px 16px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: color-mix(in srgb, #b92334 14%, #212121);
-  color: #efb7b8;
-  font: 400 14px/20px "Geist Variable", Arial, sans-serif;
-  cursor: pointer;
-}
-.provider-actions button:hover:enabled { background: #49282e; }
-.provider-actions .provider-save { background: #b92334; color: white; font-weight: 500; }
-.provider-actions .provider-save:hover:enabled { background: #973543; }
-.provider-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
-.provider-card [role="alert"] { color: #ffaaaa; }
-
 @media (max-width: 639px) {
   .workspace > .settings-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -129,7 +92,7 @@
   }
 
   .provider-card { margin-top: 16px; padding: 16px; }
-  .provider-settings h1 { font-size: 24px; line-height: 32px; }
+  .settings-content h1 { font-size: 24px; line-height: 32px; }
   .settings-sections { flex-flow: row wrap; gap: 8px; }
   .settings-sections button { min-height: 40px; padding-inline: 12px; }
   .settings-sections [aria-current]::before { inset: auto 0 0; width: auto; height: 2px; }

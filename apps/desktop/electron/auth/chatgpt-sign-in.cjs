@@ -4,6 +4,7 @@ const { createServer } = require('node:http')
 const { join } = require('node:path')
 const { showCallback } = require('./chatgpt-callback.cjs')
 const { verifyAccount, validSession, refreshSession } = require('./chatgpt-identity.cjs')
+const { fetchChatGPTModels } = require('./chatgpt-models.cjs')
 
 async function installationId(directory) {
   const file = join(directory, 'chatgpt-host-id')
@@ -51,6 +52,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let session
   let pendingRefresh
   let pendingDisconnect
+  let catalog
   let storageError = false
   const ready = restore()
 
@@ -69,6 +71,33 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
 
   function displayAccount() {
     return { name: session.name, email: session.email, planAccess: session.scopes.includes('chatgpt.tokens.use.direct') }
+  }
+
+  function clearCatalog() {
+    catalog?.controller.abort()
+    catalog = undefined
+  }
+
+  async function listModels(refresh = false) {
+    const current = await account()
+    if (!current?.planAccess || !session || pendingDisconnect || session.expiresAt <= Date.now()) {
+      return { error: 'ChatGPT plan access is unavailable.' }
+    }
+    if (catalog && (!refresh || catalog.pending)) return catalog.result
+    const controller = new AbortController()
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)])
+    const request = { controller, pending: true }
+    catalog = request
+    request.result = fetchChatGPTModels(session.accessToken, fetchImpl, signal).then(models => {
+      signal.throwIfAborted()
+      if (catalog !== request || session.expiresAt <= Date.now()) throw new Error('Session changed')
+      request.pending = false
+      return { models }
+    }).catch(() => {
+      if (catalog === request) catalog = undefined
+      return { error: 'Could not load ChatGPT models. Try again.' }
+    })
+    return request.result
   }
 
   async function renewAccount() {
@@ -98,6 +127,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     if (storageError) return { status: 'storage-error' }
     if (!session) return null
     if (session.expiresAt > Date.now()) return displayAccount()
+    clearCatalog()
     if (pendingRefresh) return pendingRefresh
     if (active || !session.refreshToken) return { status: 'expired' }
     pendingRefresh = renewAccount().finally(() => { pendingRefresh = undefined })
@@ -105,6 +135,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   }
 
   async function removeSession() {
+    clearCatalog()
     active?.finish('cancelled')
     await ready
     if (pendingRefresh) await pendingRefresh
@@ -194,6 +225,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
           return
         }
         if (active !== attempt) return
+        clearCatalog()
         session = identity
         storageError = false
         finish('signed-in')
@@ -229,7 +261,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     })
   }
 
-  return { start, account, disconnect, cancel: () => active?.finish('cancelled') }
+  return { start, account, listModels, disconnect, cancel: () => active?.finish('cancelled') }
 }
 
 module.exports = { createChatGPTSignIn }

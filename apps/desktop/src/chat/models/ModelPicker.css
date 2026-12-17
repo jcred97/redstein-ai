@@ -80,6 +80,10 @@
   height: calc(140px + var(--model-rows) * 37px);
 }
 
+.model-menu .provider-strip {
+  margin: 0 2px 8px;
+}
+
 .model-menu button {
   display: flex;
   align-items: center;

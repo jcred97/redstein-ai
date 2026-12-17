@@ -49,26 +49,27 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 ### Sign in with ChatGPT
 
-1. Open **JR → Settings → AI providers** and select **Continue with ChatGPT**.
+1. Open **JR → Settings → AI connections → OpenAI** and select **Sign in**.
 2. Choose your account and review permissions in the browser. To stop, select **Cancel** in Redstein and close the browser tab.
 3. After **Signed in to Redstein** appears, return to Settings. Check the account details and **ChatGPT plan access**. Both **Granted** and **Not granted** can appear for a verified account. Plan chat is still unavailable.
-4. Close and reopen Redstein. A valid saved connection should show **Signed in** without opening a browser.
+4. With **Granted** access, check **Available models**. Redstein loads the account’s model count without an API key. **None available** means the catalog returned no visible models. If discovery fails, select **Retry**.
+5. Close and reopen Redstein. A valid saved connection should show **Signed in** without opening a browser.
 
-Redstein checks your session when you open **Settings → AI providers**. While you're signed in and that screen stays open, it checks again every minute and when the window regains focus. If the session has expired, Redstein tries to renew it automatically and encrypts the replacement credentials on this PC.
+Redstein checks your session when you open **Settings → AI connections → OpenAI**. While you're signed in and that screen stays open, it checks again every minute and when the window regains focus. If the session has expired, Redstein tries to renew it automatically and encrypts the replacement credentials on this PC.
 
-If you see an expiry prompt after a network interruption, reconnect and reopen **AI providers** to retry. If the prompt remains or Redstein cannot read the saved session, select **Continue with ChatGPT** and sign in with the same account. If Windows credential protection is unavailable, retry when it is available. Redstein never saves a plaintext fallback.
+If you see an expiry prompt after a network interruption, reconnect and reopen **AI connections** to retry. If the prompt remains or Redstein cannot read the saved session, select **Sign in** and sign in with the same account. If Windows credential protection is unavailable, retry when it is available. Redstein never saves a plaintext fallback.
 
 ### Disconnect ChatGPT
 
-In **JR → Settings → AI providers**, select **Disconnect ChatGPT** on the **ChatGPT** card. You can also remove an expired or unreadable session. The card should show **Disconnected** and stay disconnected after you restart Redstein.
+In **JR → Settings → AI connections → OpenAI**, select **Disconnect ChatGPT** on the **ChatGPT** row. You can also remove an expired or unreadable session. The row should show **Disconnected** and stay disconnected after you restart Redstein.
 
-This removes your saved ChatGPT sign-in on this PC. Your chats, projects and OpenAI API key stay in place. Redstein does not revoke access remotely. The separate **Disconnect** button on the **OpenAI API** card removes your saved API key.
+This removes your saved ChatGPT sign-in on this PC. Your chats, projects and OpenAI API key stay in place. Redstein does not revoke access remotely. Choosing **Manage → Disconnect** in the **API key** row removes your saved API key.
 
-To switch accounts, select **Continue with ChatGPT** after disconnecting and choose the other account in your browser. If Redstein cannot confirm the disconnect, reopen **AI providers** to check the status before trying again.
+To switch accounts, select **Sign in** after disconnecting and choose the other account in your browser. If Redstein cannot confirm the disconnect, reopen **AI connections** to check the status before trying again.
 
 ### Configure OpenAI
 
-Use the **OpenAI API** card for Ask Redstein and **Scan with OpenAI**, even if ChatGPT plan access shows **Granted**. After installing the backend, run this once to generate or validate the encryption key. The helper reads the repository's root `.env` and creates `PROVIDER_ENCRYPTION_KEY` there if no key is configured.
+Use the **API key** row for Ask Redstein and **Scan with OpenAI**, even if ChatGPT plan access shows **Granted**. After installing the backend, run this once to generate or validate the encryption key. The helper reads the repository's root `.env` and creates `PROVIDER_ENCRYPTION_KEY` there if no key is configured.
 
 ```powershell
 Push-Location services\api
@@ -79,7 +80,7 @@ try {
 }
 ```
 
-If FastAPI was already running, restart it to load the new setting. In the desktop app, open **JR → Settings → AI providers**, choose **OpenAI** under **OpenAI API**, enter the API key and select **Test & Save**. FastAPI checks access to the model list and saves the encrypted key in SQLite. The connected card shows the last four characters. Use **Replace key** to test a replacement or **Disconnect** to remove the locally saved API key. These controls leave ChatGPT sign-in unchanged.
+If FastAPI was already running, restart it to load the new setting. In the desktop app, open **JR → Settings → AI connections → OpenAI**, select **Add key**, enter the API key and select **Test & Save**. FastAPI checks access to the model list and saves the encrypted key in SQLite. The **API key** row shows the last four characters. Open **Manage** and choose **Replace key** to test a replacement or **Disconnect** to remove the locally saved API key. These controls leave ChatGPT sign-in unchanged.
 
 ### Ask Redstein
 

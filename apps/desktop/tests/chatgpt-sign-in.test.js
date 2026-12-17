@@ -376,6 +376,86 @@ async function setupExpiredSignIn() {
   return { ...fixture, saved: { ...await storage.load(), expiresAt: 1 } }
 }
 
+const visibleModel = { slug: 'test-z', display_name: 'Model Z', visibility: 'list' }
+
+test('model discovery uses the renewed ChatGPT token and shares the ordered display catalog', async () => {
+  const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(saved)
+  const signIn = launch()
+  fetchImpl.mockResolvedValueOnce(Response.json(renewed))
+    .mockResolvedValueOnce(Response.json({ models: [
+      { ...visibleModel, extra: 'private' },
+      { visibility: 'hide' },
+      { slug: 'test-a', display_name: 'Model A', visibility: 'list' },
+    ] }))
+  const expected = { models: [{ slug: 'test-z', displayName: 'Model Z' }, { slug: 'test-a', displayName: 'Model A' }] }
+  expect(await Promise.all([signIn.listModels(), signIn.listModels()])).toStrictEqual([expected, expected])
+  expect(await signIn.listModels()).toStrictEqual(expected)
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+  expect(fetchImpl).toHaveBeenLastCalledWith('https://api.openai.com/v1/models', expect.objectContaining({
+    headers: { Authorization: 'Bearer ' + renewed.access_token }, redirect: 'error',
+  }))
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [] }))
+  expect(await signIn.listModels(true)).toStrictEqual({ models: [] })
+  expect(await signIn.listModels()).toStrictEqual({ models: [] })
+  expect(fetchImpl).toHaveBeenCalledTimes(3)
+})
+
+test('discovery requires a signed-in account with current plan access', async () => {
+  const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(null).mockResolvedValueOnce(saved)
+  expect(await launch().listModels()).toEqual({ error: 'ChatGPT plan access is unavailable.' })
+  expect(fetchImpl).not.toHaveBeenCalled()
+  fetchImpl.mockResolvedValueOnce(Response.json({ ...renewed, scope: 'openid' }))
+  expect(await launch().listModels()).toEqual({ error: 'ChatGPT plan access is unavailable.' })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+})
+
+test('a cached catalog is no longer usable when renewal drops plan access', async () => {
+  const { signIn, fetchImpl, storage } = await setupExpiredSignIn()
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [visibleModel] }))
+    .mockResolvedValueOnce(Response.json({ ...renewed, scope: 'openid' }))
+  expect((await signIn.listModels()).models).toHaveLength(1)
+  const { expiresAt } = await storage.load()
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(expiresAt + 1)
+  onTestFinished(() => clock.mockRestore())
+  expect(await signIn.listModels()).toEqual({ error: 'ChatGPT plan access is unavailable.' })
+  expect(await signIn.listModels()).toEqual({ error: 'ChatGPT plan access is unavailable.' })
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+})
+
+test('model failures hide response details and allow a fresh request', async () => {
+  const { signIn, fetchImpl } = await setupExpiredSignIn()
+  fetchImpl.mockRejectedValueOnce(new Error('private network details'))
+    .mockResolvedValueOnce(new Response('private error', { status: 403 }))
+    .mockResolvedValueOnce(Response.json({ data: [] }))
+    .mockResolvedValueOnce(Response.json({ models: [{ ...visibleModel, slug: ' ' }] }))
+    .mockResolvedValueOnce(Response.json({ models: [] }))
+  for (let i = 0; i < 4; i++) {
+    expect(await signIn.listModels()).toStrictEqual({ error: 'Could not load ChatGPT models. Try again.' })
+  }
+  expect(await signIn.listModels()).toStrictEqual({ models: [] })
+})
+
+test('disconnect aborts model discovery and a late catalog cannot replace a new account’s models', async () => {
+  const { signIn, begin, fetchImpl } = await setupExpiredSignIn()
+  let complete
+  fetchImpl.mockImplementationOnce(() => new Promise(resolve => { complete = resolve }))
+  const pending = signIn.listModels()
+  await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalledTimes(1))
+  await signIn.disconnect()
+  expect(fetchImpl.mock.calls[0][1].signal.aborted).toBe(true)
+  const next = await begin(signIn)
+  mockIdentity(fetchImpl, next.params, { sub: 'other-user' }, false, { access_token: 'other-access' })
+  await callback(next.params, approval)
+  expect(await next.result).toEqual({ status: 'signed-in', account })
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [] }))
+  expect(await signIn.listModels()).toStrictEqual({ models: [] })
+  complete(Response.json({ models: [visibleModel] }))
+  expect(await pending).toEqual({ error: expect.any(String) })
+  expect(await signIn.listModels()).toStrictEqual({ models: [] })
+})
+
 test('concurrent account checks share one refresh and expose only the updated account', async () => {
   const { launch, storage, saved, fetchImpl, openExternal } = await setupExpiredSignIn()
   storage.load.mockResolvedValueOnce(saved)

@@ -5,8 +5,7 @@ type Operation = 'save' | 'disconnect'
 export function OpenAIAPICard() {
   const [loading, setLoading] = useState(true)
   const [suffix, setSuffix] = useState<string | null>(null)
-  const [editing, setEditing] = useState(false)
-  const [provider, setProvider] = useState('')
+  const [panel, setPanel] = useState<'manage' | 'edit' | null>(null)
   const [key, setKey] = useState('')
   const [pending, setPending] = useState<Operation | null>(null)
   const [error, setError] = useState('')
@@ -26,9 +25,8 @@ export function OpenAIAPICard() {
     return () => { active = false }
   }, [])
 
-  function editKey(open: boolean) {
-    setEditing(open)
-    setProvider(open ? 'openai' : '')
+  function showPanel(next: 'manage' | 'edit' | null) {
+    setPanel(next)
     setKey('')
     setError('')
     setNotice('')
@@ -48,8 +46,8 @@ export function OpenAIAPICard() {
         return
       }
       setSuffix(result.suffix)
-      editKey(false)
-      setNotice(operation === 'save' ? 'OpenAI connected.' : 'Provider disconnected.')
+      showPanel(null)
+      setNotice(operation === 'save' ? 'API key saved.' : 'API key disconnected.')
     } catch {
       setError('Could not update provider settings. Try again.')
     } finally {
@@ -59,50 +57,55 @@ export function OpenAIAPICard() {
 
   function save(event: FormEvent) {
     event.preventDefault()
-    if (provider && key.trim()) void update('save')
+    if (key.trim()) void update('save')
   }
 
   return (
-    <section className="provider-card" aria-labelledby="openai-api-title">
-      <h2 id="openai-api-title">OpenAI API</h2>
-      <p>Connect using your OpenAI API key. Your key is stored encrypted on this PC.</p>
-      {loading ? <p role="status">Loading provider…</p> : suffix && !editing ? (
-        <>
-          <dl className="provider-summary">
-            <div><dt>Provider</dt><dd>OpenAI</dd></div>
-            <div><dt>API key</dt><dd className="key-suffix">••••{suffix}</dd></div>
-          </dl>
-          <div className="provider-actions">
-            <button type="button" disabled={!!pending} onClick={() => editKey(true)}>Replace key</button>
-            <button type="button" disabled={!!pending} onClick={() => void update('disconnect')}>
-              {pending === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
+    <section className="provider-row" aria-labelledby="openai-api-title">
+      <div className="provider-row-main">
+        <div className="provider-details">
+          <h2 id="openai-api-title">API key</h2>
+          {suffix && <p className="key-suffix">••••{suffix}</p>}
+        </div>
+        <span className="provider-status" role="status" data-state={suffix ? 'signed-in' : 'disconnected'}>
+          {loading ? 'Checking…' : suffix ? 'Saved' : 'Disconnected'}
+        </span>
+        <div className="provider-actions">
+          {suffix ? (
+            <button type="button" disabled={!!pending} aria-expanded={panel !== null}
+              onClick={() => showPanel(panel ? null : 'manage')}>
+              Manage
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+                <path d="m3 6 5 5 5-5" strokeWidth="1.5" />
+              </svg>
             </button>
-          </div>
-        </>
-      ) : (
+          ) : (
+            <button type="button" disabled={loading || panel === 'edit'} onClick={() => showPanel('edit')}>Add key</button>
+          )}
+        </div>
+      </div>
+      {panel === 'manage' && (
+        <div className="provider-actions">
+          <button type="button" disabled={!!pending} onClick={() => showPanel('edit')}>Replace key</button>
+          <button type="button" disabled={!!pending} onClick={() => void update('disconnect')}>
+            {pending === 'disconnect' ? 'Disconnecting…' : 'Disconnect'}
+          </button>
+        </div>
+      )}
+      {panel === 'edit' && (
         <form onSubmit={save}>
           <fieldset disabled={!!pending}>
-            <label>Provider
-              <select value={provider} onChange={event => setProvider(event.target.value)} required>
-                <option value="" disabled>Choose a provider</option>
-                <option value="openai">OpenAI</option>
-              </select>
+            <label>API key
+              <input type="password" autoComplete="off" spellCheck={false} value={key} autoFocus
+                maxLength={1024} onChange={event => setKey(event.target.value)}
+                aria-describedby="key-hint" required />
             </label>
-            {provider && (
-              <div>
-                <label>API key
-                  <input type="password" autoComplete="off" spellCheck={false} value={key}
-                    maxLength={1024} onChange={event => setKey(event.target.value)}
-                    aria-describedby="key-hint" required />
-                </label>
-                <small id="key-hint">Testing checks access to OpenAI’s model list.</small>
-              </div>
-            )}
+            <small id="key-hint">Testing checks access to OpenAI’s model list.</small>
             <div className="provider-actions">
-              <button type="submit" className="provider-save" disabled={!provider || !key.trim()}>
+              <button type="submit" className="provider-save" disabled={!key.trim()}>
                 {pending === 'save' ? 'Testing…' : 'Test & Save'}
               </button>
-              {editing && <button type="button" onClick={() => editKey(false)}>Cancel</button>}
+              <button type="button" onClick={() => showPanel(null)}>Cancel</button>
             </div>
           </fieldset>
         </form>

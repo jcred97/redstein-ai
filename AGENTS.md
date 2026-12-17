@@ -34,7 +34,7 @@ Use this file as the operating guide for coding sessions. Follow
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
    is complete. The next provider milestone is
-   [P2.1, ChatGPT model discovery](doc/plan.md#p2--chatgpt-conversations).
+   [P2.2, ChatGPT in the model picker](doc/plan.md#p2--chatgpt-conversations).
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -73,7 +73,8 @@ Use this file as the operating guide for coding sessions. Follow
 - [P1.1–P1.8](doc/plan.md#p1--chatgpt-connection) are complete, including
   ChatGPT sign-in, plan permission, encrypted storage, automatic refresh
   and local disconnect. Keep saved chats and the API key intact on disconnect.
-  Desktop chat still uses the OpenAI API key through FastAPI.
+  P2.1 loads the ChatGPT model catalog in Electron and shows its count in
+  Settings. Desktop chat still uses the OpenAI API key through FastAPI.
 - Keep ChatGPT tokens in Electron's main process and encrypted storage. Pass
   only display fields and status to React. Use synthetic credentials and
   temporary profiles for tests. Keep callback URLs and tokens out of logs.

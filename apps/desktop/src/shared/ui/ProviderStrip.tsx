@@ -3,11 +3,6 @@ import './ProviderStrip.css'
 const providers = ['OpenAI', 'Anthropic', 'Google'] as const
 export type Provider = typeof providers[number]
 
-export const previewModels = {
-  Anthropic: ['Claude Sonnet', 'Claude Opus', 'Claude Haiku'],
-  Google: ['Gemini Flash', 'Gemini Pro'],
-}
-
 function ProviderIcon({ provider }: { provider: Provider }) {
   return (
     <svg className="provider-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SavedAccount, SignInFailure } from '../../bridge/providers'
+import { ChatGPTModelCount } from './ChatGPTModelCount'
 
 const signInMessages: Record<SignInFailure, string> = {
   cancelled: 'Sign-in cancelled. You can close the browser tab.',
@@ -118,12 +119,35 @@ export function ChatGPTConnectionCard() {
   }
 
   return (
-    <section className="provider-card" aria-labelledby="chatgpt-title">
-      <div className="provider-card-header">
-        <h2 id="chatgpt-title">ChatGPT</h2>
+    <section className="provider-row" aria-labelledby="chatgpt-title">
+      <div className="provider-row-main">
+        <div className="provider-details">
+          <h2 id="chatgpt-title">ChatGPT</h2>
+          <p id="chatgpt-hint">
+            {issue === 'expired' && 'Your ChatGPT session expired. '}
+            {issue === 'storage-error' && 'Redstein could not read your saved ChatGPT sign-in. '}
+            {issue && 'Sign in again. Redstein will replace the saved session only after verifying your account. '}
+            Chat with your plan isn’t available yet.
+          </p>
+        </div>
         <span className="provider-status" role="status" data-state={account ? 'signed-in' : pending ? 'connecting' : 'disconnected'}>
           {loading ? 'Checking…' : account ? 'Signed in' : pending === 'cancel' ? 'Cancelling' : pending ? 'Connecting' : 'Disconnected'}
         </span>
+        <div className="provider-actions">
+          {!account && (
+            <>
+              <span id="chatgpt-browser" hidden>Sign in through your browser.</span>
+              <button type="button" className="provider-save" disabled={loading || !!pending || disconnecting} onClick={() => signIn('start')}
+                aria-describedby="chatgpt-browser chatgpt-hint">Sign in</button>
+            </>
+          )}
+          {pending === 'start' && <button type="button" onClick={() => signIn('cancel')}>Cancel</button>}
+          {saved && !pending && (
+            <button type="button" disabled={disconnecting} onClick={disconnect} aria-describedby="chatgpt-disconnect-hint">
+              {disconnecting ? 'Disconnecting…' : 'Disconnect ChatGPT'}
+            </button>
+          )}
+        </div>
       </div>
       {account && (
         <dl className="provider-summary">
@@ -131,29 +155,10 @@ export function ChatGPTConnectionCard() {
           {account.email && <div><dt>Email</dt><dd>{account.email}</dd></div>}
           {!account.name && !account.email && <div><dt>Account</dt><dd>Verified by OpenAI</dd></div>}
           <div><dt>ChatGPT plan access</dt><dd>{account.planAccess ? 'Granted' : 'Not granted'}</dd></div>
+          {account.planAccess && !disconnecting && <ChatGPTModelCount account={account} />}
         </dl>
       )}
-      <p id="chatgpt-hint">
-        {account && 'Your sign-in is encrypted on this PC and restored when Redstein restarts. '}
-        {!account && !issue && 'Sign in through your browser. Redstein will encrypt your sign-in on this PC. '}
-        {issue === 'expired' && 'Your ChatGPT session expired. '}
-        {issue === 'storage-error' && 'Redstein could not read your saved ChatGPT sign-in. '}
-        {issue && 'Sign in again. Redstein will replace the saved session only after verifying your account. '}
-        Chat with your ChatGPT plan is unavailable for now.
-        {saved && <span id="chatgpt-disconnect-hint"> Disconnecting removes only your ChatGPT sign-in on this PC.</span>}
-      </p>
-      <div className="provider-actions">
-        {!account && (
-          <button type="button" className="provider-save" disabled={loading || !!pending || disconnecting} onClick={() => signIn('start')}
-            aria-describedby="chatgpt-hint">Continue with ChatGPT</button>
-        )}
-        {pending === 'start' && <button type="button" onClick={() => signIn('cancel')}>Cancel</button>}
-        {saved && !pending && (
-          <button type="button" disabled={disconnecting} onClick={disconnect} aria-describedby="chatgpt-disconnect-hint">
-            {disconnecting ? 'Disconnecting…' : 'Disconnect ChatGPT'}
-          </button>
-        )}
-      </div>
+      {saved && <p id="chatgpt-disconnect-hint">Disconnecting removes only your ChatGPT sign-in on this PC.</p>}
       {message && <p aria-live="polite">{message}</p>}
     </section>
   )
