@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CanvasSeed } from './canvasTypes'
-import type { Exchange } from '../hooks/useChatSession'
+import type { Exchange } from '../bridge/chat'
 
 type Panel = {
   visible: boolean

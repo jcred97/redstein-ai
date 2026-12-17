@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AssistantReply } from '../components/chat/AssistantReply'
-import type { Project } from './ProjectList'
-import type { CanvasDocument, CanvasSeed, DocumentSummary } from './canvasTypes'
+import type { CanvasDocument, DocumentSummary } from '../bridge/canvas'
+import type { Project } from '../bridge/projects'
+import type { CanvasSeed } from './canvasTypes'
 import './DeleteChatDialog.css'
 import './CanvasPanel.css'
 

@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { attachmentLimit, combineAttachments, type Attachment } from '../components/chat/attachmentFiles'
+import type { Attachment } from '../bridge/attachments'
+import type { Project, ProjectContext } from '../bridge/projects'
+import { attachmentLimit, combineAttachments } from '../components/chat/attachmentFiles'
 import { sizeLabel } from '../components/chat/Attachments'
 import { ProjectContextDialog } from './ProjectContextDialog'
-import type { ProjectContext } from './projectContext'
-import type { Project } from './ProjectList'
 import './ProjectContextBar.css'
 
 type BarProps = {

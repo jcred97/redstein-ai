@@ -2,7 +2,7 @@ import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from '../src/App'
-import type { Exchange, ReplyStatus } from '../src/hooks/useChatSession'
+import type { ChatBridge, Exchange, ReplyStatus } from '../src/bridge/chat'
 
 type Turn = Exchange & { model: string }
 type Chat = { id: string; title: string; projectId?: string | null; pinned?: boolean; archived?: boolean; updatedAt?: string; exchanges: Turn[] }
@@ -108,7 +108,7 @@ export function setupDesktop() {
     stopRedstein: vi.fn(async (id: string) => {
       requests.find(request => request.id === id)?.resolve({ error: 'Reply stopped.' })
     }),
-  }
+  } satisfies ChatBridge & Pick<Window, 'listOpenAIModels'>
   for (const [name, value] of Object.entries(bridge)) vi.stubGlobal(name, value)
   localStorage.setItem('openai.chatModel', 'gpt-6.2-sol')
   let view = render(<App />)

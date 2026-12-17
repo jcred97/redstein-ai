@@ -3,7 +3,7 @@ import { amount, date, parseAmount } from './format'
 import { calculateSPayLaterSchedule } from './sampleBilling'
 import { paymentMethods, type SampleExpense } from './sampleData'
 import { ReceiptImageInput } from './ReceiptImageInput'
-import type { ReceiptSuggestions } from './receiptFields'
+import type { ReceiptSuggestions } from '../bridge/receipts'
 import './ExpenseEditor.css'
 
 type Props = {

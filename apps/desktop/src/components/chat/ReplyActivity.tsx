@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useState } from 'react'
-import type { ActivityEvent } from '../../hooks/useChatSession'
+import type { ActivityEvent } from '../../bridge/chat'
 import { WorkingDots } from './WorkingDots'
 
 const labels = {

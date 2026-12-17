@@ -1,11 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
+import type { ChatChanges, ChatSummary } from '../bridge/chat'
 import { formatChatTime } from '../components/chat/chatTime'
 import { ChatActions } from './ChatActions'
 import { ProjectList, type ProjectListProps } from './ProjectList'
 import './ChatHistory.css'
-
-export type ChatSummary = { id: string; title: string; updatedAt?: string; pinned?: boolean; archived?: boolean; projectId?: string | null }
-export type ChatChanges = Partial<Pick<ChatSummary, 'title' | 'pinned' | 'archived' | 'projectId'>>
 
 function calendarDay(date: Date) {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000

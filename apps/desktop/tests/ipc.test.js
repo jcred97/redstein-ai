@@ -38,6 +38,24 @@ function setupBridge(apiRequest = vi.fn()) {
   return { bridge, event, webContents, apiRequest, shell, chatGPTSignIn }
 }
 
+test('preload subscriptions forward only renderer data and stop independently', () => {
+  const { bridge, webContents } = setupBridge()
+  const updates = vi.fn()
+  const modelsChanged = vi.fn()
+  const stopUpdates = bridge.onRedsteinUpdate(updates)
+  const stopModels = bridge.onOpenAIModelsChanged(modelsChanged)
+
+  webContents.send('redstein-update', turn, { delta: 'Hello' })
+  stopUpdates()
+  webContents.send('redstein-update', turn, { delta: 'Late' })
+  webContents.send('openai-models-changed')
+  stopModels()
+  webContents.send('openai-models-changed')
+
+  expect(updates.mock.calls).toEqual([[turn, { delta: 'Hello' }]])
+  expect(modelsChanged.mock.calls).toEqual([[]])
+})
+
 test('only the main frame can read the ChatGPT account or start or cancel sign-in', async () => {
   const { bridge, chatGPTSignIn, event, apiRequest } = setupBridge()
   chatGPTSignIn.start.mockResolvedValueOnce({ status: 'denied' })

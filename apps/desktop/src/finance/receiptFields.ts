@@ -1,11 +1,6 @@
+import type { ReceiptSuggestions } from '../bridge/receipts'
 import { parseAmount } from './format'
-import type { SampleExpense } from './sampleData'
 import { validScheduleDate } from './sampleSchedules'
-
-export type ReceiptSuggestions = Partial<Pick<SampleExpense, 'title' | 'merchant' | 'date' | 'time' | 'paymentMethod'> & {
-  amount: string
-  bank: string
-}>
 
 const titleLabel = /^(?:(?:expense|transaction|payment|purchase) (?:title|description)(?=$|[\s:=])|title(?=$|\s*[:=])|description(?=\s*[:=]))/i
 const merchantLabel = /^(?:(?:merchant|vendor|payee|biller|store)(?: name)?|paid to)(?=$|[\s:=])/i

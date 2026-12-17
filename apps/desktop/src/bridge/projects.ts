@@ -1,4 +1,6 @@
-import type { Attachment, AttachmentInfo } from '../components/chat/attachmentFiles'
+import type { Attachment, AttachmentInfo } from './attachments'
+
+export type Project = { id: string; name: string }
 
 export type ProjectContext = {
   instructions: string
@@ -6,6 +8,13 @@ export type ProjectContext = {
 }
 
 type ContextResult = Promise<ProjectContext | { error: string }>
+
+export interface ProjectBridge {
+  projects(): Promise<{ projects: Project[] } | { error: string }>
+  createProject(name: string): Promise<Project | { error: string }>
+  renameProject(id: string, name: string): Promise<Project | { error: string }>
+  deleteProject(id: string): Promise<{ deleted: boolean } | { error: string }>
+}
 
 export interface ProjectContextBridge {
   projectContext(projectId: string): ContextResult

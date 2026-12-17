@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type Ref } from 'react'
+import type { Attachment } from '../../bridge/attachments'
+import type { Project } from '../../bridge/projects'
 import { acceptedFiles, addFiles } from './attachmentFiles'
-import { DraftFiles, type Attachment } from './Attachments'
+import { DraftFiles } from './Attachments'
 import { IntelligencePicker, ModelPicker } from '../../chat/models/ModelPicker'
 import type { ChatModelSelection } from '../../chat/models/useChatModel'
 import { ProjectContextBar } from '../../screens/ProjectContextBar'
 import { ComposerSelectors, type ComposerSelectorsProps } from '../../screens/ComposerSelectors'
-import type { Project } from '../../screens/ProjectList'
 import './ChatComposer.css'
 
 type ChatComposerProps = {

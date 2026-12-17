@@ -1,20 +1,13 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { modelName } from '../shared/modelName'
 import { amount, date, parseAmount } from './format'
-import { suggestReceiptFields, type ReceiptSuggestions } from './receiptFields'
+import type { ReceiptSuggestions } from '../bridge/receipts'
+import { suggestReceiptFields } from './receiptFields'
 import { readReceiptText } from './receiptOcr'
 import type { SampleExpense } from './sampleData'
 import { bankMethods } from './sampleProviders'
 import { ReceiptScannerControls } from './ReceiptScannerControls'
 import './ReceiptImageInput.css'
-
-declare global {
-  interface Window {
-    listReceiptModels(refresh?: boolean): Promise<{ models: string[] } | { error: string }>
-    scanOpenAIReceipt(model: string, image: string): Promise<{ suggestions: ReceiptSuggestions } | { error: string }>
-    cancelReceiptScan(): Promise<void>
-  }
-}
 
 type Receipt = { image: HTMLImageElement; file: Blob }
 

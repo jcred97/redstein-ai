@@ -1,6 +1,5 @@
 import type { Blockquote, FootnoteDefinition, Nodes, Table } from 'mdast'
-import type { Exchange } from '../../hooks/useChatSession'
-import type { ChatSummary } from '../../screens/ChatHistory'
+import type { ChatSummary, Exchange } from '../../bridge/chat'
 import { formatChatTime } from './chatTime'
 import { markdown, markdownTranscript } from './exportMarkdown'
 import type { ExportBlock, ExportDocument, ExportRun, ExportText } from './exportTypes'

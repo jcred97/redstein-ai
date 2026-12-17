@@ -1,12 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Attachment, AttachmentInfo } from '../components/chat/attachmentFiles'
+import type { Attachment } from '../bridge/attachments'
+import type { ActivityEvent, Exchange, MessageTimes } from '../bridge/chat'
 import { motionEnabled } from './useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../chatMotion'
 
-export type ReplyStatus = 'thinking' | 'compacting' | 'searching'
-export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received'; at: number }
-export type MessageTimes = { questionAt?: string; replyAt?: string }
-export type Exchange = MessageTimes & { id: string; question: string; reply: string; model?: string | null; attachments?: AttachmentInfo[]; activity?: ActivityEvent[] }
 export type SavedTurn = Exchange & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
 type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean }
 const CHECKPOINT_INTERVAL_MS = 1500
@@ -14,14 +11,6 @@ const CHECKPOINT_INTERVAL_MS = 1500
 function visibleTurn(reply: IncomingReply): SavedTurn {
   const { id, chatId, question, model, text, shown } = reply
   return { id, chatId, question, model, reply: text.slice(0, shown) }
-}
-
-declare global {
-  interface Window {
-    askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Promise<{ reply: string } | { error: string }>
-    onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
-    stopRedstein(requestId: string): Promise<void>
-  }
 }
 
 type ChatSessionOptions = {

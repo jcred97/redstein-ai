@@ -1,5 +1,4 @@
-export type Attachment = { name: string; mime: string; size: number; data: string }
-export type AttachmentInfo = Omit<Attachment, 'data'>
+import type { Attachment } from '../../bridge/attachments'
 
 const formats = new Map([
   ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp'],

@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { bytes, previewText, type Attachment, type AttachmentInfo } from './attachmentFiles'
+import type { Attachment, AttachmentInfo } from '../../bridge/attachments'
+import { bytes, previewText } from './attachmentFiles'
 import './Attachments.css'
-
-export type { Attachment, AttachmentInfo } from './attachmentFiles'
 
 export function sizeLabel(size: number) {
   if (size < 1024) return `${size} B`

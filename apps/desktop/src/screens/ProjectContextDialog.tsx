@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { acceptedFiles, addFiles, type Attachment } from '../components/chat/attachmentFiles'
+import type { Attachment } from '../bridge/attachments'
+import type { Project, ProjectContext } from '../bridge/projects'
+import { acceptedFiles, addFiles } from '../components/chat/attachmentFiles'
 import { AttachmentPreview, FileLabel } from '../components/chat/Attachments'
-import type { Project } from './ProjectList'
-import type { ProjectContext } from './projectContext'
 import './DeleteChatDialog.css'
 import './ProjectContextDialog.css'
 

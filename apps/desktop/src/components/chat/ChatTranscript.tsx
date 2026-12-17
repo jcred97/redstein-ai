@@ -1,6 +1,6 @@
 import { AttachmentList } from './Attachments'
 import type { Ref, UIEventHandler } from 'react'
-import type { Exchange } from '../../hooks/useChatSession'
+import type { Exchange } from '../../bridge/chat'
 import { ReplyActivity } from './ReplyActivity'
 import { AssistantReply } from './AssistantReply'
 import { ModelChangeNotice } from './ModelChangeNotice'

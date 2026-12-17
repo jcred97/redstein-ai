@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
-import type { CanvasBridge } from './canvasTypes'
+import type { Attachment } from '../bridge/attachments'
+import type { ChatChanges, ChatSummary, Exchange, MessageTimes } from '../bridge/chat'
+import type { Project } from '../bridge/projects'
 import { CanvasPanel } from './CanvasPanel'
 import { useProjectCanvas } from './useProjectCanvas'
-import type { Attachment, AttachmentInfo } from '../components/chat/Attachments'
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { ChatTranscript } from '../components/chat/ChatTranscript'
 import { useChatModel, type ChatModelSelection } from '../chat/models/useChatModel'
-import { useChatSession, type Exchange, type MessageTimes, type SavedTurn } from '../hooks/useChatSession'
+import { useChatSession, type SavedTurn } from '../hooks/useChatSession'
 import { motionEnabled } from '../hooks/useMotionPreference'
 import { playComposerTransition } from '../chatMotion'
-import { ChatHistory, type ChatChanges, type ChatSummary } from './ChatHistory'
+import { ChatHistory } from './ChatHistory'
 import { ChatActions } from './ChatActions'
 import { ExportChatDialog, type ExportTarget } from './ExportChatDialog'
-import { ProjectDialog, type Project } from './ProjectList'
+import { ProjectDialog } from './ProjectList'
 import type { ComposerSelectorsProps } from './ComposerSelectors'
-import type { ProjectContextBridge } from './projectContext'
 import { RenameChatDialog } from './RenameChatDialog'
 import { DeleteChatDialog } from './DeleteChatDialog'
 import './ChatScreen.css'
@@ -23,26 +23,6 @@ type BranchStart = { exchanges: Exchange[]; turn: Exchange; model: string; effor
 
 function byProjectName(a: Project, b: Project) {
   return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
-}
-
-declare global {
-  interface Window {
-    desktopChats: ProjectContextBridge & CanvasBridge & {
-      projects(): Promise<{ projects: Project[] } | { error: string }>
-      createProject(name: string): Promise<Project | { error: string }>
-      renameProject(id: string, name: string): Promise<Project | { error: string }>
-      deleteProject(id: string): Promise<{ deleted: boolean } | { error: string }>
-      image(chatId: string, turnId: string, position: number): Promise<{ mime: string; data: string } | { error: string }>
-      branch(chatId: string, turnId: string, question: string, model: string, files?: Attachment[]): Promise<(ChatSummary & { exchanges: Exchange[] }) | { error: string }>
-      list(): Promise<{ chats: ChatSummary[] } | { error: string }>
-      update(chatId: string, changes: ChatChanges): Promise<ChatSummary | { error: string }>
-      load(chatId: string): Promise<{ exchanges: Exchange[] } | { error: string }>
-      delete(chatId: string): Promise<{ deleted: boolean } | { error: string }>
-      save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[], projectId?: string): Promise<(MessageTimes & { title: string; projectId?: string; attachments?: AttachmentInfo[]; needs_title: boolean; updatedAt?: string }) | { error: string }>
-      generateTitle(chatId: string, turnId: string): Promise<{ title: string } | { error: string }>
-    }
-    openChatSource(href: string): Promise<boolean>
-  }
 }
 
 type SessionStatus = {

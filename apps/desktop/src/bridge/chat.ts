@@ -1,0 +1,51 @@
+import type { Attachment, AttachmentInfo } from './attachments'
+import type { CanvasBridge } from './canvas'
+import type { ProjectBridge, ProjectContextBridge } from './projects'
+
+export type ReplyStatus = 'thinking' | 'compacting' | 'searching'
+export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received'; at: number }
+export type MessageTimes = { questionAt?: string; replyAt?: string }
+export type Exchange = MessageTimes & {
+  id: string
+  question: string
+  reply: string
+  model?: string | null
+  attachments?: AttachmentInfo[]
+  activity?: ActivityEvent[]
+}
+
+export type ChatSummary = {
+  id: string
+  title: string
+  updatedAt?: string
+  pinned?: boolean
+  archived?: boolean
+  projectId?: string | null
+}
+export type ChatChanges = Partial<Pick<ChatSummary, 'title' | 'pinned' | 'archived' | 'projectId'>>
+
+type Result<T> = Promise<T | { error: string }>
+type TurnSaveResult = MessageTimes & {
+  title: string
+  projectId?: string
+  attachments?: AttachmentInfo[]
+  needs_title: boolean
+  updatedAt?: string
+}
+
+export interface ChatBridge {
+  askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Result<{ reply: string }>
+  onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
+  stopRedstein(requestId: string): Promise<void>
+  openChatSource(href: string): Promise<boolean>
+  desktopChats: ProjectBridge & ProjectContextBridge & CanvasBridge & {
+    image(chatId: string, turnId: string, position: number): Result<{ mime: string; data: string }>
+    branch(chatId: string, turnId: string, question: string, model: string, files?: Attachment[]): Result<ChatSummary & { exchanges: Exchange[] }>
+    list(): Result<{ chats: ChatSummary[] }>
+    update(chatId: string, changes: ChatChanges): Result<ChatSummary>
+    load(chatId: string): Result<{ exchanges: Exchange[] }>
+    delete(chatId: string): Result<{ deleted: boolean }>
+    save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[], projectId?: string): Result<TurnSaveResult>
+    generateTitle(chatId: string, turnId: string): Result<{ title: string }>
+  }
+}

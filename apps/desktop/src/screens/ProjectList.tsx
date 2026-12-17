@@ -1,11 +1,11 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import type { Project } from '../bridge/projects'
 import './ChatActions.css'
 import './DeleteChatDialog.css'
 import './RenameChatDialog.css'
 import './ProjectList.css'
 
-export type Project = { id: string; name: string }
 export type ProjectListProps = {
   projects: Project[]
   projectId: string | null
