@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-[ChatGPT sign-in](doc/setup.md#sign-in-with-chatgpt) now shows how many models your plan makes available. Desktop chat still requires an OpenAI API key. Next is [P2.2, ChatGPT in the model picker](doc/plan.md#p2--chatgpt-conversations).
+After [signing in with ChatGPT](doc/setup.md#sign-in-with-chatgpt), you can [browse your plan’s models](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) in Ask Redstein. Sending messages still requires an OpenAI API key. Next is [P2.3, model preferences and chat binding](doc/plan.md#p2--chatgpt-conversations).
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 

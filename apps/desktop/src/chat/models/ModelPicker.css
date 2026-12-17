@@ -76,8 +76,22 @@
   overflow-wrap: anywhere;
 }
 
-.chat-screen:not(.new-chat-screen) .model-menu:has(.provider-strip) {
-  height: calc(140px + var(--model-rows) * 37px);
+.model-menu:popover-open:has(.model-options) {
+  display: flex;
+  flex-direction: column;
+  width: min(22rem, 100% - 8px);
+  max-height: min(27rem, 100% - 12px);
+}
+
+.model-options {
+  min-height: 40px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.chat-screen:not(.new-chat-screen) .model-options {
+  height: calc(var(--model-rows) * 37px);
 }
 
 .model-menu .provider-strip {
@@ -95,11 +109,71 @@
   outline-offset: -2px;
 }
 
+.model-connections {
+  display: flex;
+  position: relative;
+  isolation: isolate;
+  margin: 0 2px 10px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #1b1c20;
+}
+
+.model-connections::before {
+  content: "";
+  position: absolute;
+  inset: 3px 50% 3px 3px;
+  z-index: -1;
+  background: #6b313e;
+  border-radius: 7px;
+  transition: transform 200ms ease;
+}
+
+.model-connections:has(button:last-child[aria-pressed="true"])::before {
+  transform: translateX(100%);
+}
+
+.model-connections button {
+  justify-content: center;
+  padding: 6px 2px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.model-picker .model-connections button[aria-pressed="true"] {
+  background: transparent;
+  color: #ffe2e6;
+  font-weight: 600;
+}
+
+.model-menu .plan-chat-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.plan-chat-note svg { flex: none; }
+
+@media (max-height: 640px) {
+  .model-menu-header { padding-bottom: 0; }
+  .model-menu .provider-strip, .model-connections, .model-search { margin-bottom: 4px; }
+  .model-menu .plan-chat-note { margin-top: 2px; padding-block: 5px 0; }
+  .model-options button { padding-block: 6px; }
+}
+
+.model-options > button[aria-pressed="true"],
 .model-menu > button[aria-pressed="true"] {
   background: #572b35;
   font-weight: 600;
 }
 
+.model-options > button[aria-pressed="true"] > span:last-child,
 .model-menu > button[aria-pressed="true"] > span:last-child {
   color: #ffb5be;
 }
@@ -114,6 +188,7 @@
 
 .model-menu button:disabled {
   color: var(--muted);
+  cursor: default;
 }
 
 .model-menu-header {

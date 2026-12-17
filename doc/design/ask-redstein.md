@@ -43,9 +43,13 @@ Assistant replies display Markdown tables with a shaded header and bordered cell
 
 ## Step 8.1.4 · Model and intelligence dropdowns
 
-Open the model menu and choose **OpenAI** for available API models. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
+Open the model menu and choose **OpenAI**. Switch between **OpenAI API** and **ChatGPT** to browse the two lists. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
 
-Search by name or model ID. Search filters the loaded list locally. **Refresh** requests an updated list. Press **Enter** to choose a single match, or use the up and down arrows to focus an option and **Enter** to select it. The chat draft stays in place.
+Search by name or model ID. Search filters the loaded list locally. **Refresh** updates only the displayed list. Switching lists clears the search and keeps your draft.
+
+**ChatGPT** shows the models available through your [signed-in account](../setup.md#sign-in-with-chatgpt), even without an API key. These models are browse-only. The current API model and intelligence level stay selected. Reopening the menu returns to **OpenAI API**.
+
+In **OpenAI API**, press **Enter** to choose a single match, or use the up and down arrows to focus an option and **Enter** to select it.
 
 Both menus mark the current selection with a checkmark. The intelligence menu shows the levels available for the selected model with a short description of each.
 
