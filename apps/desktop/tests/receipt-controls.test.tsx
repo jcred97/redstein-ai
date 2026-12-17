@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { ReceiptScannerControls } from '../src/finance/ReceiptScannerControls'
+import { ReceiptScannerControls } from '../src/finance/receipts/ReceiptScannerControls'
 
 const method = () => screen.getByLabelText('Scanning method')
 const model = () => screen.getByLabelText('Receipt model')

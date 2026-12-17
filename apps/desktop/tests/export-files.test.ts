@@ -1,8 +1,8 @@
 import Papa from 'papaparse'
 import { readSheet } from 'read-excel-file/browser'
 import { expect, test } from 'vitest'
-import { exportExpenses } from '../src/finance/exportFiles'
-import { getSampleExpenses } from '../src/finance/sampleData'
+import { exportExpenses } from '../src/finance/exports/exportFiles'
+import { getSampleExpenses } from '../src/finance/sample/sampleData'
 
 const sample = getSampleExpenses('2026-12-15')[0]
 const records = [

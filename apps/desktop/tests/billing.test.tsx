@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { calculateSPayLaterSchedule, getSampleBills } from '../src/finance/sampleBilling'
-import { getSampleExpenses } from '../src/finance/sampleData'
+import { calculateSPayLaterSchedule, getSampleBills } from '../src/finance/sample/sampleBilling'
+import { getSampleExpenses } from '../src/finance/sample/sampleData'
 import { FinanceScreen } from '../src/screens/FinanceScreen'
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))

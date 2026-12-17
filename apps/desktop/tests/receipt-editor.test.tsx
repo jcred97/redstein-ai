@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { readReceiptText } from '../src/finance/receiptOcr'
+import { readReceiptText } from '../src/finance/receipts/receiptOcr'
 import { FinanceScreen } from '../src/screens/FinanceScreen'
 
-vi.mock('../src/finance/receiptOcr', () => ({ readReceiptText: vi.fn() }))
+vi.mock('../src/finance/receipts/receiptOcr', () => ({ readReceiptText: vi.fn() }))
 
 const scan = vi.mocked(readReceiptText)
 const receipt = new File(['sample'], 'lunch.png', { type: 'image/png' })

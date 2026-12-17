@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { recurringDateOnOrAfter } from '../src/finance/sampleSchedules'
+import { recurringDateOnOrAfter } from '../src/finance/sample/sampleSchedules'
 import { FinanceScreen } from '../src/screens/FinanceScreen'
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))

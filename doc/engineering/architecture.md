@@ -59,7 +59,7 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ## Feature ownership
 
-[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects history, projects and Canvas. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). Only the visible session receives the Canvas insertion ref. [Finance](../../apps/desktop/src/finance/) already groups most of its code by feature. The table describes the **target layout** under `apps/desktop/src/`. Create folders as their code moves. Links elsewhere in this guide point to the current files.
+[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects history, projects and Canvas. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). Only the visible session receives the Canvas insertion ref. See [Finance workflows](#finance-workflows) for the reporting and sample storage boundaries. The table describes the **target layout** under `apps/desktop/src/`. Create folders as their code moves. Links elsewhere in this guide point to the current files.
 
 | Target | What belongs here |
 |---|---|
@@ -76,6 +76,14 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 | `bridge/` | TypeScript declarations for the operations that Electron exposes to the renderer. Group request and result types by capability. |
 | `styles/` | Global styles, theme variables and design tokens. Keep component CSS beside its component. |
 
+### Finance workflows
+
+[FinanceScreen](../../apps/desktop/src/screens/FinanceScreen.tsx) owns navigation, the Manila date and focus restoration. It keeps [Overview](../../apps/desktop/src/finance/overview/FinanceOverview.tsx) mounted while a [group workspace](../../apps/desktop/src/finance/groups/GroupWorkspace.tsx) is open, so returning to a report restores the selected month and groups.
+
+- Overview and group dashboards use the same [report calculations](../../apps/desktop/src/finance/reporting/summary.ts), spending chart and card styles. Put shared Finance dialog and list styles in [ui/](../../apps/desktop/src/finance/ui/).
+- [Sample records and storage](../../apps/desktop/src/finance/sample/) stay together. [SampleExpensesProvider](../../apps/desktop/src/finance/sample/sampleExpenses.tsx) supplies the workflows with session data. [Budget edits](../../apps/desktop/src/finance/sample/sampleBudgets.ts) for the original groups persist locally. Budgets for copied or newly created groups last for the window session.
+- [Import previews](../../apps/desktop/src/finance/imports/importRows.ts) and sample storage share the [expense row type and row limit](../../apps/desktop/src/finance/expenseImport.ts). File parsing and [exports](../../apps/desktop/src/finance/exports/exportFiles.ts) stay outside the sample store. [Receipt scanning](../../apps/desktop/src/finance/receipts/) keeps its own model preferences and on-device reader.
+
 ### Coding in Ask Redstein
 
 Users can already discuss code they paste into Ask Redstein. Coding conversations use the same composer, transcript, streaming, history and per-chat session as other conversations. [P3](../plan.md#p3--codex-chat) will add Codex to the existing picker for text-only chat.
@@ -86,7 +94,7 @@ In [P4](../plan.md#p4--local-repositories-and-coding-agents), `ChatScreen` will 
 
 - **Let screens connect workflows.** The app imports screens. Screens import features and pass data and callbacks between them. For example, `ChatScreen` can supply project controls to the composer and route a reply to Canvas. Canvas returns text through `onInsert`. The user still decides when to send it.
 - **Keep state close to its owner.** Use React state for local interactions, feature hooks for coordinated state and side effects, and pure functions for calculations and formatting. A Finance report belongs in Finance even when several tabs display it.
-- **Share the smallest useful piece.** The [receipt controls](../../apps/desktop/src/finance/ReceiptScannerControls.tsx) and [chat picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) use the same [model name formatter](../../apps/desktop/src/shared/modelName.ts). Each keeps its own model list and preferences. Give reused styles an explicit owner so a dialog can load without another dialog's stylesheet.
+- **Share the smallest useful piece.** The [receipt controls](../../apps/desktop/src/finance/receipts/ReceiptScannerControls.tsx) and [chat picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) use the same [model name formatter](../../apps/desktop/src/shared/modelName.ts). Each keeps its own model list and preferences. Give reused styles an explicit owner so a dialog can load without another dialog's stylesheet.
 - **Keep document tools independent.** Chat and Canvas share [MarkdownContent](../../apps/desktop/src/documents/MarkdownContent.tsx). Each supplies the text, accessible label and link handler. For [exports](#projects-canvas-and-downloads), chat prepares the selected messages, speaker labels, times and attachment names. Writers accept that content without reading chat history or Canvas state. Load Word and PDF writers on demand.
 
 ### Application shell and shared controls
@@ -119,8 +127,8 @@ These steps reorganize the desktop while preserving its behavior. [P1.7](../plan
 | A6 · Complete | Group chat controls, history and attachments. Extract reusable Markdown rendering and writers into `documents/`. | Check attachment previews, citations, Canvas preview and the contents of chat and reply exports in all three formats. |
 | A7 · Complete | Group project controls and Canvas editing by feature. | Switch projects with unsaved edits. Verify context and draft isolation, save conflicts and insertion without sending. |
 | A8 · Complete | Extract `ChatSession` and simplify `ChatScreen`. | Finish a reply while viewing Finance or Settings. Return to the right chat, verify one saved reply and check other drafts, retries and cancellation. |
-| **A9 · Next** | Organize Finance by workflow and isolate sample data. | Repeat the [Finance checks](finance-review.md#step-720-verification), including offline entry, receipt scanning and report totals. |
-| A10 | Group Electron files and update the package entry point, preload, built HTML and backend paths. | Check dev and built launches, local API startup and shutdown, IPC and encrypted session restoration with a temporary profile. |
+| A9 · Complete | Organize Finance by workflow and isolate sample data. | Repeat the [Finance checks](finance-review.md#step-720-verification), including offline entry, receipt scanning and report totals. |
+| **A10 · Next** | Group Electron files and update the package entry point, preload, built HTML and backend paths. | Check dev and built launches, local API startup and shutdown, IPC and encrypted session restoration with a temporary profile. |
 | A11 | Automate dependency checks and verify the complete migration. | Detect circular imports, features importing screens and shared code importing features. Repeat the desktop workflows and review the final layout. |
 
 For each code move, check the affected behavior before and after, update imports and documentation links, then run the [desktop regression suite and production build](../setup.md#useful-checks). Check affected interactions in the Windows app, especially focus, layout and navigation. Keep [existing bugs](../bugs/README.md#open) and new features in separate changes so each move can be reviewed and reverted independently.

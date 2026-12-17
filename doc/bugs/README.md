@@ -86,7 +86,7 @@ If web development resumes, allow the page to scroll and Memory to expand on sta
 
 **Reproduce** · Set the sample date to December 14, 2026. Open **Personal → Billing → Breakfast supplies** and delete that expense from its actions menu.
 
-**Observed** · The [expense history](../../apps/desktop/src/finance/GroupExpenses.tsx) still filtered by the deleted purchase ID. December showed zero matches and ₱0.00. **Clear filters** restored two expenses totaling ₱412.75 for the same month.
+**Observed** · The [expense history](../../apps/desktop/src/finance/expenses/GroupExpenses.tsx) still filtered by the deleted purchase ID. December showed zero matches and ₱0.00. **Clear filters** restored two expenses totaling ₱412.75 for the same month.
 
 **Expected** · The remaining expenses matching the visible filters appear immediately after deletion.
 
@@ -166,7 +166,7 @@ Verified on 2026-12-16 by remounting the panel in jsdom and replaying its reques
 
 **SPayLater created unpaid ₱0.00 bills.** In Travel, a ₱0.01 purchase over 12 months due on the 5th produced one ₱0.01 bill for January 2027 and eleven unpaid ₱0.00 bills for February through December.
 
-[Fix b292c1a](https://github.com/jcred97/redstein-ai/commit/b292c1a4a815febe53f0d3ccccf95ae2b8632a87) updates the [billing calculation](../../apps/desktop/src/finance/sampleBilling.ts) to skip zero-centavo installments before grouping payments by expense group and due date. This keeps the original payment term and dates intact and prevents empty line items on bills shared with other purchases.
+[Fix b292c1a](https://github.com/jcred97/redstein-ai/commit/b292c1a4a815febe53f0d3ccccf95ae2b8632a87) updates the [billing calculation](../../apps/desktop/src/finance/sample/sampleBilling.ts) to skip zero-centavo installments before grouping payments by expense group and due date. This keeps the original payment term and dates intact and prevents empty line items on bills shared with other purchases.
 
 Verified on 2026-12-16 with [billing regression tests](../../apps/desktop/tests/billing.test.tsx). The Finance screen in jsdom showed one bill due January 5 and one expense totaling ₱0.01. A ₱0.12 purchase still produced twelve ₱0.01 bills. A ₱0.13 purchase produced one ₱0.02 bill followed by eleven ₱0.01 bills. A separate check across 1,024 combinations of amounts, dates and terms found no zero-value bills and preserved every purchase total.
 

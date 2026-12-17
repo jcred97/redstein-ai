@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { readImportFile } from '../src/finance/importFiles'
-import { parseStatementRows, type StatementPage } from '../src/finance/statementRows'
+import { readImportFile } from '../src/finance/imports/importFiles'
+import { parseStatementRows, type StatementPage } from '../src/finance/imports/statementRows'
 
 test('CSV retains quoted commas, line breaks and physical source row numbers', async () => {
   const csv = '\uFEFFDate,Title,Amount\r\n2026-12-15,"Lunch,\r\nsnack",1.05\r\n\r\n2026-12-16,Coffee,2'

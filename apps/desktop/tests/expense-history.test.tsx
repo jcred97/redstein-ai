@@ -1,8 +1,8 @@
 import { useState, type ComponentProps } from 'react'
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
-import { ExpenseHistory } from '../src/finance/ExpenseHistory'
-import { getSampleExpenses } from '../src/finance/sampleData'
+import { ExpenseHistory } from '../src/finance/expenses/ExpenseHistory'
+import { getSampleExpenses } from '../src/finance/sample/sampleData'
 import { FinanceScreen } from '../src/screens/FinanceScreen'
 
 const sample = getSampleExpenses('2026-12-14')[0]

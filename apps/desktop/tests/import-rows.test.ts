@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { guessColumns, normalizeRow, previewRows } from '../src/finance/importRows'
+import { guessColumns, normalizeRow, previewRows } from '../src/finance/imports/importRows'
 
 const values = { title: '  Lunch  ', merchant: ' Café 日本 ', amount: '₱1,234.05', date: '2026-12-14' }
 

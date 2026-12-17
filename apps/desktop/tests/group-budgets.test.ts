@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
-import { useSampleBudgets } from '../src/finance/sampleBudgets'
-import { getSummary } from '../src/finance/summary'
+import { useSampleBudgets } from '../src/finance/sample/sampleBudgets'
+import { getSummary } from '../src/finance/reporting/summary'
 
 const today = '2026-12-14'
 const groups = [{ id: 'personal', name: 'Personal' }, { id: 'copy', name: 'Duplicate' }]

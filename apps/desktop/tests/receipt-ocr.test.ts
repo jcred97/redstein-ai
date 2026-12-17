@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { readReceiptText } from '../src/finance/receiptOcr'
+import { readReceiptText } from '../src/finance/receipts/receiptOcr'
 
 const createWorker = vi.hoisted(() => vi.fn())
 vi.mock('tesseract.js', () => ({

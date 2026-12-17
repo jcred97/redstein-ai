@@ -1,0 +1,21 @@
+.group-switcher { position: relative; max-width: 100%; }
+.group-switcher::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 6px 12px;
+  border: solid #a3a3a3;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.group-switcher select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font: 14px "Geist Variable", Arial, sans-serif;
+}
+.group-switcher:focus-within { outline: 2px solid #e1a0a2; outline-offset: 4px; }

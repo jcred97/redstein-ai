@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { SampleExpensesProvider, useSampleExpenses } from '../src/finance/sampleExpenses'
+import { SampleExpensesProvider, useSampleExpenses } from '../src/finance/sample/sampleExpenses'
 import { FinanceScreen } from '../src/screens/FinanceScreen'
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
@@ -114,6 +114,27 @@ test('copies keep independent purchases, posted history, categories, providers a
   expect(restored.billsFor(copy).some(bill => bill.paid)).toBe(false)
   expect(restored.billsFor('personal').some(bill => bill.paid)).toBe(true)
   expect(restored.expenses.filter(row => row.title === 'Mobile plan').map(row => row.groupId)).toEqual(['personal'])
+})
+
+test('original budget edits persist across sessions while copied budgets stay in the current session', () => {
+  const data = records()
+  act(() => data.current.budgets.save('personal', '2026-12', 200075))
+  act(() => { data.current.duplicateGroup('personal') })
+  const copy = data.current.groups[0].id
+  const key = copy + ':2026-12'
+  expect(data.current.budgets.overrides[key]).toBe(200075)
+  act(() => data.current.budgets.save(copy, '2026-12', 85000))
+  cleanup()
+  const reopened = records().current
+  expect(reopened.budgets.overrides[key]).toBe(85000)
+  expect(reopened.budgets.overrides['personal:2026-12']).toBe(200075)
+
+  cleanup()
+  sessionStorage.clear()
+  const fresh = records().current
+  expect(fresh.groups.some(group => group.id === copy)).toBe(false)
+  expect(fresh.budgets.overrides[key]).toBeUndefined()
+  expect(fresh.budgets.overrides['personal:2026-12']).toBe(200075)
 })
 
 test('a failed copy rolls back settings and leaves no partial group', () => {

@@ -1,0 +1,23 @@
+.group-categories { font-size: 14px; line-height: 20px; color: white; }
+.finance-frame .group-categories > h2 { margin-bottom: 16px; }
+.group-categories ul {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (width >= 640px) {
+  .group-categories ul { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (width >= 1024px) {
+  .group-categories ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.group-categories li {
+  padding: 12px 16px;
+  border: 1px solid #333;
+  border-radius: 8px;
+  background: #212121;
+}
+.group-categories h3 { margin: 0; font-size: inherit; font-weight: 500; overflow-wrap: anywhere; }

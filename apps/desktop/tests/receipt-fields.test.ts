@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { suggestReceiptFields } from '../src/finance/receiptFields'
+import { suggestReceiptFields } from '../src/finance/receipts/receiptFields'
 
 test('a printed receipt uses the paid total, local time and explicit labels', () => {
   const receipt = [

@@ -1,9 +1,9 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { FinanceScreen } from '../src/screens/FinanceScreen'
-import { SampleExpensesProvider, useSampleExpenses } from '../src/finance/sampleExpenses'
-import { getSampleExpenses } from '../src/finance/sampleData'
-import * as files from '../src/finance/exportFiles'
+import { SampleExpensesProvider, useSampleExpenses } from '../src/finance/sample/sampleExpenses'
+import { getSampleExpenses } from '../src/finance/sample/sampleData'
+import * as files from '../src/finance/exports/exportFiles'
 
 const today = '2026-12-15'
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }))
