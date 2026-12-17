@@ -63,7 +63,7 @@ If you see an expiry prompt after a network interruption, reconnect and reopen *
 
 In **JR → Settings → AI connections → OpenAI**, select **Disconnect ChatGPT** on the **ChatGPT** row. You can also remove an expired or unreadable session. The row should show **Disconnected** and stay disconnected after you restart Redstein.
 
-This removes your saved ChatGPT sign-in on this PC. Your chats, projects and OpenAI API key stay in place. Redstein does not revoke access remotely. Choosing **Manage → Disconnect** in the **API key** row removes your saved API key.
+This removes your saved ChatGPT sign-in on this PC. Your chats, projects, encrypted model preferences and OpenAI API key stay in place. Redstein does not revoke access remotely. Choosing **Manage → Disconnect** in the **API key** row removes your saved API key.
 
 To switch accounts, select **Sign in** after disconnecting and choose the other account in your browser. If Redstein cannot confirm the disconnect, reopen **AI connections** to check the status before trying again.
 
@@ -84,7 +84,9 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 
 ### Ask Redstein
 
-Select a model and press **Enter** to send a question or **Shift+Enter** for a new line. Reopen the chat from **Recents**. If a reply fails to save, **Retry saving reply** stores it locally without resending the question.
+Select an **OpenAI API** model and press **Enter** to send a question or **Shift+Enter** for a new line. Reopen the chat from **Recents**. If a reply fails to save, **Retry saving reply** stores it locally without resending the question.
+
+To check **ChatGPT** preferences, start a new chat and choose a ChatGPT model. Confirm the connection label changes and **Send** stays disabled. Restart Redstein and verify the same account’s model appears. Open a saved API chat and confirm its connection stays **OpenAI API**.
 
 **What leaves the device.** Desktop chat sends your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
 
@@ -132,7 +134,7 @@ Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides
 
 ### Windows profile
 
-Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. The encrypted file `chatgpt-session.enc` holds the verified account, registration, tokens, granted permissions and expiry. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI. Other apps running as your Windows user may be able to decrypt the file.
+Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. The encrypted file `chatgpt-session.enc` holds the verified account, registration, tokens, granted permissions and expiry. The separate encrypted file `chatgpt-model-preferences.enc` remembers model choices by account. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI. Other apps running as your Windows user may be able to decrypt these files.
 
 Keep the profile private and out of Git. A SQLite backup omits the ChatGPT connection. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
 

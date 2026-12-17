@@ -22,6 +22,7 @@ const receipt = 'data:image/png;base64,iVBORw0KGgo='
 
 function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   start: vi.fn(), cancel: vi.fn(), account: vi.fn(), disconnect: vi.fn(), listModels: vi.fn(),
+  modelPreference: vi.fn(),
 }) {
   const handlers = new Map()
   const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
@@ -41,6 +42,29 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
   return { bridge, event, webContents, apiRequest, shell, chatGPTSignIn }
 }
+
+test('ChatGPT preferences expose only the current opaque key and model to the main frame', async () => {
+  const { bridge, event, chatGPTSignIn, apiRequest } = setupBridge()
+  const preferences = bridge.chatGPTModelPreference
+  const record = { accountKey: chat, model }
+  const request = chatGPTSignIn.modelPreference.mockResolvedValue({ ...record, subject: 'private' })
+  expect(await preferences.read('ignored')).toStrictEqual(record)
+  expect(request).toHaveBeenCalledWith()
+  expect(await preferences.save(chat, model)).toStrictEqual({ ok: true })
+  expect(request).toHaveBeenLastCalledWith(record)
+  request.mockRejectedValueOnce(new Error('private'))
+  expect(await preferences.save(chat, model)).toStrictEqual({ error: 'Could not save ChatGPT model preference.' })
+  request.mockResolvedValueOnce({ ...record, accountKey: 'private' })
+  expect(await preferences.read()).toStrictEqual({ error: 'Could not read ChatGPT model preference.' })
+  request.mockClear()
+  expect(await preferences.save(chat, ' ')).toHaveProperty('error')
+  expect(await preferences.save('invalid', model)).toHaveProperty('error')
+  event.senderFrame = {}
+  expect(await preferences.save(chat, model)).toHaveProperty('error')
+  expect(await preferences.read()).toHaveProperty('error')
+  expect(request).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+})
 
 test('preload subscriptions forward only renderer data and stop independently', () => {
   const { bridge, webContents } = setupBridge()

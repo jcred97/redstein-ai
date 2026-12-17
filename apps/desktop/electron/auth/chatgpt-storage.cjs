@@ -2,8 +2,15 @@ const { randomUUID } = require('node:crypto')
 const { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 
-function createChatGPTStorage({ directory, safeStorage }) {
-  const file = join(directory, 'chatgpt-session.enc')
+function createChatGPTStorage(options) {
+  return {
+    ...encryptedFile(options, 'chatgpt-session.enc'),
+    preferences: encryptedFile(options, 'chatgpt-model-preferences.enc'),
+  }
+}
+
+function encryptedFile({ directory, safeStorage }, filename) {
+  const file = join(directory, filename)
 
   async function available() {
     try {
@@ -34,7 +41,7 @@ function createChatGPTStorage({ directory, safeStorage }) {
     }
   }
 
-  async function save(record, signal) {
+  async function save(record, signal, checkCurrent) {
     const temporary = file + '.' + randomUUID() + '.tmp'
     try {
       if (!await available()) throw new Error('Encryption unavailable')
@@ -43,6 +50,7 @@ function createChatGPTStorage({ directory, safeStorage }) {
       mkdirSync(directory, { recursive: true, mode: 0o700 })
       writeFileSync(temporary, encrypted, { flag: 'wx', mode: 0o600, flush: true })
       signal?.throwIfAborted()
+      checkCurrent?.()
       renameSync(temporary, file)
     } catch {
       try { rmSync(temporary, { force: true }) } catch {}

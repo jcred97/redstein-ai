@@ -5,6 +5,7 @@ import type { Project } from '../bridge/projects'
 import { CanvasPanel } from '../canvas/CanvasPanel'
 import { useProjectCanvas } from '../canvas/useProjectCanvas'
 import { useChatModel } from '../chat/models/useChatModel'
+import type { ApiChoice } from '../chat/models/useChatBinding'
 import type { SavedTurn } from '../chat/session/useChatSession'
 import { ChatHistory } from '../chat/history/ChatHistory'
 import { ChatActions } from '../chat/history/ChatActions'
@@ -218,7 +219,8 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     }
   }
 
-  async function branchChat(turnId: string, question: string, model: string, effort?: string, files?: Attachment[]) {
+  async function branchChat(turnId: string, question: string, request: ApiChoice, files?: Attachment[]) {
+    const { model } = request
     const revision = ++navigation.current
     setHistoryError('')
     const result = await window.desktopChats.branch(current.id, turnId, question, model, ...(files ? [files] : []))
@@ -233,7 +235,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     setChats(previous => [{ id, title, projectId: result.projectId, updatedAt: result.updatedAt }, ...previous.filter(chat => chat.id !== id)])
     updateSession(id, {
       projectId: result.projectId ?? null, replying: true, saving: false,
-      firstQuestion: exchanges[0].question, start: { exchanges, turn, model, effort },
+      firstQuestion: exchanges[0].question, start: { exchanges, turn, request },
     })
     if (revision === navigation.current) setCurrent({ id, exchanges })
   }

@@ -7,11 +7,12 @@ import { playComposerTransition } from '../../shared/motion'
 import { ChatComposer } from '../composer/ChatComposer'
 import type { ComposerSelectorsProps } from '../composer/ComposerSelectors'
 import type { ChatModelSelection } from '../models/useChatModel'
+import { useChatBinding, type ApiChoice } from '../models/useChatBinding'
 import { ChatTranscript } from '../transcript/ChatTranscript'
 import { useChatSession, type SavedTurn } from './useChatSession'
 import './ChatSession.css'
 
-type BranchStart = { exchanges: Exchange[]; turn: Exchange; model: string; effort?: string }
+type BranchStart = { exchanges: Exchange[]; turn: Exchange; request: ApiChoice }
 
 export type SessionStatus = {
   projectId: string | null
@@ -33,7 +34,7 @@ type ChatSessionProps = {
   project?: Project
   keepDraftProject: boolean
   start?: BranchStart
-  onBranch: (turnId: string, question: string, model: string, effort?: string, files?: Attachment[]) => Promise<void>
+  onBranch: (turnId: string, question: string, request: ApiChoice, files?: Attachment[]) => Promise<void>
   selection: ChatModelSelection
   chatId: string
   active: boolean
@@ -52,24 +53,13 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
   const [branchError, setBranchError] = useState('')
-  const [draftModel, setDraftModel] = useState<string | null>(null)
-  const [draftEffort, setDraftEffort] = useState('')
-  const choice = draftModel ?? selection.lastSent
-  const model = selection.list?.models.includes(choice) ? choice : ''
-  const efforts = selection.list?.reasoning_efforts[model] ?? []
-  const chosenEffort = draftEffort || selection.lastEfforts[model]
-  const effort = efforts.includes(chosenEffort) ? chosenEffort : efforts.includes('medium') ? 'medium' : efforts[0]
-  useEffect(() => {
-    if (draftModel && selection.list && !selection.list.models.includes(draftModel)) {
-      setDraftModel('')
-      setDraftEffort('')
-    }
-  }, [draftModel, selection.list])
 
   const {
     question, changeQuestion, exchanges, pending, historyBusy, error,
     send, stop, savedRetryForDraft, retrySave, canSkipAnimation,
   } = useChatSession({ chatId, initialExchanges, saveTurn })
+  const isNewChat = exchanges.length === 0
+  const { request, ...binding } = useChatBinding(active, selection, initialExchanges, isNewChat, start?.request)
   const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
@@ -94,15 +84,16 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   useEffect(() => {
     if (!start || started.current) return
     started.current = true
-    void send(start.model, start.effort, () => selection.rememberModel(start.model, start.effort), start.turn)
+    const { model, effort } = start.request
+    void send(start.request, () => selection.rememberModel(model, effort), start.turn)
   }, [start, send, selection])
 
   async function branch(id: string, text: string) {
-    if (!model || pending || saving || !text.trim()) return
+    if (!request || pending || saving || !text.trim()) return
     setBranching(true)
     setBranchError('')
     try {
-      await onBranch(id, text.trim(), model, effort, edit?.files.length ? edit.files : undefined)
+      await onBranch(id, text.trim(), request, edit?.files.length ? edit.files : undefined)
       setEdit(null)
     } catch (failure) {
       setBranchError(failure instanceof Error ? failure.message : 'Could not create a new chat.')
@@ -112,6 +103,8 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   }
 
   function submit(exchange?: Exchange) {
+    if (!request) return
+    const { model, effort } = request
     const saved = exchange ?? (attachments.length ? undefined : savedRetryForDraft())
     if (saved?.model && saved.model !== model) {
       void branch(saved.id, saved.question)
@@ -119,10 +112,8 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     }
     setBranchError('')
     followLatest.current = true
-    void send(model, effort, () => {
+    void send(request, () => {
       selection.rememberModel(model, effort)
-      setDraftModel(null)
-      setDraftEffort('')
       if (!saved) setAttachments([])
     }, saved, !saved && attachments.length ? attachments : undefined)
   }
@@ -142,7 +133,6 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     if (active && log && followLatest.current) log.scrollTop = log.scrollHeight
   }, [active, chatId, exchanges, pending])
 
-  const isNewChat = exchanges.length === 0
   const wasNew = useRef(false)
   useLayoutEffect(() => {
     if (active && wasNew.current && !isNewChat && motionEnabled()) {
@@ -179,8 +169,8 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
           setEdit({ id: exchange.id, text: exchange.question, files: [], keepOriginalFiles: !!exchange.attachments?.length })
           input.current?.focus()
         } : undefined}
-        onRetry={canAct && model ? submit : undefined}
-        onRegenerate={canAct && model ? exchange => void branch(exchange.id, exchange.question) : undefined}
+        onRetry={canAct && request ? submit : undefined}
+        onRegenerate={canAct && request ? exchange => void branch(exchange.id, exchange.question) : undefined}
         onOpenSource={window.openChatSource}
         onScroll={event => {
           const log = event.currentTarget
@@ -207,8 +197,9 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
         historyBusy={historyBusy || branching}
         error={branchError || (edit ? '' : error) || historyError}
         selection={selection}
-        model={model}
-        effort={effort}
+        model={request?.model ?? ''}
+        effort={request?.effort}
+        {...binding}
         onQuestionChange={value => {
           setBranchError('')
           if (edit) setEdit(current => current && { ...current, text: value })
@@ -219,11 +210,6 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
           setBranchError('')
           input.current?.focus()
         } : undefined}
-        onModelChange={value => {
-          if (value !== model) setDraftEffort('')
-          setDraftModel(value)
-        }}
-        onEffortChange={value => { setDraftModel(model); setDraftEffort(value) }}
         onSend={() => edit ? void branch(edit.id, edit.text) : submit()}
         onStop={() => {
           void stop()

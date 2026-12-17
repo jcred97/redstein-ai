@@ -61,6 +61,32 @@ function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }
     }
   })
 
+  const validKey = key => typeof key === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)
+  const validModel = model => typeof model === 'string' && model.trim() !== ''
+
+  ipcMain.handle('chatgpt-model-preference-read', async event => {
+    const unavailable = { error: 'Could not read ChatGPT model preference.' }
+    if (event.senderFrame !== window.webContents.mainFrame) return unavailable
+    try {
+      const { accountKey, model } = await chatGPTSignIn.modelPreference()
+      if (!validKey(accountKey) || (model !== null && !validModel(model))) return unavailable
+      return { accountKey, model }
+    } catch {
+      return unavailable
+    }
+  })
+
+  ipcMain.handle('chatgpt-model-preference-save', async (event, accountKey, model) => {
+    const unavailable = { error: 'Could not save ChatGPT model preference.' }
+    if (event.senderFrame !== window.webContents.mainFrame || !validKey(accountKey) || !validModel(model)) return unavailable
+    try {
+      await chatGPTSignIn.modelPreference({ accountKey, model })
+      return { ok: true }
+    } catch {
+      return unavailable
+    }
+  })
+
   ipcMain.handle('chatgpt-models', async (event, refresh) => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
     const unavailable = { error: 'Could not load ChatGPT models. Try again.' }

@@ -3,13 +3,15 @@ import type { ChatGPTModel } from '../../bridge/models'
 
 const unavailable = 'Could not load ChatGPT models. Try again.'
 
-export function useChatGPTModels(active: boolean) {
+export function useChatGPTModels(active: boolean, selectable: boolean) {
   const [models, setModels] = useState<ChatGPTModel[] | null>(null)
+  const [preference, setPreference] = useState<{ accountKey: string; model: string | null }>()
   const [error, setError] = useState('')
   const [refreshCount, setRefreshCount] = useState(0)
 
   useEffect(() => {
     setError('')
+    setPreference(undefined)
     if (!active) {
       setRefreshCount(0)
       return
@@ -29,10 +31,14 @@ export function useChatGPTModels(active: boolean) {
         if ('status' in account) return fail('Sign in again in Settings → AI connections.')
         if (!account.planAccess) return fail('ChatGPT plan access not granted. Check Settings → AI connections.')
 
+        const saved = selectable && await window.chatGPTModelPreference.read()
+        if (cancelled) return
+        if (saved && 'error' in saved) return fail('Could not read your ChatGPT model preference. Try again.')
         const catalog = await window.listChatGPTModels(refreshCount > 0)
         if (cancelled) return
-        if ('error' in catalog) fail(unavailable)
-        else setModels(catalog.models)
+        if ('error' in catalog) return fail(unavailable)
+        setModels(catalog.models)
+        if (saved) setPreference(saved)
       } catch {
         if (!cancelled) fail(unavailable)
       }
@@ -40,10 +46,10 @@ export function useChatGPTModels(active: boolean) {
 
     void load()
     return () => { cancelled = true }
-  }, [active, refreshCount])
+  }, [active, refreshCount, selectable])
 
   return {
-    models, error,
+    models, error, preference,
     loading: active && models === null && !error,
     refresh: () => {
       setModels(null)

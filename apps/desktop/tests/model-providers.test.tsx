@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -12,9 +12,20 @@ function setupChatGPT() {
     name: null, email: null, planAccess: true,
   })
   const discover = vi.fn<Window['listChatGPTModels']>().mockResolvedValue(planCatalog)
+  let accountKey = 'account-a'
+  const preferences = new Map<string, string>()
+  const read = vi.fn<Window['chatGPTModelPreference']['read']>(async () => ({
+    accountKey, model: preferences.get(accountKey) ?? null,
+  }))
+  const save = vi.fn<Window['chatGPTModelPreference']['save']>(async (key, model) => {
+    if (key !== accountKey) return { error: 'Account changed' }
+    preferences.set(key, model)
+    return { ok: true as const }
+  })
+  vi.stubGlobal('chatGPTModelPreference', { read, save })
   vi.stubGlobal('chatGPTSignIn', { account })
   vi.stubGlobal('listChatGPTModels', discover)
-  return { account, discover }
+  return { account, discover, save, switchAccount: (key: string) => { accountKey = key } }
 }
 
 async function openPicker(message = '') {
@@ -26,8 +37,8 @@ async function openPicker(message = '') {
   return { ...desktop, trigger, picker, menu: within(picker) }
 }
 
-test('ChatGPT search and Enter leave the API model, effort and draft unchanged even for a shared slug', async () => {
-  const { discover } = setupChatGPT()
+test('ChatGPT search and Enter select the plan without sending or changing API preferences for a shared slug', async () => {
+  const { discover, save } = setupChatGPT()
   localStorage.setItem('openai.reasoningEffort.gpt-6.2-sol', 'high')
   const { user, trigger, bridge, menu } = await openPicker('Keep this draft')
   bridge.listOpenAIModels.mockClear()
@@ -38,23 +49,140 @@ test('ChatGPT search and Enter leave the API model, effort and draft unchanged e
   await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
   expect(search).toHaveValue('')
   expect(menu.getByRole('button', { name: 'ChatGPT', pressed: true })).toBeVisible()
-  expect(await menu.findByRole('button', { name: 'Plan model' })).toBeDisabled()
+  expect(await menu.findByRole('button', { name: 'Plan model' })).toBeEnabled()
   await user.type(search, 'SHARED')
   expect(menu.queryByRole('button', { name: 'Plan model' })).toBeNull()
   await user.clear(search)
   await user.type(search, 'astra{Enter}')
-  const shared = menu.getByRole('button', { name: 'Shared model' })
-  expect(shared).toBeDisabled()
-  await user.click(shared)
+  await waitFor(() => expect(save).toHaveBeenCalledWith('account-a', 'gpt-6.2-astra'))
+  expect(trigger).toHaveAccessibleName('Select model, current model Shared model')
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Attach files' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: /Intelligence level,/ })).toBeNull()
+  const draft = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(draft, '{Enter}')
+  fireEvent.submit(draft.closest('form')!)
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.generateTitle).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.branch).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  await user.click(trigger)
   await user.click(api)
   expect(search).toHaveValue('')
-  expect(menu.getByRole('button', { name: 'GPT-6.2 Sol', pressed: true })).toBeEnabled()
+  expect(menu.getByRole('button', { name: 'GPT-6.2 Astra', pressed: false })).toBeEnabled()
+  await user.click(menu.getByRole('button', { name: 'GPT-6.2 Sol' }))
   expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Sol')
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('OpenAI API')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Intelligence level, High' })).toBeVisible()
   expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep this draft')
   expect(localStorage.getItem('openai.chatModel')).toBe('gpt-6.2-sol')
   expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('new chats restore only the current account’s ChatGPT preference after restart', async () => {
+  const { switchAccount, save, discover } = setupChatGPT()
+  const { user, bridge, menu, remount } = await openPicker()
+  await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await menu.findByRole('button', { name: 'Plan model' }))
+  await waitFor(() => expect(save).toHaveBeenCalledWith('account-a', 'plan-only'))
+  bridge.listOpenAIModels.mockClear()
+  remount()
+  expect(await screen.findByRole('button', { name: /current model Plan model/ })).toBeVisible()
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT')
+
+  switchAccount('account-b')
+  remount()
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Different account')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Select model' }))
+  await user.click(screen.getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await screen.findByRole('button', { name: 'Shared model' }))
+  await waitFor(() => expect(save).toHaveBeenCalledWith('account-b', 'gpt-6.2-astra'))
+  remount()
+  expect(await screen.findByRole('button', { name: /current model Shared model/ })).toBeVisible()
+  switchAccount('account-a')
+  remount()
+  expect(await screen.findByRole('button', { name: /current model Plan model/ })).toBeVisible()
+
+  discover.mockResolvedValue({ models: [planCatalog.models[0]] })
+  remount()
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Removed model{Enter}')
+  expect(screen.getByRole('button', { name: 'Select model' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('a draft stays bound to its ChatGPT account across workspace changes without falling back to the API', async () => {
+  const { switchAccount } = setupChatGPT()
+  const { user, bridge, menu } = await openPicker('Keep this question')
+  await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await menu.findByRole('button', { name: 'Plan model' }))
+  bridge.listOpenAIModels.mockClear()
+  await user.click(screen.getByRole('button', { name: 'My desk' }))
+  switchAccount('account-b')
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  expect(await screen.findByText(/another ChatGPT account/)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep this question')
+
+  await user.click(screen.getByRole('button', { name: 'My desk' }))
+  switchAccount('account-a')
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  expect(await screen.findByRole('button', { name: /current model Plan model/ })).toBeVisible()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('a failed ChatGPT preference write leaves the draft blocked until the user makes a choice', async () => {
+  const { save } = setupChatGPT()
+  save.mockRejectedValueOnce(new Error('private error'))
+  const { user, bridge, menu } = await openPicker('Unsent')
+  await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await menu.findByRole('button', { name: 'Plan model' }))
+  expect(await screen.findByText(/Could not save your ChatGPT model/)).toBeVisible()
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Unsent')
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('a saved API chat keeps its last model while another draft uses ChatGPT with the same slug', async () => {
+  const { save } = setupChatGPT()
+  const { user, chats, requests, bridge, menu, remount } = await openPicker()
+  chats.set('legacy', {
+    id: 'legacy', title: 'API conversation', exchanges: [
+      { id: 'old', question: 'First', reply: 'One', model: 'gpt-6-luna' },
+      { id: 'recent', question: 'Second', reply: 'Two', model: 'gpt-6.2-astra' },
+    ],
+  })
+  await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await menu.findByRole('button', { name: 'Shared model' }))
+  await waitFor(() => expect(save).toHaveBeenCalledWith('account-a', 'gpt-6.2-astra'))
+  remount()
+  await screen.findByRole('button', { name: /current model Shared model/ })
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Plan draft')
+  await user.click(await screen.findByRole('button', { name: 'API conversation' }))
+  await user.click(await screen.findByRole('button', { name: /current model GPT-6.2 Astra/ }))
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('OpenAI API')
+  await user.click(screen.getByRole('button', { name: 'ChatGPT' }))
+  expect(await screen.findByRole('button', { name: 'Shared model' })).toBeDisabled()
+  await user.type(screen.getByRole('searchbox'), 'shared{Enter}')
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: /current model GPT-6.2 Astra/ }))
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Follow up{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0]).toMatchObject({ chatId: 'legacy', model: 'gpt-6.2-astra', question: 'Follow up' })
+  await user.click(screen.getByRole('button', { name: 'Draft · Plan draft' }))
+  expect(await screen.findByRole('button', { name: /current model Shared model/ })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Plan draft')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(requests).toHaveLength(1)
 })
 
 test.each(['switching tabs', 'reopening the picker'])('ChatGPT shows cached models immediately after %s', async action => {
@@ -103,7 +231,7 @@ test('ChatGPT loads, refreshes and retries without an API key', async () => {
   expect(await menu.findByText('API key missing')).toBeVisible()
   bridge.listOpenAIModels.mockClear()
   await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
-  expect(await menu.findByRole('button', { name: 'Plan model' })).toBeDisabled()
+  expect(await menu.findByRole('button', { name: 'Plan model' })).toBeEnabled()
   expect(menu.queryByText('API key missing')).toBeNull()
   discover.mockRejectedValueOnce(new Error('private details')).mockResolvedValueOnce({ models: [] })
   await user.click(menu.getByRole('button', { name: 'Refresh' }))
@@ -144,7 +272,7 @@ test('closing resets the picker and a late catalog cannot overwrite the next acc
   await user.click(trigger)
   expect(menu.getByRole('button', { name: 'OpenAI API', pressed: true })).toBeVisible()
   await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
-  expect(await menu.findByRole('button', { name: 'Current model' })).toBeDisabled()
+  expect(await menu.findByRole('button', { name: 'Current model' })).toBeEnabled()
   await act(async () => finish())
   expect(menu.getByRole('button', { name: 'Current model' })).toBeVisible()
   expect(menu.queryByText('Plan model')).toBeNull()

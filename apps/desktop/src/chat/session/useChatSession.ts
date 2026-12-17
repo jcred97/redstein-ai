@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { ActivityEvent, Exchange, MessageTimes } from '../../bridge/chat'
+import type { ApiChoice } from '../models/useChatBinding'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
@@ -125,7 +126,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     if (latest && latest.id === retryTurn.current?.id && latest.question === question.trim()) return latest
   }
 
-  async function send(model: string, effort: string | undefined, onSent: () => void, saved?: Exchange, files?: Attachment[]) {
+  async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[]) {
+    if (request.connection !== 'openai-api') return
+    const { model, effort } = request
     const submitted = saved?.question ?? question.trim()
     if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
     const preserveDraft = !!saved && !!question.trim() && question.trim() !== submitted

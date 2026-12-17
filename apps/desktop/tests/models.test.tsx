@@ -108,6 +108,21 @@ test('reopening a draft restores its model and intelligence without changing new
   expect(requests[0]).toMatchObject({ question: 'Sample', model: 'gpt-6-luna', effort: 'none' })
 })
 
+test('a draft keeps its initial API model when another chat changes the default', async () => {
+  const desktop = setupDesktop()
+  const { user, requests } = desktop
+  await screen.findByRole('button', { name: /current model GPT-6.2 Sol/ })
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Untouched choice')
+  await user.click(button('New chat'))
+  await choose(desktop, /^Select model/, 'GPT-6.2 Astra')
+  await complete(desktop, await send(desktop, 'Different choice'))
+  await user.click(button('Draft · Untouched choice'))
+  expect(button(/current model GPT-6.2 Sol/)).toBeVisible()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1]).toMatchObject({ question: 'Untouched choice', model: 'gpt-6.2-sol' })
+})
+
 test('changing only the intelligence level keeps the draft on its model after another chat sends', async () => {
   const desktop = setupDesktop()
   const { user, requests } = desktop

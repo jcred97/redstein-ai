@@ -47,9 +47,11 @@ Open the model menu and choose **OpenAI**. Switch between **OpenAI API** and **C
 
 Search by name or model ID. Search filters the loaded list locally. **Refresh** updates only the displayed list. Switching lists clears the search and keeps your draft.
 
-**ChatGPT** shows the models available through your [signed-in account](../setup.md#sign-in-with-chatgpt), even without an API key. These models are browse-only. The current API model and intelligence level stay selected. Reopening the menu returns to **OpenAI API**.
+In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). The connection label changes when you select a model. Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection.
 
-In **OpenAI API**, press **Enter** to choose a single match, or use the up and down arrows to focus an option and **Enter** to select it.
+ChatGPT sending and attachments are disabled for now. To send the draft using your API key, explicitly choose a model under **OpenAI API**. Saved conversations stay on OpenAI API and reopen with their last recorded model. Start a new chat to select ChatGPT.
+
+Press **Enter** to choose a single available match, or use the up and down arrows to focus an option and **Enter** to select it.
 
 Both menus mark the current selection with a checkmark. The intelligence menu shows the levels available for the selected model with a short description of each.
 

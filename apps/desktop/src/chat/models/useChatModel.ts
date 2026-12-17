@@ -4,11 +4,14 @@ import type { ModelList } from '../../bridge/models'
 const preference = 'openai.chatModel'
 const effortPreference = (model: string) => `openai.reasoningEffort.${model}`
 
+export function savedEffort(model: string) {
+  return localStorage.getItem(effortPreference(model)) ?? undefined
+}
+
 export type ChatModelSelection = ReturnType<typeof useChatModel>
 
 export function useChatModel(active: boolean) {
   const [lastSent, setLastSent] = useState(() => localStorage.getItem(preference) ?? '')
-  const [lastEfforts, setLastEfforts] = useState<Record<string, string>>({})
   const [list, setList] = useState<ModelList | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -18,7 +21,6 @@ export function useChatModel(active: boolean) {
     setLastSent(value)
     localStorage.setItem(preference, value)
     if (effort) {
-      setLastEfforts(previous => ({ ...previous, [value]: effort }))
       localStorage.setItem(effortPreference(value), effort)
     }
   }
@@ -45,14 +47,6 @@ export function useChatModel(active: boolean) {
         localStorage.removeItem(preference)
         setLastSent('')
       }
-      const efforts: Record<string, string> = {}
-      for (const model of response.models) {
-        const choices = response.reasoning_efforts[model] ?? []
-        if (!choices.length) continue
-        const savedEffort = localStorage.getItem(effortPreference(model))
-        if (savedEffort && choices.includes(savedEffort)) efforts[model] = savedEffort
-      }
-      setLastEfforts(efforts)
       setList(response)
     } catch {
       if (pending.current === timer) setError('Could not load models. Please retry.')
@@ -70,19 +64,19 @@ export function useChatModel(active: boolean) {
       if (pending.current !== null) window.clearTimeout(pending.current)
       pending.current = null
     }
-    const unsubscribe = window.onOpenAIModelsChanged?.(() => {
+    function resetCatalog() {
       cancelRequest()
       setList(null)
       setError('')
       setLoading(false)
-      if (active) void loadModels()
-    })
-    if (active) void loadModels()
+    }
+    if (!active) resetCatalog()
+    const unsubscribe = window.onOpenAIModelsChanged?.(resetCatalog)
     return () => {
       cancelRequest()
       unsubscribe?.()
     }
-  }, [active, loadModels])
+  }, [active])
 
-  return { lastSent, lastEfforts, list, error, loading, rememberModel, loadModels }
+  return { lastSent, list, error, loading, rememberModel, loadModels }
 }

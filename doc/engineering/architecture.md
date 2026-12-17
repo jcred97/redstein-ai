@@ -46,7 +46,15 @@ The [Settings count](../../apps/desktop/src/settings/providers/ChatGPTModelCount
 
 Electron shares concurrent requests and caches successful results in memory. Expiry, disconnect and session replacement invalidate the catalog and cancel pending requests. Failures can be retried. The [bridge tests](../../apps/desktop/tests/ipc.test.js) verify discovery bypasses FastAPI with and without a configured API key.
 
-The [model picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) keeps the last successful ChatGPT list in [useChatGPTModels](../../apps/desktop/src/chat/models/useChatGPTModels.ts) while the picker is mounted. Returning to the ChatGPT tab displays that list immediately while Electron rechecks plan access and returns the current catalog. Closing the menu or switching lists discards late results. Leaving the chat unmounts the picker. A failed check clears the list, and **Refresh** requests a fresh catalog. Only OpenAI API choices can update the composer, even when the same model ID appears in both lists.
+The [model picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) keeps the last successful ChatGPT list in [useChatGPTModels](../../apps/desktop/src/chat/models/useChatGPTModels.ts) while the picker is mounted. Returning to the ChatGPT tab displays that list immediately while Electron rechecks plan access and returns the current catalog. Closing the menu or switching lists discards late results. Leaving the chat unmounts the picker. A failed check clears the list, and **Refresh** requests a fresh catalog.
+
+### Model preferences and chat binding
+
+The [chat binding hook](../../apps/desktop/src/chat/models/useChatBinding.ts) initializes each session from its branch request, saved API history or new-chat preference. A draft retains its own connection and model. The API request includes the selected model and effort. ChatGPT selections produce no sendable request, even when the two catalogs share a model ID.
+
+An explicit ChatGPT selection sets `chat.connection` in local storage. Choosing an API model in a new chat clears that marker. The last sent API model and per-model effort remain in their existing API preference keys. Electron stores ChatGPT model selections separately in `chatgpt-model-preferences.enc`, keyed by the verified issuer and subject. The renderer receives an opaque account key. Electron checks that key, the active session and the catalog before saving a choice.
+
+Returning to a ChatGPT draft revalidates the account and available models. If the account changes or permission is missing, the draft stays blocked until the user restores access or selects another model. Existing saved chats use the API connection. Saving completed ChatGPT turns is planned for P2.7.
 
 ### ChatGPT session refresh verification
 

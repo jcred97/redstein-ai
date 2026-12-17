@@ -53,6 +53,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let pendingRefresh
   let pendingDisconnect
   let catalog
+  let preferenceQueue = Promise.resolve()
   let storageError = false
   const ready = restore()
 
@@ -98,6 +99,39 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       return { error: 'Could not load ChatGPT models. Try again.' }
     })
     return request.result
+  }
+
+  async function modelPreference(change) {
+    const current = await account()
+    if (!current?.planAccess || !session || pendingDisconnect) throw new Error('Plan unavailable')
+    const owner = session
+    const source = catalog
+    function checkCurrent() {
+      if (session !== owner || pendingDisconnect || storageError || owner.expiresAt <= Date.now() ||
+          (change && source !== catalog)) throw new Error('ChatGPT connection changed')
+    }
+
+    const operation = preferenceQueue.then(async () => {
+      checkCurrent()
+      const records = await storage.preferences.load() ?? {}
+      const id = JSON.stringify([owner.issuer, owner.subject])
+      const entry = records[id] ?? { accountKey: randomUUID(), model: null }
+      if (change) {
+        if (change.accountKey !== entry.accountKey || !source) throw new Error('Invalid model preference')
+        const { models } = await source.result
+        if (!models?.some(model => model.slug === change.model)) throw new Error('Unavailable model')
+        entry.model = change.model
+      }
+      checkCurrent()
+      if (change || !records[id]) {
+        records[id] = entry
+        await storage.preferences.save(records, undefined, checkCurrent)
+      }
+      checkCurrent()
+      return { accountKey: entry.accountKey, model: entry.model }
+    })
+    preferenceQueue = operation.catch(() => {})
+    return operation
   }
 
   async function renewAccount() {
@@ -261,7 +295,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     })
   }
 
-  return { start, account, listModels, disconnect, cancel: () => active?.finish('cancelled') }
+  return { start, account, listModels, modelPreference, disconnect, cancel: () => active?.finish('cancelled') }
 }
 
 module.exports = { createChatGPTSignIn }

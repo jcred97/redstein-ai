@@ -3,12 +3,12 @@ import type { Attachment } from '../../bridge/attachments'
 import type { Project } from '../../bridge/projects'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
-import { IntelligencePicker, ModelPicker } from '../models/ModelPicker'
+import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelectors'
 import './ChatComposer.css'
 
-type ChatComposerProps = {
+type ChatComposerProps = PlanPickerProps & {
   ProjectContextBar: ComponentType<{
     project: Project
     disabled: boolean
@@ -47,24 +47,27 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
+  planModel, planAccountKey, planNotice, onPlanModelChange, onPlanUnavailable,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [fileError, setFileError] = useState('')
   const editing = !!onCancelEdit
+  const plan = !!planModel || !!planNotice
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
+  const attachmentsBlocked = blocked || plan
   const hasDraft = Boolean(question.trim())
-  const canSend = hasDraft && !reading && !pending && !historyBusy && !onRetrySave && !!model
+  const canSend = !plan && hasDraft && !reading && !pending && !historyBusy && !onRetrySave && !!model
   const generation = useRef(0)
   useEffect(() => {
     setReading(false)
     setFileError('')
     return () => { generation.current++ }
-  }, [editing, blocked])
+  }, [editing, attachmentsBlocked])
 
   async function attach(files: File[]) {
-    if (blocked || reading || !files.length) return
+    if (attachmentsBlocked || reading || !files.length) return
     const request = ++generation.current
     setReading(true)
     setFileError('')
@@ -81,7 +84,7 @@ export function ChatComposer({
   const label = `Message ${assistantName}`
   const sendLabel = onCancelEdit ? 'Send in new chat' : 'Send message'
   const stopLabel = canSkipAnimation ? 'Skip animation' : 'Stop response'
-  const fileNotice = attachments.length
+  const fileNotice = !plan && attachments.length
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
 
@@ -90,8 +93,8 @@ export function ChatComposer({
       onDragOver={event => {
         if (!event.dataTransfer.types?.includes('Files') && !event.dataTransfer.files?.length) return
         event.preventDefault()
-        event.dataTransfer.dropEffect = blocked || reading ? 'none' : 'copy'
-        setDragging(!blocked && !reading)
+        event.dataTransfer.dropEffect = attachmentsBlocked || reading ? 'none' : 'copy'
+        setDragging(!attachmentsBlocked && !reading)
       }}
       onDragLeave={event => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false)
@@ -146,7 +149,9 @@ export function ChatComposer({
       {fileError && <small role="alert">{fileError}</small>}
       {keepOriginalFiles && <small>Sending this edit shares the original files with OpenAI again.</small>}
       {error && <small role="alert">{error}</small>}
-      {hasDraft && !model && !selection.loading && (
+      {plan ? (
+        <small role="status">{planNotice || 'ChatGPT plan chat isn’t available yet.'}</small>
+      ) : hasDraft && !model && !selection.loading && (
         <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
       )}
       {onRetrySave && (
@@ -156,21 +161,25 @@ export function ChatComposer({
         {!keepOriginalFiles && (
           <div className="file-picker">
             <input ref={picker} type="file" hidden multiple aria-label="Choose attachments" accept={acceptedFiles}
-              disabled={blocked || reading} onChange={event => {
+              disabled={attachmentsBlocked || reading} onChange={event => {
                 void attach(Array.from(event.currentTarget.files ?? []))
                 event.currentTarget.value = ''
               }} />
             <button type="button" aria-label="Attach files" aria-description={fileNotice}
-              title={fileNotice ? `Attach files · Up to 4 files, 10 MB total\n${fileNotice}` : 'Attach files · Up to 4 files, 10 MB total'}
-              disabled={blocked || reading} onClick={() => picker.current?.click()}>
+              title={plan ? 'Attachments are unavailable with ChatGPT.' :
+                fileNotice ? `Attach files · Up to 4 files, 10 MB total\n${fileNotice}` : 'Attach files · Up to 4 files, 10 MB total'}
+              disabled={attachmentsBlocked || reading} onClick={() => picker.current?.click()}>
               <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
                 <path d="M3 11h16M11 3v16" />
               </svg>
             </button>
           </div>
         )}
-        <ModelPicker selection={selection} model={model} disabled={pending} onChoose={onModelChange} />
-        {model && effort && (
+        <ModelPicker selection={selection} model={model} disabled={pending} onChoose={onModelChange}
+          planModel={planModel} planAccountKey={planAccountKey} planNotice={planNotice}
+          onPlanModelChange={onPlanModelChange} onPlanUnavailable={onPlanUnavailable} />
+        <span className="composer-connection" role="group" aria-label="Chat connection">{plan ? 'ChatGPT' : 'OpenAI API'}</span>
+        {!plan && model && effort && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending} onChoose={onEffortChange} />
         )}
         {pending ? (
@@ -204,7 +213,7 @@ export function ChatComposer({
           </svg>
           Canvas
         </button>}
-        {project && <ProjectContextBar key={project.id} project={project} disabled={blocked || reading || selectors.disabled}
+        {project && <ProjectContextBar key={project.id} project={project} disabled={attachmentsBlocked || reading || selectors.disabled}
           attachments={attachments} onAdd={(instructions, files) => {
             setFileError('')
             onAttachmentsChange(files)
