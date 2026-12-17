@@ -2,7 +2,7 @@ import { render } from '@testing-library/react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { afterEach, expect, test, vi } from 'vitest'
-import { exportChat } from '../src/components/chat/exportChat'
+import { exportChat } from '../src/chat/history/exportChat'
 
 const first = '[A][source] here[^1].\n\n[source]: https://example.org/a\n\n[^1]: Alpha'
 const second = '[B][source] here[^1] and again[^1].\n\n[source]: https://example.org/b\n\n[^1]: Beta'

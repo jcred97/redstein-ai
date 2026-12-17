@@ -1,5 +1,5 @@
 import { useRef } from 'react'
-import { Dialog } from '../shared/ui/Dialog'
+import { Dialog } from '../../shared/ui/Dialog'
 
 type DeleteChatDialogProps = {
   title: string

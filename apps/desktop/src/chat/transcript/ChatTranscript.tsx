@@ -1,4 +1,4 @@
-import { AttachmentList } from './Attachments'
+import { AttachmentList } from '../attachments/Attachments'
 import type { Ref, UIEventHandler } from 'react'
 import type { Exchange } from '../../bridge/chat'
 import { ReplyActivity } from './ReplyActivity'

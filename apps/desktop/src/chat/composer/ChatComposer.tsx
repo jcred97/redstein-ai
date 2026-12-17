@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState, type Ref } from 'react'
+import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { Project } from '../../bridge/projects'
-import { acceptedFiles, addFiles } from './attachmentFiles'
-import { DraftFiles } from './Attachments'
-import { IntelligencePicker, ModelPicker } from '../../chat/models/ModelPicker'
-import type { ChatModelSelection } from '../../chat/models/useChatModel'
-import { ProjectContextBar } from '../../screens/ProjectContextBar'
-import { ComposerSelectors, type ComposerSelectorsProps } from '../../screens/ComposerSelectors'
+import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
+import { DraftFiles } from '../attachments/Attachments'
+import { IntelligencePicker, ModelPicker } from '../models/ModelPicker'
+import type { ChatModelSelection } from '../models/useChatModel'
+import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelectors'
 import './ChatComposer.css'
 
 type ChatComposerProps = {
+  ProjectContextBar: ComponentType<{
+    project: Project
+    disabled: boolean
+    attachments: Attachment[]
+    onAdd: (instructions: string, files: Attachment[]) => void
+  }>
   canvasOpen: boolean
   onCanvas: () => void
   selectors: ComposerSelectorsProps
@@ -38,7 +43,7 @@ type ChatComposerProps = {
 }
 
 export function ChatComposer({
-  project, selectors, canvasOpen, onCanvas,
+  ProjectContextBar, project, selectors, canvasOpen, onCanvas,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,

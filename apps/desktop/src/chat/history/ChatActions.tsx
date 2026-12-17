@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react'
-import type { ChatChanges, ChatSummary } from '../bridge/chat'
-import type { Project } from '../bridge/projects'
+import type { ChatChanges, ChatSummary } from '../../bridge/chat'
+import type { Project } from '../../bridge/projects'
+import '../../shared/ui/ActionMenu.css'
 import './ChatActions.css'
 
 type ChatActionsProps = {

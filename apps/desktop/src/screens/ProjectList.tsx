@@ -2,7 +2,7 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '../shared/ui/Dialog'
 import type { Project } from '../bridge/projects'
-import './ChatActions.css'
+import '../shared/ui/ActionMenu.css'
 import './ProjectList.css'
 
 export type ProjectListProps = {

@@ -64,15 +64,15 @@ export async function exportWord(doc: ExportDocument): Promise<Blob> {
       children: [new TextRun({ children: wordText(doc.title), color: '20232A', size: 40, bold: true })],
     }),
   ]
-  for (const message of doc.messages) {
-    children.push(new Paragraph({
+  for (const section of doc.sections) {
+    if (section.heading) children.push(new Paragraph({
       heading: HeadingLevel.HEADING_1, keepNext: true, spacing: { before: 280, after: 100 },
       children: [
-        new TextRun({ children: wordText(message.author), color: accent, size: 26, bold: true }),
-        new TextRun({ children: wordText(message.time ? '    ' + message.time : ''), color: '5F6570', size: 19 }),
+        new TextRun({ children: wordText(section.heading), color: accent, size: 26, bold: true }),
+        new TextRun({ children: wordText(section.detail ? '    ' + section.detail : ''), color: '5F6570', size: 19 }),
       ],
     }))
-    for (const block of message.blocks) children.push(blockContent(block))
+    for (const block of section.blocks) children.push(blockContent(block))
   }
   const footer = new Footer({
     children: [new Paragraph({

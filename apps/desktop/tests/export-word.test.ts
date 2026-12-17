@@ -1,7 +1,7 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { expect, test } from 'vitest'
-import { replyBlocks } from '../src/components/chat/exportChat'
-import { exportWord } from '../src/components/chat/exportWord'
+import { markdownBlocks } from '../src/documents/markdownBlocks'
+import { exportWord } from '../src/documents/exportWord'
 
 async function readWord(file: Blob) {
   const bytes = await new Promise<ArrayBuffer>((resolve, reject) => {
@@ -19,9 +19,9 @@ async function readWord(file: Blob) {
 test('Word exports ordered messages, editable tables, code formatting and literal user text', async () => {
   const file = await exportWord({
     title: 'Cebu & Manila',
-    messages: [
-      { author: 'You', time: '9:05 AM', blocks: [{ kind: 'paragraph', text: 'Compare <options> 📋' }] },
-      { author: 'Redstein', blocks: [
+    sections: [
+      { heading: 'You', detail: '9:05 AM', blocks: [{ kind: 'paragraph', text: 'Compare <options> 📋' }] },
+      { heading: 'Redstein', blocks: [
         { kind: 'heading', text: 'Budget' },
         { kind: 'table', rows: [['Item', 'Cost'], ['Hotel', '₱4,500']] },
         { kind: 'code', text: 'if cost < 5000:\r\n\tprint("Yes")' },
@@ -40,8 +40,8 @@ test('Word exports ordered messages, editable tables, code formatting and litera
 })
 
 test('Word keeps a quoted table editable and indented between quoted paragraphs', async () => {
-  const blocks = replyBlocks('> Menu\n>\n> | Item | Price |\n> | --- | --- |\n> | Tea | 50 |\n>\n> End')
-  const file = await exportWord({ title: 'Prices', messages: [{ author: 'Redstein', blocks }] })
+  const blocks = markdownBlocks('> Menu\n>\n> | Item | Price |\n> | --- | --- |\n> | Tea | 50 |\n>\n> End')
+  const file = await exportWord({ title: 'Prices', sections: [{ heading: 'Redstein', blocks }] })
   const { xml } = await readWord(file)
   const rows = Array.from(xml.getElementsByTagName('w:tr'), row =>
     Array.from(row.getElementsByTagName('w:tc'), cell => cell.textContent),
@@ -57,14 +57,14 @@ test('Word strikes only deleted reply text in paragraphs and tables and numbers 
   const literal = 'Compare ~~old~~ and new[^price]'
   const file = await exportWord({
     title: 'Budget',
-    messages: [
-      { author: 'You', blocks: [{ kind: 'paragraph', text: literal }] },
-      { author: 'Redstein', blocks: replyBlocks([
+    sections: [
+      { heading: 'You', blocks: [{ kind: 'paragraph', text: literal }] },
+      { heading: 'Redstein', blocks: markdownBlocks([
         'Price ~~500~~ 300[^price]',
         '| Item | Cost |\n| --- | --- |\n| Hotel | ~~200~~ 150[^price] |',
         '[^price]: Note about prices.',
       ].join('\n\n')) },
-      { author: 'Redstein', blocks: replyBlocks('Total[^tax]\n\n[^tax]: Note about tax.') },
+      { heading: 'Redstein', blocks: markdownBlocks('Total[^tax]\n\n[^tax]: Note about tax.') },
     ],
   })
   const { xml } = await readWord(file)

@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { Dialog } from '../shared/ui/Dialog'
 import type { Attachment } from '../bridge/attachments'
 import type { Project, ProjectContext } from '../bridge/projects'
-import { acceptedFiles, addFiles } from '../components/chat/attachmentFiles'
-import { AttachmentPreview, FileLabel } from '../components/chat/Attachments'
+import { acceptedFiles, addFiles } from '../chat/attachments/attachmentFiles'
+import { AttachmentPreview, FileLabel } from '../chat/attachments/Attachments'
 import './ProjectContextDialog.css'
 
 type ProjectContextDialogProps = {

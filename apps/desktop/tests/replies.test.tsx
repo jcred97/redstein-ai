@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { AssistantReply } from '../src/components/chat/AssistantReply'
+import { AssistantReply } from '../src/chat/transcript/AssistantReply'
 import { setupDesktop } from './desktop'
 
 function closeBlocked() {

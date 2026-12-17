@@ -1,9 +1,6 @@
 import type { Nodes } from 'mdast'
-import remarkGfm from 'remark-gfm'
-import remarkParse from 'remark-parse'
-import { unified } from 'unified'
+import { markdown } from './markdownBlocks'
 
-export const markdown = unified().use(remarkParse).use(remarkGfm, { singleTilde: false })
 const separator = '\n\n'
 
 type Reference = Extract<Nodes, { identifier: string }>
@@ -72,7 +69,7 @@ function renameLabels(section: string, shared: Set<string>, nextName: () => stri
   return result + section.slice(cursor)
 }
 
-export function markdownTranscript(sections: string[]) {
+function joinSections(sections: string[]) {
   let source = sections.join(separator)
   if (!source.includes(']:') || sections.filter(section => section.includes('[')).length < 2) return source
 
@@ -95,4 +92,8 @@ export function markdownTranscript(sections: string[]) {
     shared = sharedLabels(source, sections)
   }
   return source
+}
+
+export function exportMarkdown(sections: string[]) {
+  return new Blob([joinSections(sections) + '\n'], { type: 'text/markdown;charset=utf-8' })
 }

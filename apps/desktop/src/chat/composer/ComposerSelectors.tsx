@@ -1,4 +1,4 @@
-import type { Project } from '../bridge/projects'
+import type { Project } from '../../bridge/projects'
 import './ComposerSelectors.css'
 
 export type ComposerSelectorsProps = {

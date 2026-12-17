@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { Dialog } from '../shared/ui/Dialog'
-import { AssistantReply } from '../components/chat/AssistantReply'
+import { MarkdownContent } from '../documents/MarkdownContent'
 import type { CanvasDocument, DocumentSummary } from '../bridge/canvas'
 import type { Project } from '../bridge/projects'
 import type { CanvasSeed } from './canvasTypes'
@@ -184,7 +184,7 @@ export function CanvasPanel({ project, seed, canInsert, onInsert, onClose, onHid
       </div>
       {preview ? (
         <div className="canvas-preview" tabIndex={0}>
-          {content.trim() ? <AssistantReply text={content} assistantName="Canvas" onOpenSource={window.openChatSource} />
+          {content.trim() ? <MarkdownContent text={content} label="Canvas’s reply" onOpenSource={window.openChatSource} />
             : 'Write something in Edit to see a preview.'}
         </div>
       ) : (

@@ -44,23 +44,3 @@
 }
 
 .chat-menu button:last-child { color: #ffaaaa; }
-
-.chat-project {
-  display: grid;
-  gap: 5px;
-  padding: 6px 12px;
-  font: 14px/20px "Segoe UI", sans-serif;
-}
-
-.chat-menu .chat-project select {
-  width: 100%;
-  min-width: 0;
-  padding: 5px;
-  color: inherit;
-  background: #18191c;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font: inherit;
-  text-overflow: ellipsis;
-  cursor: pointer;
-}

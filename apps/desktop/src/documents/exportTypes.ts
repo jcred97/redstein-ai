@@ -8,5 +8,5 @@ export type ExportBlock =
 
 export type ExportDocument = {
   title: string
-  messages: { author: string; time?: string; blocks: ExportBlock[] }[]
+  sections: { heading?: string; detail?: string; blocks: ExportBlock[] }[]
 }

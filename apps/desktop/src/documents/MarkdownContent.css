@@ -1,0 +1,81 @@
+.markdown-content p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.markdown-content > p + p {
+  margin-block-start: 1em;
+}
+
+.markdown-content :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: 1.25em .4em;
+  font-family: inherit;
+  font-size: 1.1em;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: normal;
+}
+
+.markdown-content :is(ul, ol) {
+  margin-block: .4em 1em;
+  padding-inline-start: 1.5em;
+}
+
+.markdown-content .task-list-item {
+  list-style: none;
+  margin-inline-start: -1.5em;
+}
+
+.markdown-content .task-list-item input {
+  margin: 0 .35em 0 0;
+  vertical-align: middle;
+}
+
+.markdown-table {
+  margin-block: .75em 1.25em;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.markdown-table:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.markdown-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .9375rem;
+}
+
+.markdown-table :is(th, td) {
+  min-width: 6rem;
+  padding: .65em .9em;
+  text-align: start;
+  vertical-align: top;
+}
+
+.markdown-table th {
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.markdown-table td { border-top: 1px solid var(--border); }
+.markdown-table :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--border); }
+
+.markdown-content pre {
+  overflow-x: auto;
+  padding: .75em 1em;
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.markdown-content > :first-child { margin-top: 0; }
+.markdown-content a {
+  color: #a9caff;
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+.markdown-content > :last-child { margin-bottom: 0; }

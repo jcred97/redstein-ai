@@ -1,9 +1,9 @@
 import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { exportChat } from '../src/components/chat/exportChat'
+import { exportChat } from '../src/chat/history/exportChat'
 import { setupDesktop } from './desktop'
 
-vi.mock('../src/components/chat/exportChat', () => ({ exportChat: vi.fn() }))
+vi.mock('../src/chat/history/exportChat', () => ({ exportChat: vi.fn() }))
 
 const chat = { id: 'trip', title: 'Weekend plans' }
 const reply = { id: 'first', question: 'Where?', reply: 'Cebu', model: 'gpt-6.2-sol' }

@@ -1,6 +1,6 @@
 import { expect, test, vi } from 'vitest'
-import { replyBlocks } from '../src/components/chat/exportChat'
-import { exportPdf } from '../src/components/chat/exportPdf'
+import { markdownBlocks } from '../src/documents/markdownBlocks'
+import { exportPdf } from '../src/documents/exportPdf'
 
 async function readPdf(file: Blob) {
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
@@ -14,8 +14,8 @@ async function readPdf(file: Blob) {
 }
 
 test('PDF aligns quoted table cells in two distinct rows and columns', async () => {
-  const blocks = replyBlocks('> | Item | Price |\n> | --- | --- |\n> | Tea | 50 |')
-  const file = await exportPdf({ title: 'Prices', messages: [{ author: 'Redstein', blocks }] })
+  const blocks = markdownBlocks('> | Item | Price |\n> | --- | --- |\n> | Tea | 50 |')
+  const file = await exportPdf({ title: 'Prices', sections: [{ heading: 'Redstein', blocks }] })
   const task = await readPdf(file)
   try {
     const pdf = await task.promise
@@ -44,12 +44,12 @@ test('PDF strikes only deleted text in paragraphs, table cells and wide rows', a
     render({ ...doc, content: structuredClone(doc.content) }),
   )
   try {
-    const blocks = replyBlocks([
+    const blocks = markdownBlocks([
       'Keep ~~old~~ new',
       '| Item | Price |\n| --- | --- |\n| ~~Bus~~ Train | 20 |',
       '| A | B | C | D | E | F | G |\n| --- | --- | --- | --- | --- | --- | --- |\n| ~~Air~~ | B | C | D | E | F | G |',
     ].join('\n\n'))
-    await exportPdf({ title: 'Changes', messages: [{ author: 'Redstein', blocks }] })
+    await exportPdf({ title: 'Changes', sections: [{ heading: 'Redstein', blocks }] })
     const struck = (text: string) => expect.objectContaining({ text, decoration: 'lineThrough' })
     const { content } = createPdf.mock.calls[0][0]
     expect(content).toMatchObject([
@@ -66,15 +66,15 @@ test('PDF strikes only deleted text in paragraphs, table cells and wide rows', a
 test('chat PDF preserves speaker order, formatted blocks and content across pages', async () => {
   const file = await exportPdf({
     title: 'Cebu weekend',
-    messages: [
-      { author: 'You', time: '8:30 AM', blocks: [{ kind: 'paragraph', text: 'Budget for two?' }] },
-      { author: 'Redstein', blocks: [
+    sections: [
+      { heading: 'You', detail: '8:30 AM', blocks: [{ kind: 'paragraph', text: 'Budget for two?' }] },
+      { heading: 'Redstein', blocks: [
         { kind: 'heading', text: 'Weekend plan' },
         { kind: 'quote', text: 'Start early.' },
         { kind: 'table', rows: [['Item', 'Amount'], ['Hotel', '₱4,500'], ['X'.repeat(250), 'Total']] },
         { kind: 'table', rows: [['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']] },
         { kind: 'code', text: 'const cost = 4500\n'.repeat(90) + 'Z'.repeat(500) + '\nreturn cost' },
-        ...replyBlocks('Fare[^fare] and tax[^fare].\n\n[^fare]: Note about the fare.'),
+        ...markdownBlocks('Fare[^fare] and tax[^fare].\n\n[^fare]: Note about the fare.'),
       ] },
     ],
   })

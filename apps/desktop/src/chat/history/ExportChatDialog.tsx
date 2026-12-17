@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { Dialog } from '../shared/ui/Dialog'
-import { exportChat, type ExportFormat } from '../components/chat/exportChat'
+import { Dialog } from '../../shared/ui/Dialog'
+import { exportChat, type ExportFormat } from './exportChat'
 import './ExportChatDialog.css'
 
 export type ExportTarget = Parameters<typeof exportChat>[0]

@@ -1,8 +1,8 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
-import type { ChatChanges, ChatSummary } from '../bridge/chat'
-import { formatChatTime } from '../components/chat/chatTime'
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import type { ChatChanges, ChatSummary } from '../../bridge/chat'
+import { formatChatTime } from '../transcript/chatTime'
 import { ChatActions } from './ChatActions'
-import { ProjectList, type ProjectListProps } from './ProjectList'
+import type { Project } from '../../bridge/projects'
 import './ChatHistory.css'
 
 function calendarDay(date: Date) {
@@ -43,7 +43,9 @@ function chatTooltip(chat: ChatSummary) {
 }
 
 type ChatHistoryProps = {
-  projectList: Omit<ProjectListProps, 'disabled'>
+  projectList: ReactNode
+  projects: Project[]
+  projectId: string | null
   chats: ChatSummary[]
   selectedId: string | null
   busyIds: ReadonlySet<string>
@@ -57,7 +59,7 @@ type ChatHistoryProps = {
   disabled: boolean
 }
 
-export function ChatHistory({ projectList, chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, onExport, disabled }: ChatHistoryProps) {
+export function ChatHistory({ projectList, projects, projectId, chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, onExport, disabled }: ChatHistoryProps) {
   const [filter, setFilter] = useState('recent')
   const [today, setToday] = useState(() => calendarDay(new Date()))
   useEffect(() => {
@@ -72,7 +74,7 @@ export function ChatHistory({ projectList, chats, selectedId, busyIds, protected
   const query = search?.trim().toLocaleLowerCase()
   const words = query ? query.split(/\s+/) : []
   const matches = chats.filter(chat => {
-    if (projectList.projectId && chat.projectId !== projectList.projectId) return false
+    if (projectId && chat.projectId !== projectId) return false
     const title = chat.title.toLocaleLowerCase()
     return words.every(word => title.includes(word))
   })
@@ -88,7 +90,7 @@ export function ChatHistory({ projectList, chats, selectedId, busyIds, protected
       return <span className="chat-spinner" role="status" aria-label={`Reply in progress for ${chat.title}`} />
     }
     if (disabled || protectedIds.has(chat.id)) return null
-    return <ChatActions chat={chat} projects={projectList.projects} onDelete={onDelete} onUpdate={onUpdate} onRename={onRename} onExport={onExport} />
+    return <ChatActions chat={chat} projects={projects} onDelete={onDelete} onUpdate={onUpdate} onRename={onRename} onExport={onExport} />
   }
 
   return (
@@ -123,7 +125,7 @@ export function ChatHistory({ projectList, chats, selectedId, busyIds, protected
           )}
         </div>
       )}
-      <ProjectList {...projectList} disabled={disabled} />
+      {projectList}
       <div className="history-filter">
         <select aria-label="Filter chats" value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="recent">Recents</option>
@@ -133,7 +135,7 @@ export function ChatHistory({ projectList, chats, selectedId, busyIds, protected
         </select>
       </div>
       {query && !groups.length && <p role="status">No matching chats</p>}
-      {!query && !groups.length && filter === 'recent' && projectList.projectId &&
+      {!query && !groups.length && filter === 'recent' && projectId &&
         <p role="status">No recent chats in this project</p>}
       {!query && !groups.length && filter !== 'recent' && (
         <p role="status">{filter === 'archived' ? 'No archived chats' : filter === 'pinned' ? 'No pinned chats' : 'No chats yet'}</p>

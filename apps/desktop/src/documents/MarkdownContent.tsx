@@ -1,26 +1,27 @@
 import { memo, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import './MarkdownContent.css'
 
-type AssistantReplyProps = {
+type MarkdownContentProps = {
   text: string
-  assistantName: string
+  label: string
   onOpenSource: (href: string) => void
 }
 
-function ReplyTable({ children }: { children?: ReactNode }) {
+function MarkdownTable({ children }: { children?: ReactNode }) {
   return (
-    <div className="reply-table" role="region" aria-label="Reply table" tabIndex={0}>
+    <div className="markdown-table" role="region" aria-label="Reply table" tabIndex={0}>
       <table>{children}</table>
     </div>
   )
 }
 
-export const AssistantReply = memo(function AssistantReply({ text, assistantName, onOpenSource }: AssistantReplyProps) {
+export const MarkdownContent = memo(function MarkdownContent({ text, label, onOpenSource }: MarkdownContentProps) {
   return (
-    <article className="assistant-reply" aria-label={`${assistantName}’s reply`}>
+    <article className="markdown-content" aria-label={label}>
       <Markdown skipHtml remarkPlugins={[[remarkGfm, { singleTilde: false }]]} components={{
-        table: ReplyTable,
+        table: MarkdownTable,
         img: ({ alt }) => alt || null,
         a: ({ href, children }) => href && /^https?:\/\//i.test(href)
           ? <a href={href} onClick={event => {

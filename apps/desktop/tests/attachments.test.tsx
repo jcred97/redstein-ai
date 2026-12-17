@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { addFiles } from '../src/components/chat/attachmentFiles'
+import { addFiles } from '../src/chat/attachments/attachmentFiles'
 import { setupDesktop } from './desktop'
 
 const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })

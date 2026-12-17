@@ -4,19 +4,20 @@ import type { ChatChanges, ChatSummary, Exchange, MessageTimes } from '../bridge
 import type { Project } from '../bridge/projects'
 import { CanvasPanel } from './CanvasPanel'
 import { useProjectCanvas } from './useProjectCanvas'
-import { ChatComposer } from '../components/chat/ChatComposer'
-import { ChatTranscript } from '../components/chat/ChatTranscript'
+import { ChatComposer } from '../chat/composer/ChatComposer'
+import { ChatTranscript } from '../chat/transcript/ChatTranscript'
 import { useChatModel, type ChatModelSelection } from '../chat/models/useChatModel'
 import { useChatSession, type SavedTurn } from '../hooks/useChatSession'
 import { motionEnabled } from '../shared/hooks/useMotionPreference'
 import { playComposerTransition } from '../shared/motion'
-import { ChatHistory } from './ChatHistory'
-import { ChatActions } from './ChatActions'
-import { ExportChatDialog, type ExportTarget } from './ExportChatDialog'
-import { ProjectDialog } from './ProjectList'
-import type { ComposerSelectorsProps } from './ComposerSelectors'
-import { RenameChatDialog } from './RenameChatDialog'
-import { DeleteChatDialog } from './DeleteChatDialog'
+import { ChatHistory } from '../chat/history/ChatHistory'
+import { ChatActions } from '../chat/history/ChatActions'
+import { ExportChatDialog, type ExportTarget } from '../chat/history/ExportChatDialog'
+import { ProjectContextBar } from './ProjectContextBar'
+import { ProjectDialog, ProjectList } from './ProjectList'
+import type { ComposerSelectorsProps } from '../chat/composer/ComposerSelectors'
+import { RenameChatDialog } from '../chat/history/RenameChatDialog'
+import { DeleteChatDialog } from '../chat/history/DeleteChatDialog'
 import './ChatScreen.css'
 
 type BranchStart = { exchanges: Exchange[]; turn: Exchange; model: string; effort?: string }
@@ -340,7 +341,9 @@ export function ChatScreen({ active, onWorkspaceChange }: {
 
   return (
     <div className="chat-layout" hidden={!active}>
-      {active && <ChatHistory key={projectId} projectList={projectList} chats={recents} selectedId={selected?.id ?? null}
+      {active && <ChatHistory key={projectId} projectId={projectId}
+        projectList={<ProjectList {...projectList} disabled={deleting || updating} />}
+        chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
         onNew={openDraft} onOpen={openChat} {...actions} />}
       {active && exportTarget && <ExportChatDialog target={exportTarget} onClose={() => setExportTarget(null)} />}
@@ -561,6 +564,7 @@ function ChatSession({ chatId, project, keepDraftProject, selectors, active, ini
         }}
       />
       <ChatComposer
+        ProjectContextBar={ProjectContextBar}
         canvasOpen={canvasOpen}
         onCanvas={onCanvas}
         project={project}

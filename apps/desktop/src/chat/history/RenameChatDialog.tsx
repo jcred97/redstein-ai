@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Dialog } from '../shared/ui/Dialog'
+import { Dialog } from '../../shared/ui/Dialog'
 
 type RenameChatDialogProps = {
   title: string

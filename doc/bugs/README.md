@@ -38,7 +38,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Medium · An unfinished code block can absorb later messages in a whole-chat Markdown export.**
 
-**Reproduce** · Give the [Markdown exporter](../../apps/desktop/src/components/chat/exportMarkdown.ts) a reply starting with `~~~js` followed by a line of code and no closing fence. Add another question and a reply containing a link. Render the transcript with React Markdown and remark-gfm.
+**Reproduce** · Give the [Markdown exporter](../../apps/desktop/src/documents/exportMarkdown.ts) a reply starting with `~~~js` followed by a line of code and no closing fence. Add another question and a reply containing a link. Render the transcript with React Markdown and remark-gfm.
 
 **Observed** · The code block included both later speaker headings, the question and the reply. The link appeared as literal Markdown.
 
@@ -48,7 +48,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Medium · Word and PDF exports can lose link destinations defined inside quotes or lists.**
 
-**Reproduce** · Pass the following reply through the [shared export parser](../../apps/desktop/src/components/chat/exportChat.ts) and generate Word and PDF files. Repeat the parser check with the link and definition inside one list item.
+**Reproduce** · Pass the following reply through the [shared export parser](../../apps/desktop/src/documents/markdownBlocks.ts) and generate Word and PDF files. Repeat the parser check with the link and definition inside one list item.
 
 ```markdown
 > [Price list][r]
@@ -66,7 +66,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Reproduce** · Export a reply containing `A[^one] and B[^ONE]` with separate definitions `[^one]: alpha` and `[^ONE]: beta`. Compare the rendered Markdown with the generated Word and PDF files.
 
-**Observed** · React Markdown resolved both references to `alpha`. The [shared export parser](../../apps/desktop/src/components/chat/exportChat.ts) numbered both references `[1]` and included both definitions. Both files showed `[1] alpha` and `[1] beta` under **Notes**.
+**Observed** · React Markdown resolved both references to `alpha`. The [shared export parser](../../apps/desktop/src/documents/markdownBlocks.ts) numbered both references `[1]` and included both definitions. Both files showed `[1] alpha` and `[1] beta` under **Notes**.
 
 **Expected** · Both references point to one numbered note using the first definition, consistent with the rendered reply.
 
@@ -182,7 +182,7 @@ Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/
 
 **Quoted Markdown tables lost their cell boundaries in Word and PDF exports.** Adding `>` to every line of a two-column table with headings `Item` and `Price` and one row of `Tea` and `50` collapsed it into `ItemPriceTea50`. The same table outside a quote kept all four cells.
 
-[Fix dc5bcac](https://github.com/jcred97/redstein-ai/commit/dc5bcac26eeb76638402b93e7965dbebe289474b) makes the [shared export parser](../../apps/desktop/src/components/chat/exportChat.ts) keep quoted tables separate from the text around them. Both exporters indent the table and italicize its contents to match the quote. Tables inside list items and footnotes use line breaks between rows and vertical bars between cells.
+[Fix dc5bcac](https://github.com/jcred97/redstein-ai/commit/dc5bcac26eeb76638402b93e7965dbebe289474b) makes the [shared export parser](../../apps/desktop/src/documents/markdownBlocks.ts) keep quoted tables separate from the text around them. Both exporters indent the table and italicize its contents to match the quote. Tables inside list items and footnotes use line breaks between rows and vertical bars between cells.
 
 Verified on 2026-12-17. The [Word test](../../apps/desktop/tests/export-word.test.ts) found two rows of two editable cells in the generated DOCX, indented between the original quoted paragraphs. The [PDF test](../../apps/desktop/tests/export-pdf.test.ts) checked the positions of all four labels in the generated file and confirmed two aligned columns on two distinct rows. [Parser tests](../../apps/desktop/tests/export-chat.test.ts) cover nested quotes, list items, strikethrough, footnotes and a missing cell.
 
@@ -214,7 +214,7 @@ Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/mess
 
 **Whole-chat Markdown exports could point to the wrong sources.** Two replies used `[A][source]` and `[B][source]` with different destinations. Both also used `[^1]`, defined as Alpha in the first reply and Beta in the second. Markdown treated the whole file as one document, so both links led to `/a` and only Alpha appeared.
 
-[Fix c02825f](https://github.com/jcred97/redstein-ai/commit/c02825f048da39d74475618d7621a5bd16a6e857) makes the [Markdown exporter](../../apps/desktop/src/components/chat/exportMarkdown.ts) give conflicting labels separate names in the download. It checks each message independently so that a question or reply cannot borrow another message’s definition. Unique labels, code samples and single-reply exports keep their original Markdown.
+[Fix c02825f](https://github.com/jcred97/redstein-ai/commit/c02825f048da39d74475618d7621a5bd16a6e857) makes the [Markdown exporter](../../apps/desktop/src/documents/exportMarkdown.ts) give conflicting labels separate names in the download. It checks each message independently so that a question or reply cannot borrow another message’s definition. Unique labels, code samples and single-reply exports keep their original Markdown.
 
 Verified on 2026-12-17 with [regression tests](../../apps/desktop/tests/export-markdown.test.tsx) that rendered the downloaded Markdown using React Markdown and remark-gfm. A led to `/a` and B led to `/b`. The first note pointed to Alpha and both references in the second reply pointed to Beta. A separate check with 40 synthetic replies confirmed all 40 link destinations and all 40 footnote targets.
 

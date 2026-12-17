@@ -75,15 +75,15 @@ export async function exportPdf(doc: ExportDocument): Promise<Blob> {
   ])
   pdfMake.addVirtualFileSystem(fonts)
   const content: Content[] = [{ text: doc.title, fontSize: 22, bold: true, marginBottom: 8 }]
-  for (const message of doc.messages) {
-    content.push({
+  for (const section of doc.sections) {
+    if (section.heading) content.push({
       text: [
-        { text: message.author, bold: true, color: accent, fontSize: 12 },
-        { text: message.time ? '   ' + message.time : '', color: muted, fontSize: 9 },
+        { text: section.heading, bold: true, color: accent, fontSize: 12 },
+        { text: section.detail ? '   ' + section.detail : '', color: muted, fontSize: 9 },
       ],
       margin: [0, 10, 0, 5],
     })
-    for (const block of message.blocks) content.push(blockContent(block))
+    for (const block of section.blocks) content.push(blockContent(block))
   }
   return pdfMake.createPdf({
     info: { title: doc.title, author: 'Redstein' },
