@@ -20,6 +20,10 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
+[Automatic ChatGPT session refresh](doc/setup.md#sign-in-with-chatgpt) is complete (P1.7). Next is [P1.8, local ChatGPT disconnect](doc/plan.md#p1--chatgpt-connection).
+
+The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
+
 - **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
 - **Planning** · [Desktop plan](doc/plan.md) · [Original My desk concept](doc/design/redstein-desk-reference.png)
 - **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)

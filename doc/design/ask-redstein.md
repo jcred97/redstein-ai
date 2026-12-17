@@ -15,7 +15,7 @@ Open **JR → Settings → AI providers**. The **OpenAI API** card controls the 
 
 After verification, **Signed in** appears with your name and email when available. **ChatGPT plan access** shows **Granted** if you authorized plan use or **Not granted** if you signed in without that permission. Both states leave your API key unchanged. [Chat using your ChatGPT plan](../plan.md#p2--chatgpt-conversations) is still planned.
 
-Redstein restores a valid encrypted sign-in when you reopen the app. If Settings says the session expired or could not be read, choose **Continue with ChatGPT** again.
+Redstein restores your encrypted sign-in when you reopen the app. **AI providers** automatically tries to renew expired sessions. If you see a sign-in prompt, follow the [session recovery steps](../setup.md#sign-in-with-chatgpt).
 
 ## Step 8.1.1 · Shell and sidebar
 

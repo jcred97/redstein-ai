@@ -54,7 +54,11 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 3. After **Signed in to Redstein** appears, return to Settings. Check the account details and **ChatGPT plan access**. Both **Granted** and **Not granted** can appear for a verified account. Plan chat is still unavailable.
 4. Close and reopen Redstein. A valid saved connection should show **Signed in** without opening a browser.
 
-If the session expires or Redstein cannot read it, sign in again with the same account. If Windows credential protection is unavailable, retry when it is available. Redstein never saves a plaintext fallback. Automatic refresh and ChatGPT disconnect are [planned for P1.7 and P1.8](plan.md#p1--chatgpt-connection).
+Redstein checks your session when you open **Settings → AI providers**. While you're signed in and that screen stays open, it checks again every minute and when the window regains focus. If the session has expired, Redstein tries to renew it automatically and encrypts the replacement credentials on this PC.
+
+If you see an expiry prompt after a network interruption, reconnect and reopen **AI providers** to retry. If the prompt remains or Redstein cannot read the saved session, select **Continue with ChatGPT** and sign in with the same account. If Windows credential protection is unavailable, retry when it is available. Redstein never saves a plaintext fallback.
+
+Local ChatGPT disconnect is [next in P1.8](plan.md#p1--chatgpt-connection). The **Disconnect** button on the **OpenAI API** card only disconnects the API key.
 
 ### Configure OpenAI
 

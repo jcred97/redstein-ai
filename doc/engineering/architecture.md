@@ -32,11 +32,20 @@ The [ChatGPT card](../../apps/desktop/src/settings/providers/ChatGPTConnectionCa
 
 1. The [sign-in handler](../../apps/desktop/electron/auth/chatgpt-sign-in.cjs) checks that protected storage is available, starts a [callback listener](../../apps/desktop/electron/auth/chatgpt-callback.cjs) on `127.0.0.1` and opens the system browser. Each attempt uses fresh OAuth state, a nonce and a PKCE verifier. Electron checks the returned state before exchanging the code.
 2. The [identity verifier](../../apps/desktop/electron/auth/chatgpt-identity.cjs) checks the ID token’s signature, issuer, audience, expiry and nonce. Settings shows **Granted** only when the [token response](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) includes the exact scope `chatgpt.tokens.use.direct`. Without it, a verified account remains signed in with **Not granted**.
-3. The [storage module](../../apps/desktop/electron/auth/chatgpt-storage.cjs) encrypts the verified identity, client ID, tokens, scopes and expiry before atomically replacing `chatgpt-session.enc`. On startup, Electron checks the decrypted record against the installation ID in `chatgpt-host-id`. Expired or unreadable sessions prompt for sign-in.
+3. The [storage module](../../apps/desktop/electron/auth/chatgpt-storage.cjs) encrypts the verified identity, client ID, tokens, scopes and expiry before atomically replacing `chatgpt-session.enc`. On startup, Electron checks the decrypted record against the installation ID in `chatgpt-host-id`.
+4. The ChatGPT card checks the account when it opens. While signed in, it repeats the check every minute and on window focus. If the session has expired, Electron shares one refresh request across concurrent checks and saves the replacement credentials before reporting success. A failed refresh or unreadable session prompts for sign-in. After a temporary network failure, reopening **AI providers** retries the check.
 
 The [product name](../../apps/desktop/package.json) sets the Windows profile to `%APPDATA%\Redstein`. The rename from `redstein-desk` was a one-time local migration. Keep the whole profile together, including Electron’s `Local State`. On Windows, [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses DPAPI. Other apps running under the same Windows account may be able to decrypt the file.
 
-P1.1–P1.6 cover the connection through protected storage. The [desktop plan](../plan.md#build-order) schedules automatic refresh for P1.7, local disconnect for P1.8 and plan-powered conversations for P2.
+P1.7 completes automatic session refresh. The [desktop plan](../plan.md#p1--chatgpt-connection) covers local disconnect next (P1.8), followed by plan-powered conversations (P2).
+
+### ChatGPT session refresh verification
+
+At [commit 903747a](https://github.com/jcred97/redstein-ai/commit/903747afb82955892bfb6fb86cb81774259b9a0f), all 368 desktop tests passed. Three separate Electron processes used the built Settings screen, a temporary Windows profile and native `safeStorage`. The checks used synthetic credentials and simulated provider and backend responses.
+
+- An expired session refreshed once and Settings showed the updated plan permission.
+- After restart, Settings restored the account without another refresh or browser sign-in.
+- When the provider rejected a refresh, Settings displayed the sign-in prompt. The API key indicator stayed unchanged and the app made no backend writes.
 
 ## How a message travels
 
@@ -126,9 +135,15 @@ The [dependency checker](../../apps/desktop/tests/architecture.js) visits every 
 
 The check follows relative and root-relative literal imports, re-exports, CommonJS `require`, dynamic imports with literal paths and CSS `@import` rules. It skips package names, computed paths and Vite glob patterns. Extend the checker and its test cases if new path aliases or module-loading conventions are introduced.
 
+### Resolving a failed check
+
+Start with the first file in the reported path. For example, if a composer imports `ChatScreen` to open Canvas, pass the action down from the screen as a callback. If two modules import each other for a type, give the type a single owner and import it from both modules. The [group view](../../apps/desktop/src/finance/groups/groupView.ts) and [expense filters](../../apps/desktop/src/finance/expenses/expenseFilters.ts) show how to keep those definitions independent of the components.
+
+For a missing file, check the path and filename casing against Git. Rerun `npm.cmd run check:architecture`, then use the [desktop checks](../setup.md#useful-checks) to verify behavior.
+
 ## Architecture cleanup
 
-Steps A1–A11 are complete. The next provider milestone is [P1.7, automatic ChatGPT session refresh](../plan.md#p1--chatgpt-connection). Use the review checks below when changing these areas.
+Steps A1–A11 are complete. Use the review checks below when changing these areas.
 
 | Step | Scope | Review check |
 |---|---|---|
@@ -145,6 +160,18 @@ Steps A1–A11 are complete. The next provider milestone is [P1.7, automatic Cha
 | A11 · Complete | Automate dependency checks and verify the complete migration. | Detect circular imports, features importing screens and shared code importing features. Repeat the desktop workflows and review the final layout. |
 
 For each code move, check the affected behavior before and after, update imports and documentation links, then run the [desktop regression suite and production build](../setup.md#useful-checks). Check affected interactions in the Windows app, especially focus, layout and navigation. Keep [existing bugs](../bugs/README.md#open) and new features in separate changes so each move can be reviewed and reverted independently.
+
+### Migration verification
+
+At [commit 1003813](https://github.com/jcred97/redstein-ai/commit/10038136ec3fb5dfbc224a8affa03d922e385344), all 338 desktop tests passed, including 12 architecture checks. All 67 backend tests passed. The production build succeeded with Vite’s warning about chunks larger than 500 kB.
+
+| Workflow | What the final checks verified |
+|---|---|
+| Chat and Canvas | At 600 and 1100 pixels, background replies saved once, drafts survived navigation, and a simulated save conflict preserved Canvas edits. Inserting the edited text returned it to the composer for review. |
+| Finance | At 610 and 1380 pixels, Tesseract read ₱224.00 from a synthetic receipt. A separate ₱225.25 entry raised Personal spending from ₱737.25 to ₱962.50. |
+| Electron and FastAPI | Both development and built launches loaded the renderer, restored a synthetic encrypted account, used a temporary SQLite database and released the API port on exit. |
+
+These checks used isolated profiles and synthetic data. Live ChatGPT sign-in and provider access remain separate checks.
 
 ## Step 1 — Protect conversation history
 
@@ -172,7 +199,7 @@ Steps 1–7 are complete. Use the table to find the relevant regression checks a
 | 3 | Extract the composer, transcript, Markdown reply and model-change notice from `ChatScreen.tsx`. | Render the same components in a full screen and a narrow panel. Check keyboard controls, citations and model notices. |
 | 4 | Move sending, streaming, cancellation and partial saves into a chat session hook. Keep model preferences separate from each chat's draft. | Switch chats mid-reply and confirm that text, drafts and cancellation stay with the correct chat. |
 | 5 | Move desktop SQL into a conversation repository and coordinate replies in a chat service. Keep FastAPI request validation in the routes and OpenAI communication in the provider client. | Run the existing API tests plus the Step 1 cases. Check streamed and standard replies against the same history. |
-| 6 | Group the handlers in [main.cjs](../../apps/desktop/electron/main.cjs) by chat and provider settings. | Check sender validation, model caching, provider changes and cancellation through the existing preload bridge. |
+| 6 | Register the [chat](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider](../../apps/desktop/electron/ipc/provider-handlers.cjs) handlers from [main.cjs](../../apps/desktop/electron/main.cjs). | Check sender validation, model caching, provider changes and cancellation through the existing preload bridge. |
 | 7 | Replicate the [Phase 3 Finance workflows](../guides/finance.md) with labeled sample data. | Verify the [Step 7 milestones](finance-review.md#step-7-milestones) with AI off. |
 | 8.1 | Expand [Ask Redstein](../design/ask-redstein.md) with attachments, projects, Canvas and chat exports. | Verify [bridge calls](../../apps/desktop/tests/ipc.test.js), [project document isolation](../../apps/desktop/tests/canvas.test.tsx), [export scope](../../apps/desktop/tests/export-chat.test.ts) and generated [Word](../../apps/desktop/tests/export-word.test.ts) and [PDF](../../apps/desktop/tests/export-pdf.test.ts) files. |
 

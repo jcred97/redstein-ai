@@ -34,7 +34,7 @@ Use this file as the operating guide for coding sessions. Follow
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
    is complete. The next provider milestone is
-   [P1.7, automatic ChatGPT session refresh](doc/plan.md#p1--chatgpt-connection).
+   [P1.8, local ChatGPT disconnect](doc/plan.md#p1--chatgpt-connection).
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -53,6 +53,9 @@ Use this file as the operating guide for coding sessions. Follow
   effects into hooks and keep calculations in pure functions.
 - Share controls and helpers when multiple features need them. Keep shared
   code independent of features and keep features independent of screens.
+- Run `npm.cmd run check:architecture` from `apps/desktop` for quick feedback
+  on imports. The [dependency checks](doc/engineering/architecture.md#automated-dependency-checks)
+  also run with the desktop tests and before the production build.
 - Keep renderer bridge types separate from UI components. Preserve the
   preload API, Electron caller checks and FastAPI storage responsibilities.
 - Keep chat sessions keyed by chat ID and Canvas panels keyed by project ID.
@@ -67,8 +70,9 @@ Use this file as the operating guide for coding sessions. Follow
 
 ## Desktop providers
 
-- [P1.1–P1.6](doc/plan.md#p1--chatgpt-connection) cover ChatGPT sign-in,
-  plan permission and encrypted local storage. P1.7 will add automatic refresh.
+- [P1.1–P1.7](doc/plan.md#p1--chatgpt-connection) are complete, including
+  ChatGPT sign-in, plan permission, encrypted local storage and automatic
+  session refresh. P1.8 must preserve saved chats and the OpenAI API key.
   Desktop chat still uses the OpenAI API key through FastAPI.
 - Keep ChatGPT tokens in Electron's main process and encrypted storage. Pass
   only display fields and status to React. Use synthetic credentials and
