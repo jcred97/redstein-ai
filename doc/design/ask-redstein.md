@@ -17,6 +17,8 @@ After verification, **Signed in** appears with your name and email when availabl
 
 Redstein restores your encrypted sign-in when you reopen the app. **AI providers** automatically tries to renew expired sessions. If you see a sign-in prompt, follow the [session recovery steps](../setup.md#sign-in-with-chatgpt).
 
+To switch accounts or remove your sign-in from this PC, [disconnect ChatGPT](../setup.md#disconnect-chatgpt). Your saved chats and projects remain available, and Ask Redstein keeps using your configured OpenAI API key.
+
 ## Step 8.1.1 · Shell and sidebar
 
 Use the navigation rail to open **Ask Redstein**. The sidebar highlights the selected chat in burgundy. You can collapse the sidebar and reopen it without losing your draft.

@@ -58,7 +58,13 @@ Redstein checks your session when you open **Settings → AI providers**. While 
 
 If you see an expiry prompt after a network interruption, reconnect and reopen **AI providers** to retry. If the prompt remains or Redstein cannot read the saved session, select **Continue with ChatGPT** and sign in with the same account. If Windows credential protection is unavailable, retry when it is available. Redstein never saves a plaintext fallback.
 
-Local ChatGPT disconnect is [next in P1.8](plan.md#p1--chatgpt-connection). The **Disconnect** button on the **OpenAI API** card only disconnects the API key.
+### Disconnect ChatGPT
+
+In **JR → Settings → AI providers**, select **Disconnect ChatGPT** on the **ChatGPT** card. You can also remove an expired or unreadable session. The card should show **Disconnected** and stay disconnected after you restart Redstein.
+
+This removes your saved ChatGPT sign-in on this PC. Your chats, projects and OpenAI API key stay in place. Redstein does not revoke access remotely. The separate **Disconnect** button on the **OpenAI API** card removes your saved API key.
+
+To switch accounts, select **Continue with ChatGPT** after disconnecting and choose the other account in your browser. If Redstein cannot confirm the disconnect, reopen **AI providers** to check the status before trying again.
 
 ### Configure OpenAI
 

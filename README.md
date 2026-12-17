@@ -9,7 +9,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Goal | Start | What to expect |
 |---|---|---|
 | Chat and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) currently uses the API key for all desktop chat requests. Projects, chats and saved Canvas documents stay in local SQLite. |
-| Check ChatGPT plan access | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) in **Settings → AI providers**. | Redstein shows your account and plan permission. It encrypts your credentials on this PC. [P2](doc/plan.md#p2--chatgpt-conversations) will add chat using your plan. |
+| Manage ChatGPT access | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI providers**. | Redstein shows your account and plan permission. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export is planned after ChatGPT and Codex chat](doc/plan.md#build-order).
@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-[Automatic ChatGPT session refresh](doc/setup.md#sign-in-with-chatgpt) is complete (P1.7). Next is [P1.8, local ChatGPT disconnect](doc/plan.md#p1--chatgpt-connection).
+The [ChatGPT connection milestone (P1)](doc/plan.md#p1--chatgpt-connection) is complete. Next is [P2.1, ChatGPT model discovery](doc/plan.md#p2--chatgpt-conversations). Desktop chat still requires an OpenAI API key.
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 

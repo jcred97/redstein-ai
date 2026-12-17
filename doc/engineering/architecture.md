@@ -28,16 +28,17 @@ flowchart LR
 
 [SettingsScreen](../../apps/desktop/src/screens/SettingsScreen.tsx) manages section navigation and heading focus. It mounts only the selected section. Leaving **AI providers** cancels a pending browser sign-in and clears unsaved key input. The [OpenAI API card](../../apps/desktop/src/settings/providers/OpenAIAPICard.tsx) manages key changes independently of ChatGPT sign-in.
 
-The [ChatGPT card](../../apps/desktop/src/settings/providers/ChatGPTConnectionCard.tsx) uses [`window.chatGPTSignIn`](../../apps/desktop/src/bridge/providers.ts) to start or cancel sign-in and read the saved account. Electron accepts these calls only from the main frame. React receives status, name, email and a plan permission flag. Tokens stay in Electron’s main process and encrypted local storage.
+The [ChatGPT card](../../apps/desktop/src/settings/providers/ChatGPTConnectionCard.tsx) uses [`window.chatGPTSignIn`](../../apps/desktop/src/bridge/providers.ts) to start or cancel sign-in, read the saved account and disconnect locally. Electron accepts these calls only from the main frame. React receives status, name, email and a plan permission flag. Tokens stay in Electron’s main process and encrypted local storage.
 
 1. The [sign-in handler](../../apps/desktop/electron/auth/chatgpt-sign-in.cjs) checks that protected storage is available, starts a [callback listener](../../apps/desktop/electron/auth/chatgpt-callback.cjs) on `127.0.0.1` and opens the system browser. Each attempt uses fresh OAuth state, a nonce and a PKCE verifier. Electron checks the returned state before exchanging the code.
 2. The [identity verifier](../../apps/desktop/electron/auth/chatgpt-identity.cjs) checks the ID token’s signature, issuer, audience, expiry and nonce. Settings shows **Granted** only when the [token response](https://developers.openai.com/siwc/token-sharing-open-source/sign-in) includes the exact scope `chatgpt.tokens.use.direct`. Without it, a verified account remains signed in with **Not granted**.
 3. The [storage module](../../apps/desktop/electron/auth/chatgpt-storage.cjs) encrypts the verified identity, client ID, tokens, scopes and expiry before atomically replacing `chatgpt-session.enc`. On startup, Electron checks the decrypted record against the installation ID in `chatgpt-host-id`.
 4. The ChatGPT card checks the account when it opens. While signed in, it repeats the check every minute and on window focus. If the session has expired, Electron shares one refresh request across concurrent checks and saves the replacement credentials before reporting success. A failed refresh or unreadable session prompts for sign-in. After a temporary network failure, reopening **AI providers** retries the check.
+5. **Disconnect ChatGPT** cancels a pending browser sign-in and waits for any refresh to finish before removing `chatgpt-session.enc`. Electron blocks new sign-ins during removal. On success it clears the in-memory session and client registration, keeping `chatgpt-host-id` for the next sign-in. If removal fails, it reports a storage error and allows a retry. Disconnect makes no remote revocation request and leaves FastAPI storage untouched.
 
 The [product name](../../apps/desktop/package.json) sets the Windows profile to `%APPDATA%\Redstein`. The rename from `redstein-desk` was a one-time local migration. Keep the whole profile together, including Electron’s `Local State`. On Windows, [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses DPAPI. Other apps running under the same Windows account may be able to decrypt the file.
 
-P1.7 completes automatic session refresh. The [desktop plan](../plan.md#p1--chatgpt-connection) covers local disconnect next (P1.8), followed by plan-powered conversations (P2).
+P1 is complete. The next step is [P2.1, ChatGPT model discovery](../plan.md#p2--chatgpt-conversations).
 
 ### ChatGPT session refresh verification
 
@@ -46,6 +47,12 @@ At [commit 903747a](https://github.com/jcred97/redstein-ai/commit/903747afb82955
 - An expired session refreshed once and Settings showed the updated plan permission.
 - After restart, Settings restored the account without another refresh or browser sign-in.
 - When the provider rejected a refresh, Settings displayed the sign-in prompt. The API key indicator stayed unchanged and the app made no backend writes.
+
+### Local disconnect verification
+
+At [commit d4d6883](https://github.com/jcred97/redstein-ai/commit/d4d68833369f8b7bb4fc3692ce7e81e272d386f6), all 377 desktop tests passed and the production build succeeded. Two Electron launches used the built Settings screen, native Windows credential protection and a temporary profile. Disconnect removed the encrypted session, preserved the installation ID and left the card **Disconnected** after restart.
+
+The checks used synthetic history and simulated backend responses. The history remained readable, the API key indicator stayed unchanged and the chat bridge returned a simulated reply. No live OpenAI request was made.
 
 ## How a message travels
 
