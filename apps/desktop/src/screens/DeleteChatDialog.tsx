@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef } from 'react'
-import './DeleteChatDialog.css'
+import { useRef } from 'react'
+import { Dialog } from '../shared/ui/Dialog'
 
 type DeleteChatDialogProps = {
   title: string
@@ -10,22 +10,11 @@ type DeleteChatDialogProps = {
 }
 
 export function DeleteChatDialog({ title, busy, error, onCancel, onConfirm }: DeleteChatDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const cancel = useRef<HTMLButtonElement>(null)
 
-  useLayoutEffect(() => {
-    const modal = dialog.current!
-    modal.showModal()
-    cancel.current?.focus()
-    return () => modal.close()
-  }, [])
-
   return (
-    <dialog ref={dialog} className="chat-dialog delete-chat-dialog" aria-labelledby="delete-heading"
-      aria-describedby="delete-description" onCancel={event => {
-        event.preventDefault()
-        if (!busy) onCancel()
-      }}>
+    <Dialog className="delete-dialog" aria-labelledby="delete-heading" aria-describedby="delete-description"
+      initialFocus={cancel} busy={busy} onCancel={onCancel}>
       <h2 id="delete-heading">Delete chat?</h2>
       <button className="dialog-close" type="button" aria-label="Close" disabled={busy} onClick={onCancel}>×</button>
       <p id="delete-description">This will permanently delete “{title}”. This can’t be undone.</p>
@@ -36,6 +25,6 @@ export function DeleteChatDialog({ title, busy, error, onCancel, onConfirm }: De
           {busy ? 'Deleting…' : 'Delete chat'}
         </button>
       </footer>
-    </dialog>
+    </Dialog>
   )
 }

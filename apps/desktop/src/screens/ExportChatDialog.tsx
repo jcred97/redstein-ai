@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
+import { Dialog } from '../shared/ui/Dialog'
 import { exportChat, type ExportFormat } from '../components/chat/exportChat'
-import './DeleteChatDialog.css'
 import './ExportChatDialog.css'
 
 export type ExportTarget = Parameters<typeof exportChat>[0]
@@ -12,15 +12,8 @@ const formats: { id: ExportFormat; label: string }[] = [
 ]
 
 export function ExportChatDialog({ target, onClose }: { target: ExportTarget; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-
-  useLayoutEffect(() => {
-    const modal = dialog.current!
-    modal.showModal()
-    return () => modal.close()
-  }, [])
 
   async function download(format: ExportFormat) {
     setBusy(true)
@@ -36,11 +29,8 @@ export function ExportChatDialog({ target, onClose }: { target: ExportTarget; on
   }
 
   return (
-    <dialog ref={dialog} className="chat-dialog export-chat-dialog" aria-labelledby="export-heading"
-      aria-describedby="export-summary" onCancel={event => {
-        event.preventDefault()
-        if (!busy) onClose()
-      }}>
+    <Dialog className="export-chat-dialog" aria-labelledby="export-heading"
+      aria-describedby="export-summary" busy={busy} onCancel={onClose}>
       <h2 id="export-heading">{'chat' in target ? 'Export chat' : 'Export reply'}</h2>
       <p id="export-summary">{'chat' in target
         ? `Save all messages from “${target.chat.title}” locally. Attachments are listed by name.`
@@ -57,6 +47,6 @@ export function ExportChatDialog({ target, onClose }: { target: ExportTarget; on
         {busy && <p role="status">Preparing file…</p>}
         <button type="button" disabled={busy} onClick={onClose}>Cancel</button>
       </footer>
-    </dialog>
+    </Dialog>
   )
 }

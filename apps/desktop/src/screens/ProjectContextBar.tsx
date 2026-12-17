@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Dialog } from '../shared/ui/Dialog'
 import type { Attachment } from '../bridge/attachments'
 import type { Project, ProjectContext } from '../bridge/projects'
 import { attachmentLimit, combineAttachments } from '../components/chat/attachmentFiles'
@@ -26,12 +27,6 @@ function ContextPicker({ project, context, attachments, onAdd, onClose }: Omit<B
   const files = context.files.filter(file => selected.includes(file.id))
   const limit = attachmentLimit([...attachments, ...files])
 
-  useLayoutEffect(() => {
-    const modal = dialog.current!
-    modal.showModal()
-    return () => modal.close()
-  }, [])
-
   async function add() {
     setBusy(true)
     setError('')
@@ -50,8 +45,7 @@ function ContextPicker({ project, context, attachments, onAdd, onClose }: Omit<B
   }
 
   return createPortal(
-    <dialog ref={dialog} className="chat-dialog context-picker" aria-labelledby="context-picker-title"
-      onCancel={event => { event.preventDefault(); onClose() }}>
+    <Dialog dialogRef={dialog} className="context-picker" aria-labelledby="context-picker-title" onCancel={onClose}>
       <h2 id="context-picker-title">Add project context</h2>
       <p>Choose what to copy from {project.name} into this draft. Sending shares your message and attachments with OpenAI.</p>
       <div className="context-choices">
@@ -80,7 +74,7 @@ function ContextPicker({ project, context, attachments, onAdd, onClose }: Omit<B
         <button type="button" disabled={busy || !!limit || (!instructions && !files.length)}
           onClick={() => void add()}>{busy ? 'Adding…' : 'Add to message'}</button>
       </footer>
-    </dialog>, document.body
+    </Dialog>, document.body
   )
 }
 

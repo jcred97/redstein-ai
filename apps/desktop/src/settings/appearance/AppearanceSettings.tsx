@@ -1,4 +1,4 @@
-import type { MotionPreference } from '../../hooks/useMotionPreference'
+import type { MotionPreference } from '../../shared/hooks/useMotionPreference'
 import { AnimationPreviews } from './AnimationPreviews'
 
 export type AppearanceSettingsProps = {

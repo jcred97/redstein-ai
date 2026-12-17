@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useState } from 'react'
 import type { ActivityEvent } from '../../bridge/chat'
-import { WorkingDots } from './WorkingDots'
+import { WorkingDots } from '../../shared/ui/WorkingDots'
 
 const labels = {
   started: 'Request started',

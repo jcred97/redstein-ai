@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -99,6 +99,26 @@ test('sent copies use normal chat storage and a fresh chat can reuse the library
   await waitFor(() => expect(requests).toHaveLength(2))
   expect(requests[1].question).toBe('Another question')
   expect(api.save.mock.calls[2][5]).toBeUndefined()
+})
+
+test('canceling while a project file loads keeps late results out of the draft', async () => {
+  const { api, user } = await setupContext()
+  let finish!: () => void
+  api.projectFile.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ ...file, data: btoa('Cebu') })
+  }))
+  await user.type(composer(), 'Keep this draft')
+  await user.click(button('Use project context'))
+  const dialog = screen.getByRole('dialog', { name: 'Add project context' })
+  await user.click(within(dialog).getByRole('checkbox', { name: 'Project instructions' }))
+  await user.click(within(dialog).getByRole('checkbox', { name: file.name }))
+  await user.click(button('Add to message'))
+  expect(api.projectFile).toHaveBeenCalledWith('trip', 'plan')
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(dialog).not.toBeInTheDocument()
+  await act(async () => finish())
+  expect(composer()).toHaveValue('Keep this draft')
+  expect(screen.queryByText(file.name)).toBeNull()
 })
 
 test('project files and ordinary attachments share the message file limit', async () => {

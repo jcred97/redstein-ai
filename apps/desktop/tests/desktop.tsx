@@ -1,7 +1,7 @@
 import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
-import { App } from '../src/App'
+import { App } from '../src/app/App'
 import type { ChatBridge, Exchange, ReplyStatus } from '../src/bridge/chat'
 
 type Turn = Exchange & { model: string }

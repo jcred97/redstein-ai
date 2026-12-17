@@ -72,7 +72,6 @@
   .project-row .project-name { padding-inline-end: 36px; }
 }
 
-#project-length { text-align: end; font-size: 12px; }
 .compact-projects { display: none; }
 
 @media (max-width: 720px) {

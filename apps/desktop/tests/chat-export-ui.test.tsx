@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { exportChat } from '../src/components/chat/exportChat'
 import { setupDesktop } from './desktop'
@@ -30,6 +30,11 @@ test('exporting from Recents keeps the draft and prevents duplicate downloads', 
   await user.click(button('Word .docx'))
   expect(exportChat).toHaveBeenCalledWith({ chat: expect.objectContaining(chat) }, 'docx')
   expect(button('PDF .pdf')).toBeDisabled()
+  const dialog = screen.getByRole('dialog', { name: 'Export chat' })
+  const cancel = new Event('cancel', { cancelable: true })
+  fireEvent(dialog, cancel)
+  expect(cancel.defaultPrevented).toBe(true)
+  expect(dialog).toBeVisible()
   await act(async () => finish())
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(draft).toHaveValue('Stay here')

@@ -1,4 +1,4 @@
-.chat-dialog {
+.app-dialog {
   box-sizing: border-box;
   width: min(420px, 100% - 32px);
   max-height: calc(100% - 32px);
@@ -12,30 +12,30 @@
   overflow-wrap: anywhere;
 }
 
-.chat-dialog::backdrop {
+.app-dialog::backdrop {
   background: rgb(0 0 0 / 42%);
 }
 
-.chat-dialog h2 {
+.app-dialog h2 {
   margin: 0 32px 6px 0;
   font-size: 18px;
   font-weight: 600;
   line-height: 24px;
 }
 
-.chat-dialog p {
+.app-dialog p {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
   line-height: 20px;
 }
 
-.chat-dialog [role="alert"] {
+.app-dialog [role="alert"] {
   margin-top: 12px;
   color: #ffaaaa;
 }
 
-.chat-dialog footer {
+.app-dialog footer {
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
@@ -43,7 +43,7 @@
   margin-top: 24px;
 }
 
-.chat-dialog button {
+.app-dialog button {
   border: 0;
   border-radius: 10px;
   padding: 7px 16px;
@@ -53,7 +53,7 @@
   cursor: pointer;
 }
 
-.chat-dialog .dialog-close {
+.app-dialog .dialog-close {
   position: absolute;
   top: 14px;
   right: 12px;
@@ -66,21 +66,21 @@
   font-weight: 400;
 }
 
-.chat-dialog button:enabled:hover {
+.app-dialog button:enabled:hover {
   background: var(--border);
 }
 
-.delete-chat-dialog .confirm-delete {
+.delete-dialog .confirm-delete {
   background: #502f36;
   color: #ff999e;
 }
 
-.delete-chat-dialog .confirm-delete:enabled:hover {
+.delete-dialog .confirm-delete:enabled:hover {
   background: var(--crimson);
   color: white;
 }
 
-.chat-dialog button:disabled {
+.app-dialog button:disabled {
   opacity: .6;
   cursor: default;
 }

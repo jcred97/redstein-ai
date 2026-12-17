@@ -1,9 +1,9 @@
 import { useState } from 'react'
-import { useMotionPreference } from './hooks/useMotionPreference'
-import { NavigationRail, type Screen } from './components/NavigationRail'
-import { ChatScreen } from './screens/ChatScreen'
-import { FinanceScreen } from './screens/FinanceScreen'
-import { SettingsScreen } from './screens/SettingsScreen'
+import { useMotionPreference } from '../shared/hooks/useMotionPreference'
+import { NavigationRail, type Screen } from './NavigationRail'
+import { ChatScreen } from '../screens/ChatScreen'
+import { FinanceScreen } from '../screens/FinanceScreen'
+import { SettingsScreen } from '../screens/SettingsScreen'
 import './App.css'
 
 export function App() {

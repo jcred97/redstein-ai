@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -27,6 +27,17 @@ async function setupChats() {
   return { ...desktop, choose }
 }
 
+test('delete focuses Cancel and dismisses without deleting the chat', async () => {
+  const { choose, bridge } = await setupChats()
+  await choose('Weekend budget', 'Delete chat')
+  const dialog = screen.getByRole('dialog', { name: 'Delete chat?' })
+  expect(within(dialog).getByRole('button', { name: 'Cancel' })).toHaveFocus()
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(dialog).not.toBeInTheDocument()
+  expect(bridge.desktopChats.delete).not.toHaveBeenCalled()
+  expect(chat('Weekend budget')).toBeVisible()
+})
+
 test('canceling a rename preserves the draft and saving a rename updates the active chat and Recents', async () => {
   const { user, choose, bridge, remount } = await setupChats()
   await user.click(chat('Cebu weekend plans')!)
@@ -35,6 +46,7 @@ test('canceling a rename preserves the draft and saving a rename updates the act
   const title = () => dialog().getByRole('textbox', { name: 'Chat title' })
   await choose('Cebu weekend plans', 'Rename')
   expect(title()).toHaveValue('Cebu weekend plans')
+  expect(title()).toHaveSelection('Cebu weekend plans')
   await user.clear(title())
   expect(dialog().getByRole('button', { name: 'Save' })).toBeDisabled()
   await user.click(dialog().getByRole('button', { name: 'Cancel' }))

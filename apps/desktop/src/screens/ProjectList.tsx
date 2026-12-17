@@ -1,9 +1,8 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Dialog } from '../shared/ui/Dialog'
 import type { Project } from '../bridge/projects'
 import './ChatActions.css'
-import './DeleteChatDialog.css'
-import './RenameChatDialog.css'
 import './ProjectList.css'
 
 export type ProjectListProps = {
@@ -23,7 +22,6 @@ export function ProjectDialog({ action, close, confirm }: {
   close: () => void
   confirm: (name: string) => Promise<void>
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(action.kind === 'create' ? '' : action.project.name)
   const [busy, setBusy] = useState(false)
@@ -33,13 +31,6 @@ export function ProjectDialog({ action, close, confirm }: {
   const label = deleting ? 'Delete project' : action.kind === 'create' ? 'Create project' : 'Save'
   const length = Array.from(value.trim()).length
   const valid = deleting || (length > 0 && length <= 80)
-
-  useLayoutEffect(() => {
-    const modal = dialog.current!
-    modal.showModal()
-    input.current?.select()
-    return () => modal.close()
-  }, [])
 
   async function submit() {
     if (busy || !valid) return
@@ -54,12 +45,9 @@ export function ProjectDialog({ action, close, confirm }: {
   }
 
   return createPortal(
-    <dialog ref={dialog} className={deleting ? 'chat-dialog delete-chat-dialog' : 'chat-dialog rename-chat-dialog'}
-      aria-labelledby="project-heading" aria-describedby={deleting ? 'project-description' : undefined}
-      onCancel={event => {
-        event.preventDefault()
-        if (!busy) close()
-      }}>
+    <Dialog className={deleting ? 'delete-dialog' : 'name-dialog'} aria-labelledby="project-heading"
+      aria-describedby={deleting ? 'project-description' : undefined}
+      initialFocus={input} busy={busy} onCancel={close}>
       <form onSubmit={event => { event.preventDefault(); void submit() }}>
         <h2 id="project-heading">{title}</h2>
         {deleting ? (
@@ -69,7 +57,7 @@ export function ProjectDialog({ action, close, confirm }: {
             <input ref={input} aria-label="Project name" placeholder="Project name" aria-describedby="project-length"
               value={value} readOnly={busy} aria-invalid={length > 80}
               onChange={event => { setValue(event.target.value); setError('') }} />
-            <p id="project-length">{length} / 80</p>
+            <p id="project-length" className="name-length">{length} / 80</p>
           </>
         )}
         {error && <p role="alert">{error}</p>}
@@ -80,7 +68,7 @@ export function ProjectDialog({ action, close, confirm }: {
           </button>
         </footer>
       </form>
-    </dialog>, document.body
+    </Dialog>, document.body
   )
 }
 

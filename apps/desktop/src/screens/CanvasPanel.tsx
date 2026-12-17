@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { Dialog } from '../shared/ui/Dialog'
 import { AssistantReply } from '../components/chat/AssistantReply'
 import type { CanvasDocument, DocumentSummary } from '../bridge/canvas'
 import type { Project } from '../bridge/projects'
 import type { CanvasSeed } from './canvasTypes'
-import './DeleteChatDialog.css'
 import './CanvasPanel.css'
 
 type CanvasProps = {
@@ -19,14 +19,8 @@ type CanvasProps = {
 type Confirmation = { label: string; message: string; accept: () => void }
 
 function ConfirmAction({ action, cancel }: { action: Confirmation; cancel: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const modal = dialog.current!
-    modal.showModal()
-    return () => modal.close()
-  }, [])
   return (
-    <dialog ref={dialog} className="chat-dialog delete-chat-dialog" aria-labelledby="canvas-confirm"
+    <Dialog className="delete-dialog" aria-labelledby="canvas-confirm"
       aria-describedby="canvas-warning" onCancel={cancel}>
       <h2 id="canvas-confirm">{action.label}?</h2>
       <p id="canvas-warning">{action.message}</p>
@@ -37,7 +31,7 @@ function ConfirmAction({ action, cancel }: { action: Confirmation; cancel: () =>
           action.accept()
         }}>{action.label}</button>
       </footer>
-    </dialog>
+    </Dialog>
   )
 }
 

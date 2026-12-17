@@ -19,7 +19,7 @@ flowchart LR
 
 | Layer | Responsibility |
 |---|---|
-| React renderer | [App](../../apps/desktop/src/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Finance and Settings mount only while selected. This lets [chat sessions](#how-a-message-travels) continue working in the background. |
+| React renderer | [App](../../apps/desktop/src/app/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Finance and Settings mount only while selected. This lets [chat sessions](#how-a-message-travels) continue working in the background. |
 | Electron | The [preload bridge](../../apps/desktop/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/main.cjs) registers [chat and project handlers](../../apps/desktop/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/ipc/api-client.cjs). The [local launcher](../../apps/desktop/local-api.cjs) manages FastAPI startup and shutdown. |
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
 | AI providers | Desktop chat still requires an OpenAI API key. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
@@ -89,6 +89,12 @@ In [P4](../plan.md#p4--local-repositories-and-coding-agents), `ChatScreen` will 
 - **Share the smallest useful piece.** The [receipt controls](../../apps/desktop/src/finance/ReceiptScannerControls.tsx) and [chat picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) use the same [model name formatter](../../apps/desktop/src/shared/modelName.ts). Each keeps its own model list and preferences. Give reused styles an explicit owner so a dialog can load without another dialog's stylesheet.
 - **Keep document tools independent.** Chat and Canvas can both import the Markdown renderer from `documents/`. For [exports](#projects-canvas-and-downloads), chat prepares the selected messages, speaker labels, times and attachment names. Writers accept that content without reading chat history or Canvas state. Load Word and PDF writers on demand.
 
+### Application shell and shared controls
+
+The [navigation rail](../../apps/desktop/src/app/NavigationRail.tsx) reports workspace changes to App. App owns the current screen, sidebar visibility and [motion preference](../../apps/desktop/src/shared/hooks/useMotionPreference.ts). Chat and the Appearance previews use the same [timing and transition helpers](../../apps/desktop/src/shared/motion.ts), [animation styles](../../apps/desktop/src/shared/motion.css) and [working indicator](../../apps/desktop/src/shared/ui/WorkingDots.tsx).
+
+The shared [Dialog](../../apps/desktop/src/shared/ui/Dialog.tsx) opens and closes a native modal, sets initial focus and handles Escape. Each feature supplies its labels, form, validation and actions. Pass `busy` to block dismissal during a save or export. The project context picker stays cancelable while files load and checks that its dialog is still open before inserting them.
+
 ### Electron and the renderer
 
 [useChatModel](../../apps/desktop/src/chat/models/useChatModel.ts) loads chat models through the preload bridge and stores the last sent model and reasoning preferences locally. [ModelBridge](../../apps/desktop/src/bridge/models.ts) defines the model list and change subscription methods exposed on [Window](../../apps/desktop/src/bridge/window.d.ts).
@@ -109,8 +115,8 @@ These steps reorganize the desktop while preserving its behavior. [P1.7](../plan
 | A2 · Complete | Group the picker, provider tabs, styles and `useChatModel` in `chat/models/`. Move `modelName` to `shared/` and model declarations to `bridge/`. | Check keyboard selection, provider previews, draft choices and receipt labels. Verify Finance no longer imports the chat picker. |
 | A3 · Complete | Separate Settings navigation, provider cards, [profile](../../apps/desktop/src/settings/profile/ProfileSettings.tsx) and [appearance](../../apps/desktop/src/settings/appearance/AppearanceSettings.tsx). | Cancel a sign-in, ignore a late result and verify API key controls and animation previews still work independently. |
 | A4 · Complete | Gather the remaining renderer bridge declarations by capability. | Type-check the renderer and test doubles. Verify the actual preload surface with the IPC tests. |
-| **A5 · Next** | Group the shell and navigation in `app/`. Extract shared dialog styles, controls and motion helpers separately. | Check workspace switching, animation preferences, dialog focus, Escape and layout at narrow widths. |
-| A6 | Group chat controls, history and attachments. Extract reusable Markdown rendering and writers into `documents/`. | Check attachment previews, citations, Canvas preview and the contents of chat and reply exports in all three formats. |
+| A5 · Complete | Group the shell and navigation in `app/`. Extract shared dialog styles, controls and motion helpers separately. | Check workspace switching, animation preferences, dialog focus, Escape and layout at narrow widths. |
+| **A6 · Next** | Group chat controls, history and attachments. Extract reusable Markdown rendering and writers into `documents/`. | Check attachment previews, citations, Canvas preview and the contents of chat and reply exports in all three formats. |
 | A7 | Group project controls and Canvas editing by feature. | Switch projects with unsaved edits. Verify context and draft isolation, save conflicts and insertion without sending. |
 | A8 | Extract `ChatSession` and simplify `ChatScreen`. | Finish a reply while viewing Finance or Settings. Return to the right chat, verify one saved reply and check other drafts, retries and cancellation. |
 | A9 | Organize Finance by workflow and isolate sample data. | Repeat the [Finance checks](finance-review.md#step-720-verification), including offline entry, receipt scanning and report totals. |

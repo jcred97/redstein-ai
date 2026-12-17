@@ -140,20 +140,6 @@
   white-space: nowrap;
 }
 
-.chat-spinner {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--muted);
-  border-left-color: transparent;
-  border-radius: 50%;
-  animation: chat-spin .85s linear infinite;
-}
-
-@keyframes chat-spin {
-  to { transform: rotate(1turn); }
-}
-
 .chat-history li .chat-spinner {
   pointer-events: none;
   position: absolute;

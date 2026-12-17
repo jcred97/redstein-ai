@@ -169,15 +169,6 @@
   font-size: 17px;
 }
 
-.model-loading {
-  animation: model-loading-delay 150ms step-end;
-}
-
-@keyframes model-loading-delay {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
 .model-menu p {
   margin: 0;
   padding: 5px 8px;

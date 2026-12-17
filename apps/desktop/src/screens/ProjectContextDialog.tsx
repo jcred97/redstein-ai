@@ -1,10 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { Dialog } from '../shared/ui/Dialog'
 import type { Attachment } from '../bridge/attachments'
 import type { Project, ProjectContext } from '../bridge/projects'
 import { acceptedFiles, addFiles } from '../components/chat/attachmentFiles'
 import { AttachmentPreview, FileLabel } from '../components/chat/Attachments'
-import './DeleteChatDialog.css'
 import './ProjectContextDialog.css'
 
 type ProjectContextDialogProps = {
@@ -15,7 +15,6 @@ type ProjectContextDialogProps = {
 }
 
 export function ProjectContextDialog({ project, context, onClose, onChange }: ProjectContextDialogProps) {
-  const dialog = useRef<HTMLDialogElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const [instructions, setInstructions] = useState(context.instructions)
   const [preview, setPreview] = useState<Attachment | null>(null)
@@ -25,12 +24,6 @@ export function ProjectContextDialog({ project, context, onClose, onChange }: Pr
   const length = Array.from(instructions.trim()).length
   const changed = instructions.trim() !== context.instructions
   const total = context.files.reduce((size, file) => size + file.size, 0)
-
-  useLayoutEffect(() => {
-    const modal = dialog.current!
-    modal.showModal()
-    return () => modal.close()
-  }, [])
 
   async function run(action: () => Promise<ProjectContext | Attachment | { error: string }>, saving = false) {
     if (busy) return
@@ -65,12 +58,9 @@ export function ProjectContextDialog({ project, context, onClose, onChange }: Pr
 
   return createPortal(
     <>
-      <dialog ref={dialog} className="chat-dialog project-context-dialog" aria-label="Project context"
-        aria-describedby="context-description" onCancel={event => {
-          event.preventDefault()
-          if (!busy) onClose()
-        }}>
-        <h2>Project context</h2>
+      <Dialog className="project-context-dialog" aria-labelledby="context-heading"
+        aria-describedby="context-description" busy={busy} onCancel={onClose}>
+        <h2 id="context-heading">Project context</h2>
         <p className="context-name">{project.name}</p>
         <p id="context-description">Files and instructions stay on this device and are available in every chat in this project. Choose what to share with each message.</p>
         <section>
@@ -119,7 +109,7 @@ export function ProjectContextDialog({ project, context, onClose, onChange }: Pr
             Save instructions
           </button>
         </footer>
-      </dialog>
+      </Dialog>
       {preview && <AttachmentPreview file={preview} close={() => setPreview(null)} />}
     </>, document.body
   )
