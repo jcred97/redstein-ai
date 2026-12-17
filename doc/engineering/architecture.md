@@ -84,10 +84,12 @@ In [P4](../plan.md#p4--local-repositories-and-coding-agents), `ChatScreen` will 
 
 - **Let screens connect workflows.** The app imports screens. Screens import features and pass data and callbacks between them. For example, `ChatScreen` can supply project controls to the composer and route a reply to Canvas. Canvas returns text through `onInsert`. The user still decides when to send it.
 - **Keep state close to its owner.** Use React state for local interactions, feature hooks for coordinated state and side effects, and pure functions for calculations and formatting. A Finance report belongs in Finance even when several tabs display it.
-- **Share the smallest useful piece.** Both [receipt controls](../../apps/desktop/src/finance/ReceiptScannerControls.tsx) and the [chat picker](../../apps/desktop/src/components/chat/ModelPicker.tsx) need `modelName`. Share the formatter while keeping their model lists and saved choices independent. Give reused styles an explicit owner so a dialog can load without another dialog's stylesheet.
+- **Share the smallest useful piece.** The [receipt controls](../../apps/desktop/src/finance/ReceiptScannerControls.tsx) and [chat picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) use the same [model name formatter](../../apps/desktop/src/shared/modelName.ts). Each keeps its own model list and preferences. Give reused styles an explicit owner so a dialog can load without another dialog's stylesheet.
 - **Keep document tools independent.** Chat and Canvas can both import the Markdown renderer from `documents/`. For [exports](#projects-canvas-and-downloads), chat prepares the selected messages, speaker labels, times and attachment names. Writers accept that content without reading chat history or Canvas state. Load Word and PDF writers on demand.
 
 ### Electron and the renderer
+
+[useChatModel](../../apps/desktop/src/chat/models/useChatModel.ts) loads chat models through the preload bridge and stores the last sent model and reasoning preferences locally. [ModelBridge](../../apps/desktop/src/bridge/models.ts) defines the model list and change subscription methods exposed on [Window](../../apps/desktop/src/bridge/window.d.ts).
 
 In the target layout, `src/bridge/window.d.ts` brings together the `Window` declarations for chat, models, projects, Canvas, providers and receipts. Use plain data types that can be checked without importing React components or sample records. Keep project and Canvas operations under `window.desktopChats`. Preserve method names, argument order, error results and subscription cleanup functions.
 
@@ -100,8 +102,8 @@ These steps reorganize the desktop while preserving its behavior. [P1.7](../plan
 | Step | Scope | Review check |
 |---|---|---|
 | **A1 · Documented** | Record feature ownership and [coding conventions](../../AGENTS.md#desktop-architecture). | Check the links and distinguish current files from target paths. |
-| **A2 · Next** | Group the picker, provider tabs, styles and `useChatModel` in `chat/models/`. Move `modelName` to `shared/` and model declarations to `bridge/`. | Check keyboard selection, provider previews, draft choices and receipt labels. Verify Finance no longer imports the chat picker. |
-| A3 | Separate Settings navigation, provider cards, profile and appearance. | Cancel a sign-in, ignore a late result and verify API key controls and animation previews still work independently. |
+| A2 · Complete | Group the picker, provider tabs, styles and `useChatModel` in `chat/models/`. Move `modelName` to `shared/` and model declarations to `bridge/`. | Check keyboard selection, provider previews, draft choices and receipt labels. Verify Finance no longer imports the chat picker. |
+| **A3 · Next** | Separate Settings navigation, provider cards, profile and appearance. | Cancel a sign-in, ignore a late result and verify API key controls and animation previews still work independently. |
 | A4 | Gather the remaining renderer bridge declarations by capability. | Type-check the renderer and test doubles. Verify the actual preload surface with the IPC tests. |
 | A5 | Group the shell and navigation in `app/`. Extract shared dialog styles, controls and motion helpers separately. | Check workspace switching, animation preferences, dialog focus, Escape and layout at narrow widths. |
 | A6 | Group chat controls, history and attachments. Extract reusable Markdown rendering and writers into `documents/`. | Check attachment previews, citations, Canvas preview and the contents of chat and reply exports in all three formats. |

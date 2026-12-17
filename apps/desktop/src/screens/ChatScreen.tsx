@@ -5,7 +5,7 @@ import { useProjectCanvas } from './useProjectCanvas'
 import type { Attachment, AttachmentInfo } from '../components/chat/Attachments'
 import { ChatComposer } from '../components/chat/ChatComposer'
 import { ChatTranscript } from '../components/chat/ChatTranscript'
-import { useChatModel } from '../components/chat/ModelPicker'
+import { useChatModel, type ChatModelSelection } from '../chat/models/useChatModel'
 import { useChatSession, type Exchange, type MessageTimes, type SavedTurn } from '../hooks/useChatSession'
 import { motionEnabled } from '../hooks/useMotionPreference'
 import { playComposerTransition } from '../chatMotion'
@@ -427,7 +427,7 @@ type ChatSessionProps = {
   keepDraftProject: boolean
   start?: BranchStart
   onBranch: (turnId: string, question: string, model: string, effort?: string, files?: Attachment[]) => Promise<void>
-  selection: ReturnType<typeof useChatModel>
+  selection: ChatModelSelection
   chatId: string
   active: boolean
   initialExchanges: Exchange[]

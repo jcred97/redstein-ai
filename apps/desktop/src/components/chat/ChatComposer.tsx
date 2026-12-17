@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type Ref } from 'react'
 import { acceptedFiles, addFiles } from './attachmentFiles'
 import { DraftFiles, type Attachment } from './Attachments'
-import { IntelligencePicker, ModelPicker, type useChatModel } from './ModelPicker'
+import { IntelligencePicker, ModelPicker } from '../../chat/models/ModelPicker'
+import type { ChatModelSelection } from '../../chat/models/useChatModel'
 import { ProjectContextBar } from '../../screens/ProjectContextBar'
 import { ComposerSelectors, type ComposerSelectorsProps } from '../../screens/ComposerSelectors'
 import type { Project } from '../../screens/ProjectList'
@@ -23,7 +24,7 @@ type ChatComposerProps = {
   canSkipAnimation: boolean
   historyBusy: boolean
   error: string
-  selection: ReturnType<typeof useChatModel>
+  selection: ChatModelSelection
   model: string
   effort: string | undefined
   onQuestionChange: (value: string) => void

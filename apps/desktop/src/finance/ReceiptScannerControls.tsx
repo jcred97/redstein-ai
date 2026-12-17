@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react'
-import { modelName } from '../components/chat/ModelPicker'
+import { modelName } from '../shared/modelName'
 import './ReceiptScannerControls.css'
 
 type Method = 'openai' | 'local'

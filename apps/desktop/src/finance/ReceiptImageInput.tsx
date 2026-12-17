@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { modelName } from '../components/chat/ModelPicker'
+import { modelName } from '../shared/modelName'
 import { amount, date, parseAmount } from './format'
 import { suggestReceiptFields, type ReceiptSuggestions } from './receiptFields'
 import { readReceiptText } from './receiptOcr'

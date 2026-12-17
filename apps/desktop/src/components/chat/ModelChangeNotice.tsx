@@ -1,5 +1,5 @@
 import { memo, useId, useRef } from 'react'
-import { modelName } from './ModelPicker'
+import { modelName } from '../../shared/modelName'
 
 export const ModelChangeNotice = memo(function ModelChangeNotice({ from, to }: { from: string; to: string }) {
   const id = useId()
