@@ -15,6 +15,7 @@ const signInMessages: Record<SignInFailure, string> = {
 export function ChatGPTConnectionCard() {
   const [saved, setSaved] = useState<SavedAccount>(null)
   const account = saved && 'planAccess' in saved ? saved : null
+  const signedIn = account !== null
   const issue = saved && 'status' in saved ? saved.status : null
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState<'start' | 'cancel' | null>(null)
@@ -22,20 +23,44 @@ export function ChatGPTConnectionCard() {
   const attempt = useRef<symbol | null>(null)
 
   useEffect(() => {
+    if (!loading && !signedIn) return
     let active = true
+    let checking = false
+    let timer: number | undefined
+
     async function loadAccount() {
+      if (!active || checking || attempt.current) return
+      checking = true
       try {
         const current = await window.chatGPTSignIn.account()
-        if (active) setSaved(current)
+        if (!active) return
+        setSaved(current)
+        setMessage('')
       } catch {
-        if (active) setMessage('Could not check your ChatGPT account. Reopen Settings to try again.')
+        if (active) setMessage(loading
+          ? 'Could not check your ChatGPT account. Reopen Settings to try again.'
+          : 'Could not check your ChatGPT account. Redstein will try again automatically.')
       } finally {
-        if (active) setLoading(false)
+        checking = false
+        if (active && loading) setLoading(false)
       }
     }
-    void loadAccount()
+
+    if (loading) {
+      void loadAccount()
+    } else {
+      timer = window.setInterval(loadAccount, 60_000)
+      window.addEventListener('focus', loadAccount)
+    }
     return () => {
       active = false
+      window.clearInterval(timer)
+      window.removeEventListener('focus', loadAccount)
+    }
+  }, [loading, signedIn])
+
+  useEffect(() => {
+    return () => {
       if (attempt.current) {
         attempt.current = null
         void window.chatGPTSignIn.cancel().catch(() => {})

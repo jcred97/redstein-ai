@@ -1,5 +1,6 @@
-import { act, screen, within } from '@testing-library/react'
-import { expect, test, vi } from 'vitest'
+import { act, render, screen, within } from '@testing-library/react'
+import { expect, onTestFinished, test, vi } from 'vitest'
+import { ChatGPTConnectionCard } from '../src/settings/providers/ChatGPTConnectionCard'
 import { setupDesktop } from './desktop'
 
 test('ChatGPT stays disconnected while the OpenAI API key is saved, replaced and disconnected', async () => {
@@ -114,6 +115,63 @@ test.each([
   expect(screen.queryByText(account.name)).not.toBeInTheDocument()
   expect(signIn.start).toHaveBeenCalledTimes(1)
   expect(signIn.cancel).not.toHaveBeenCalled()
+})
+
+const connected = { name: 'Alex', email: null, planAccess: true }
+
+async function renderConnectedCard() {
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  const account = vi.fn<Window['chatGPTSignIn']['account']>().mockResolvedValue(connected)
+  vi.stubGlobal('chatGPTSignIn', { account })
+  const { unmount } = render(<ChatGPTConnectionCard />)
+  await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+  expect(screen.getByText('Granted')).toBeVisible()
+  account.mockClear()
+  return { account, unmount }
+}
+
+test('open Settings updates plan access each minute and prompts on expiry when focused', async () => {
+  const { account } = await renderConnectedCard()
+  account.mockResolvedValueOnce({ ...connected, planAccess: false }).mockResolvedValueOnce({ status: 'expired' })
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(screen.getByText('Not granted')).toBeVisible()
+  expect(screen.getByRole('status')).toHaveTextContent('Signed in')
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  expect(screen.getByRole('button', { name: 'Continue with ChatGPT' })).toHaveAccessibleDescription(/session expired/)
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(60_000)
+  })
+  expect(account).toHaveBeenCalledTimes(2)
+})
+
+test('a failed bridge check keeps the last account until the next successful check', async () => {
+  const { account } = await renderConnectedCard()
+  account.mockRejectedValueOnce(new Error('private details'))
+  await act(async () => { window.dispatchEvent(new Event('focus')) })
+  expect(screen.getByText('Alex')).toBeVisible()
+  expect(screen.getByText(/will try again automatically/)).toBeVisible()
+  expect(screen.queryByText(/private details/)).not.toBeInTheDocument()
+  await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+  expect(screen.queryByText(/will try again automatically/)).not.toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('Signed in')
+})
+
+test('focus and timer checks do not overlap and stop when the card closes', async () => {
+  const { account, unmount } = await renderConnectedCard()
+  let finish!: () => void
+  account.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(connected) }))
+  await act(async () => {
+    window.dispatchEvent(new Event('focus'))
+    await vi.advanceTimersByTimeAsync(60_000)
+  })
+  expect(account).toHaveBeenCalledTimes(1)
+  await act(async () => finish())
+  unmount()
+  window.dispatchEvent(new Event('focus'))
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(account).toHaveBeenCalledTimes(1)
 })
 
 test.each([
