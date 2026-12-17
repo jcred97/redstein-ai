@@ -2,11 +2,11 @@ import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { expect, test, vi } from 'vitest'
-import { registerChatHandlers } from '../ipc/chat-handlers.cjs'
-import { registerProviderHandlers } from '../ipc/provider-handlers.cjs'
-import { createApiClient } from '../ipc/api-client.cjs'
+import { registerChatHandlers } from '../electron/ipc/chat-handlers.cjs'
+import { registerProviderHandlers } from '../electron/ipc/provider-handlers.cjs'
+import { createApiClient } from '../electron/ipc/api-client.cjs'
 
-const preload = readFileSync('preload.cjs', 'utf8')
+const preload = readFileSync('electron/preload.cjs', 'utf8')
 const chat = '00000000-0000-4000-8000-000000000001'
 const turn = '00000000-0000-4000-8000-000000000002'
 const projectId = '00000000-0000-4000-8000-000000000003'

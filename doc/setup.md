@@ -29,7 +29,7 @@ For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens **
 
 Electron checks `127.0.0.1:8000` and starts FastAPI from the root `.venv` if needed. To use backend auto-reload, start the [manual API command](#manual-api-startup) before opening Electron. On Windows, closing the desktop app stops this project's API, including a verified instance started manually. Restart the API if you are still using the browser app.
 
-Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing `main.cjs`, `preload.cjs`, `chatgpt-*.cjs` or modules under `ipc/`. Close the development window before testing the built preview.
+Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing [dev.mjs](../apps/desktop/dev.mjs) or any file in [electron/](../apps/desktop/electron/), including the IPC handlers and ChatGPT sign-in modules. Close the development window before testing the built preview.
 
 ```powershell
 Set-Location apps\desktop

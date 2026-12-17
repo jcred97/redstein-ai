@@ -4,7 +4,7 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 
 ## Request boundaries
 
-[FastAPI startup](../../services/api/app/main.py) registers the routes and initializes SQLite. The desktop connects through [Electron’s API client](../../apps/desktop/ipc/api-client.cjs) on the local machine. The browser app calls FastAPI directly.
+[FastAPI startup](../../services/api/app/main.py) registers the routes and initializes SQLite. The desktop connects through [Electron’s API client](../../apps/desktop/electron/ipc/api-client.cjs) on the local machine. The browser app calls FastAPI directly.
 
 | Route | Responsibility |
 |---|---|

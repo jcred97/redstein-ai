@@ -4,7 +4,7 @@ const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 const { promisify } = require('node:util')
 
-function createLocalApi({ root = path.resolve(__dirname, '../..'), port = 8000 } = {}) {
+function createLocalApi({ root = path.resolve(__dirname, '../../..'), port = 8000 } = {}) {
   const healthUrl = `http://127.0.0.1:${port}/api/health`
   let owned
   let starting

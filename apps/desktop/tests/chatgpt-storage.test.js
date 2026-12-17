@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { createChatGPTStorage } from '../chatgpt-storage.cjs'
+import { createChatGPTStorage } from '../electron/auth/chatgpt-storage.cjs'
 
 const record = { email: 'test@example.com', refreshToken: 'synthetic-token' }
 

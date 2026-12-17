@@ -4,7 +4,7 @@ import { get } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { createChatGPTSignIn } from '../chatgpt-sign-in.cjs'
+import { createChatGPTSignIn } from '../electron/auth/chatgpt-sign-in.cjs'
 
 const approval = { client_id: 'oaiapp_test123', code: 'synthetic-code' }
 const profile = { email: 'alex@example.com', name: 'Alex' }

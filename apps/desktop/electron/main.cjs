@@ -1,8 +1,8 @@
 const path = require('node:path')
 const { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } = require('electron')
 const { createLocalApi } = require('./local-api.cjs')
-const { createChatGPTSignIn } = require('./chatgpt-sign-in.cjs')
-const { createChatGPTStorage } = require('./chatgpt-storage.cjs')
+const { createChatGPTSignIn } = require('./auth/chatgpt-sign-in.cjs')
+const { createChatGPTStorage } = require('./auth/chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
@@ -62,7 +62,7 @@ function openDesktop() {
   if (!app.isPackaged && devPort) {
     window.loadURL(`http://127.0.0.1:${devPort.split('=')[1]}`)
   } else {
-    window.loadFile(path.join(__dirname, 'out', 'index.html'))
+    window.loadFile(path.join(__dirname, '..', 'out', 'index.html'))
   }
 }
 

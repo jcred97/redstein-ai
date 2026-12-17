@@ -28,7 +28,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Medium · The desktop treats unreadable HTTP 200 responses as successful requests.**
 
-**Reproduce** · Run the [chat handlers](../../apps/desktop/ipc/chat-handlers.cjs) with the [API client](../../apps/desktop/ipc/api-client.cjs) and a mocked `fetch`. For `desktop-chats-list`, return HTTP 200 with truncated JSON such as `{"chats":[`, then repeat with a body stream that fails during reading. Test `desktop-turn-save` with truncated JSON too.
+**Reproduce** · Run the [chat handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) with the [API client](../../apps/desktop/electron/ipc/api-client.cjs) and a mocked `fetch`. For `desktop-chats-list`, return HTTP 200 with truncated JSON such as `{"chats":[`, then repeat with a body stream that fails during reading. Test `desktop-turn-save` with truncated JSON too.
 
 **Observed** · All three calls returned `{}` as a success. Code review showed that missing fields could break chat history or [Canvas](../../apps/desktop/src/canvas/CanvasPanel.tsx) rendering, or clear the [unsaved reply warning](../../apps/desktop/src/chat/session/useChatSession.ts) without a valid acknowledgement. The probes confirmed the bridge behavior only. No UI crash or data loss was observed.
 
@@ -126,7 +126,7 @@ Repeating the test with an empty cache for each reply format produced two Sol su
 
 **Closing the desktop during a pending save lost the end of a completed reply.** Electron displayed `Part two` but closed without warning and left only `Part` in SQLite. This happened when we delayed either the partial save acknowledgement or the final request by four seconds.
 
-The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) now guards closing before it waits for the partial save. The [desktop warning](../../apps/desktop/main.cjs) defaults to **Stay in Redstein**. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover pending saves, failure and retry, and closing during animation after a successful save.
+The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) now guards closing before it waits for the partial save. The [desktop warning](../../apps/desktop/electron/main.cjs) defaults to **Stay in Redstein**. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover pending saves, failure and retry, and closing during animation after a successful save.
 
 We repeated both delays with disposable databases and automated dialog choices. **Stay in Redstein** kept the window open. Closing again after the save preserved `Part two` in both databases. Closing after a normal save showed no warning. **Discard and close** during the delayed final request left only `Part`, as expected.
 
@@ -136,7 +136,7 @@ We repeated both delays with disposable databases and automated dialog choices. 
 
 [Fix e4caf39](https://github.com/jcred97/redstein-ai/commit/e4caf3911d4609cafe53a9e5e799c66e76d842fd) makes the [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) warn on close whenever visible streaming text is unsaved. A partial save clears the warning only if it covers all visible text in the same active stream. [Regression tests](../../apps/desktop/tests/replies.test.tsx) cover the first partial save, delayed and failed saves, retry, reopening the chat and closing while Stop is pending.
 
-Verified on 2026-12-16 in the built Electron app with a simulated stream and in-memory saves. Closing with `Part two` visible and only `Part` saved triggered the [close warning](../../apps/desktop/main.cjs). Automatically choosing **Stay in Redstein** kept the window open. After the final save of `Part two`, the window closed without another warning.
+Verified on 2026-12-16 in the built Electron app with a simulated stream and in-memory saves. Closing with `Part two` visible and only `Part` saved triggered the [close warning](../../apps/desktop/electron/main.cjs). Automatically choosing **Stay in Redstein** kept the window open. After the final save of `Part two`, the window closed without another warning.
 
 ### BUG-007
 
