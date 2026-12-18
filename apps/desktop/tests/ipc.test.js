@@ -176,7 +176,7 @@ test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored
     provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey,
     exchanges: [
       { id: turn, question: 'Say hi', reply: 'Hi!', model: 'plan-only' },
-      { id: fileId, question: 'Say bye', reply: 'Bye!', model: 'plan-only' },
+      { id: fileId, question: 'Say bye', reply: 'Bye!', model: 'other-model' },
     ],
   } })
   fetchImpl.mockResolvedValueOnce(new Response(
@@ -188,6 +188,7 @@ test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored
   })).toEqual({ reply: 'Hi!' })
   expect(apiRequest.mock.calls[0][0]).toBe(`desktop/chats/${chat}`)
   expect(JSON.parse(fetchImpl.mock.calls[3][1].body)).toMatchObject({
+    model: 'plan-only',
     store: false,
     input: [
       { role: 'user', content: 'Say hi' }, { role: 'assistant', content: 'Hi!' },

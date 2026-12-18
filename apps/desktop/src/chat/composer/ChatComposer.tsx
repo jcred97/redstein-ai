@@ -53,7 +53,7 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
-  checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
+  checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -169,7 +169,8 @@ export function ChatComposer({
             </button>
           </div>
         )}
-        <ModelPicker selection={selection} model={model} disabled={pending || !!planTurn} onChoose={onModelChange}
+        <ModelPicker selection={selection} model={model} onChoose={onModelChange}
+          disabled={pending || (!!planTurn && (!onPlanModelChange || blocked))} linkedAccountKey={linkedAccountKey}
           planModel={planModel} planAccountKey={planAccountKey} planNotice={planNotice}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
         <span className="composer-connection" role="group" aria-label="Chat connection">

@@ -134,8 +134,17 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     return () => { cancelled = true }
   }, [active, choice, list, loadModels, isNew, lastSent, resetDefault])
 
+  const plan = choice.connection === 'chatgpt' ? choice : undefined
+  const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
+  const linkedAccountKey = !isNew && !plan?.unbound ? plan?.accountKey : undefined
+  const canSwitch = linkedAccountKey && !plan?.checking && (planModel || plan?.recovery)
+
   async function choosePlan(model: ChatGPTModel, accountKey: string, effort?: string) {
-    if (!isNew) return
+    if (!isNew) {
+      if (!canSwitch || accountKey !== linkedAccountKey) return
+      if (model.slug !== planModel?.slug) setChoice({ connection: 'chatgpt', accountKey, model, effort })
+      return
+    }
     const next: PlanChoice = { connection: 'chatgpt', accountKey, model, effort }
     setChoice(next)
     localStorage.setItem(connectionPreference, 'chatgpt')
@@ -145,9 +154,6 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
       ? { ...next, notice: 'Could not save your ChatGPT model. Select a model to try again.' }
       : current)
   }
-
-  const plan = choice.connection === 'chatgpt' ? choice : undefined
-  const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
 
   async function choosePlanEffort(value: string) {
     if (plan?.unbound || !plan?.accountKey || !planModel?.reasoningEfforts?.includes(value)) return
@@ -198,10 +204,11 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     effort: selectedEffort,
     planModel: isNew ? planModel : plan?.model,
     planAccountKey: planRequest?.accountKey,
+    linkedAccountKey,
     onBindAccount: plan?.consent && !plan.checking ? bindAccount : undefined,
     checkingConnection: !!plan?.automatic && !!plan.checking && !plan.accountKey,
     planNotice: plan?.checking ? 'Checking ChatGPT model…' : plan?.notice ?? plan?.consent ?? plan?.effortError,
-    onPlanModelChange: isNew ? choosePlan : undefined,
+    onPlanModelChange: isNew || canSwitch ? choosePlan : undefined,
     onPlanCatalogChange(updated?: ChatGPTModel, error?: string) {
       if (plan && planModel) setChoice(updated ? { ...plan, model: updated }
         : { ...plan, notice: error || unavailable, recovery: error ? 'Retry' : 'Refresh models' })

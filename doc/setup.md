@@ -110,7 +110,7 @@ Checking the selection sends no prompt. To verify a reply, send a short test mes
 
 With plan access, go to **Settings → AI connections → OpenAI → ChatGPT** and select **Manage usage**. This opens [ChatGPT usage settings](https://chatgpt.com/settings/usage) in your browser. Check that the browser is signed in to the intended account. A limit can apply to an individual app. Redstein does not estimate your remaining allowance or reset time.
 
-If ChatGPT reports a usage limit, **Manage usage** also appears below the message box. Temporary throttling or a failed usage check prompts you to try again later. If a model is unavailable, choose **Refresh models**. If the model list fails to load, choose **Retry**. A new chat can use another model. A saved chat keeps its model and account. Redstein restores your draft and waits for you to send it again.
+If ChatGPT reports a usage limit, **Manage usage** also appears below the message box. Temporary throttling or a failed usage check prompts you to try again later. If a model is unavailable, choose **Refresh models** or select another model from the linked account in the same chat. If the model list fails to load, choose **Retry**. Redstein restores your draft and waits for you to send it again.
 
 ### ChatGPT conversation limits
 
@@ -131,7 +131,7 @@ For a manual check, send a multiline question longer than 60 characters in a new
 This optional check sends three real prompts using ChatGPT plan allowance. Use a made-up test code and avoid personal details.
 
 1. Start a new **ChatGPT** chat. Choose a unique test code and send “Our test code is [your code]. Please acknowledge.” Wait for saving to finish.
-2. Restart Redstein, reopen the chat in **Recents** and ask “What is our test code? If I haven't given one, say unknown.” Verify the reply contains your code.
+2. Restart Redstein and reopen the chat in **Recents**. Type “What is our test code? If I haven't given one, say unknown.” If another ChatGPT model is available, select it and verify the draft stays in place. Send the question. Check that the reply contains your code and that a model switch adds a notice above your question.
 3. Choose **New chat** with the same ChatGPT model. Repeat the question from step 2 without including the code. Verify this chat cannot recall it. Reopen the first chat and check that both completed exchanges are still there.
 
 To check account protection with a second test account, reopen the first chat while signed in to that account. The transcript should remain readable and sending should be blocked. Switch back to the original account and reopen the chat to continue. If testing an older unlinked chat, verify that sending stays blocked until you confirm the account. Only link a chat whose history you intend to share on the next send.

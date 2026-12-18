@@ -3,7 +3,7 @@ import type { ChatGPTModel, ChatGPTModelPreference } from '../../bridge/models'
 
 const unavailable = 'Could not load ChatGPT models. Try again.'
 
-export function useChatGPTModels(active: boolean, selectable: boolean) {
+export function useChatGPTModels(active: boolean, selectable: boolean, linkedAccountKey?: string) {
   const [models, setModels] = useState<ChatGPTModel[] | null>(null)
   const [preference, setPreference] = useState<ChatGPTModelPreference>()
   const [error, setError] = useState('')
@@ -34,6 +34,9 @@ export function useChatGPTModels(active: boolean, selectable: boolean) {
         const saved = selectable && await window.chatGPTModelPreference.read()
         if (cancelled) return
         if (saved && 'error' in saved) return fail('Could not read your ChatGPT model preference. Try again.')
+        if (saved && linkedAccountKey && saved.accountKey !== linkedAccountKey) {
+          return fail('This chat uses another ChatGPT account. Sign back in to continue.')
+        }
         const catalog = await window.listChatGPTModels(refreshCount > 0)
         if (cancelled) return
         if ('error' in catalog) return fail(unavailable)
@@ -46,7 +49,7 @@ export function useChatGPTModels(active: boolean, selectable: boolean) {
 
     void load()
     return () => { cancelled = true }
-  }, [active, refreshCount, selectable])
+  }, [active, refreshCount, selectable, linkedAccountKey])
 
   return {
     models, error, preference,

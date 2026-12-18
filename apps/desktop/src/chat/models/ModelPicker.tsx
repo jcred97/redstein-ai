@@ -36,6 +36,7 @@ function navigateOptions(event: KeyboardEvent<HTMLDivElement>) {
 export type PlanPickerProps = {
   planModel?: ChatGPTModel
   planAccountKey?: string
+  linkedAccountKey?: string
   planNotice?: string
   onPlanModelChange?: (model: ChatGPTModel, accountKey: string, effort?: string) => void
   onPlanCatalogChange?: (model?: ChatGPTModel, error?: string) => void
@@ -49,7 +50,7 @@ type ModelPickerProps = PlanPickerProps & {
 }
 
 export function ModelPicker({ selection, model, onChoose, disabled, planModel, planNotice,
-  planAccountKey, onPlanModelChange, onPlanCatalogChange }: ModelPickerProps) {
+  planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -59,7 +60,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
   const [connection, setConnection] = useState<typeof connections[number]>()
   const preview = provider !== 'OpenAI'
   const browsingPlan = !preview && connection === 'ChatGPT'
-  const chatGPT = useChatGPTModels(browsingPlan, !!onPlanModelChange)
+  const chatGPT = useChatGPTModels(browsingPlan, !!onPlanModelChange, linkedAccountKey)
   const { error, loading } = browsingPlan ? chatGPT : selection
   const label = planModel?.displayName ?? (model ? modelName(model) : 'Select model')
   const selected = browsingPlan ? planModel?.slug : model
@@ -120,20 +121,20 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
           }
         }}>
         <div className="model-menu-header">
-          <strong>Select model</strong>
+          <strong>{linkedAccountKey ? 'Select ChatGPT model' : 'Select model'}</strong>
           {preview ? <small className="preview-label">Preview only</small> : (
             <button type="button" disabled={loading} onClick={refreshModels}>
               {loading ? 'Loading…' : error ? 'Retry' : 'Refresh'}
             </button>
           )}
         </div>
-        <ProviderStrip selected={provider} onSelect={next => {
+        {!linkedAccountKey && <ProviderStrip selected={provider} onSelect={next => {
           if (next === provider) return
           setProvider(next)
           setConnection(currentConnection)
           setQuery('')
-        }} />
-        {!preview && (
+        }} />}
+        {!linkedAccountKey && !preview && (
           <div className="model-connections" role="group" aria-label="OpenAI connection">
             {connections.map(name => (
               <button key={name} type="button" aria-pressed={connection === name}

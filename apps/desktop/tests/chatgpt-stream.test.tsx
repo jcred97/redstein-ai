@@ -63,7 +63,7 @@ test('ChatGPT saves the completed turn once with its model and effort, without c
   expect(await reply()).toHaveTextContent(/^First answer$/)
   expect(screen.queryByRole('button', { name: /Edit message|Regenerate reply/ })).toBeNull()
   expect(send()).toBeDisabled()
-  expect(await model()).toBeDisabled()
+  expect(await model()).toBeEnabled()
   expect(composer()).toHaveValue('')
   expect(screen.queryByText(/saved locally/i)).toBeNull()
   expect(bridge.desktopChats.save).toHaveBeenCalledWith(
@@ -214,7 +214,7 @@ test('a reopened chat uses its saved model, effort and previous turn even when p
   remount()
   await screen.findByRole('button', { name: /current model Other model/ })
   await user.click(await screen.findByRole('button', { name: 'Remember red' }))
-  expect(await model()).toBeDisabled()
+  expect(await model()).toBeEnabled()
   await user.type(composer(), 'Which color?{Enter}')
   expect(bridge.askChatGPT).toHaveBeenLastCalledWith(planRequests[1].id, {
     chatId: chat.id, accountKey: 'account-a', previousTurnId: planRequests[0].id,
@@ -244,6 +244,50 @@ async function reopenChat(accountKey: string | null) {
   return desktop
 }
 
+test('a linked ChatGPT chat switches models for the next turn and reopens with that model and effort', async () => {
+  const desktop = await reopenChat('account-a')
+  const { user, bridge, planRequests, remount, chats } = desktop
+  const save = vi.fn()
+  vi.stubGlobal('chatGPTModelPreference', {
+    read: async () => ({ accountKey: 'account-a', model: 'gpt-6.2-sol', efforts: { 'gpt-6.2-astra': 'low' } }),
+    save,
+  })
+  vi.stubGlobal('listChatGPTModels', async () => ({ models: [
+    { slug: 'gpt-6.2-sol', displayName: 'Plan model', reasoningEfforts: ['medium', 'high'] },
+    { slug: 'gpt-6.2-astra', displayName: 'Astra', reasoningEfforts: ['low', 'medium', 'high'] },
+  ] }))
+  await user.type(composer(), 'Continue')
+  await user.click(await model())
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(menu.queryByRole('group', { name: 'AI providers' })).toBeNull()
+  expect(menu.queryByRole('group', { name: 'OpenAI connection' })).toBeNull()
+  await user.click(await menu.findByRole('button', { name: 'Astra' }))
+  expect(composer()).toHaveValue('Continue')
+  expect(screen.queryByRole('note')).toBeNull()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Intelligence level, Low' }))
+  await user.click(screen.getByRole('button', { name: 'Medium' }))
+  expect(save).not.toHaveBeenCalled()
+  await user.click(send())
+  expect(bridge.askChatGPT).toHaveBeenCalledWith(planRequests[0].id, {
+    chatId: 'saved', previousTurnId: 'initial', accountKey: 'account-a',
+    prompt: 'Continue', model: 'gpt-6.2-astra', effort: 'medium',
+  })
+  const notice = 'Model changed from GPT-6.2 Sol to GPT-6.2 Astra.'
+  expect(screen.getByRole('note')).toHaveTextContent(notice)
+  expect(screen.getByRole('button', { name: /current model Astra/ })).toBeDisabled()
+  await act(async () => planRequests[0].resolve({ reply: 'Continued' }))
+  await idle()
+  expect(chats.get('saved')?.exchanges.map(turn => turn.model)).toEqual(['gpt-6.2-sol', 'gpt-6.2-astra'])
+  remount()
+  await model()
+  await user.click(await screen.findByRole('button', { name: 'Saved chat' }))
+  expect(await screen.findByRole('button', { name: /current model Astra/ })).toBeEnabled()
+  expect(screen.getByRole('button', { name: 'Intelligence level, Medium' })).toBeEnabled()
+  expect(screen.getByRole('note')).toHaveTextContent(notice)
+  expectIsolated(desktop, 1)
+})
+
 test('a missing saved model can be refreshed without switching model, account or resending', async () => {
   const desktop = await reopenChat('account-a')
   const { user, bridge, planRequests } = desktop
@@ -263,10 +307,28 @@ test('a missing saved model can be refreshed without switching model, account or
   expect(send()).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'Manage usage' })).toBeNull()
   await user.click(await screen.findByRole('button', { name: 'Refresh models' }))
-  expect(await model()).toBeDisabled()
+  expect(await model()).toBeEnabled()
   expect(discover).toHaveBeenLastCalledWith(true)
   expect(composer()).toHaveValue('Continue')
   expect(send()).toBeEnabled()
+  expect(bridge.askChatGPT).toHaveBeenCalledTimes(1)
+  expectIsolated(desktop)
+})
+
+test('an unavailable ChatGPT model can be replaced without resending the draft', async () => {
+  const desktop = await reopenChat('account-a')
+  const { user, planRequests, bridge } = desktop
+  vi.stubGlobal('listChatGPTModels', async () => ({ models: [{ slug: 'other', displayName: 'Other' }] }))
+  await user.type(composer(), 'Continue{Enter}')
+  const failure = { reason: 'model-unavailable', error: 'Model unavailable.' }
+  await act(async () => planRequests[0].resolve(failure))
+  expect(send()).toBeDisabled()
+  await user.click(await model())
+  await user.click(await screen.findByRole('button', { name: 'Other' }))
+  expect(composer()).toHaveValue('Continue')
+  expect(send()).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'Refresh models' })).toBeNull()
+  expect(screen.queryByRole('button', { name: /Intelligence level,/ })).toBeNull()
   expect(bridge.askChatGPT).toHaveBeenCalledTimes(1)
   expectIsolated(desktop)
 })
@@ -303,9 +365,29 @@ test('an exhausted allowance preserves a streamed draft and opens usage settings
   expectIsolated(desktop, 1)
 })
 
+test('opening a linked chat’s picker after an account switch blocks the new catalog and preserves the draft', async () => {
+  const desktop = await reopenChat('account-a')
+  const { user, bridge } = desktop
+  await user.type(composer(), 'Keep this draft')
+  expect(send()).toBeEnabled()
+  const discover = vi.fn().mockResolvedValue({ models: [{ slug: 'other', displayName: 'Other' }] })
+  vi.stubGlobal('listChatGPTModels', discover)
+  vi.stubGlobal('chatGPTModelPreference', { read: async () => ({ accountKey: 'account-b', model: 'other' }) })
+  await user.click(await model())
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(await menu.findByText(/This chat uses another ChatGPT account/)).toBeVisible()
+  expect(discover).not.toHaveBeenCalled()
+  expect(send()).toBeDisabled()
+  expect(composer()).toHaveValue('Keep this draft')
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.bindChatGPT).not.toHaveBeenCalled()
+  expectIsolated(desktop)
+})
+
 test('another account can read local replies but cannot rebind or send the conversation', async () => {
   const desktop = await reopenChat('account-b')
   expect(await screen.findByText(/This chat uses another ChatGPT account/)).toBeVisible()
+  expect(screen.getByRole('button', { name: /current model/ })).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'Continue with this account' })).toBeNull()
   await desktop.user.type(composer(), 'Continue{Enter}')
   expect(send()).toBeDisabled()
@@ -318,6 +400,7 @@ test('an older unbound chat requires confirmation before a follow-up and stays b
   const desktop = await reopenChat(null)
   const { user, bridge, remount } = desktop
   const confirm = await screen.findByRole('button', { name: 'Continue with this account' })
+  expect(await model()).toBeDisabled()
   expect(screen.getByText(/alex@example.com/)).toHaveTextContent(/share this chat’s history/)
   await user.type(composer(), 'Continue{Enter}')
   expect(send()).toBeDisabled()

@@ -109,7 +109,8 @@ class ChatGPTHistoryTests(unittest.TestCase):
 
     def test_follow_up_requires_matching_account_and_latest_turn(self):
         second = f"{self.chat}/turns/{uuid4()}/chatgpt"
-        follow_up = {**self.message, "question": "Continue", "previousTurnId": self.turn_id}
+        follow_up = {**self.message, "question": "Continue", "previousTurnId": self.turn_id,
+                     "model": "other-model", "effort": "high"}
         self.assertEqual(self.client.put(second, json=follow_up).status_code, 409)
         self.assertEqual(self.client.get(self.chat).status_code, 404)
         self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 200)
@@ -123,6 +124,10 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(self.client.put(third, json=follow_up).status_code, 409)
         turns = self.client.get(self.chat).json()["exchanges"]
         self.assertEqual([turn["question"] for turn in turns], ["Plan", "Continue"])
+        self.assertEqual(
+            [(turn["model"], turn["effort"]) for turn in turns],
+            [("gpt-6.2-sol", "medium"), ("other-model", "high")],
+        )
 
     def test_version_nine_chat_requires_explicit_one_time_binding(self):
         self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 200)

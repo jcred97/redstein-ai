@@ -34,6 +34,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.10 | [ChatGPT conversation limits](setup.md#chatgpt-conversation-limits) protect drafts and saved history when a request is too large. |
 | P2.11 | [ChatGPT availability and usage](setup.md#chatgpt-model-availability-and-usage) offers model refresh and **Manage usage** while preserving drafts. |
 | P2.12 | [New chats default to ChatGPT](setup.md#default-chatgpt-selection) with plan access and no previous connection choice or saved API model. |
+| P2.13 | [Switch ChatGPT models](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) within a linked conversation and keep its saved context. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 | A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. See the [migration verification results](engineering/architecture.md#migration-verification). |
 
@@ -96,6 +97,7 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 | P2.10 · Complete | Check the full ChatGPT history before sending. | Verify the local limit, provider errors and draft recovery without truncating history or using the API key. |
 | P2.11 · Complete | Handle unavailable models and exhausted allowances. | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
 | P2.12 · Complete | Default new chats to ChatGPT when authorized and no explicit preference exists. | Chat with the key disconnected. Preserve existing chats and explicit API choices. |
+| P2.13 · Complete | Allow model changes within a linked ChatGPT chat. | Send a follow-up with another model. Verify the saved history, model change notice and last model after reopening. |
 
 ### P3 · Codex chat
 
