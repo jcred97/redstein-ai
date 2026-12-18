@@ -1169,6 +1169,29 @@ test('a model request started before a settings change cannot refill the cache',
   expect(await bridge.listOpenAIModels()).toEqual({ error: 'Disconnected' })
 })
 
+test.each([
+  ['truncated', () => new Response('{"chats":[')],
+  ['interrupted', () => new Response(new ReadableStream({
+    start(controller) { controller.error(new Error('Connection closed')) },
+  }))],
+])('chat history reports an error when the HTTP 200 response is %s', async (_, response) => {
+  const { apiRequest } = createApiClient({ ensureReady: async () => {} })
+  const { bridge } = setupBridge(apiRequest)
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValueOnce(response()))
+  expect(await bridge.desktopChats.list()).toEqual({ error: expect.stringMatching(/\S/) })
+})
+
+test('a truncated HTTP 200 save acknowledgement fails and the same turn can be retried', async () => {
+  const { apiRequest } = createApiClient({ ensureReady: async () => {} })
+  const { bridge } = setupBridge(apiRequest)
+  vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(new Response('{"title":'))
+    .mockResolvedValueOnce(Response.json({ title: 'Hi' })))
+  const save = () => bridge.desktopChats.save(chat, turn, 'Hi', 'Hello', model)
+  expect(await save()).toEqual({ error: expect.stringMatching(/\S/) })
+  expect(await save()).toEqual({ title: 'Hi' })
+})
+
 test('the preload bridge forwards saved turns and streamed updates with the correct IDs', async () => {
   const { apiRequest } = createApiClient({ ensureReady: async () => {} })
   const { bridge } = setupBridge(apiRequest)

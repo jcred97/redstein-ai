@@ -48,12 +48,13 @@ function createApiClient(localApi) {
       if (response.ok && onUpdate && response.headers.get('content-type')?.includes('application/x-ndjson')) {
         return await readReplyStream(response, onUpdate)
       }
-      const data = await response.json().catch(() => ({}))
-      if (response.ok) return { data }
-      return { error: typeof data.detail === 'string' ? data.detail : 'The local API could not complete the request.' }
+      if (response.ok) return { data: await response.json() }
+      const data = await response.json().catch(() => null)
+      return { error: typeof data?.detail === 'string' ? data.detail : 'The local API could not complete the request.' }
     } catch (error) {
       if (options?.signal?.aborted) return { error: 'Reply stopped.' }
       if (error.name === 'TimeoutError') return { error: 'The request timed out. Try again.' }
+      if (error.name === 'SyntaxError') return { error: 'The local API returned an unreadable response. Try again.' }
       startup = undefined
       return { error: 'The connection to the local API was interrupted. Try again.' }
     }

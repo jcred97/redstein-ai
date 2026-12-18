@@ -24,16 +24,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Expected** · Both projects remain visible and the saved chat retains access to its project tools.
 
-### BUG-022
-
-**Medium · The desktop treats unreadable HTTP 200 responses as successful requests.**
-
-**Reproduce** · Run the [chat handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) with the [API client](../../apps/desktop/electron/ipc/api-client.cjs) and a mocked `fetch`. For `desktop-chats-list`, return HTTP 200 with truncated JSON such as `{"chats":[`, then repeat with a body stream that fails during reading. Test `desktop-turn-save` with truncated JSON too.
-
-**Observed** · All three calls returned `{}` as a success. Code review showed that missing fields could break chat history or [Canvas](../../apps/desktop/src/canvas/CanvasPanel.tsx) rendering, or clear the [unsaved reply warning](../../apps/desktop/src/chat/session/useChatSession.ts) without a valid acknowledgement. The probes confirmed the bridge behavior only. No UI crash or data loss was observed.
-
-**Expected** · An unreadable response returns a recoverable error. The app retains the current state and protects unsaved work.
-
 ### BUG-023
 
 **Medium · An unfinished code block can absorb later messages in a whole-chat Markdown export.**
@@ -249,6 +239,14 @@ Verified on 2026-12-17 with [regression tests](../../apps/desktop/tests/export-m
 [Fix c2c4988](https://github.com/jcred97/redstein-ai/commit/c2c498867ca82d157ee16672d937a1dbf895914c) makes the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) start each confirmed branch in its own chat session. Navigation determines whether the branch opens on screen. If the user has moved elsewhere, the reply runs in the background with the model and intelligence level chosen for that branch.
 
 Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/message-actions.test.tsx) in jsdom and a [simulated Electron bridge](../../apps/desktop/tests/desktop.tsx). Both actions sent one request and saved one answer whether the user stayed or moved to a new chat. The original exchange stayed intact, and the new draft kept its text, model and keyboard focus. Switching to **My desk** preserved the original chat on return. Reopening a running branch created by **Retry** sent no duplicate request, and a simulated failure appeared in that branch and could be retried there.
+
+### BUG-022
+
+**The desktop treated unreadable HTTP 200 responses as successful requests.** Truncated JSON or a failed body read returned `{}` through the Electron bridge. This could clear the unsaved reply warning without a readable acknowledgement. No data loss was observed.
+
+The [API client](../../apps/desktop/electron/ipc/api-client.cjs) now waits for JSON parsing to succeed before returning data. Malformed JSON and interrupted reads produce recoverable errors. A failed HTTP request still shows the server’s error detail when available.
+
+Three [IPC regression cases](../../apps/desktop/tests/ipc.test.js) failed before the fix and passed afterward with mocked HTTP 200 responses. Truncated and interrupted history reads returned errors. A truncated save acknowledgement also returned an error, and retrying the same turn with a readable acknowledgement succeeded.
 
 ## Maintaining this register
 
