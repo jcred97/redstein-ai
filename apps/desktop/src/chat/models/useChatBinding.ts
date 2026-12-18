@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
-import type { ChatMetadata, Exchange } from '../../bridge/chat'
+import type { ChatGPTFailureReason, ChatMetadata, Exchange } from '../../bridge/chat'
 import type { ChatGPTModel } from '../../bridge/models'
 import { modelName } from '../../shared/modelName'
 import { savedEffort, type ChatModelSelection } from './useChatModel'
 
 const connectionPreference = 'chat.connection'
-const unavailable = 'ChatGPT model unavailable. Check AI connections or choose another model.'
+const unavailable = 'This ChatGPT model is currently unavailable.'
 
 export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string }
 export type PlanRequest = { accountKey: string; model: string; effort?: string }
@@ -19,6 +19,7 @@ type PlanChoice = {
   consent?: string
   binding?: boolean
   checking?: boolean
+  recovery?: 'Retry' | 'Refresh models'
   notice?: string
 }
 
@@ -35,8 +36,10 @@ function apiChoice(model: string): ApiChoice {
 }
 
 async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoice> {
-  const notice = isNew ? unavailable : 'ChatGPT model unavailable. Check AI connections to continue this chat.'
-  const blocked = { ...choice, consent: undefined, checking: false, notice }
+  const blocked: PlanChoice = {
+    ...choice, consent: undefined, checking: false, recovery: undefined,
+    notice: 'Check your ChatGPT sign-in and plan access in AI connections.',
+  }
   try {
     const saved = await window.chatGPTModelPreference.read()
     if ('error' in saved) return blocked
@@ -46,13 +49,20 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
         : 'This chat uses another ChatGPT account. Sign back in to continue.' }
     }
     const slug = choice.model?.slug ?? saved.model
-    if (!isNew && !choice.model) return blocked
+    if (!isNew && !choice.model) return { ...blocked, notice: 'This chat has no saved model. Start a new chat.' }
     if (!slug) return { connection: 'chatgpt', notice: 'Select a ChatGPT model.' }
-    const catalog = await window.listChatGPTModels()
-    if ('error' in catalog) return blocked
+    const selected = {
+      ...blocked, accountKey: saved.accountKey,
+      model: choice.model ?? { slug, displayName: modelName(slug) },
+    }
+    const catalog = await window.listChatGPTModels(!!choice.recovery).catch(() => null)
+    if (!catalog || 'error' in catalog) return { ...selected, notice: 'Could not load ChatGPT models.', recovery: 'Retry' }
     const model = catalog.models.find(item => item.slug === slug)
     const effort = choice.effort ?? saved.efforts?.[slug]
-    if (!model) return blocked
+    if (!model) return {
+      ...selected, recovery: 'Refresh models',
+      notice: isNew ? unavailable + ' Choose another model or refresh the list.' : unavailable,
+    }
     const restored: PlanChoice = { connection: 'chatgpt', accountKey: saved.accountKey, model, effort }
     if (!choice.unbound) return restored
     const account = await window.chatGPTSignIn.account()
@@ -161,6 +171,15 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   return {
     request,
     planRequest,
+    onPlanFailure(reason: ChatGPTFailureReason, notice: string) {
+      setChoice(current => current.connection === 'chatgpt' && current.accountKey === plan?.accountKey
+        ? { ...current, notice, recovery: reason === 'catalog-unavailable' ? 'Retry' : 'Refresh models' }
+        : current)
+    },
+    planRecovery: plan?.recovery && !plan.checking ? {
+      label: plan.recovery,
+      refresh: () => setChoice({ ...plan, checking: true }),
+    } : undefined,
     planTurn: !!plan && !isNew,
     effort: selectedEffort,
     planModel: isNew ? planModel : plan?.model,
@@ -168,8 +187,9 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     onBindAccount: plan?.consent && !plan.checking ? bindAccount : undefined,
     planNotice: plan?.checking ? 'Checking ChatGPT model…' : plan?.notice ?? plan?.consent ?? plan?.effortError,
     onPlanModelChange: isNew ? choosePlan : undefined,
-    onPlanCatalogChange(updated?: ChatGPTModel) {
-      if (plan && planModel) setChoice(updated ? { ...plan, model: updated } : { ...plan, notice: unavailable })
+    onPlanCatalogChange(updated?: ChatGPTModel, error?: string) {
+      if (plan && planModel) setChoice(updated ? { ...plan, model: updated }
+        : { ...plan, notice: error || unavailable, recovery: error ? 'Retry' : 'Refresh models' })
     },
     onModelChange(value: string) {
       if (plan && !isNew) return

@@ -98,6 +98,12 @@ To check **ChatGPT** streaming, use an account with plan access. Each prompt con
 
 Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projects, Canvas and exports.
 
+### ChatGPT model availability and usage
+
+With plan access, go to **Settings → AI connections → OpenAI → ChatGPT** and select **Manage usage**. This opens [ChatGPT usage settings](https://chatgpt.com/settings/usage) in your browser. Check that the browser is signed in to the intended account. A limit can apply to an individual app. Redstein does not estimate your remaining allowance or reset time.
+
+If ChatGPT reports a usage limit, the composer also offers **Manage usage**. Temporary throttling or a failed usage check prompts you to try again later. If a model is unavailable, choose **Refresh models**. If the model list fails to load, choose **Retry**. A new chat can use another model. A saved chat keeps its model and account. Redstein restores your draft and waits for you to send it again.
+
 ### ChatGPT conversation limits
 
 Redstein allows 64,000 characters for the current message and all completed exchanges in the active ChatGPT chat. Each message uses 16 characters of that allowance in addition to its text. A first message can contain up to 63,984 characters. Redstein checks this locally before sending. The selected model can also reject a request that passes this check.

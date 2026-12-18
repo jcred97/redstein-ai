@@ -58,11 +58,11 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   const [branchError, setBranchError] = useState('')
 
   const {
-    question, changeQuestion, exchanges, pending, historyBusy, error,
+    question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
     send, sendPlan, stop, savedRetryForDraft, retrySave, canSkipAnimation,
   } = useChatSession({ chatId, initialExchanges, saveTurn })
   const isNewChat = exchanges.length === 0
-  const { request, planRequest, planTurn, ...binding } = useChatBinding(
+  const { request, planRequest, planTurn, onPlanFailure, ...binding } = useChatBinding(
     active, selection, exchanges, chatId, initialAccountKey, start?.request, initialConnection
   )
   const last = exchanges.at(-1)
@@ -116,7 +116,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   function submit(exchange?: Exchange) {
     if (planRequest && !exchange && !attachments.length) {
       followLatest.current = true
-      void sendPlan(planRequest)
+      void sendPlan(planRequest, onPlanFailure)
       return
     }
     if (!request) return
@@ -216,6 +216,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
         model={request?.model ?? ''}
         {...binding}
         planTurn={planTurn}
+        usageLimit={usageLimit && !!planRequest}
         planNotice={binding.planNotice ?? (planTurn && !pending && !error && !historyError
           ? stopped ? 'Stopped replies stay on this PC until exit and are excluded from follow-ups.'
             : historyBusy ? 'Saving…' : 'Saved locally'

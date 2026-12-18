@@ -75,7 +75,7 @@ function openDesktop() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
   registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
-  registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
+  registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
 
   window.once('ready-to-show', () => window.show())
   const devPort = process.argv.find(arg => /^--desktop-dev-port=\d+$/.test(arg))

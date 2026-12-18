@@ -173,6 +173,27 @@ test('refresh updates the selected ChatGPT model’s levels and hides intelligen
   expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT')
 })
 
+test('a rejected intelligence level can refresh through a catalog outage without losing the draft', async () => {
+  const { user, discover, bridge, planRequests } = await openPlanIntelligence()
+  await user.click(screen.getByRole('button', { name: 'Minimal' }))
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  const failure = { reason: 'effort-unavailable', error: 'This intelligence level is unavailable.' }
+  await act(async () => planRequests[0].resolve(failure))
+  expect(await screen.findByText(failure.error)).toBeVisible()
+  discover.mockResolvedValueOnce({ error: 'private' })
+    .mockResolvedValueOnce({ models: [{ ...sharedPlanModel, reasoningEfforts: ['medium', 'high'] }] })
+  await user.click(screen.getByRole('button', { name: 'Refresh models' }))
+  expect(await screen.findByText('Could not load ChatGPT models.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByRole('button', { name: 'Intelligence level, High' })).toBeVisible()
+  expect(discover).toHaveBeenLastCalledWith(true)
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep this draft')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
+  expect(bridge.askChatGPT).toHaveBeenCalledTimes(1)
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
 test('new chats restore only the current account’s ChatGPT preference after restart', async () => {
   const { switchAccount, save, discover } = setupChatGPT()
   const { user, bridge, menu, remount } = await openPicker()

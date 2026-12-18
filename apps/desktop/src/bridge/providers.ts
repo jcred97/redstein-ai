@@ -5,6 +5,7 @@ export type SignInFailure = 'cancelled' | 'invalid' | 'denied' | 'timeout' | 'er
 export type SignInResult = { status: 'signed-in'; account: ChatGPTAccount } | { status: SignInFailure }
 
 export interface ProviderBridge {
+  openChatGPTUsage(): Promise<boolean>
   chatGPTSignIn: {
     account(): Promise<SavedAccount>
     start(): Promise<SignInResult>

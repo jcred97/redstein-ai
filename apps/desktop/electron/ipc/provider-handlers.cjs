@@ -23,7 +23,7 @@ function validReceiptImage(image) {
     /^[A-Za-z0-9+/]+={0,2}$/.test(payload)
 }
 
-function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }) {
+function registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn }) {
   async function providerRequest(options) {
     const result = await apiRequest('providers/openai', options)
     return result.error ? result : { suffix: result.data.key_suffix }
@@ -49,6 +49,16 @@ function registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn }
   })
   window.webContents.on('render-process-gone', cancelWindowOperations)
   window.webContents.once('destroyed', cancelWindowOperations)
+
+  ipcMain.handle('open-chatgpt-usage', async event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return false
+    try {
+      await shell.openExternal('https://chatgpt.com/settings/usage')
+      return true
+    } catch {
+      return false
+    }
+  })
 
   ipcMain.handle('chatgpt-sign-in-account', async event => {
     if (event.senderFrame !== window.webContents.mainFrame) return null

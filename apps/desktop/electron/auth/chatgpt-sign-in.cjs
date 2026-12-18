@@ -97,6 +97,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       signal.throwIfAborted()
       if (catalog !== request || session.expiresAt <= Date.now()) throw new Error('Session changed')
       request.pending = false
+      request.models = models
       return { models }
     }).catch(() => {
       if (catalog === request) catalog = undefined
@@ -150,6 +151,8 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     if (typeof prompt !== 'string' || !prompt.trim() || typeof model !== 'string' || !model.trim() ||
         typeof accountKey !== 'string' || !accountKey) return { error: 'invalid-request' }
     try {
+      const current = await account()
+      if (!current?.planAccess) return { error: 'unauthorized' }
       const preference = await modelPreference()
       if (preference.accountKey !== accountKey) return { error: 'unauthorized' }
       const owner = session
@@ -158,17 +161,21 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       const signal = AbortSignal.any(signals)
       signal.throwIfAborted()
       const { models } = await listModels()
-      const selected = models?.find(item => item.slug === model)
-      if (!selected || (effort !== undefined && !selected.reasoningEfforts?.includes(effort))) {
-        return { error: 'unavailable' }
-      }
-      if (signal.aborted || pendingDisconnect || !owner || owner !== session || owner.expiresAt <= Date.now()) {
+      if (signal.aborted) return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
+      if (pendingDisconnect || !owner || owner !== session || owner.expiresAt <= Date.now()) {
         return { error: 'unauthorized' }
+      }
+      if (!models) return { error: 'catalog-unavailable' }
+      const selected = models.find(item => item.slug === model)
+      if (!selected) return { error: 'model-unavailable' }
+      if (effort !== undefined && !selected.reasoningEfforts?.includes(effort)) {
+        return { error: 'effort-unavailable' }
       }
       const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, prompt, history }, fetchImpl, signal, onDelta)
       if (owner !== session || pendingDisconnect || signal.aborted) {
         return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
       }
+      if (result.error === 'model-unavailable' && catalog?.models === models) catalog = undefined
       return result
     } catch {
       return { error: 'unavailable' }

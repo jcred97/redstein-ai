@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
-import type { ActivityEvent, ChatSaveOptions, Exchange, MessageTimes } from '../../bridge/chat'
+import type { ActivityEvent, ChatGPTFailureReason, ChatSaveOptions, Exchange, MessageTimes } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
@@ -25,6 +25,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
+  const [usageLimit, setUsageLimit] = useState(false)
   const lastSavedId = useRef(initialExchanges.at(-1)?.id)
   const [exchanges, setExchanges] = useState(initialExchanges)
   const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
@@ -144,6 +145,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       ? previous.map(item => item.id === requestId ? { ...exchange, questionAt: item.questionAt } : item)
       : [...previous, exchange])
     setError('')
+    setUsageLimit(false)
     return reply
   }
 
@@ -153,7 +155,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     updateActivity(reply.id, 'received')
   }
 
-  async function sendPlan(request: PlanRequest) {
+  async function sendPlan(request: PlanRequest, onFailure: (reason: ChatGPTFailureReason, notice: string) => void) {
     const prompt = question.trim()
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, true)
@@ -161,13 +163,18 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     setQuestion('')
     const previousTurnId = lastSavedId.current
     const result = await window.askChatGPT(reply.id, { ...request, prompt, chatId, previousTurnId })
-      .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
+      .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.', reason: undefined }))
     if (incoming.current !== reply) return
     if ('error' in result) {
       incoming.current = null
       setPending('')
       setExchanges(previous => previous.filter(item => item.id !== reply.id))
       setQuestion(question)
+      if (result.reason && result.reason !== 'usage-limit') {
+        onFailure(result.reason, result.error)
+        return
+      }
+      setUsageLimit(result.reason === 'usage-limit')
       setError(result.error)
       return
     }
@@ -274,6 +281,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   function changeQuestion(value: string) {
     setQuestion(value)
     setError('')
+    setUsageLimit(false)
   }
 
   function retrySave() {
@@ -283,7 +291,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   }
 
   return {
-    question, changeQuestion, exchanges, pending, historyBusy, error,
+    question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
     canSkipAnimation: !!pending && exchanges.at(-1)?.activity?.at(-1)?.stage === 'received',
     send, sendPlan, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
   }

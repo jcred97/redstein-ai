@@ -48,6 +48,7 @@ contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, mod
   ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model, reasoningEffort))
 contextBridge.exposeInMainWorld('stopRedstein', requestId => ipcRenderer.invoke('stop-redstein', requestId))
 contextBridge.exposeInMainWorld('openChatSource', href => ipcRenderer.invoke('open-chat-source', href))
+contextBridge.exposeInMainWorld('openChatGPTUsage', () => ipcRenderer.invoke('open-chatgpt-usage'))
 contextBridge.exposeInMainWorld('onRedsteinUpdate', callback => {
   const listener = (_event, requestId, update) => callback(requestId, update)
   ipcRenderer.on('redstein-update', listener)

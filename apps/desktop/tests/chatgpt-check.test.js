@@ -31,7 +31,25 @@ test('the check never guesses an account or model', async () => {
   expect(signIn.requestText).not.toHaveBeenCalled()
 })
 
-test.each([{ text: 'private' }, { error: 'usage-limit' }, { error: 'incomplete' }])(
+test.each([
+  ['model-unavailable', 'ChatGPT model'],
+  ['catalog-unavailable', 'load ChatGPT models'],
+  ['effort-unavailable', 'intelligence level'],
+  ['plan-ineligible', 'not eligible'],
+  ['usage-limit', 'usage limit'],
+  ['rate-limit', 'Too many'],
+  ['usage-unavailable', 'temporarily unavailable'],
+  ['service-unavailable', 'temporarily unavailable'],
+])('the check explains %s without retrying', async (error, reason) => {
+  const signIn = setup()
+  signIn.requestText.mockResolvedValue({ error })
+  const result = await checkChatGPT(signIn)
+  expect(result.ok).toBe(false)
+  expect(result.message).toContain(reason)
+  expect(signIn.requestText).toHaveBeenCalledTimes(1)
+})
+
+test.each([{ text: 'private' }, { error: 'incomplete' }])(
   'the check reports failure without printing or retrying %o', async response => {
     const signIn = setup()
     signIn.requestText.mockResolvedValue(response)

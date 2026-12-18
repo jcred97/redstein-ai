@@ -58,7 +58,11 @@ test.each([
   [event({ type: 'error', code: 'context_length_exceeded' }), 'context-limit'],
   [event({ type: 'error', error: { code: 'context_length_exceeded' } }), 'context-limit'],
   [event({ type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded' } } }), 'usage-limit'],
-  [event({ type: 'error', code: 'subscription_sharing_usage_unavailable' }), 'unavailable'],
+  [event({ type: 'error', code: 'subscription_sharing_usage_unavailable' }), 'usage-unavailable'],
+  [event({ type: 'response.failed', response: { error: { code: 'model_not_found' } } }), 'model-unavailable'],
+  [event({ type: 'error', code: 'subscription_sharing_user_not_eligible' }), 'plan-ineligible'],
+  [event({ type: 'error', code: 'rate_limit_exceeded' }), 'rate-limit'],
+  [event({ type: 'error', code: 'server_error' }), 'service-unavailable'],
   [event({ type: 'error', message: 'private failure' }) + completed, 'failed'],
 ])('discards partial text when the stream ends with %s', async (ending, error) => {
   const fetchImpl = vi.fn().mockResolvedValue(new Response(delta('partial') + ending))
@@ -69,10 +73,14 @@ test.each([
 test.each([
   [401, 'private', 'unauthorized'],
   [429, 'subscription_sharing_usage_limit_exceeded', 'usage-limit'],
-  [403, 'subscription_sharing_usage_unavailable', 'unavailable'],
+  [403, 'subscription_sharing_usage_unavailable', 'usage-unavailable'],
+  [403, 'subscription_sharing_user_not_eligible', 'plan-ineligible'],
+  [404, 'model_not_found', 'model-unavailable'],
+  [404, 'private', 'failed'],
+  [429, 'private', 'rate-limit'],
   [400, 'context_length_exceeded', 'context-limit'],
   [400, 'private', 'failed'],
-  [503, 'private', 'unavailable'],
+  [503, 'private', 'service-unavailable'],
 ])('sanitizes HTTP %i errors without retrying', async (status, code, error) => {
   const fetchImpl = vi.fn().mockResolvedValue(Response.json({ error: { code } }, { status }))
   expect(await fetchChatGPTResponse('synthetic', request, fetchImpl, signal)).toEqual({ error })

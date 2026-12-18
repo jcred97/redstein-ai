@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { Project } from '../../bridge/projects'
+import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
 import { IntelligencePicker, ModelPicker, planChatNotice, type PlanPickerProps } from '../models/ModelPicker'
@@ -10,6 +11,8 @@ import './ChatComposer.css'
 
 type ChatComposerProps = PlanPickerProps & {
   planTurn?: boolean
+  planRecovery?: { label: string; refresh: () => void }
+  usageLimit?: boolean
   onBindAccount?: () => void
   ProjectContextBar: ComponentType<{
     project: Project
@@ -49,7 +52,7 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
-  planTurn, onBindAccount, planModel, planAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
+  planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -152,14 +155,19 @@ export function ChatComposer({
       {fileError && <small role="alert">{fileError}</small>}
       {keepOriginalFiles && <small>Sending this edit shares the original files with OpenAI again.</small>}
       {error && <small role="alert">{error}</small>}
-      {plan ? (
+      {usageLimit ? <ManageChatGPTUsage className="composer-recovery" /> : plan ? (
         <small role="status">{planNotice || (attachments.length
           ? 'Remove attachments to send with ChatGPT.' : planChatNotice)}</small>
       ) : hasDraft && !model && !selection.loading && (
         <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
       )}
+      {planRecovery && (
+        <button type="button" className="composer-recovery" disabled={blocked} onClick={planRecovery.refresh}>
+          {planRecovery.label}
+        </button>
+      )}
       {onBindAccount && (
-        <button type="button" className="bind-account" onClick={onBindAccount}>Continue with this account</button>
+        <button type="button" className="composer-recovery" onClick={onBindAccount}>Continue with this account</button>
       )}
       {onRetrySave && (
         <button type="button" disabled={historyBusy} onClick={onRetrySave}>Retry saving reply</button>

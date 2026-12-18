@@ -46,6 +46,8 @@ type TurnSaveResult = MessageTimes & ChatMetadata & {
   updatedAt?: string
 }
 
+export type ChatGPTFailureReason = 'model-unavailable' | 'catalog-unavailable' | 'effort-unavailable' | 'usage-limit'
+
 export interface ChatBridge {
   askChatGPT(requestId: string, input: {
     chatId: string
@@ -54,7 +56,7 @@ export interface ChatBridge {
     model: string
     effort?: string
     prompt: string
-  }): Result<{ reply: string }>
+  }): Promise<{ reply: string } | { error: string; reason?: ChatGPTFailureReason }>
   askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Result<{ reply: string }>
   onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
   stopRedstein(requestId: string): Promise<void>

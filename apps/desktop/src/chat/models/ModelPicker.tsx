@@ -39,7 +39,7 @@ export type PlanPickerProps = {
   planAccountKey?: string
   planNotice?: string
   onPlanModelChange?: (model: ChatGPTModel, accountKey: string, effort?: string) => void
-  onPlanCatalogChange?: (model?: ChatGPTModel) => void
+  onPlanCatalogChange?: (model?: ChatGPTModel, error?: string) => void
 }
 
 type ModelPickerProps = PlanPickerProps & {
@@ -73,7 +73,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
 
   useEffect(() => {
     if (!browsingPlan || !planModel) return
-    if (chatGPT.error) return onPlanCatalogChange?.()
+    if (chatGPT.error) return onPlanCatalogChange?.(undefined, chatGPT.error)
     if (!chatGPT.preference || !chatGPT.models) return
     const updated = chatGPT.preference.accountKey === planAccountKey
       ? chatGPT.models.find(item => item.slug === planModel.slug) : undefined

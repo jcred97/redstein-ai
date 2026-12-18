@@ -117,15 +117,39 @@ test.each([undefined, 'synthetic-api-key'])('plan text uses only the refreshed a
 
 test('invalid text requests, lost plan access and disconnect never send a prompt', async () => {
   const { signIn, request, launch, storage, fetchImpl } = await setupTextRequest()
-  const failure = { error: expect.any(String) }
-  for (const change of [{ accountKey: 'other' }, { model: 'missing' }, { effort: 'high' }, { prompt: '  ' }, { prompt: [] }]) {
-    expect(await signIn.requestText({ ...request, ...change })).toStrictEqual(failure)
+  for (const [change, error] of [
+    [{ accountKey: 'other' }, 'unauthorized'],
+    [{ model: 'missing' }, 'model-unavailable'],
+    [{ effort: 'high' }, 'effort-unavailable'],
+    [{ prompt: '  ' }, 'invalid-request'],
+    [{ prompt: [] }, 'invalid-request'],
+  ]) {
+    expect(await signIn.requestText({ ...request, ...change })).toStrictEqual({ error })
   }
   await storage.save({ ...await storage.load(), scopes: ['openid'] })
-  expect(await launch().requestText(request)).toStrictEqual(failure)
+  expect(await launch().requestText(request)).toStrictEqual({ error: 'unauthorized' })
   await signIn.disconnect()
-  expect(await signIn.requestText(request)).toStrictEqual(failure)
+  expect(await signIn.requestText(request)).toStrictEqual({ error: 'unauthorized' })
   expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+test('a failed catalog load blocks inference without declaring a model missing', async () => {
+  const { launch, request, fetchImpl } = await setupTextRequest()
+  fetchImpl.mockResolvedValueOnce(new Response('private', { status: 503 }))
+  expect(await launch().requestText(request)).toStrictEqual({ error: 'catalog-unavailable' })
+  expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual(['https://api.openai.com/v1/models'])
+})
+
+test('a missing model clears its stale catalog without retrying or changing preferences', async () => {
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  fetchImpl.mockResolvedValueOnce(Response.json({ error: { code: 'model_not_found' } }, { status: 404 }))
+  expect(await signIn.requestText(request)).toStrictEqual({ error: 'model-unavailable' })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [planModels.models[1]] }))
+  expect(await signIn.listModels()).toEqual({ models: [{ slug: 'second', displayName: 'second' }] })
+  expect(await signIn.requestText(request)).toStrictEqual({ error: 'model-unavailable' })
+  expect(await signIn.modelPreference()).toMatchObject({ model: 'second' })
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
 })
 
 test('a rejected plan request never retries or falls back to a configured API key', async () => {

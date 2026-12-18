@@ -138,6 +138,27 @@ test.each([
 
 const connected = { name: 'Alex', email: null, planAccess: true }
 
+test('Manage usage opens ChatGPT settings only on request and allows retry after a browser failure', async () => {
+  const openUsage = vi.fn().mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('private details')).mockResolvedValueOnce(true)
+  vi.stubGlobal('openChatGPTUsage', openUsage)
+  const { user, signIn, chatGPT, button, discover, bridge } = await openSignIn()
+  expect(chatGPT.queryByRole('button', { name: 'Manage usage' })).toBeNull()
+  signIn.start.mockResolvedValueOnce({ status: 'signed-in', account: connected })
+  await user.click(button)
+  const manage = chatGPT.getByRole('button', { name: 'Manage usage' })
+  expect(openUsage).not.toHaveBeenCalled()
+  for (let i = 0; i < 2; i++) {
+    await user.click(manage)
+    expect(await chatGPT.findByRole('alert')).toHaveTextContent('Could not open ChatGPT usage settings. Try again.')
+  }
+  await user.click(manage)
+  expect(chatGPT.queryByRole('alert')).toBeNull()
+  expect(openUsage.mock.calls).toEqual([[], [], []])
+  expect(discover).toHaveBeenCalledTimes(1)
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
 test('model discovery ignores a previous account’s late response after reconnecting', async () => {
   const { user, signIn, chatGPT, button, discover, bridge } = await openSignIn()
   let finish!: () => void

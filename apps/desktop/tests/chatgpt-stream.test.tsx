@@ -235,6 +235,60 @@ async function reopenChat(accountKey: string | null) {
   return desktop
 }
 
+test('a missing saved model can be refreshed without switching model, account or resending', async () => {
+  const desktop = await reopenChat('account-a')
+  const { user, bridge, planRequests } = desktop
+  const discover = vi.fn<Window['listChatGPTModels']>()
+    .mockResolvedValueOnce({ models: [{ slug: 'other', displayName: 'Other' }] })
+    .mockResolvedValueOnce({ models: [{ slug: 'gpt-6.2-sol', displayName: 'Plan model' }] })
+  vi.stubGlobal('listChatGPTModels', discover)
+  const failure = { reason: 'model-unavailable', error: 'This ChatGPT model is currently unavailable.' }
+  await user.type(composer(), 'Continue{Enter}')
+  await act(async () => planRequests[0].resolve(failure))
+  expect(send()).toBeDisabled()
+  await user.click(await screen.findByRole('button', { name: 'Refresh models' }))
+  expect(await screen.findByText(failure.error)).toBeVisible()
+  expect(send()).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Manage usage' })).toBeNull()
+  await user.click(await screen.findByRole('button', { name: 'Refresh models' }))
+  expect(await model()).toBeDisabled()
+  expect(discover).toHaveBeenLastCalledWith(true)
+  expect(composer()).toHaveValue('Continue')
+  expect(send()).toBeEnabled()
+  expect(bridge.askChatGPT).toHaveBeenCalledTimes(1)
+  expectIsolated(desktop)
+})
+
+test('an exhausted allowance preserves a streamed draft and opens usage settings only on demand', async () => {
+  const desktop = await reopenChat('account-a')
+  const { user, bridge, emitPlan, planRequests } = desktop
+  const open = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+  vi.stubGlobal('openChatGPTUsage', open)
+  const failure = { reason: 'usage-limit', error: 'You’ve reached a ChatGPT usage limit. Try again later.' }
+  await user.type(composer(), 'Continue{Enter}')
+  act(() => emitPlan(0, 'Partial'))
+  expect(await screen.findByText('Partial')).toBeVisible()
+  await act(async () => planRequests[0].resolve(failure))
+  expect(await screen.findByRole('alert')).toHaveTextContent(failure.error)
+  expect(screen.queryByText('Partial')).toBeNull()
+  expect(await reply()).toHaveTextContent('Original')
+  expect(composer()).toHaveValue('Continue')
+  expect(open).not.toHaveBeenCalled()
+  const manage = screen.getByRole('button', { name: 'Manage usage' })
+  await user.click(manage)
+  expect(await screen.findByText(/Could not open ChatGPT usage settings/)).toBeVisible()
+  await user.click(manage)
+  expect(open).toHaveBeenCalledTimes(2)
+  expect(screen.queryByText(/Could not open ChatGPT usage settings/)).toBeNull()
+  expect(bridge.askChatGPT).toHaveBeenCalledTimes(1)
+  expectIsolated(desktop)
+  await user.click(send())
+  expect(screen.queryByRole('button', { name: 'Manage usage' })).toBeNull()
+  await act(async () => planRequests[1].resolve({ reply: 'Complete' }))
+  await idle()
+  expectIsolated(desktop, 1)
+})
+
 test('another account can read local replies but cannot rebind or send the conversation', async () => {
   const desktop = await reopenChat('account-b')
   expect(await screen.findByText(/This chat uses another ChatGPT account/)).toBeVisible()

@@ -29,7 +29,7 @@
   color: var(--muted);
 }
 
-.bind-account {
+.composer-recovery {
   justify-self: start;
   padding: 8px 12px;
   border: 1px solid var(--border);
@@ -39,7 +39,7 @@
   cursor: pointer;
 }
 
-.bind-account:hover { border-color: var(--focus); }
+.composer-recovery:hover { border-color: var(--focus); }
 
 .chat-composer:focus-within {
   border-color: #73747b;

@@ -33,7 +33,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   const window = { webContents, isDestroyed: () => false }
   const shell = { openExternal: vi.fn() }
   registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
-  registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
+  registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
 
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
@@ -42,6 +42,38 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
   return { bridge, event, webContents, apiRequest, shell, chatGPTSignIn }
 }
+
+test('Manage usage opens only the fixed ChatGPT usage page from the main frame', async () => {
+  const { bridge, event, shell, apiRequest, chatGPTSignIn } = setupBridge()
+  expect(await bridge.openChatGPTUsage('https://example.org')).toBe(true)
+  expect(shell.openExternal).toHaveBeenCalledWith('https://chatgpt.com/settings/usage')
+  shell.openExternal.mockRejectedValueOnce(new Error('private'))
+  expect(await bridge.openChatGPTUsage()).toBe(false)
+  event.senderFrame = {}
+  expect(await bridge.openChatGPTUsage()).toBe(false)
+  expect(shell.openExternal).toHaveBeenCalledTimes(2)
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['model-unavailable', 'model is currently unavailable', true],
+  ['catalog-unavailable', 'Could not load ChatGPT models', true],
+  ['effort-unavailable', 'intelligence level is unavailable', true],
+  ['usage-limit', 'reached a ChatGPT usage limit', true],
+  ['usage-unavailable', 'could not check your usage', false],
+  ['rate-limit', 'busy', false],
+  ['service-unavailable', 'temporarily unavailable', false],
+  ['plan-ineligible', 'account or workspace', false],
+  ['unauthorized', 'AI connections', false],
+])('ChatGPT reports %s without a retry or fallback', async (reason, message, actionable) => {
+  const { bridge, chatGPTSignIn, apiRequest } = setupBridge()
+  chatGPTSignIn.requestText.mockResolvedValueOnce({ error: reason, details: 'private' })
+  const result = await bridge.askChatGPT(turn, { chatId: chat, accountKey: projectId, model, prompt: 'Hi' })
+  expect(result).toEqual({ error: expect.stringContaining(message), ...(actionable && { reason }) })
+  expect(chatGPTSignIn.requestText).toHaveBeenCalledTimes(1)
+  expect(apiRequest).not.toHaveBeenCalled()
+})
 
 test('ChatGPT preferences expose only the opaque key, model and intelligence levels to the main frame', async () => {
   const { bridge, event, chatGPTSignIn, apiRequest } = setupBridge()

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { SavedAccount, SignInFailure } from '../../bridge/providers'
+import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { ChatGPTModelCount } from './ChatGPTModelCount'
 
 const signInMessages: Record<SignInFailure, string> = {
@@ -156,6 +157,9 @@ export function ChatGPTConnectionCard() {
           {!account.name && !account.email && <div><dt>Account</dt><dd>Verified by OpenAI</dd></div>}
           <div><dt>ChatGPT plan access</dt><dd>{account.planAccess ? 'Granted' : 'Not granted'}</dd></div>
           {account.planAccess && !disconnecting && <ChatGPTModelCount account={account} />}
+          {account.planAccess && !disconnecting && (
+            <div><dt>Plan usage</dt><dd><ManageChatGPTUsage className="provider-usage" /></dd></div>
+          )}
         </dl>
       )}
       {saved && <p id="chatgpt-disconnect-hint">Disconnecting removes only your ChatGPT sign-in on this PC.</p>}

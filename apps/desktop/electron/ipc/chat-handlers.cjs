@@ -26,6 +26,24 @@ function chatGPTContextError(prompt, history = []) {
   if (length > remaining) return 'This message and the conversation are too long. Shorten your message or start a new chat.'
 }
 
+function chatGPTFailure(reason) {
+  switch (reason) {
+    case 'model-unavailable': return { reason, error: 'This ChatGPT model is currently unavailable.' }
+    case 'catalog-unavailable': return { reason, error: 'Could not load ChatGPT models.' }
+    case 'effort-unavailable': return { reason, error: 'This intelligence level is unavailable. Refresh models to check the available levels.' }
+    case 'usage-limit': return { reason, error: 'You’ve reached a ChatGPT usage limit. Try again later.' }
+    case 'usage-unavailable': return { error: 'ChatGPT could not check your usage. Try again later.' }
+    case 'rate-limit': return { error: 'ChatGPT is busy. Try again shortly.' }
+    case 'service-unavailable': return { error: 'ChatGPT is temporarily unavailable. Try again later.' }
+    case 'plan-ineligible': return { error: 'ChatGPT plan usage is unavailable for this account or workspace.' }
+    case 'unauthorized': return { error: 'Check your ChatGPT sign-in and plan access in AI connections.' }
+    case 'timeout': return { error: 'ChatGPT timed out. Try again.' }
+    case 'unavailable': return { error: 'Check your ChatGPT connection and try again.' }
+    case 'context-limit': return { error: 'This model cannot fit the full conversation. Shorten your message or start a new chat.' }
+    default: return { error: 'ChatGPT did not finish the reply. Try again.' }
+  }
+}
+
 function attachmentPayload(files) {
   if (files === undefined) return undefined
   if (!Array.isArray(files) || files.length > 4) return null
@@ -322,7 +340,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     }
     activeAsks.set(requestId, { controller, chatId })
     const current = () => activeAsks.get(requestId)?.controller === controller
-    const interrupted = { error: 'ChatGPT did not finish the reply. Try again.' }
+    const interrupted = chatGPTFailure('interrupted')
     try {
       let history
       if (previousTurnId) {
@@ -342,14 +360,8 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         }
       })
       if (!current()) return interrupted
-      if (result.error === 'context-limit') {
-        return { error: 'This model cannot fit the full conversation. Shorten your message or start a new chat.' }
-      }
-      if (result.error === 'unauthorized') return { error: 'Check your ChatGPT sign-in and plan access.' }
-      if (result.error === 'usage-limit') return { error: 'ChatGPT usage limit reached.' }
-      if (result.error === 'timeout') return { error: 'ChatGPT timed out. Try again.' }
-      if (result.error === 'unavailable') return { error: 'Check your ChatGPT connection, model and intelligence level.' }
-      if (result.error || typeof result.text !== 'string' || !result.text.trim()) return interrupted
+      if (result.error) return chatGPTFailure(result.error)
+      if (typeof result.text !== 'string' || !result.text.trim()) return interrupted
       return { reply: result.text }
     } catch {
       return interrupted

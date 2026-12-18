@@ -1,6 +1,6 @@
 # Ask Redstein workspace
 
-For one saved text exchange per chat, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access. For multi-turn conversations, [connect an OpenAI API key](../setup.md#configure-openai). Sending a message shares its contents and any attached files with OpenAI.
+For conversations with follow-ups, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access or [connect an OpenAI API key](../setup.md#configure-openai). Sending a message shares its contents and any attached files with OpenAI.
 
 | I want to… | Go to |
 |---|---|
@@ -13,7 +13,7 @@ For one saved text exchange per chat, [sign in with ChatGPT](../setup.md#sign-in
 
 Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls access to OpenAI API models. Select **Sign in** in the **ChatGPT** row to open your browser. Anthropic and Google are previews.
 
-With plan access, **Available models** shows the number of ChatGPT models the account can choose from. Discovery uses the ChatGPT sign-in and sends no chat message. Disconnecting removes the count. Signing in with another account loads its own catalog.
+With plan access, **Available models** shows the number of ChatGPT models the account can choose from. Discovery uses the ChatGPT sign-in and sends no chat message. Use [Manage usage](../setup.md#chatgpt-model-availability-and-usage) to review plan or app limits in your browser. Disconnecting removes the count. Signing in with another account loads its own catalog.
 
 After verification, **Signed in** appears with your name and email when available. **ChatGPT plan access** shows **Granted** if you authorized plan use or **Not granted** if you signed in without that permission. Both states leave your API key unchanged.
 

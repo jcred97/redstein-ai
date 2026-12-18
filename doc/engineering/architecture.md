@@ -109,6 +109,8 @@ Keep personal details and saved memories out of the shared text. Each client add
 
 After validating the saved turns, Electron checks a [local conversation budget](../setup.md#chatgpt-conversation-limits) of 64,000 Unicode code points. It counts the trimmed prompt and each saved message, adding 16 per message. If the full input exceeds that budget, the handler returns an error before calling ChatGPT. HTTP and stream errors with `context_length_exceeded` use the same draft recovery path. This local check does not estimate the token limit of the model.
 
+Electron translates HTTP and stream failures into safe messages. Only an explicit usage-limit code triggers **Manage usage** in chat. A generic HTTP 429 prompts a later retry. The main frame can request that Electron open a fixed ChatGPT usage URL without passing a destination or credentials. Model refresh updates the catalog without resending a prompt.
+
 The session displays text updates for its own request ID. A failed stream restores the draft and removes only the provisional exchange. A stopped partial stays visible in memory and is excluded from subsequent requests. Only completed exchanges go to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.
 
 **Stop response** clears the active request in the renderer before calling `window.stopRedstein(requestId)`. Electron removes that request and aborts its stream. Late updates and completion are ignored. The session restores the draft if no text is visible, otherwise it keeps only the visible text marked **Stopped**. After completion, **Skip animation** reveals the full reply locally.

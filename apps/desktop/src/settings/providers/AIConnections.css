@@ -31,7 +31,8 @@
 .provider-row [role="alert"] { color: #ffaaaa; }
 .provider-row .provider-summary dt { flex: 0 0 144px; }
 
-.retry-models {
+.retry-models,
+.provider-usage {
   padding: 0;
   border: 0;
   background: transparent;
