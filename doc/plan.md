@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [L1.5, local chat](#build-order).** Stream and save Ollama replies before [P3.1, local Codex CLI detection](#p3--codex-chat).
+**Next up · [P3.1, local Codex CLI detection](#p3--codex-chat).** [Local Ollama chat](setup.md#installed-ollama-models) supports streaming and saved follow-ups.
 
 ## Development focus
 
@@ -16,11 +16,13 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | 8.1.10–8.1.12 | Projects, reusable instructions and files, and workspace and project selectors |
 | 8.1.13 | Editable Markdown documents in [project Canvas](design/ask-redstein.md#step-8113--project-canvas) |
 | 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
-| Provider selector | Animated OpenAI, Anthropic and Google tabs. Only OpenAI is connected to live models. Anthropic and Google show preview lists. |
+| Provider selector | OpenAI, Local and Uncensored offer live chat. Anthropic and Google show preview lists. |
 | L1.1 | The [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) adds **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
 | L1.2 | Benchmarked Qwen on the local PC. |
 | L1.3 | [Settings → AI connections → Local](setup.md#installed-ollama-models) lists installed Ollama models under **Standard** and **Uncensored**. |
 | L1.4 | The [chat picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) replaces local examples with read-only lists of installed Ollama models. Search full tags and refresh either tab. |
+| L1.5 | Select a local chat model, stream text replies and [continue saved conversations](setup.md#installed-ollama-models). |
+| L1.5.1 | Switch between cloud and standard Local in text chats. Sending with an Uncensored or Abliterated model permanently limits the conversation to local models. |
 | P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. |
 | P1.7 | Settings checks for expired sessions and automatically tries to renew them. See [refresh and restart verification](engineering/architecture.md#chatgpt-session-refresh-verification). |
 | P1.8 | [Disconnect ChatGPT on this PC](setup.md#disconnect-chatgpt) while keeping saved chats and the OpenAI API key. See [disconnect verification](engineering/architecture.md#local-disconnect-verification). |
@@ -51,8 +53,8 @@ Review each step before starting the next. P1–P4 identify provider work within
 |---|---|---|
 | [P1 · ChatGPT connection](#p1--chatgpt-connection) · Complete | Sign in, check plan permission, refresh expired sessions and disconnect locally. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · Complete | Chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
-| **L1.5 · Local chat** · Next | Stream Ollama replies and save completed exchanges locally. | Reopen a local chat and verify a follow-up uses its saved context. |
-| [P3 · Codex chat](#p3--codex-chat) | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
+| **L1.5.1 · Local chat switching** · Complete | Keep history across model changes and enforce the local-only restriction on send. | Stop an Uncensored reply, reopen the chat and check that only local models are available. |
+| [P3 · Codex chat](#p3--codex-chat) · Next | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
@@ -112,7 +114,7 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 
 | Step | Change | Review check |
 |---|---|---|
-| P3.1 | Detect the local Codex CLI and version. | Check installed and missing CLI states without starting a task. |
+| **P3.1 · Next** | Detect the local Codex CLI and version. | Check installed and missing CLI states without starting a task. |
 | P3.2 | Start the local app server and initialize communication. | Verify a successful handshake and a readable startup failure. |
 | P3.3 | Use the authorized ChatGPT session for Codex. | Verify a disconnected account blocks the request even if an API key exists. |
 | P3.4 | Load the Codex model catalog. | Handle an empty list. A listed model still needs a successful request to confirm access. |

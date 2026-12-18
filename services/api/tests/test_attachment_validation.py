@@ -68,6 +68,7 @@ class AttachmentRequestTests(unittest.TestCase):
         self.body = {"question": "Inspect", "chat_id": str(self.chat), "turn_id": str(self.turn)}
         self.enterContext(patch.object(ask, "read_openai_key", return_value="test"))
         self.history = self.enterContext(patch.object(ask.conversations, "active_history", return_value=[]))
+        self.enterContext(patch.object(ask.conversations, "chat_route", return_value={"localOnly": False, "exists": True}))
         self.files = self.enterContext(patch.object(ask.conversations, "turn_attachments"))
         self.provider = self.enterContext(patch.object(openai_client, "request_text", return_value="answer"))
 

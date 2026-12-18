@@ -11,6 +11,11 @@ from app.ai.chat_context import HistoryPlan, prepare_history, validate_summary
 from app.db import conversation_repository as conversations
 
 
+def check_cloud_access(chat_id):
+    if chat_id and conversations.chat_route(chat_id)["localOnly"]:
+        raise ValueError("This conversation is local only.")
+
+
 def chat_context_updates(chat_id, plan: HistoryPlan, client, key, *, model: str):
     def input_hash(payload):
         return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -19,6 +24,7 @@ def chat_context_updates(chat_id, plan: HistoryPlan, client, key, *, model: str)
         return conversations.get_summary(chat_id, input_hash(payload))
 
     async def summarize(payload):
+        check_cloud_access(chat_id)
         summary = validate_summary(await openai_client.request_text(client, key, payload), plan.summary_limit)
         conversations.save_summary(chat_id, input_hash(payload), summary)
         return summary
@@ -47,6 +53,7 @@ async def reply_events(
                     {"type": "input_text", "text": question},
                     *(attachment_input(file) for file in attachments),
                 ]
+            check_cloud_access(chat_id)
             if stream:
                 async with aclosing(openai_client.stream_reply(client, key, payload)) as events:
                     async for event in events:

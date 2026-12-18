@@ -1,3 +1,4 @@
+const { requestOllama, isOllamaConnection, validOllamaModel } = require('./ollama.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
@@ -260,7 +261,14 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     }
     return { error: 'Could not link this chat. Reopen it and try again.' }
   })
-  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model, files, projectId, options) => {
+  async function matchesAccount(accountKey) {
+    try {
+      return isChatId(accountKey) && (await chatGPTSignIn.modelPreference()).accountKey === accountKey
+    } catch {
+      return false
+    }
+  }
+  ipcMain.handle('desktop-turn-save', async (event, chatId, turnId, question, reply, model, files, projectId, options) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
         || (projectId !== undefined && !isChatId(projectId))
         || typeof question !== 'string' || typeof reply !== 'string'
@@ -272,6 +280,18 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     const body = { question, reply, model, attachments, projectId }
     if (options !== undefined) {
       const { connection, effort } = options ?? {}
+      if (isOllamaConnection(connection)) {
+        const { previousTurnId } = options
+        if (!validOllamaModel(model, connection) || !question.trim() || !reply.trim() || attachments?.length
+            || effort !== undefined || options.accountKey !== undefined
+            || (previousTurnId !== undefined && !isChatId(previousTurnId))) {
+          return { error: 'Only completed local text replies can be saved.' }
+        }
+        return historyRequest(`/${chatId}/turns/${turnId}/ollama`, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ question, reply, model, projectId, connection, previousTurnId })
+        })
+      }
       if (!['openai-api', 'chatgpt'].includes(connection) || (effort !== undefined && !isReasoningEffort(effort))) {
         return { error: 'Invalid chat settings.' }
       }
@@ -284,6 +304,11 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
           return { error: 'Only completed ChatGPT text replies can be saved.' }
         }
         Object.assign(body, { accountKey, previousTurnId })
+      } else {
+        const { accountKey, previousTurnId } = options
+        if (previousTurnId !== undefined && !isChatId(previousTurnId)) return { error: 'Invalid previous turn.' }
+        if (accountKey !== undefined && !await matchesAccount(accountKey)) return { error: 'Check your ChatGPT account.' }
+        Object.assign(body, { accountKey, previousTurnId })
       }
       Object.assign(body, { provider: 'openai', connection, mode: 'chat', effort })
     }
@@ -295,6 +320,29 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
   })
 
   const activeAsks = new Map()
+  const locking = new Set()
+  ipcMain.handle('desktop-chat-lock-local', async (event, chatId, previousTurnId, accountKey) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)
+        || (previousTurnId !== undefined && !isChatId(previousTurnId))
+        || (accountKey !== undefined && !isChatId(accountKey))) return { error: 'Invalid chat request.' }
+    if (locking.has(chatId) || [...activeAsks.values()].some(ask => ask.chatId === chatId)) {
+      return { error: 'Wait for the current request to finish.' }
+    }
+    locking.add(chatId)
+    try {
+      const result = await historyRequest(`/${chatId}/local-only`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ previousTurnId, accountKey })
+      })
+      if (result?.localOnly === true) return { localOnly: true }
+      if (result?.error) return { error: result.error }
+    } catch {
+      return { error: 'Could not mark this chat as local only. Reopen it and try again.' }
+    } finally {
+      locking.delete(chatId)
+    }
+    return { error: 'Could not mark this chat as local only. Reopen it and try again.' }
+  })
   function stopAllAsks() {
     for (const { controller } of activeAsks.values()) controller.abort()
     activeAsks.clear()
@@ -310,13 +358,22 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     activeAsks.delete(requestId)
     ask?.controller.abort()
   })
-  function chatGPTHistory(chat, accountKey, previousTurnId, requestId) {
-    if (chat?.provider !== 'openai' || chat.connection !== 'chatgpt' || chat.mode !== 'chat'
-        || chat.accountKey !== accountKey || !Array.isArray(chat.exchanges)
+  function textHistory(chat, connection, accountKey, previousTurnId, requestId) {
+    const local = isOllamaConnection(connection)
+    if (!chat || chat.mode !== 'chat' || !Array.isArray(chat.exchanges)
+        || chat.provider !== (isOllamaConnection(chat.connection) ? 'ollama' : 'openai')
+        || (!local && chat.connection !== 'chatgpt' && chat.connection !== 'ollama')
+        || (!local && chat.accountKey != null && chat.accountKey !== accountKey)
         || chat.exchanges.at(-1)?.id !== previousTurnId) return null
     const history = []
     const seen = new Set([requestId])
     for (const turn of chat.exchanges) {
+      const source = turn?.connection ?? chat.connection
+      if (isOllamaConnection(source)) {
+        if (!validOllamaModel(turn.model, source) || (!local && source === 'ollama-uncensored')) return null
+      } else if (source === 'chatgpt') {
+        if (!isChatId(chat.accountKey)) return null
+      } else if (source !== 'openai-api') return null
       if (!isChatId(turn?.id) || seen.has(turn.id) || turn.attachments?.length
           || typeof turn.question !== 'string' || !turn.question.trim()
           || typeof turn.reply !== 'string' || !turn.reply.trim()) return null
@@ -325,39 +382,61 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     }
     return history
   }
-  ipcMain.handle('ask-chatgpt', async (event, requestId, input) => {
+  ipcMain.handle('ask-chatgpt', (event, requestId, input) => askText(event, requestId, input, false))
+  ipcMain.handle('ask-ollama', (event, requestId, input) => askText(event, requestId, input, true))
+  async function askText(event, requestId, input, local) {
     const { accountKey, model, effort, prompt, chatId, previousTurnId } = input ?? {}
-    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !isChatId(accountKey)
+    const connection = local ? input?.connection : 'chatgpt'
+    const validSettings = local
+      ? isOllamaConnection(connection) && validOllamaModel(model, connection) && !accountKey && effort === undefined
+      : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
         || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
-        || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()
-        || (effort !== undefined && !isReasoningEffort(effort))) {
-      return { error: 'Invalid ChatGPT request.' }
+        || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()) {
+      return { error: local ? 'Invalid local model request.' : 'Invalid ChatGPT request.' }
     }
-    if (activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
+    if (locking.has(chatId) || activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
     const controller = new AbortController()
     for (const ask of activeAsks.values()) {
       if (ask.chatId === chatId) return { error: 'A reply is already in progress in this chat.' }
     }
     activeAsks.set(requestId, { controller, chatId })
     const current = () => activeAsks.get(requestId)?.controller === controller
-    const interrupted = chatGPTFailure('interrupted')
+    const interrupted = local ? { error: 'Ollama did not finish the reply. Try again.' } : chatGPTFailure('interrupted')
     try {
       let history
+      const route = await historyRequest(previousTurnId ? `/${chatId}` : `/${chatId}/route`, { signal: controller.signal })
+      if (!current()) return interrupted
+      if (!route || route.error || typeof route.localOnly !== 'boolean' || (!previousTurnId && route.exists !== false)) {
+        return { error: 'Could not verify the conversation. Reopen it and try again.' }
+      }
+      if (!local && (route.localOnly || route.connection === 'ollama-uncensored')) {
+        return { error: 'This conversation is local only. Start a new chat to use OpenAI.' }
+      }
+      if (connection === 'ollama-uncensored' && route.localOnly !== true) {
+        return { error: 'Mark this chat as local only before using an Uncensored model.' }
+      }
       if (previousTurnId) {
-        const chat = await historyRequest(`/${chatId}`, { signal: controller.signal })
-        if (!current()) return interrupted
-        history = chatGPTHistory(chat, accountKey, previousTurnId, requestId)
+        history = textHistory(route, connection, accountKey, previousTurnId, requestId)
+        if (!history && route.exchanges?.some(turn => turn?.attachments?.length)) {
+          return { error: 'This chat contains attachments. Continue with the OpenAI API or start a new chat.' }
+        }
+        if (local && !history) return { error: 'Could not verify the local conversation. Reopen it and try again.' }
         if (!history) return { error: 'Could not verify the conversation for this account. Reopen the chat and try again.' }
       }
       const message = prompt.trim()
       const contextError = chatGPTContextError(message, history)
       if (contextError) return { error: contextError }
+      const signal = controller.signal
+      function onDelta(delta) {
+        if (current() && typeof delta === 'string') window.webContents.send('redstein-update', requestId, { delta })
+      }
+      if (local) {
+        const reply = await requestOllama({ connection, model, prompt: message, history: history ?? [], signal, onDelta })
+        return current() ? reply : interrupted
+      }
       const result = await chatGPTSignIn.requestText({ accountKey, model, effort, prompt: message }, {
-        history,
-        signal: controller.signal,
-        onDelta(delta) {
-          if (current() && typeof delta === 'string') window.webContents.send('redstein-update', requestId, { delta })
-        }
+        history, signal, onDelta,
       })
       if (!current()) return interrupted
       if (result.error) return chatGPTFailure(result.error)
@@ -368,8 +447,8 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     } finally {
       if (current()) activeAsks.delete(requestId)
     }
-  })
-  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort) => {
+  }
+  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort, accountKey) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
         || !isChatId(chatId) || !isChatId(requestId)) {
       return { error: 'Enter a question to send.' }
@@ -380,7 +459,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     if (reasoningEffort !== undefined && typeof reasoningEffort !== 'string') {
       return { error: 'Select a valid intelligence level.' }
     }
-    if (activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
+    if (locking.has(chatId) || activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
     for (const ask of activeAsks.values()) {
       if (ask.chatId === chatId) return { error: 'A reply is already in progress in this chat.' }
     }
@@ -388,10 +467,12 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     activeAsks.set(requestId, { chatId, controller })
     let result
     try {
+      if (accountKey !== undefined && !await matchesAccount(accountKey)) return { error: 'Check your ChatGPT account.' }
       result = await apiRequest('ask', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
         body: JSON.stringify({
-          question: question.trim(), chat_id: chatId, turn_id: requestId, model, reasoning_effort: reasoningEffort
+          question: question.trim(), chat_id: chatId, turn_id: requestId, model, reasoning_effort: reasoningEffort,
+          account_key: accountKey
         }),
         signal: controller.signal
       }, 300000, update => {

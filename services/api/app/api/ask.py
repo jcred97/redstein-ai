@@ -24,6 +24,7 @@ class AskRequest(BaseModel):
     reasoning_effort: str | None = None
     chat_id: UUID | None = None
     turn_id: UUID | None = None
+    account_key: UUID | None = None
 
 
 def active_history(body: AskRequest, question: str) -> list[dict[str, str]]:
@@ -33,7 +34,7 @@ def active_history(body: AskRequest, question: str) -> list[dict[str, str]]:
         raise HTTPException(400, "Send both the chat ID and the turn ID.")
 
     try:
-        return conversations.active_history(body.chat_id, body.turn_id, question, body.model)
+        return conversations.active_history(body.chat_id, body.turn_id, question, body.model, body.account_key)
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
     except conversations.TurnConflict as error:

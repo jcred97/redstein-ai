@@ -53,7 +53,16 @@ With Ollama running on this PC, open **JR → Settings → AI connections → Lo
 
 Redstein groups models by name. Names containing hints such as `uncensored` or `abliterated` appear under **Uncensored**. Other models appear under **Standard**. These labels do not verify model behavior.
 
-In Ask Redstein, open **Select model**. Compare **Local** with the **Standard** group in Settings and **Uncensored** with its namesake. Search for a full tag from `ollama list` and choose **Refresh**. The inventory includes embedding models. You can browse the lists, but you cannot select a local model or send it a prompt yet.
+In Ask Redstein, open **New chat → Select model**. Choose **Local** for standard models or **Uncensored** for modified variants. Search for a full tag from `ollama list` and choose **Refresh** after installing or removing models. Embedding models cannot be used for chat.
+
+1. Select an installed chat model. Send “Remember the code TULIP-572 and reply OK.” The first reply may take longer while Ollama loads the model.
+2. After saving finishes, restart Redstein. Reopen the chat in **Recents** and ask “Which code did I give you?” Verify the model, response and previous exchange.
+3. In a standard Local text chat, select an Uncensored or Abliterated model and read the warning. Before sending, switch back to Local or a cloud model. Sending to a cloud model shares the saved text context with that provider.
+4. Send a message with an Uncensored or Abliterated model. Even if you stop the reply or inference fails, the chat stays local only. Reopen it, switch to standard Local and verify that **OpenAI** still explains the restriction. Choose **New chat** to use a cloud model again.
+
+**Stop response** keeps visible partial text in memory. Only completed exchanges are saved. If Ollama is unavailable, start it and resend your draft. If saving fails, **Retry saving reply** retries the local write without generating another reply.
+
+The [Ollama client](../apps/desktop/electron/ipc/ollama.cjs) uses 12 GPU layers, a batch size of 128, a 4,096-token context and thinking disabled for the benchmarked HauhauCS Qwen3.6 35B A3B Uncensored Aggressive Q4_K_M tag. This model can use most of the memory on a 32 GB PC. Other tags use Ollama’s model defaults.
 
 ### Sign in with ChatGPT
 

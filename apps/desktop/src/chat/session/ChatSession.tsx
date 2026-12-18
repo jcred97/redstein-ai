@@ -25,6 +25,7 @@ export type SessionStatus = {
 }
 
 type ChatSessionProps = {
+  initialLocalOnly?: boolean
   initialAccountKey?: string | null
   ProjectContextBar: ComponentProps<typeof ChatComposer>['ProjectContextBar']
   insertRef: Ref<(text: string) => void>
@@ -51,19 +52,20 @@ type ChatSessionProps = {
 }
 
 export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
-  historyError, saveTurn, updateSession, selection, start, onBranch, initialAccountKey, initialConnection, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
+  historyError, saveTurn, updateSession, selection, start, onBranch, initialLocalOnly, initialAccountKey, initialConnection, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
   const [branchError, setBranchError] = useState('')
 
   const {
+    connection, accountKey, localOnly,
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
     send, sendPlan, stop, savedRetryForDraft, retrySave, canSkipAnimation,
-  } = useChatSession({ chatId, initialExchanges, saveTurn })
+  } = useChatSession({ chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey })
   const isNewChat = exchanges.length === 0
   const { request, planRequest, planTurn, onPlanFailure, ...binding } = useChatBinding(
-    active, selection, exchanges, chatId, !!question || !!attachments.length, initialAccountKey, start?.request, initialConnection
+    active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly
   )
   const last = exchanges.at(-1)
   const stopped = last?.activity?.at(-1)?.stage === 'stopped'
@@ -82,7 +84,8 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
   const saving = historyBusy || !!retrySave || branching
-  const canAct = !planTurn && !pending && !saving && !edit
+  const canBranch = !localOnly && !binding.linkedAccountKey && (!connection || connection === 'openai-api')
+  const canAct = canBranch && !planTurn && !pending && !saving && !edit
   useImperativeHandle(insertRef, () => (text: string) => {
     if (pending || saving || planTurn) return
     const draft = edit?.text ?? question
@@ -100,7 +103,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   }, [start, send, selection])
 
   async function branch(id: string, text: string) {
-    if (!request || pending || saving || !text.trim()) return
+    if (!canBranch || !request || pending || saving || !text.trim()) return
     setBranching(true)
     setBranchError('')
     try {
@@ -129,9 +132,9 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     setBranchError('')
     followLatest.current = true
     void send(request, () => {
-      selection.rememberModel(model, effort)
+      if (!exchanges.some(turn => turn.connection?.startsWith('ollama'))) selection.rememberModel(model, effort)
       if (!saved) setAttachments([])
-    }, saved, !saved && attachments.length ? attachments : undefined)
+    }, saved, !saved && attachments.length ? attachments : undefined, binding.linkedAccountKey)
   }
 
   useLayoutEffect(() => {
@@ -170,6 +173,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
         </header>
       )}
       <ChatTranscript
+        local={!!initialConnection?.startsWith('ollama')}
         onExport={onExportReply}
         onCanvas={onReplyCanvas}
         chatId={chatId}

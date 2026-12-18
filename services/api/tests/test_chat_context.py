@@ -209,7 +209,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(branch["updatedAt"], conversation_repository.list_chats()[0]["updatedAt"])
         self.assertEqual(branch["exchanges"], [
             original[0],
-            {"id": str(new_turn), "question": "New question", "model": "gpt-6.2-sol", "reply": "",
+            {"id": str(new_turn), "question": "New question", "model": "gpt-6.2-sol", "reply": "", "connection": "openai-api",
              "questionAt": branch["exchanges"][-1]["questionAt"]},
         ])
         self.assertEqual(conversation_repository.open_chat(branch_id), branch["exchanges"])
@@ -301,7 +301,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(times["updatedAt"], conversation_repository.list_chats()[0]["updatedAt"])
             self.assertEqual("replyAt" in times, bool(update["reply"]))
             self.assertEqual(opened.json()["exchanges"], [
-                {"id": str(turn), "question": "Hi", "reply": update["reply"], "model": "gpt-6.2-sol",
+                {"id": str(turn), "question": "Hi", "reply": update["reply"], "model": "gpt-6.2-sol", "connection": "openai-api",
                  **{key: times[key] for key in ("questionAt", "replyAt") if key in times}},
             ])
         self.assertIsNone(self.db.execute("SELECT desktop_model FROM messages WHERE role = 'assistant'").fetchone()[0])
@@ -324,7 +324,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             saved = await self.client.put(url, json={**message, "reply": reply})
             self.assertEqual(saved.status_code, 200)
         turns = (await self.client.get(path)).json()["exchanges"]
-        self.assertEqual(turns, [{**message, "id": str(turn), "reply": "Verified",
+        self.assertEqual(turns, [{**message, "id": str(turn), "reply": "Verified", "connection": "openai-api",
                                   "questionAt": saved.json()["questionAt"], "replyAt": saved.json()["replyAt"]}])
         self.save(chat, "Hi", "Partial")
         turns = (await self.client.get(path)).json()["exchanges"]
@@ -366,7 +366,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         session.init_db()
         session.init_db()
         self.assertEqual(desktop_chats.open_chat(chat)["exchanges"], [
-            {"id": str(turn), "question": "Old", "reply": "Answer",
+            {"id": str(turn), "question": "Old", "reply": "Answer", "connection": "openai-api",
              "questionAt": "2024-06-03T10:20:30Z", "replyAt": "2024-06-03T10:21:31Z"},
         ])
         web = self.db.execute("SELECT content, desktop_model FROM messages WHERE conversation_id = ?", (web_id,))
@@ -395,7 +395,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         remaining, = desktop_chats.list_chats()["chats"]
         self.assertTrue(remaining.pop("updatedAt").endswith("Z"))
         self.assertEqual(remaining, {"id": str(other), "title": "Keep", "pinned": False, "archived": False,
-                                     "provider": "openai", "connection": "openai-api", "mode": "chat"})
+                                     "provider": "openai", "connection": "openai-api", "mode": "chat", "localOnly": False})
         self.assertEqual([row[0] for row in self.db.execute("SELECT content FROM messages ORDER BY id")],
                          ["Keep", "Also keep", "Web message"])
         self.assertEqual([row[0] for row in self.db.execute("SELECT chat_id FROM desktop_chat_summaries")],
@@ -422,7 +422,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         remaining, = desktop_chats.list_chats()["chats"]
         self.assertTrue(remaining.pop("updatedAt").endswith("Z"))
         self.assertEqual(remaining, {"id": str(fresh), "title": "Question", "pinned": False, "archived": False,
-                                     "provider": "openai", "connection": "openai-api", "mode": "chat"})
+                                     "provider": "openai", "connection": "openai-api", "mode": "chat", "localOnly": False})
 
     async def test_summary_finishing_after_delete_cannot_recreate_chat_data(self):
         chat = uuid4()
@@ -434,10 +434,14 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         plan = chat_context.plan_history(history, body.question)
         updates = chat_service.chat_context_updates(chat, plan, None, "test-key", model=body.model)
         self.assertEqual(await anext(updates), "compacting")
-        await self.client.delete(f"/api/desktop/chats/{chat}")
-        with patch.object(openai_client, "request_text", return_value="Late summary"):
+        async def delayed_summary(*args):
+            await self.client.delete(f"/api/desktop/chats/{chat}")
+            return "Late summary"
+
+        with patch.object(openai_client, "request_text", side_effect=delayed_summary) as summary, self.assertRaises(ValueError):
             async for _ in updates:
                 pass
+        summary.assert_awaited_once()
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM desktop_chat_summaries").fetchone()[0], 0)
 
     async def test_request_reads_only_prior_messages_in_this_chat(self):

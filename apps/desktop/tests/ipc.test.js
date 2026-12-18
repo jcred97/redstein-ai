@@ -32,7 +32,11 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   webContents.send = (name, ...args) => ipcRenderer.emit(name, {}, ...args)
   const window = { webContents, isDestroyed: () => false }
   const shell = { openExternal: vi.fn() }
-  registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
+  const routeRequest = vi.fn().mockResolvedValue({ data: { exists: false, localOnly: false } })
+  function chatRequest(route, ...args) {
+    return route.endsWith('/route') ? routeRequest(route, ...args) : apiRequest(route, ...args)
+  }
+  registerChatHandlers({ ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn })
   registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
 
   const bridge = {}
@@ -40,7 +44,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, event, webContents, apiRequest, shell, chatGPTSignIn }
+  return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn }
 }
 
 test('Ollama lists only installed models from the fixed local endpoint for the main frame', async () => {
@@ -83,6 +87,167 @@ test('Ollama reports unavailable and malformed catalogs without leaking response
   for (let i = 0; i < 3; i++) {
     expect(await bridge.listOllamaModels()).toEqual({ error: 'Could not read installed Ollama models. Try again.' })
   }
+})
+
+const qwen = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
+const localInput = { chatId: chat, connection: 'ollama-uncensored', model: qwen, prompt: 'Continue' }
+
+function mockOllama(name = qwen, info = { capabilities: ['completion'] }) {
+  const fetch = vi.fn()
+    .mockResolvedValueOnce(Response.json({ models: [{ name, size: 16 }] }))
+    .mockResolvedValueOnce(Response.json(info))
+  vi.stubGlobal('fetch', fetch)
+  return fetch
+}
+
+test('Uncensored requires a stored lock before the first prompt and a hidden lock prevents ChatGPT', async () => {
+  const { bridge, apiRequest, routeRequest, chatGPTSignIn, event } = setupBridge()
+  const fetch = mockOllama()
+  expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
+  expect(fetch).not.toHaveBeenCalled()
+  expect(routeRequest.mock.calls[0][0]).toBe(`desktop/chats/${chat}/route`)
+  apiRequest.mockResolvedValueOnce({ data: { localOnly: true, private: 'ignored' } })
+  expect(await bridge.desktopChats.lockLocal(chat)).toEqual({ localOnly: true })
+  expect(apiRequest.mock.calls[0][0]).toBe(`desktop/chats/${chat}/local-only`)
+  expect(apiRequest.mock.calls[0][1]).toMatchObject({ method: 'PUT', body: '{}' })
+  for (const data of [{ exists: false, localOnly: true }, { exists: true, localOnly: false }, { exists: false }]) {
+    routeRequest.mockResolvedValueOnce({ data })
+    expect(await bridge.askChatGPT(turn, { chatId: chat, accountKey: projectId, model, prompt: 'Hi' })).toHaveProperty('error')
+  }
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  event.senderFrame = {}
+  expect(await bridge.desktopChats.lockLocal(chat)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(1)
+})
+
+test('ChatGPT accepts mixed text history only when unlocked and the original account matches', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const first = { connection: 'chatgpt', id: turn, question: 'Q', reply: 'A', model }
+  const second = { connection: 'ollama', id: fileId, question: 'X', reply: 'Y', model: 'qwen:latest' }
+  const chatData = { provider: 'ollama', connection: 'ollama', mode: 'chat', localOnly: false,
+    accountKey: projectId, exchanges: [first, second] }
+  const input = { chatId: chat, accountKey: projectId, previousTurnId: fileId, model, prompt: 'Next' }
+  for (const change of [{ localOnly: true }, { accountKey: null }, { accountKey: chat },
+    { provider: 'openai', connection: 'openai-api', exchanges: [{ ...second, connection: 'openai-api' }] },
+    { exchanges: [{ ...first, connection: 'ollama-uncensored', model: qwen }, second] }]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...chatData, ...change } })
+    expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
+  }
+  apiRequest.mockResolvedValueOnce({ data: { ...chatData, exchanges: [{ ...first, connection: 'openai-api',
+    attachments: [projectFile] }, second] } })
+  expect(await bridge.askChatGPT(documentId, input)).toEqual({ error: expect.stringContaining('attachments') })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: chatData })
+  chatGPTSignIn.requestText.mockResolvedValue({ text: 'OK' })
+  expect(await bridge.askChatGPT(documentId, input)).toEqual({ reply: 'OK' })
+  expect(chatGPTSignIn.requestText.mock.calls[0][1].history).toEqual([
+    { role: 'user', content: 'Q' }, { role: 'assistant', content: 'A' },
+    { role: 'user', content: 'X' }, { role: 'assistant', content: 'Y' },
+  ])
+  apiRequest.mockResolvedValueOnce({ data: { ...chatData, accountKey: null,
+    exchanges: [{ ...first, connection: 'openai-api' }, second] } })
+  expect(await bridge.askChatGPT(documentId, input)).toEqual({ reply: 'OK' })
+})
+
+test('OpenAI API verifies the signed-in ChatGPT account before forwarding a linked request', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  chatGPTSignIn.modelPreference.mockResolvedValue({ accountKey: projectId })
+  expect(await bridge.askRedstein('Hi', chat, turn, model, undefined, fileId)).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { reply: 'OK' } })
+  expect(await bridge.askRedstein('Hi', chat, turn, model, undefined, projectId)).toEqual({ reply: 'OK' })
+  expect(JSON.parse(apiRequest.mock.calls[0][1].body)).toMatchObject({ account_key: projectId })
+})
+
+test('Ollama sends verified local history, streams only visible text and saves the completed turn', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  const { connection, model, prompt } = localInput
+  apiRequest.mockResolvedValueOnce({ data: {
+    provider: 'openai', connection: 'chatgpt', mode: 'chat', localOnly: true, accountKey: projectId,
+    exchanges: [{ id: turn, model: 'cloud-model', connection: 'chatgpt', question: 'Q', reply: 'A' }],
+  } })
+  const fetch = mockOllama().mockResolvedValueOnce(new Response(
+    '{"message":{"thinking":"private","content":"Hi"}}\n{"message":{"content":"!"},"done":true}'
+  ))
+  expect(await bridge.askOllama(fileId, { ...localInput, previousTurnId: turn, history: ['ignored'] }))
+    .toEqual({ reply: 'Hi!' })
+  expect(updates.mock.calls).toEqual([[fileId, { delta: 'Hi' }], [fileId, { delta: '!' }]])
+  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['tags', 'show', 'chat'].map(route =>
+    `http://127.0.0.1:11434/api/${route}`))
+  for (const [, options] of fetch.mock.calls) expect(options.redirect).toBe('error')
+  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ model })
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
+    model, stream: true, truncate: false, think: false, options: { num_gpu: 12, num_batch: 128, num_ctx: 4096 },
+    messages: [
+      { role: 'system', content: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()) },
+      { role: 'user', content: 'Q' }, { role: 'assistant', content: 'A' }, { role: 'user', content: prompt },
+    ],
+  })
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Q' } })
+  await bridge.desktopChats.save(chat, fileId, prompt, 'Hi!', model, undefined, undefined, { connection, previousTurnId: turn })
+  const [route, options] = apiRequest.mock.calls[1]
+  expect(route).toBe(`desktop/chats/${chat}/turns/${fileId}/ollama`)
+  expect(options.method).toBe('PUT')
+  expect(JSON.parse(options.body)).toEqual({ connection, previousTurnId: turn, question: prompt, reply: 'Hi!', model })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('Ollama refuses invalid history, stale turns, invalid senders and invalid local saves', async () => {
+  const { bridge, apiRequest, event } = setupBridge()
+  const fetch = mockOllama()
+  const exchange = { id: turn, model: qwen, question: 'Q', reply: 'A' }
+  const saved = { provider: 'ollama', connection: 'ollama-uncensored', mode: 'chat', localOnly: true, exchanges: [exchange] }
+  for (const change of [{ connection: 'ollama' }, { provider: 'openai' }, { exchanges: [{ ...exchange, id: projectId }] },
+    { exchanges: [{ ...exchange, model: 'standard' }] }, { exchanges: [{ ...exchange, reply: '' }] }]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...saved, ...change } })
+    expect(await bridge.askOllama(fileId, { ...localInput, previousTurnId: turn })).toHaveProperty('error')
+  }
+  for (const model of ['other', 'uncensored:cloud', 'uncensored-embed:latest']) {
+    expect(await bridge.askOllama(turn, { ...localInput, model })).toHaveProperty('error')
+    expect(await bridge.desktopChats.save(chat, turn, 'Q', 'A', model, [], undefined, { connection: localInput.connection }))
+      .toHaveProperty('error')
+  }
+  event.senderFrame = {}
+  expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('Ollama verifies local chat capability before sending any messages', async () => {
+  const { bridge, routeRequest } = setupBridge()
+  routeRequest.mockResolvedValue({ data: { exists: false, localOnly: true } })
+  for (const info of [{ capabilities: ['embedding'] }, { capabilities: ['completion'], remote_host: 'private' }]) {
+    const fetch = mockOllama(qwen, info)
+    expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
+    expect(fetch).toHaveBeenCalledTimes(2)
+  }
+  const missing = mockOllama('other')
+  expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
+  expect(missing).toHaveBeenCalledTimes(1)
+})
+
+test('Ollama preserves standard model defaults and reports context overflow without retrying', async () => {
+  const { bridge } = setupBridge()
+  const fetch = mockOllama('standard').mockResolvedValueOnce(
+    Response.json({ error: 'context length exceeded' }, { status: 400 }))
+  expect(await bridge.askOllama(turn, { ...localInput, model: 'standard', connection: 'ollama' }))
+    .toEqual({ error: expect.stringContaining('Shorten') })
+  expect(fetch).toHaveBeenCalledTimes(3)
+  expect(JSON.parse(fetch.mock.calls[2][1].body)).not.toHaveProperty('options')
+})
+
+test('Ollama aborts on Stop and rejects interrupted streams', async () => {
+  const { bridge, routeRequest } = setupBridge()
+  routeRequest.mockResolvedValue({ data: { exists: false, localOnly: true } })
+  const fetch = mockOllama().mockImplementationOnce((_, { signal }) =>
+    new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
+  const pending = bridge.askOllama(turn, localInput)
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
+  await bridge.stopRedstein(turn)
+  expect(await pending).toHaveProperty('error')
+  mockOllama().mockResolvedValueOnce(new Response('{"message":{"content":"partial"}}\n'))
+  expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
 })
 
 test('Manage usage opens only the fixed ChatGPT usage page from the main frame', async () => {
@@ -215,7 +380,7 @@ test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored
   expect(new Headers(fetchImpl.mock.calls[2][1].headers).get('authorization')).toBe('Bearer test-plan')
   expect(apiRequest).not.toHaveBeenCalled()
   apiRequest.mockResolvedValueOnce({ data: {
-    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey,
+    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey, localOnly: false,
     exchanges: [
       { id: turn, question: 'Say hi', reply: 'Hi!', model: 'plan-only' },
       { id: fileId, question: 'Say bye', reply: 'Bye!', model: 'other-model' },
@@ -247,9 +412,9 @@ test('ChatGPT rejects stale, incomplete, unbound and cross-account history befor
   const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
   const input = { chatId: chat, accountKey: projectId, previousTurnId: turn, model, prompt: 'Next' }
   const exchange = { id: turn, question: 'Q', reply: 'A', model }
-  const saved = { provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId, exchanges: [exchange] }
+  const saved = { provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId, localOnly: false, exchanges: [exchange] }
   for (const change of [
-    { accountKey: null }, { accountKey: fileId }, { connection: 'openai-api' }, { mode: 'coding' },
+    { accountKey: null }, { accountKey: fileId }, { connection: 'unknown' }, { mode: 'coding' },
     { exchanges: [] }, { exchanges: [{ ...exchange, reply: ' ' }] }, { exchanges: [{ ...exchange, id: projectId }] },
   ]) {
     apiRequest.mockResolvedValueOnce({ data: { ...saved, ...change } })
@@ -286,7 +451,7 @@ test('ChatGPT counts all saved messages and sends the full history only when the
   const input = { chatId: chat, accountKey: projectId, previousTurnId: fileId, model, prompt: 'Next' }
   const reply = '🌏'.repeat(64_000 - 5 * 16 - 3 - input.prompt.length)
   apiRequest.mockResolvedValue({ data: {
-    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId,
+    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId, localOnly: false,
     exchanges: [{ id: turn, question: 'Q', reply }, { id: fileId, question: 'X', reply: 'Y' }],
   } })
   expect(await bridge.askChatGPT(documentId, { ...input, prompt: 'Next?' })).toEqual({
@@ -306,7 +471,7 @@ test('ChatGPT checks ownership before reporting that even a one-character follow
   const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
   const input = { chatId: chat, accountKey: projectId, previousTurnId: turn, model, prompt: '?' }
   apiRequest.mockResolvedValue({ data: {
-    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId,
+    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId, localOnly: false,
     exchanges: [{ id: turn, question: 'Q', reply: 'A'.repeat(64_000 - 3 * 16 - 1) }],
   } })
   expect(await bridge.askChatGPT(documentId, { ...input, accountKey: fileId })).toEqual({
@@ -377,6 +542,7 @@ test('ChatGPT isolates simultaneous streams and discards late updates after navi
   expect(await bridge.askChatGPT(turn, input)).toHaveProperty('error')
   expect(await bridge.askChatGPT(fileId, input)).toHaveProperty('error')
   const second = bridge.askChatGPT(fileId, { ...input, chatId: projectId })
+  await vi.waitFor(() => expect(streams).toHaveLength(2))
   streams[1].onDelta('B')
   streams[0].onDelta('A')
   streams[1].resolve({ error: 'incomplete', text: 'B' })
@@ -401,6 +567,7 @@ test('only the main frame can stop a ChatGPT request and late output stays isola
     new Promise(resolve => streams.push({ ...options, resolve })))
   const first = bridge.askChatGPT(turn, input)
   const second = bridge.askChatGPT(fileId, { ...input, chatId: projectId })
+  await vi.waitFor(() => expect(streams).toHaveLength(2))
   const [stopped, ongoing] = streams
 
   event.senderFrame = {}
@@ -696,7 +863,8 @@ test('project membership is optional on save and can be assigned or cleared on u
 })
 
 test.each(['chatgpt', 'openai-api'])('history preserves %s routing and per-turn effort for the same model', async connection => {
-  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const { bridge: { desktopChats }, apiRequest, chatGPTSignIn } = setupBridge()
+  chatGPTSignIn.modelPreference.mockResolvedValue({ accountKey: fileId })
   const metadata = { provider: 'openai', connection, mode: 'chat' }
   const summary = { ...metadata, id: chat, projectId, title: 'Hi' }
   const exchange = { id: turn, question: 'Hi', reply: 'Hello', model, effort: 'medium' }
@@ -713,7 +881,7 @@ test.each(['chatgpt', 'openai-api'])('history preserves %s routing and per-turn 
   expect(request.method).toBe('PUT')
   expect(JSON.parse(request.body)).toEqual({
     question: 'Hi', reply: 'Hello', model, projectId, ...metadata, effort: 'medium',
-    ...(connection === 'chatgpt' ? binding : {}),
+    ...binding,
   })
   expect(await desktopChats.list()).toEqual({ chats: [summary] })
   expect(await desktopChats.load(chat)).toEqual(opened)

@@ -18,6 +18,7 @@ type Request = {
 }
 
 export function setupDesktop() {
+  const locks = new Set<string>()
   const chats = new Map<string, Chat>()
   const projects = new Map<string, string>()
   const listeners = new Set<UpdateListener>()
@@ -75,11 +76,17 @@ export function setupDesktop() {
         Object.assign(chat, changes)
         return { ...chat }
       }),
+      lockLocal: vi.fn<Window['desktopChats']['lockLocal']>(async id => {
+        locks.add(id)
+        const chat = chats.get(id)
+        if (chat) chat.localOnly = true
+        return { localOnly: true }
+      }),
       load: vi.fn(async (id: string) => {
         const chat = chats.get(id)
         if (!chat) return { error: 'Chat missing' }
         const { provider, connection, mode, exchanges, accountKey } = chat
-        return { provider, connection, mode, accountKey, exchanges: structuredClone(exchanges) }
+        return { provider, connection, mode, accountKey, localOnly: chat.localOnly, exchanges: structuredClone(exchanges) }
       }),
       bindChatGPT: vi.fn<Window['desktopChats']['bindChatGPT']>(async (id, accountKey, previousTurnId) => {
         const chat = chats.get(id)
@@ -92,12 +99,17 @@ export function setupDesktop() {
       save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files, projectId, options) => {
         const chat: Chat = chats.get(chatId) ?? {
           id: chatId, title: question, projectId, exchanges: [], accountKey: options?.accountKey,
-          provider: 'openai', connection: options?.connection ?? 'openai-api', mode: 'chat',
+          provider: options?.connection.startsWith('ollama') ? 'ollama' : 'openai',
+          connection: options?.connection ?? 'openai-api', mode: 'chat',
         }
+        chat.connection = options?.connection ?? 'openai-api'
+        chat.provider = chat.connection.startsWith('ollama') ? 'ollama' : 'openai'
+        chat.accountKey ??= options?.accountKey
+        if (locks.has(chatId)) chat.localOnly = true
         const turn = chat.exchanges.find(item => item.id === id)
         const attachments = files?.map(({ name, mime, size }) => ({ name, mime, size })) ?? turn?.attachments
         if (turn) turn.reply = reply
-        else chat.exchanges.push({ id, question, reply, model, attachments, effort: options?.effort })
+        else chat.exchanges.push({ id, question, reply, model, connection: chat.connection, attachments, effort: options?.effort })
         chats.set(chatId, chat)
         return {
           title: chat.title, needs_title: false, attachments, projectId: chat.projectId ?? undefined,
@@ -119,6 +131,8 @@ export function setupDesktop() {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    askOllama: vi.fn<Window['askOllama']>(id =>
+      new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
     askChatGPT: vi.fn<Window['askChatGPT']>(id =>
       new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
     askRedstein: vi.fn<Window['askRedstein']>((question, chatId, id, model, effort) =>

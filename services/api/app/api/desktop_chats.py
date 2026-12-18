@@ -27,9 +27,7 @@ class FileRequest(BaseModel):
         return [file.model_dump() for file in self.attachments]
 
 
-class DesktopTurn(FileRequest):
-    provider: Literal["openai"] = "openai"
-    connection: Literal["openai-api", "chatgpt"] = "openai-api"
+class TurnData(FileRequest):
     mode: Literal["chat"] = "chat"
     account_key: UUID | None = Field(default=None, alias="accountKey")
     previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
@@ -40,9 +38,27 @@ class DesktopTurn(FileRequest):
     model: str | None = None
 
 
+class DesktopTurn(TurnData):
+    provider: Literal["openai"] = "openai"
+    connection: Literal["openai-api", "chatgpt"] = "openai-api"
+
+
+class OllamaTurn(TurnData):
+    provider: Literal["ollama"] = "ollama"
+    connection: Literal["ollama", "ollama-uncensored"]
+    model: str
+    effort: None = None
+    attachments: None = None
+
+
 class ChatGPTBinding(BaseModel):
     account_key: UUID = Field(alias="accountKey")
     previous_turn_id: UUID = Field(alias="previousTurnId")
+
+
+class LocalOnlyRequest(BaseModel):
+    previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
+    account_key: UUID | None = Field(default=None, alias="accountKey")
 
 
 class TitleRequest(BaseModel):
@@ -81,6 +97,22 @@ def open_chat(chat_id: UUID):
         return conversations.load_chat(chat_id)
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
+
+
+@router.get("/{chat_id}/route")
+def chat_route(chat_id: UUID):
+    return conversations.chat_route(chat_id)
+
+
+@router.put("/{chat_id}/local-only")
+def lock_local(chat_id: UUID, request: LocalOnlyRequest):
+    try:
+        conversations.lock_local(chat_id, request.previous_turn_id, request.account_key)
+        return {"localOnly": True}
+    except conversations.ChatDeleted as error:
+        raise HTTPException(410, str(error)) from None
+    except conversations.TurnConflict as error:
+        raise HTTPException(409, str(error)) from None
 
 
 @router.get("/{chat_id}/turns/{turn_id}/images/{position}")
@@ -133,7 +165,7 @@ def bind_chatgpt(chat_id: UUID, binding: ChatGPTBinding):
 
 @router.put("/{chat_id}/turns/{turn_id}")
 def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
-    if turn.connection != "openai-api" or turn.account_key or turn.previous_turn_id:
+    if turn.connection != "openai-api":
         raise HTTPException(400, "Use the ChatGPT save route for ChatGPT replies.")
     return _save_turn(chat_id, turn_id, turn)
 
@@ -145,7 +177,12 @@ def save_chatgpt_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
     return _save_turn(chat_id, turn_id, turn)
 
 
-def _save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
+@router.put("/{chat_id}/turns/{turn_id}/ollama")
+def save_ollama_turn(chat_id: UUID, turn_id: UUID, turn: OllamaTurn):
+    return _save_turn(chat_id, turn_id, turn)
+
+
+def _save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn | OllamaTurn):
     question = question_to_save(turn.question, turn.reply)
     try:
         return conversations.save_turn(

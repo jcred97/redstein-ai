@@ -14,6 +14,7 @@ flowchart LR
     API --> DB[(SQLite)]
     API -->|API key requests| OpenAI
     Main -->|ChatGPT plan requests| OpenAI
+    Main -->|Desktop local chat| Ollama
     API -->|Browser chat| Ollama
     UI -->|Local export| Files[Word, PDF, Markdown]
 ```
@@ -75,6 +76,10 @@ P2.7 uses the existing [SQLite database](backend.md#sqlite-ownership-and-migrati
 Treat desktop chats created before schema version 9 as OpenAI → OpenAI API → Chat. Reopen each chat using its stored settings, even if another connection offers the same model ID. Reject writes that change the conversation’s connection or mode. Keep credentials and tokens out of conversation records.
 
 FastAPI saves the question and completed ChatGPT reply together. A manual retry uses the same turn ID without another inference request. Stopped partials and failed streams stay out of persistent history. ChatGPT saves never trigger API-key title generation.
+
+Desktop Ollama chats use the same completed-turn save pattern with provider `ollama` and connection `ollama` or `ollama-uncensored`. Electron verifies the installed tag and chat capability, checks the saved connection and latest turn, and streams from the [loopback Ollama service](../../apps/desktop/electron/ipc/ollama.cjs). The request includes the shared identity, the active chat’s saved turns and the current prompt. FastAPI stores the exact tag with each turn and derives the title locally. Browser memories, cloud credentials and other chats stay out of the local request.
+
+SQLite records the connection per turn and retains the linked ChatGPT account across switches. Before the first Uncensored or Abliterated request, Electron asks FastAPI to record the chat ID in `desktop_local_only`. This survives a stopped or failed request without creating an empty conversation in Recents. Electron checks the restriction before ChatGPT inference. FastAPI rejects cloud saves, API inference, summaries and titles for restricted chats. Migration 11 also marks existing Uncensored conversations.
 
 ### Isolated ChatGPT text request
 

@@ -9,20 +9,24 @@ export type Exchange = MessageTimes & {
   id: string
   question: string
   reply: string
+  connection?: ChatSaveOptions['connection']
   model?: string | null
   effort?: string | null
   attachments?: AttachmentInfo[]
   activity?: ActivityEvent[]
 }
 
+export type OllamaConnection = 'ollama' | 'ollama-uncensored'
+
 export type ChatSaveOptions = {
-  connection: 'openai-api' | 'chatgpt'
+  connection: 'openai-api' | 'chatgpt' | OllamaConnection
   effort?: string
   accountKey?: string
   previousTurnId?: string
 }
 export type ChatMetadata = {
-  provider?: 'openai'
+  localOnly?: boolean
+  provider?: 'openai' | 'ollama'
   accountKey?: string | null
   connection?: ChatSaveOptions['connection']
   mode?: 'chat'
@@ -49,6 +53,13 @@ type TurnSaveResult = MessageTimes & ChatMetadata & {
 export type ChatGPTFailureReason = 'model-unavailable' | 'catalog-unavailable' | 'effort-unavailable' | 'usage-limit'
 
 export interface ChatBridge {
+  askOllama(requestId: string, input: {
+    chatId: string
+    previousTurnId?: string
+    connection: OllamaConnection
+    model: string
+    prompt: string
+  }): Result<{ reply: string }>
   askChatGPT(requestId: string, input: {
     chatId: string
     previousTurnId?: string
@@ -57,7 +68,7 @@ export interface ChatBridge {
     effort?: string
     prompt: string
   }): Promise<{ reply: string } | { error: string; reason?: ChatGPTFailureReason }>
-  askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Result<{ reply: string }>
+  askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined, accountKey?: string): Result<{ reply: string }>
   onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
   stopRedstein(requestId: string): Promise<void>
   openChatSource(href: string): Promise<boolean>
@@ -66,6 +77,7 @@ export interface ChatBridge {
     branch(chatId: string, turnId: string, question: string, model: string, files?: Attachment[]): Result<ChatSummary & { exchanges: Exchange[] }>
     list(): Result<{ chats: ChatSummary[] }>
     update(chatId: string, changes: ChatChanges): Result<ChatSummary>
+    lockLocal(chatId: string, previousTurnId?: string): Result<{ localOnly: true }>
     load(chatId: string): Result<ChatMetadata & { exchanges: Exchange[] }>
     bindChatGPT(chatId: string, accountKey: string, previousTurnId: string): Result<{ accountKey: string }>
     delete(chatId: string): Result<{ deleted: boolean }>

@@ -1,3 +1,4 @@
+const { listOllamaModels } = require('./ollama.cjs')
 const { displayChatGPTModel, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 
 const receiptFields = new Set(['title', 'merchant', 'amount', 'date', 'time', 'paymentMethod', 'bank'])
@@ -12,39 +13,6 @@ function displayAccount(account) {
   if (email !== null && typeof email !== 'string') return null
   if (name !== null && typeof name !== 'string') return null
   return { email, name, planAccess: account.planAccess === true }
-}
-
-async function listOllamaModels() {
-  const unreadable = { error: 'Could not read installed Ollama models. Try again.' }
-  let response
-  try {
-    response = await fetch('http://127.0.0.1:11434/api/tags', {
-      method: 'GET', redirect: 'error', signal: AbortSignal.timeout(5000),
-    })
-  } catch {
-    return { error: 'Could not reach Ollama. Start Ollama and try again.' }
-  }
-  if (!response.ok) return unreadable
-  try {
-    const data = await response.json()
-    if (!Array.isArray(data?.models)) return unreadable
-    const models = []
-    for (const entry of data.models) {
-      const { name, size, details } = entry ?? {}
-      if (typeof name !== 'string' || !name.trim()) return unreadable
-      if (entry.remote_host || entry.remote_model || /[:-]cloud$/i.test(name)) continue
-      if (!Number.isSafeInteger(size) || size < 0) return unreadable
-      const category = /uncensored|abliterated/i.test(name) ? 'uncensored' : 'standard'
-      const model = { name, size, category }
-      const { quantization_level, parameter_size } = details ?? {}
-      if (typeof quantization_level === 'string' && quantization_level.trim()) model.quantization = quantization_level
-      if (typeof parameter_size === 'string' && parameter_size.trim()) model.parameterSize = parameter_size
-      models.push(model)
-    }
-    return { models }
-  } catch {
-    return unreadable
-  }
 }
 
 function validReceiptImage(image) {

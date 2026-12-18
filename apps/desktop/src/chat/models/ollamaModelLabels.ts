@@ -1,6 +1,6 @@
 import type { OllamaModel } from '../../bridge/models'
 
-function formatModel(model: OllamaModel) {
+function formatModel(model: Pick<OllamaModel, 'name' | 'parameterSize' | 'quantization'>) {
   const parts = model.name.split('/')
   const [base, tag = ''] = parts.pop()!.split(':')
   const publisher = parts.at(-1)?.toLowerCase()
@@ -22,6 +22,10 @@ function formatModel(model: OllamaModel) {
     model.quantization || tag.match(/^I?Q\d\w*$/i)?.[0],
   ].filter(Boolean).join(' · ')
   return { slug: model.name, displayName, detail }
+}
+
+export function ollamaModelName(slug: string) {
+  return formatModel({ name: slug }).displayName
 }
 
 export function ollamaModelLabels(models: OllamaModel[]) {

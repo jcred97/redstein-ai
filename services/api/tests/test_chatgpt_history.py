@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api import ask, desktop_chats, desktop_projects
 from app.db import conversation_repository, project_repository, session
-from migration_fixture import remove_desktop_routing
+from migration_fixture import remove_desktop_routing, remove_turn_routing
 
 
 class ChatGPTHistoryTests(unittest.TestCase):
@@ -39,6 +39,140 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.plan = self.turn + "/chatgpt"
         self.body = {"model": "gpt-6.2-sol", "question": "Plan", "reply": "Reply"}
         self.message = {**self.body, "effort": "medium", "connection": "chatgpt", "accountKey": str(uuid4())}
+
+    def test_ollama_history_survives_restart_and_requires_latest_turn(self):
+        route = self.turn + "/ollama"
+        project = self.client.post("/api/desktop/projects", json={"name": "Local"}).json()["id"]
+        first = {"connection": "ollama", "model": "llama3.1:latest", "projectId": project,
+                 "question": "Remember   blue", "reply": "OK"}
+        saved = self.client.put(route, json=first).json()
+        self.assertEqual(saved["title"], "Remember blue")
+        self.assertFalse(saved["needs_title"])
+        self.assertEqual(saved["projectId"], project)
+        self.assertEqual(self.client.put(route, json=first).json(), saved)
+        for change in [{"question": "Different"}, {"reply": "OK!"}, {"model": "other:latest"}]:
+            self.assertEqual(self.client.put(route, json={**first, **change}).status_code, 409)
+        second = f"{self.chat}/turns/{uuid4()}/ollama"
+        follow_up = {"connection": "ollama", "model": "other:latest", "question": "Which color?", "reply": "Blue"}
+        self.assertEqual(self.client.put(second, json=follow_up).status_code, 409)
+        follow_up["previousTurnId"] = self.turn_id
+        self.assertEqual(self.client.put(second, json=follow_up).status_code, 200)
+        third = f"{self.chat}/turns/{uuid4()}/ollama"
+        self.assertEqual(self.client.put(third, json=follow_up).status_code, 409)
+        session.init_db()
+        loaded = self.client.get(self.chat).json()
+        summary, = self.client.get(self.chats).json()["chats"]
+        for chat in (loaded, summary):
+            self.assertEqual((chat["provider"], chat["connection"], chat["mode"]), ("ollama", "ollama", "chat"))
+            self.assertNotIn("accountKey", chat)
+        self.assertEqual([turn["model"] for turn in loaded["exchanges"]], ["llama3.1:latest", "other:latest"])
+        self.assertEqual([turn["reply"] for turn in loaded["exchanges"]], ["OK", "Blue"])
+
+    def test_ollama_rejects_invalid_turns_and_isolates_modified_models_from_other_routes(self):
+        route = self.turn + "/ollama"
+        first = {"connection": "ollama-uncensored", "model": "Qwen-Uncensored:Q4_K_M",
+                 "question": "Local", "reply": "Saved"}
+        for change in [{"connection": "ollama"}, {"provider": "openai"}, {"accountKey": str(uuid4())},
+                       {"reply": " "}, {"model": ""}, {"previousTurnId": str(uuid4())}, {"attachments": []}]:
+            self.assertIn(self.client.put(route, json={**first, **change}).status_code, (409, 422))
+        self.assertEqual(self.client.get(self.chat).status_code, 404)
+        self.assertEqual(self.client.put(route, json=first).status_code, 200)
+        second = f"{self.chat}/turns/{uuid4()}/ollama"
+        follow_up = {**first, "previousTurnId": self.turn_id, "model": "other-ABLITERATED:latest"}
+        standard = {**follow_up, "connection": "ollama", "model": "llama3.1:latest"}
+        self.assertEqual(self.client.put(second, json=standard).status_code, 200)
+        follow_up["previousTurnId"] = second.split("/")[-2]
+        second = f"{self.chat}/turns/{uuid4()}/ollama"
+        self.assertEqual(self.client.put(second, json=follow_up).status_code, 200)
+        self.assertEqual(self.client.get(self.chat).json()["connection"], "ollama-uncensored")
+        self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 409)
+        self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 409)
+        request = {"question": "Local", "model": self.body["model"]}
+        with patch.object(desktop_chats, "read_openai_key") as title_key, patch.object(ask, "read_openai_key") as key:
+            title = self.client.post(self.chat + "/title", json={"turn_id": self.turn_id})
+            self.assertEqual(title.json(), {"title": "Local"})
+            self.assertEqual(self.client.post(self.turn + "/branch", json=request).status_code, 404)
+            result = self.client.post("/api/ask", json={**request, "chat_id": self.chat_id, "turn_id": self.turn_id})
+            self.assertEqual(result.status_code, 404)
+            title_key.assert_not_called()
+            key.assert_not_called()
+
+    def test_local_only_before_first_reply_survives_restart_and_local_switch(self):
+        lock = self.chat + "/local-only"
+        route = self.chat + "/route"
+        self.assertEqual(self.client.get(route).json(), {"exists": False, "localOnly": False})
+        self.assertEqual(self.client.put(lock, json={}).json(), {"localOnly": True})
+        session.init_db()
+        self.assertEqual(self.client.get(route).json(), {"exists": False, "localOnly": True})
+        self.assertEqual(self.client.get(self.chats).json()["chats"], [])
+        self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 409)
+        self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 409)
+        standard = {**self.body, "connection": "ollama", "model": "llama3.1"}
+        self.assertTrue(self.client.put(self.turn + "/ollama", json=standard).json()["localOnly"])
+        self.assertEqual(self.client.get(route).json(), {"exists": True, "localOnly": True})
+        self.assertTrue(self.client.get(self.chats).json()["chats"][0]["localOnly"])
+        self.assertTrue(self.client.patch(self.chat, json={"pinned": True}).json()["localOnly"])
+        next_turn = f"{self.chat}/turns/{uuid4()}"
+        self.assertEqual(self.client.put(next_turn, json={**self.body, "previousTurnId": self.turn_id}).status_code, 409)
+
+    def test_mixed_chat_preserves_account_and_turn_routes(self):
+        first = {**self.body, "connection": "ollama", "model": "llama3.1"}
+        self.assertEqual(self.client.put(self.turn + "/ollama", json=first).status_code, 200)
+        second, third, fourth = [str(uuid4()) for _ in range(3)]
+        plan = {**self.message, "previousTurnId": self.turn_id}
+        self.assertEqual(self.client.put(f"{self.chat}/turns/{second}/chatgpt", json=plan).status_code, 200)
+        direct = {**self.body, "previousTurnId": second, "accountKey": plan["accountKey"]}
+        self.assertEqual(self.client.put(f"{self.chat}/turns/{third}", json=direct).status_code, 409)
+        self.assertEqual(self.client.put(f"{self.chat}/turns/{third}/ollama",
+                                        json={**first, "previousTurnId": second}).status_code, 200)
+        next_turn = f"{self.chat}/turns/{fourth}"
+        switched = {**plan, "previousTurnId": third, "accountKey": str(uuid4())}
+        self.assertEqual(self.client.put(next_turn + "/chatgpt", json=switched).status_code, 409)
+        api = {**self.body, "previousTurnId": third, "reply": ""}
+        self.assertEqual(self.client.put(next_turn, json=api).status_code, 409)
+        api["accountKey"] = plan["accountKey"]
+        self.assertEqual(self.client.put(next_turn, json=api).status_code, 200)
+        self.assertEqual(self.client.put(next_turn, json={**api, "reply": "API reply"}).status_code, 200)
+        loaded = self.client.get(self.chat).json()
+        self.assertEqual(loaded["accountKey"], plan["accountKey"])
+        self.assertEqual(loaded["connection"], "openai-api")
+        self.assertEqual([item["connection"] for item in loaded["exchanges"]],
+                         ["ollama", "chatgpt", "ollama", "openai-api"])
+        request = {"question": api["question"], "model": api["model"], "chat_id": self.chat_id, "turn_id": fourth}
+        self.assertEqual(self.client.post("/api/ask", json=request).status_code, 409)
+        self.assertEqual(len(ask.active_history(ask.AskRequest(**request, account_key=api["accountKey"]), api["question"])), 6)
+
+    def test_lock_blocks_cloud_routes_even_if_last_saved_turn_used_api(self):
+        lock = self.chat + "/local-only"
+        body = {"previousTurnId": self.turn_id}
+        self.assertEqual(self.client.put(self.turn, json={**self.body, "reply": ""}).status_code, 200)
+        self.assertEqual(self.client.put(lock, json=body).status_code, 409)
+        self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 200)
+        self.assertEqual(self.client.put(lock, json={}).status_code, 409)
+        self.assertEqual(self.client.put(lock, json=body).status_code, 200)
+        self.assertIs(self.client.get(self.chat).json()["localOnly"], True)
+        self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 409)
+        request = {"question": self.body["question"], "model": self.body["model"]}
+        with patch.object(desktop_chats, "read_openai_key") as title_key, patch.object(ask, "read_openai_key") as key:
+            self.client.post(self.chat + "/title", json={"turn_id": self.turn_id})
+            self.assertEqual(self.client.post(self.turn + "/branch", json=request).status_code, 404)
+            result = self.client.post("/api/ask", json={**request, "chat_id": self.chat_id, "turn_id": self.turn_id})
+            self.assertEqual(result.status_code, 404)
+            title_key.assert_not_called()
+            key.assert_not_called()
+        conversation_repository.save_summary(self.chat_id, "hashed", "Summary")
+        self.assertIsNone(conversation_repository.get_summary(self.chat_id, "hashed"))
+
+    def test_version_ten_backfills_uncensored_locks(self):
+        first = {**self.body, "connection": "ollama-uncensored", "model": "qwen-abliterated"}
+        self.assertEqual(self.client.put(self.turn + "/ollama", json=first).status_code, 200)
+        with session.get_connection() as db:
+            remove_turn_routing(db)
+            db.execute("PRAGMA user_version = 10")
+        session.init_db()
+        loaded = self.client.get(self.chat).json()
+        self.assertTrue(loaded["localOnly"])
+        self.assertEqual(loaded["exchanges"][0]["connection"], "ollama-uncensored")
 
     def test_shared_history_survives_migration_and_restart(self):
         legacy = f"{self.chats}/{uuid4()}"
@@ -132,6 +266,7 @@ class ChatGPTHistoryTests(unittest.TestCase):
     def test_version_nine_chat_requires_explicit_one_time_binding(self):
         self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 200)
         with session.get_connection() as db:
+            remove_turn_routing(db)
             db.execute("ALTER TABLE conversations DROP COLUMN desktop_account_key")
             db.execute("PRAGMA user_version = 9")
         session.init_db()

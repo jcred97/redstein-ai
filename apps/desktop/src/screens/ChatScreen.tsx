@@ -94,12 +94,14 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   const saveTurn = useCallback(async (turn: SavedTurn, draftProject?: string) => {
     const revision = historyRevision.current
     const options = {
-      connection: turn.connection, effort: turn.effort,
-      ...(turn.connection === 'chatgpt' && { accountKey: turn.accountKey, previousTurnId: turn.previousTurnId }),
+      connection: turn.connection,
+      ...(turn.effort && { effort: turn.effort }),
+      ...(turn.previousTurnId && { previousTurnId: turn.previousTurnId }),
+      ...(turn.accountKey && { accountKey: turn.accountKey }),
     }
     const result = await window.desktopChats.save(
       turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, draftProject,
-      ...(turn.connection === 'chatgpt' || turn.effort ? [options] : [])
+      ...(turn.connection !== 'openai-api' || turn.effort || turn.previousTurnId || turn.accountKey ? [options] : [])
     )
     if ('error' in result) throw new Error(result.error)
     if (turn.files && result.attachments?.length !== turn.files.length) {
@@ -221,7 +223,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
       const result = await window.desktopChats.load(id)
       if (revision !== navigation.current) return
       if ('error' in result) throw new Error(result.error)
-      setCurrent({ id, exchanges: result.exchanges, accountKey: result.accountKey, connection: result.connection ?? chats.find(chat => chat.id === id)?.connection })
+      setCurrent({ id, exchanges: result.exchanges, localOnly: result.localOnly, accountKey: result.accountKey, connection: result.connection ?? chats.find(chat => chat.id === id)?.connection })
     } catch (failure) {
       if (revision === navigation.current) {
         setHistoryError(failure instanceof Error ? failure.message : 'Could not open this chat.')
@@ -372,6 +374,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
               disabled: deleting || updating, onWorkspaceChange, onProjectChange: assignProject,
             }}
             start={start} onBranch={branchChat}
+            initialLocalOnly={id === current.id && current.localOnly}
             initialAccountKey={id === current.id ? current.accountKey : undefined}
             initialConnection={id === current.id ? current.connection : undefined}
             initialExchanges={start?.exchanges ?? (id === current.id ? current.exchanges : [])} title={selected?.title}
@@ -391,7 +394,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
             <CanvasPanel project={project} seed={panel.seed}
               onHide={() => canvas.open(project.id)}
               onClose={() => canvas.close(project.id)} onDirtyChange={panel.onDirtyChange}
-              canInsert={visible && selected?.connection !== 'chatgpt' && !currentSession?.replying && !currentSession?.saving && !updating && !deleting}
+              canInsert={visible && (!selected?.connection || selected.connection === 'openai-api') && !currentSession?.replying && !currentSession?.saving && !updating && !deleting}
               onInsert={text => canvas.insertText(project.id, text)} />
           </div>
         )

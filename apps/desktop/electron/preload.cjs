@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('desktopChats', {
   deleteDocument: (id, documentId, version) => ipcRenderer.invoke('desktop-document-delete', id, documentId, version),
   list: () => ipcRenderer.invoke('desktop-chats-list'),
   load: chatId => ipcRenderer.invoke('desktop-chat-load', chatId),
+  lockLocal: (chatId, previousTurnId, accountKey) =>
+    ipcRenderer.invoke('desktop-chat-lock-local', chatId, previousTurnId, accountKey),
   bindChatGPT: (chatId, accountKey, previousTurnId) =>
     ipcRenderer.invoke('desktop-chat-bind-chatgpt', chatId, accountKey, previousTurnId),
   image: (chatId, turnId, position) => ipcRenderer.invoke('desktop-chat-image', chatId, turnId, position),
@@ -44,9 +46,10 @@ contextBridge.exposeInMainWorld('onOpenAIModelsChanged', callback => {
   ipcRenderer.on('openai-models-changed', listener)
   return () => ipcRenderer.removeListener('openai-models-changed', listener)
 })
+contextBridge.exposeInMainWorld('askOllama', (requestId, input) => ipcRenderer.invoke('ask-ollama', requestId, input))
 contextBridge.exposeInMainWorld('askChatGPT', (requestId, input) => ipcRenderer.invoke('ask-chatgpt', requestId, input))
-contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model, reasoningEffort) =>
-  ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model, reasoningEffort))
+contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model, reasoningEffort, accountKey) =>
+  ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model, reasoningEffort, accountKey))
 contextBridge.exposeInMainWorld('stopRedstein', requestId => ipcRenderer.invoke('stop-redstein', requestId))
 contextBridge.exposeInMainWorld('openChatSource', href => ipcRenderer.invoke('open-chat-source', href))
 contextBridge.exposeInMainWorld('openChatGPTUsage', () => ipcRenderer.invoke('open-chatgpt-usage'))

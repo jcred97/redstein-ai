@@ -1,12 +1,15 @@
 import { memo, useId, useRef } from 'react'
 import { modelName } from '../../shared/modelName'
+import { ollamaModelName } from '../models/ollamaModelLabels'
 
-export const ModelChangeNotice = memo(function ModelChangeNotice({ from, to }: { from: string; to: string }) {
+export const ModelChangeNotice = memo(function ModelChangeNotice({ from, to, fromLocal, toLocal }: {
+  from: string; to: string; fromLocal: boolean; toLocal: boolean
+}) {
   const id = useId()
   const tip = useRef<HTMLSpanElement>(null)
   return (
     <div className="model-change" role="note">
-      <span>Model changed from <strong>{modelName(from)}</strong> to <strong>{modelName(to)}</strong>.</span>
+      <span>Model changed from <strong>{fromLocal ? ollamaModelName(from) : modelName(from)}</strong> to <strong>{toLocal ? ollamaModelName(to) : modelName(to)}</strong>.</span>
       <button type="button" aria-label="About model changes" aria-describedby={id}
         onMouseEnter={() => tip.current?.showPopover()}
         onMouseLeave={event => { if (!event.currentTarget.matches(':focus')) tip.current?.hidePopover() }}

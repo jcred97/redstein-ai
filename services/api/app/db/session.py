@@ -136,6 +136,19 @@ def init_db():
         if connection.execute("PRAGMA user_version").fetchone()[0] < 10:
             connection.execute("ALTER TABLE conversations ADD COLUMN desktop_account_key TEXT")
             connection.execute("PRAGMA user_version = 10")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 11:
+            connection.execute("ALTER TABLE messages ADD COLUMN turn_connection TEXT")
+            connection.execute(
+                """UPDATE messages SET turn_connection = (
+                       SELECT desktop_connection FROM conversations WHERE id = messages.conversation_id
+                   ) WHERE role = 'user' AND desktop_turn_id IS NOT NULL"""
+            )
+            connection.execute("CREATE TABLE desktop_local_only (chat_id TEXT PRIMARY KEY NOT NULL)")
+            connection.execute(
+                """INSERT INTO desktop_local_only(chat_id)
+                   SELECT desktop_id FROM conversations WHERE desktop_connection = 'ollama-uncensored'"""
+            )
+            connection.execute("PRAGMA user_version = 11")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_attachments (

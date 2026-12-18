@@ -54,18 +54,22 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
-  isChatGPT, checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
+  checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
+  isChatGPT, localChoice, localOnly, apiAllowed, onLocalModelChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [fileError, setFileError] = useState('')
   const editing = !!onCancelEdit
-  const plan = isChatGPT
+  const plan = !!localChoice || isChatGPT
+  const connectionLabel = localChoice ? 'Ollama' : plan ? 'ChatGPT' : 'OpenAI API'
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
+  const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
   const hasDraft = Boolean(question.trim())
-  const ready = plan ? !!planModel && !!planAccountKey && !attachments.length && !editing : !!model
+  const textReady = localChoice ? !!localChoice.model : !!planModel && !!planAccountKey
+  const ready = plan ? textReady && !attachments.length && !editing : !!model
   const canSend = ready && hasDraft && !reading && !pending && !historyBusy && !onRetrySave
   const generation = useRef(0)
   useEffect(() => {
@@ -95,7 +99,8 @@ export function ChatComposer({
   const fileNotice = !plan && attachments.length
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
-  const planMessage = planNotice || (attachments.length ? 'Remove attachments to send with ChatGPT.' : undefined)
+  const planMessage = planNotice || (attachments.length ? `Remove attachments to send with ${connectionLabel}.`
+    : localChoice && !localChoice.model ? 'Select an installed model to continue.' : undefined)
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
     : undefined
@@ -161,7 +166,7 @@ export function ChatComposer({
                 event.currentTarget.value = ''
               }} />
             <button type="button" aria-label="Attach files" aria-description={fileNotice}
-              title={plan ? 'Attachments are unavailable with ChatGPT.' :
+              title={plan ? `Attachments are unavailable with ${connectionLabel}.` :
                 fileNotice ? `Attach files · Up to 4 files, 10 MB total\n${fileNotice}` : 'Attach files · Up to 4 files, 10 MB total'}
               disabled={attachmentsBlocked || reading} onClick={() => picker.current?.click()}>
               <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
@@ -171,11 +176,12 @@ export function ChatComposer({
           </div>
         )}
         <ModelPicker selection={selection} model={model} onChoose={onModelChange}
-          disabled={pending || (!!planTurn && (!onPlanModelChange || blocked))} linkedAccountKey={linkedAccountKey}
+          disabled={pending || modelLocked} linkedAccountKey={linkedAccountKey}
+          localOnly={localOnly} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
           planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
         <span className="composer-connection" role="group" aria-label="Chat connection">
-          {checkingConnection ? 'Checking connection…' : plan ? 'ChatGPT' : 'OpenAI API'}
+          {checkingConnection ? 'Checking connection…' : connectionLabel}
         </span>
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
@@ -200,6 +206,9 @@ export function ChatComposer({
     <div className="composer-area">
       {form}
       <div className="composer-notices">
+        {!localOnly && !pending && localChoice?.connection === 'ollama-uncensored' && (
+          <span role="status">Sending with an Uncensored or Abliterated model will permanently limit this chat to local models.</span>
+        )}
         {onCancelEdit && (
           <div className="editing-message">
             Editing message · Sends in a new chat

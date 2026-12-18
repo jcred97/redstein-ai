@@ -47,7 +47,11 @@ With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats sta
 
 New and existing chats share the **Select model** heading and provider tabs. Under **OpenAI**, a new chat lets you browse both **OpenAI API** and **ChatGPT** models. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
 
-**Local** shows the **Standard** group from [installed Ollama models](../setup.md#installed-ollama-models). **Uncensored** shows the matching group from Settings. Both lists are read-only and include embedding models. Browsing keeps your draft and active connection unchanged and never downloads or runs a model.
+**Local** shows the **Standard** group from [installed Ollama models](../setup.md#installed-ollama-models). **Uncensored** shows the matching group from Settings. Choose a chat model in a new chat to remember that connection and model. Browsing leaves your draft and selection intact. Embedding models cannot answer chat messages.
+
+In a conversation with completed text exchanges, you can move from either cloud connection to either local group. Standard Local can also switch to cloud. Sending to a cloud model shares the saved text context with that provider. Chats with attachments require the OpenAI API.
+
+Selecting an **Uncensored** or **Abliterated** model displays a warning. You can still change your selection. Sending permanently limits this conversation to both local groups, even if you stop the reply, inference fails or you reopen Redstein. Stopped partial replies stay in memory until exit. If a request fails, the draft remains available for you to retry.
 
 The picker shortens model names but keeps **Uncensored** or **Abliterated** visible when the tag contains that word. Hover over a model or open **Settings → AI connections → Local** to see its full tag. You can search by the short name or the full tag.
 

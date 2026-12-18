@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { ChatGPTFailureReason, ChatMetadata, Exchange } from '../../bridge/chat'
+import type { ChatGPTFailureReason, ChatMetadata, Exchange, OllamaConnection } from '../../bridge/chat'
 import type { ChatGPTModel } from '../../bridge/models'
 import { modelName } from '../../shared/modelName'
 import { connectionPreference, savedEffort, type ChatModelSelection } from './useChatModel'
@@ -7,7 +7,9 @@ import { connectionPreference, savedEffort, type ChatModelSelection } from './us
 const unavailable = 'This ChatGPT model is currently unavailable.'
 
 export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string }
-export type PlanRequest = { accountKey: string; model: string; effort?: string }
+export type LocalChoice = { connection: OllamaConnection; model: string; effort?: undefined; accountKey?: undefined }
+export type PlanRequest = LocalChoice | { connection?: 'chatgpt'; accountKey: string; model: string; effort?: string }
+type Choice = ApiChoice | PlanChoice | LocalChoice
 type PlanChoice = {
   connection: 'chatgpt'
   automatic?: boolean
@@ -35,8 +37,11 @@ function apiChoice(model: string): ApiChoice {
   return { connection: 'openai-api', model, effort: savedEffort(model) }
 }
 
-function newChatChoice(lastSent: string): ApiChoice | PlanChoice {
+function newChatChoice(lastSent: string): Choice {
   const preference = localStorage.getItem(connectionPreference)
+  if (preference === 'ollama' || preference === 'ollama-uncensored') {
+    return { connection: preference, model: localStorage.getItem(`${preference}.chatModel`) ?? '' }
+  }
   if (preference === 'chatgpt') return { connection: 'chatgpt', checking: true }
   if (preference === 'openai-api' || lastSent) return apiChoice(lastSent)
   return { connection: 'chatgpt', checking: true, automatic: true }
@@ -86,10 +91,15 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
 }
 
 export function useChatBinding(active: boolean, selection: ChatModelSelection, exchanges: Exchange[],
-  chatId: string, hasDraft: boolean, initialAccountKey?: string | null, branch?: ApiChoice, connection?: ChatMetadata['connection']) {
-  const isNew = exchanges.length === 0
-  const [choice, setChoice] = useState<ApiChoice | PlanChoice>(() => {
+  chatId: string, hasDraft: boolean, initialAccountKey?: string | null, branch?: ApiChoice,
+  connection?: ChatMetadata['connection'], localOnly = false) {
+  const isNew = !localOnly && exchanges.length === 0
+  const [boundAccount, setBoundAccount] = useState<string>()
+  const [selectedChoice, setChoice] = useState<Choice>(() => {
     if (branch) return branch
+    if (connection === 'ollama' || connection === 'ollama-uncensored') {
+      return { connection, model: exchanges.at(-1)?.model ?? '' }
+    }
     if (connection === 'chatgpt') {
       const last = exchanges.at(-1)
       const slug = last?.model
@@ -107,6 +117,8 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     }
     return newChatChoice(selection.lastSent)
   })
+  const choice: Choice = localOnly && (selectedChoice.connection === 'openai-api' || selectedChoice.connection === 'chatgpt')
+    ? { connection: 'ollama', model: '' } : selectedChoice
   const { list, loadModels, lastSent } = selection
   const resetDefault = !active && isNew && !hasDraft && !branch
 
@@ -120,7 +132,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
       if (choice.model && list && !list.models.includes(choice.model)) setChoice(apiChoice(''))
       return
     }
-    if (choice.binding) return
+    if (choice.connection !== 'chatgpt' || choice.binding) return
     if (!active) {
       if (!choice.checking) setChoice(resetDefault && choice.automatic
         ? newChatChoice(lastSent) : { ...choice, checking: true })
@@ -134,14 +146,18 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     return () => { cancelled = true }
   }, [active, choice, list, loadModels, isNew, lastSent, resetDefault])
 
+  const localChoice = choice.connection === 'ollama' || choice.connection === 'ollama-uncensored' ? choice : undefined
   const plan = choice.connection === 'chatgpt' ? choice : undefined
   const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
-  const linkedAccountKey = !isNew && !plan?.unbound ? plan?.accountKey : undefined
-  const canSwitch = linkedAccountKey && !plan?.checking && (planModel || plan?.recovery)
+  const linkedAccountKey = !isNew && !plan?.unbound ? initialAccountKey ?? boundAccount ?? plan?.accountKey : undefined
+  const savedConnection = connection ?? (exchanges.some(turn => !turn.connection) ? 'openai-api' : undefined)
+  const apiAllowed = !localOnly && savedConnection !== 'chatgpt'
+  const planReady = !plan || isNew || (!!linkedAccountKey && !plan.checking && !!(planModel || plan.recovery))
+  const canSwitch = !localOnly && savedConnection !== 'openai-api' && planReady
 
   async function choosePlan(model: ChatGPTModel, accountKey: string, effort?: string) {
+    if (!canSwitch || (linkedAccountKey && accountKey !== linkedAccountKey)) return
     if (!isNew) {
-      if (!canSwitch || accountKey !== linkedAccountKey) return
       if (model.slug !== planModel?.slug) setChoice({ connection: 'chatgpt', accountKey, model, effort })
       return
     }
@@ -173,7 +189,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const effort = selected && levels.includes(selected) ? selected : levels.includes('medium') ? 'medium' : levels[0]
   const request: ApiChoice | undefined = model ? { connection: 'openai-api', model, effort } : undefined
   const selectedEffort = plan ? planEffort(plan) : request?.effort
-  const planRequest: PlanRequest | undefined = !plan?.unbound && planModel && plan?.accountKey
+  const planRequest: PlanRequest | undefined = localChoice?.model ? localChoice : !plan?.unbound && planModel && plan?.accountKey
     ? { accountKey: plan.accountKey, model: planModel.slug, effort: selectedEffort } : undefined
 
   async function bindAccount() {
@@ -182,6 +198,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     setChoice({ ...plan, binding: true, consent: undefined, notice: 'Linking chat…' })
     const result = await window.desktopChats.bindChatGPT(chatId, plan.accountKey, lastId).catch(() => null)
     if (result && 'accountKey' in result && result.accountKey === plan.accountKey) {
+      setBoundAccount(result.accountKey)
       setChoice({ ...plan, unbound: false, consent: undefined, checking: true })
     } else {
       setChoice({ ...plan, consent: undefined, notice: 'Could not link this chat. Check AI connections and reopen the chat.' })
@@ -200,7 +217,17 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
       label: plan.recovery,
       refresh: () => setChoice({ ...plan, checking: true }),
     } : undefined,
-    planTurn: !!plan && !isNew,
+    planTurn: !!(plan || localChoice) && !isNew,
+    apiAllowed,
+    localOnly,
+    localChoice,
+    onLocalModelChange: planReady ? (next: LocalChoice) => {
+      setChoice(next)
+      if (isNew) {
+        localStorage.setItem(`${next.connection}.chatModel`, next.model)
+        localStorage.setItem(connectionPreference, next.connection)
+      }
+    } : undefined,
     effort: selectedEffort,
     planModel: isNew ? planModel : plan?.model,
     planAccountKey: planRequest?.accountKey,
@@ -209,13 +236,13 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     checkingConnection: !!plan?.automatic && !!plan.checking && !plan.accountKey,
     isChatGPT: !!plan,
     planNotice: plan?.checking ? undefined : plan?.notice ?? plan?.consent ?? plan?.effortError,
-    onPlanModelChange: isNew || canSwitch ? choosePlan : undefined,
+    onPlanModelChange: canSwitch ? choosePlan : undefined,
     onPlanCatalogChange(updated?: ChatGPTModel, error?: string) {
       if (plan && planModel) setChoice(updated ? { ...plan, model: updated }
         : { ...plan, notice: error || unavailable, recovery: error ? 'Retry' : 'Refresh models' })
     },
     onModelChange(value: string) {
-      if (plan && !isNew) return
+      if (!apiAllowed) return
       if (!list?.models.includes(value)) return
       if (isNew) localStorage.setItem(connectionPreference, 'openai-api')
       if (value !== model) setChoice(apiChoice(value))

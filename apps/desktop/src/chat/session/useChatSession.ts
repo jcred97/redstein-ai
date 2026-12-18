@@ -1,26 +1,34 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
-import type { ActivityEvent, ChatGPTFailureReason, ChatSaveOptions, Exchange, MessageTimes } from '../../bridge/chat'
+import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
 export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
-type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean; plan: boolean }
+type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean; plan: boolean; accountKey?: string }
 const CHECKPOINT_INTERVAL_MS = 1500
 
 function visibleTurn(reply: IncomingReply): SavedTurn {
   const { id, chatId, question, model, text, shown } = reply
-  return { id, chatId, question, model, reply: text.slice(0, shown), connection: 'openai-api' }
+  return { id, chatId, question, model, reply: text.slice(0, shown), connection: 'openai-api', accountKey: reply.accountKey }
 }
 
 type ChatSessionOptions = {
   chatId: string
   initialExchanges: Exchange[]
+  initialConnection?: ChatMetadata['connection']
+  initialAccountKey?: string | null
+  initialLocalOnly?: boolean
   saveTurn: (turn: SavedTurn) => Promise<MessageTimes>
 }
 
-export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessionOptions) {
+export function useChatSession({ chatId, initialExchanges, saveTurn,
+  initialConnection, initialAccountKey, initialLocalOnly }: ChatSessionOptions) {
+  const [connection, setConnection] = useState(initialConnection)
+  const [accountKey, setAccountKey] = useState(initialAccountKey)
+  const [localOnly, setLocalOnly] = useState(() => !!initialLocalOnly || initialConnection === 'ollama-uncensored'
+    || initialExchanges.some(turn => turn.connection === 'ollama-uncensored'))
   const [historyBusy, setHistoryBusy] = useState(false)
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
@@ -50,7 +58,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     try {
       await checkpoint.current
       const { questionAt, replyAt } = await saveTurn(turn)
-      if (turn.connection === 'chatgpt') lastSavedId.current = turn.id
+      lastSavedId.current = turn.id
+      setConnection(turn.connection)
+      if (turn.accountKey) setAccountKey(turn.accountKey)
       hasUnsavedReply.current = false
       if (questionAt || replyAt) setExchanges(previous => previous.map(item =>
         item.id === turn.id ? { ...item, questionAt: questionAt ?? item.questionAt, replyAt: replyAt ?? item.replyAt } : item
@@ -109,7 +119,11 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       } else if (!reply.plan && !reply.complete && reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
         const length = reply.shown
         nextCheckpoint = Date.now() + CHECKPOINT_INTERVAL_MS
-        checkpoint.current = window.desktopChats.save(reply.chatId, reply.id, reply.question, reply.text.slice(0, length), reply.model)
+        const args = [reply.chatId, reply.id, reply.question, reply.text.slice(0, length), reply.model] as const
+        const save = reply.accountKey
+          ? window.desktopChats.save(...args, undefined, undefined, { connection: 'openai-api', accountKey: reply.accountKey })
+          : window.desktopChats.save(...args)
+        checkpoint.current = save
           .then(result => {
             if ('error' in result) return
             savedLength = length
@@ -129,7 +143,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     if (latest && latest.id === retryTurn.current?.id && latest.question === question.trim()) return latest
   }
 
-  function beginReply(requestId: string, submitted: string, model: string, plan: boolean, saved?: Exchange) {
+  function beginReply(requestId: string, submitted: string, model: string, connection: ChatSaveOptions['connection'], saved?: Exchange) {
+    const plan = connection !== 'openai-api'
     retryTurn.current = null
     const reply: IncomingReply = {
       id: requestId, chatId, question: plan ? question : submitted, model,
@@ -137,7 +152,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     }
     setPending(requestId)
     const exchange: Exchange = {
-      id: requestId, question: submitted, reply: '', model,
+      id: requestId, question: submitted, reply: '', model, connection,
       attachments: saved?.attachments,
       activity: [{ stage: 'started', at: Date.now() }],
     }
@@ -158,35 +173,56 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   async function sendPlan(request: PlanRequest, onFailure: (reason: ChatGPTFailureReason, notice: string) => void) {
     const prompt = question.trim()
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
-    const reply = beginReply(crypto.randomUUID(), prompt, request.model, true)
+    const target = request.connection ?? 'chatgpt'
+    if (localOnly && target === 'chatgpt') return
+    const reply = beginReply(crypto.randomUUID(), prompt, request.model, target)
     incoming.current = reply
     setQuestion('')
     const previousTurnId = lastSavedId.current
-    const result = await window.askChatGPT(reply.id, { ...request, prompt, chatId, previousTurnId })
-      .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.', reason: undefined }))
+    if (target === 'ollama-uncensored' && !localOnly) {
+      setHistoryBusy(true)
+      const lock = await window.desktopChats.lockLocal(chatId, previousTurnId).catch(() => null)
+      setHistoryBusy(false)
+      if (!lock || !('localOnly' in lock) || !lock.localOnly) {
+        incoming.current = null
+        setPending('')
+        setExchanges(previous => previous.filter(item => item.id !== reply.id))
+        setQuestion(question)
+        setError(lock && 'error' in lock ? lock.error : 'Could not make this chat local only. Try again.')
+        return
+      }
+      setLocalOnly(true)
+    }
+    const input = { model: request.model, prompt, chatId, previousTurnId }
+    const result: Awaited<ReturnType<Window['askChatGPT']>> = request.connection && request.connection !== 'chatgpt'
+      ? await window.askOllama(reply.id, { ...input, connection: request.connection })
+        .catch(() => ({ error: 'Ollama could not complete the reply. Try again.' }))
+      : await window.askChatGPT(reply.id, { ...input, accountKey: request.accountKey, effort: request.effort })
+        .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
     if (incoming.current !== reply) return
     if ('error' in result) {
       incoming.current = null
       setPending('')
       setExchanges(previous => previous.filter(item => item.id !== reply.id))
       setQuestion(question)
-      if (result.reason && result.reason !== 'usage-limit') {
-        onFailure(result.reason, result.error)
+      const reason = result.reason
+      if (reason && reason !== 'usage-limit') {
+        onFailure(reason, result.error)
         return
       }
-      setUsageLimit(result.reason === 'usage-limit')
+      setUsageLimit(reason === 'usage-limit')
       setError(result.error)
       return
     }
     finishReply(reply, result.reply)
     void saveReply({
       chatId, id: reply.id, question: prompt, reply: result.reply, completed: true,
-      connection: 'chatgpt', accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
+      connection: request.connection ?? 'chatgpt', accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
     })
   }
 
-  async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[]) {
-    if (request.connection !== 'openai-api') return
+  async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[], linkedAccount = accountKey ?? undefined) {
+    if (localOnly || request.connection !== 'openai-api') return
     const { model, effort } = request
     const submitted = saved?.question ?? question.trim()
     if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
@@ -194,14 +230,18 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     const failed = retryTurn.current
     const retry = !files && failed?.question === submitted && failed.model === model
     const requestId = saved?.id ?? (retry ? failed.id : crypto.randomUUID())
-    const reply = beginReply(requestId, submitted, model, false, saved)
+    const reply = beginReply(requestId, submitted, model, request.connection, saved)
+    reply.accountKey = linkedAccount
     incoming.current = reply
     if (!preserveDraft) setQuestion('')
     setHistoryBusy(true)
     try {
       const { questionAt } = saved ?? await saveTurn({
         chatId, id: requestId, question: submitted, model, files, reply: '', connection: 'openai-api', effort,
+        accountKey: linkedAccount, previousTurnId: connection === 'ollama' ? lastSavedId.current : undefined,
       })
+      lastSavedId.current = requestId
+      setConnection('openai-api')
       const attachments = saved?.attachments ?? files?.map(({ name, mime, size }) => ({ name, mime, size }))
       setExchanges(previous => previous.map(item =>
         item.id === requestId ? { ...item, model, attachments, questionAt: questionAt ?? item.questionAt } : item
@@ -219,7 +259,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     }
     try {
       onSent()
-      const result = await window.askRedstein(submitted, chatId, requestId, model, effort)
+      const result = await window.askRedstein(submitted, chatId, requestId, model, effort, ...(linkedAccount ? [linkedAccount] : []))
       if (incoming.current !== reply) return
       if ('error' in result) {
         throw new Error(result.error)
@@ -227,7 +267,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       finishReply(reply, result.reply)
       void saveReply({
         chatId, id: requestId, question: submitted, model, reply: result.reply, completed: true,
-        connection: 'openai-api', effort,
+        connection: 'openai-api', effort, accountKey: linkedAccount,
       })
     } catch (failure) {
       if (incoming.current !== reply) return
@@ -291,6 +331,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   }
 
   return {
+    connection, accountKey, localOnly,
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
     canSkipAnimation: !!pending && exchanges.at(-1)?.activity?.at(-1)?.stage === 'received',
     send, sendPlan, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,

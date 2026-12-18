@@ -8,6 +8,7 @@ import { MessageActions } from './MessageActions'
 import './ChatTranscript.css'
 
 type ChatTranscriptProps = {
+  local: boolean
   chatId: string
   onImageLoad: () => void
   exchanges: Exchange[]
@@ -24,29 +25,32 @@ type ChatTranscriptProps = {
 }
 
 export function ChatTranscript({
-  chatId, onImageLoad, onCanvas, onExport,
+  chatId, local, onImageLoad, onCanvas, onExport,
   exchanges, pending, ref, onScroll, onOpenSource, onEdit, onRetry, onRegenerate, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
-  let previousModel: string | null | undefined
+  let previous: Exchange | undefined
   return (
     <div hidden={!exchanges.length} className="transcript" role="log" aria-label="Conversation"
       aria-busy={!!pending} ref={ref} onScroll={onScroll} onLoadCapture={onImageLoad}>
       {exchanges.map(exchange => {
-        const from = previousModel
+        const from = previous?.model
+        const fromLocal = previous?.connection?.startsWith('ollama') ?? local
+        const toLocal = exchange.connection?.startsWith('ollama') ?? local
+        const apiTurn = !exchange.connection || exchange.connection === 'openai-api'
         const hasReply = !!exchange.reply.trim()
-        if (hasReply) previousModel = exchange.model
+        if (hasReply) previous = exchange
         const showChange = hasReply || pending === exchange.id
         return (
           <div key={exchange.id}>
             {showChange && from && exchange.model && from !== exchange.model &&
-              <ModelChangeNotice from={from} to={exchange.model} />}
+              <ModelChangeNotice from={from} to={exchange.model} fromLocal={fromLocal} toLocal={toLocal} />}
             <div className="message-block">
               {exchange.attachments && <AttachmentList chatId={chatId} turnId={exchange.id} files={exchange.attachments} />}
               <article className="user-message" aria-label="Your message">{exchange.question}</article>
               <MessageActions kind="question" text={exchange.question} timestamp={exchange.questionAt}
                 hasFiles={!!exchange.attachments?.length}
-                onEdit={onEdit && (() => onEdit(exchange))}
-                onRetry={!hasReply && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />
+                onEdit={apiTurn && onEdit ? () => onEdit(exchange) : undefined}
+                onRetry={apiTurn && !hasReply && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />
             </div>
             {exchange.activity && <ReplyActivity events={exchange.activity} />}
             {hasReply && (
@@ -57,7 +61,7 @@ export function ChatTranscript({
                     onCanvas={onCanvas && (() => onCanvas(exchange))}
                     onExport={onExport && (() => onExport(exchange))}
                     hasFiles={!!exchange.attachments?.length}
-                    onRegenerate={onRegenerate && (() => onRegenerate(exchange))} />
+                    onRegenerate={apiTurn && onRegenerate ? () => onRegenerate(exchange) : undefined} />
                 )}
               </div>
             )}
