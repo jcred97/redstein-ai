@@ -105,7 +105,7 @@ test('Codex streams in order to its temporary chat and displays the completed an
     emitUpdate(requestId, 'ing')
   })
   expect(await screen.findByText('Coding')).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Stop response' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Stop response' })).toBeEnabled()
   await user.click(screen.getByRole('button', { name: 'New chat' }))
   const other = screen.getByRole('textbox', { name: 'Message Redstein' })
   await user.type(other, 'Other draft')
@@ -128,6 +128,73 @@ test('Codex streams in order to its temporary chat and displays the completed an
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   expect(bridge.askOllama).not.toHaveBeenCalled()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+async function startCodex() {
+  const desktop = await openChatGPT()
+  const { user, menu, draft } = desktop
+  const finish: ((text: string) => void)[] = []
+  const send = vi.fn<Window['sendCodexMessage']>(() => new Promise(resolve => {
+    finish.push(text => resolve({ status: 'success', text }))
+  }))
+  vi.stubGlobal('sendCodexMessage', send)
+  await user.click(menu.getByRole('button', { name: 'Codex' }))
+  await user.click(await menu.findByRole('button', { name: 'Coding model' }))
+  await user.type(draft, '{Enter}')
+  return { ...desktop, finish, send, id: send.mock.calls[0][0] }
+}
+
+test('stopping Codex before any text restores the draft and waits for cleanup before retry', async () => {
+  const { user, draft, bridge, send, id, finish, emitUpdate } = await startCodex()
+  let stopped!: () => void
+  bridge.stopRedstein.mockImplementationOnce(() => new Promise<void>(resolve => { stopped = resolve }))
+  await user.click(screen.getByRole('button', { name: 'Stop response' }))
+  expect(bridge.stopRedstein).toHaveBeenCalledExactlyOnceWith(id)
+  expect(draft).toHaveValue('Keep this draft')
+  const retry = screen.getByRole('button', { name: 'Send message' })
+  expect(retry).toBeDisabled()
+  await act(async () => stopped())
+  await user.click(retry)
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(send.mock.calls[1][0]).not.toBe(id)
+  act(() => emitUpdate(id, 'Late text'))
+  await act(async () => finish[0]('Late answer'))
+  await act(async () => finish[1]('Fresh answer'))
+  expect(await screen.findByText('Fresh answer')).toBeVisible()
+  expect(screen.queryByText(/Late text|Late answer|Stopped/)).toBeNull()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('stopping Codex keeps only the visible partial reply in memory', async () => {
+  const { user, draft, bridge, id, finish, emitUpdate } = await startCodex()
+  act(() => emitUpdate(id, 'Visible'))
+  expect(await screen.findByText('Visible')).toBeVisible()
+  const stop = screen.getByRole('button', { name: 'Stop response' })
+  act(() => {
+    emitUpdate(id, ' buffered')
+    fireEvent.click(stop)
+  })
+  expect(await screen.findByText('Stopped')).toBeVisible()
+  expect(bridge.stopRedstein).toHaveBeenCalledExactlyOnceWith(id)
+  await user.type(draft, 'Next turn{Enter}')
+  act(() => emitUpdate(id, ' late'))
+  await act(async () => finish[0]('Visible buffered late'))
+  await act(async () => finish[1]('Next answer'))
+  expect(await screen.findByText('Next answer')).toBeVisible()
+  expect(screen.getAllByText('Visible')).toHaveLength(1)
+  expect(screen.queryByText(/buffered| late/)).toBeNull()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('skipping a completed Codex animation reveals the full reply without cancelling', async () => {
+  localStorage.setItem('redstein.motion', 'enabled')
+  const { bridge, finish } = await startCodex()
+  const answer = 'Full answer. '.repeat(80).trim()
+  await act(async () => finish[0](answer))
+  fireEvent.click(screen.getByRole('button', { name: 'Skip animation' }))
+  expect(await screen.findByText(answer)).toBeVisible()
+  expect(bridge.stopRedstein).not.toHaveBeenCalled()
+  expect(screen.queryByText('Stopped')).toBeNull()
 })
 
 test('a shorter final answer replaces all previously displayed Codex text', async () => {

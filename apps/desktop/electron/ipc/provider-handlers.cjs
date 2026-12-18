@@ -163,6 +163,7 @@ function registerProviderHandlers({
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
     signal.throwIfAborted()
     return chatGPTSignIn.withCodexAccess(plan => {
+      signal.throwIfAborted()
       const combined = AbortSignal.any([signal, plan.signal])
       return sendCodexTurn({ ...plan, signal: combined }, {
         model, prompt, instructions,

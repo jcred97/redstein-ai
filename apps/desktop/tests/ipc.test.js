@@ -129,6 +129,58 @@ test('Codex sends only ordered text to the active request and releases the share
   unsubscribe()
 })
 
+test('Stop waits for Codex cleanup and isolates the next message from late output', async () => {
+  const session = new AbortController()
+  const withCodexAccess = vi.fn(run => run({ signal: session.signal }))
+  const { bridge, sendCodexTurn, event, webContents } = setupBridge(vi.fn(), { withCodexAccess })
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  let finish
+  sendCodexTurn.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const first = bridge.sendCodexMessage(documentId, codexInput)
+  await vi.waitFor(() => expect(sendCodexTurn).toHaveBeenCalledOnce())
+  const [{ signal }, { onDelta }] = sendCodexTurn.mock.calls[0]
+  onDelta('partial')
+  event.senderFrame = {}
+  await bridge.stopRedstein(documentId)
+  event.senderFrame = webContents.mainFrame
+  await bridge.stopRedstein(fileId)
+  expect(signal.aborted).toBe(false)
+
+  const stopped = vi.fn()
+  const stopping = bridge.stopRedstein(documentId).then(stopped)
+  expect(signal.aborted).toBe(true)
+  expect(session.signal.aborted).toBe(false)
+  onDelta('late')
+  expect(await bridge.desktopChats.lockLocal(chat)).toHaveProperty('error')
+  expect(stopped).not.toHaveBeenCalled()
+  finish({ status: 'success', text: 'stale answer' })
+  await stopping
+  expect(stopped).toHaveBeenCalledWith(undefined)
+  sendCodexTurn.mockImplementationOnce(async (_, next) => {
+    onDelta('still late')
+    next.onDelta('fresh')
+    return { status: 'success', text: 'fresh' }
+  })
+  expect(await bridge.sendCodexMessage(fileId, codexInput)).toEqual({ status: 'success', text: 'fresh' })
+  expect(await first).toEqual({ status: 'failed' })
+  expect(updates.mock.calls).toEqual([[documentId, { delta: 'partial' }], [fileId, { delta: 'fresh' }]])
+})
+
+test('stopping while ChatGPT checks the account prevents the Codex launch', async () => {
+  let authorize
+  const withCodexAccess = vi.fn(run => new Promise(resolve => { authorize = resolve })
+    .then(() => run({ signal: new AbortController().signal })))
+  const { bridge, sendCodexTurn } = setupBridge(vi.fn(), { withCodexAccess })
+  const pending = bridge.sendCodexMessage(documentId, codexInput)
+  await vi.waitFor(() => expect(withCodexAccess).toHaveBeenCalledOnce())
+  const stopping = bridge.stopRedstein(documentId)
+  authorize()
+  await stopping
+  expect(await pending).toEqual({ status: 'failed' })
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+})
+
 test('a replaced renderer receives no further Codex updates', async () => {
   const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
   const { bridge, sendCodexTurn, webContents } = setupBridge(vi.fn(), { withCodexAccess })

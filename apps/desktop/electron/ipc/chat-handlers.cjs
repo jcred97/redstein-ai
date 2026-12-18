@@ -352,11 +352,13 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
   })
   window.webContents.on('render-process-gone', stopAllAsks)
   window.webContents.once('destroyed', stopAllAsks)
-  ipcMain.handle('stop-redstein', (event, requestId) => {
+  ipcMain.handle('stop-redstein', async (event, requestId) => {
     if (event.senderFrame !== window.webContents.mainFrame) return
     const ask = activeAsks.get(requestId)
-    activeAsks.delete(requestId)
-    ask?.controller.abort()
+    if (!ask) return
+    if (!ask.codexTurn) activeAsks.delete(requestId)
+    ask.controller.abort()
+    if (ask.codexTurn) await ask.codexTurn
   })
   function textHistory(chat, connection, accountKey, previousTurnId, requestId) {
     const local = isOllamaConnection(connection)
@@ -397,7 +399,8 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       }
     }
     try {
-      const result = await runCodexTurn(event, input, controller.signal, onDelta)
+      ask.codexTurn = runCodexTurn(event, input, controller.signal, onDelta)
+      const result = await ask.codexTurn
       return controller.signal.aborted ? { status: 'failed' } : result
     } finally {
       if (activeAsks.get(requestId) === ask) activeAsks.delete(requestId)

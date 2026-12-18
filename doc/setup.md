@@ -116,7 +116,17 @@ This live check uses ChatGPT plan allowance. Use a test profile without an OpenA
 3. If the request fails, check that the partial answer disappears and the draft returns. Redstein never retries through your API key.
 4. Check that attachments are disabled. Codex receives only the current message, without earlier turns, project files or command tools. Each send starts a fresh temporary thread. To change modes after a successful reply, start a new chat.
 
-Codex exchanges disappear when Redstein closes. P3.8 will add cancellation and P3.9 will add saved conversation context.
+Codex exchanges disappear when Redstein closes. P3.9 will add saved conversation context.
+
+### Stop a Codex reply
+
+These live checks use ChatGPT plan allowance.
+
+1. [Send a Codex message](#send-a-codex-message) and select **Stop response** before text appears. Check that the original draft returns and the empty reply disappears.
+2. Send again and stop while text is streaming. Check that the visible text stays in the transcript with a **Stopped** label and no further words appear.
+3. Once Send is available, ask a different question. Only the new answer should stream. The stopped reply remains in memory and is excluded from the new request.
+
+If the answer has already arrived and the text is still animating, the button changes to **Skip animation**. Selecting it reveals the full reply.
 
 ### Finance with sample data
 

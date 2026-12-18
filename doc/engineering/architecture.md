@@ -190,7 +190,8 @@ The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main p
 | P3.5 | Validate and save the account's Codex model choice for the shared picker. |
 | P3.6 | Run one ephemeral, tool-free turn and return the completed text. |
 | P3.7 | Forward matching answer text to the shared transcript as it arrives. |
-| P3.8–P3.10 | Cancel turns, associate saved threads and handle recovery. |
+| P3.8 | Stop the active turn, discard queued text and release the chat after cleanup. |
+| P3.9–P3.10 | Associate saved threads and handle recovery. |
 
 [Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when the bundle is absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. React cannot choose the executable or arguments.
 
@@ -207,6 +208,8 @@ For detection, [provider handlers](../../apps/desktop/electron/ipc/provider-hand
 For a [text-only turn](../../apps/desktop/electron/codex/turn.cjs), Electron checks the main frame, asks FastAPI to verify the chat is unsaved and eligible for cloud use, and validates the account and selected model against the active session. It supplies Redstein’s shared identity and only the current prompt. The verified App Server must confirm an ephemeral thread, isolated tools, empty environments, workspace roots and instruction sources, the selected provider and model, and a read-only sandbox without network access before the prompt goes out. The provider connection uses the ChatGPT plan. The engine rejects tool requests and unexpected items. It returns the final text only after a matching completed turn and clean exit, with a two-minute timeout.
 
 The engine checks the thread, turn and answer item IDs before forwarding `item/agentMessage/delta` text. Commentary and reasoning stay out of the transcript. The [chat handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) reserve the chat and request ID while the turn runs. Only that request receives text through `redstein-update`. The shared session replaces any differing preview with the completed answer. A failed stream clears the preview and restores the draft.
+
+[Stop response](../setup.md#stop-a-codex-reply) detaches the incoming reply in React immediately. It keeps visible text in memory as **Stopped** or restores the draft if no text was visible. Electron aborts the matching request through `stop-redstein`. Each turn owns a separate App Server process, so the engine terminates that child and ignores queued output. Electron waits for the process to close and the temporary profile cleanup to finish before confirming the stop. The next turn uses a fresh request ID.
 
 [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) and the existing [chat sessions](../../apps/desktop/src/chat/session/) keep temporary replies and drafts by chat ID. Each send starts a fresh thread. P3.9 will add saved thread associations in FastAPI.
 

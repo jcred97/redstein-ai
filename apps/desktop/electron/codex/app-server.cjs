@@ -77,6 +77,7 @@ function exchange(child, version, signal, timeoutMs, operation, turn) {
       const lines = buffer.split('\n')
       buffer = lines.pop()
       for (const line of lines) {
+        if (status) return
         if (!line.trim()) continue
         let message
         try {

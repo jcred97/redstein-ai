@@ -14,6 +14,17 @@ function fixture({ installed = true, timeoutMs = 3000, verify } = {}) {
     mkdirSync(bin, { recursive: true })
     writeFileSync(executable, '')
   }
+  const server = fakeServer()
+  const launch = vi.fn(() => server.child)
+  const engine = createCodexServerCheck({ resourcesPath, isPackaged: true, version: '0.1.0' }, { launch, timeoutMs, verify })
+  onTestFinished(async () => {
+    await engine.stop()
+    rmSync(resourcesPath, { recursive: true, force: true })
+  })
+  return { engine, ...server, launch, executable }
+}
+
+function fakeServer() {
   const child = new EventEmitter()
   child.stdin = new PassThrough()
   child.stdout = new PassThrough()
@@ -26,13 +37,7 @@ function fixture({ installed = true, timeoutMs = 3000, verify } = {}) {
       resolve()
     })
   })
-  const launch = vi.fn(() => child)
-  const engine = createCodexServerCheck({ resourcesPath, isPackaged: true, version: '0.1.0' }, { launch, timeoutMs, verify })
-  onTestFinished(async () => {
-    await engine.stop()
-    rmSync(resourcesPath, { recursive: true, force: true })
-  })
-  return { engine, child, messages, started, launch, executable }
+  return { child, messages, started }
 }
 
 const reply = JSON.stringify({ id: 1, result: { userAgent: 'codex-test', codexHome: 'private' } }) + '\n'
@@ -102,13 +107,14 @@ const thread = {
   sandbox: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never',
 }
 
-async function startTurn(overrides = {}) {
-  const { engine, child, started, messages, launch } = fixture({ verify: async () => true })
+async function startTurn(overrides = {}, server = fixture({ verify: async () => true })) {
+  const { engine, child, started, messages, launch } = server
+  const controller = new AbortController()
   const onDelta = vi.fn()
-  const pending = engine.sendTurn(planAccess(), { ...turnInput, onDelta })
+  const pending = engine.sendTurn(planAccess(controller), { ...turnInput, onDelta })
   await started
   expect(messages[0].params.capabilities).toEqual({ experimentalApi: true })
-  const args = launch.mock.calls[0][1]
+  const args = launch.mock.lastCall[1]
   const provider = {}
   for (const arg of args.filter(arg => arg.startsWith('model_providers.openai_chatgpt_plan.'))) {
     const [key, value] = arg.split('=')
@@ -126,7 +132,7 @@ async function startTurn(overrides = {}) {
   } })
   expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
   send({ id: 3, result: { ...thread, ...overrides } })
-  return { pending, child, messages, send, onDelta }
+  return { pending, child, messages, send, onDelta, controller }
 }
 
 test.each([
@@ -142,6 +148,36 @@ test.each([
 
 const turnStart = { id: 4, result: { turn: { id: 'a' } } }
 const ids = { threadId: 't1', turnId: 'a' }
+
+test('stopping a streaming turn discards queued text, cleans up and permits a fresh isolated turn', async () => {
+  const server = fixture({ verify: async () => true })
+  const first = await startTurn({}, server)
+  const home = server.launch.mock.lastCall[2].cwd
+  const item = { id: 'm1', type: 'agentMessage' }
+  const started = { method: 'item/started', params: { ...ids, item } }
+  const delta = text => ({ method: 'item/agentMessage/delta', params: { ...ids, itemId: item.id, delta: text } })
+  first.send(turnStart)
+  first.send(started)
+  first.onDelta.mockImplementationOnce(() => first.controller.abort())
+  first.child.stdout.write([delta('visible'), delta('queued')].map(message => JSON.stringify(message) + '\n').join(''))
+  expect(await first.pending).toEqual({ status: 'failed' })
+  expect(first.child.kill).toHaveBeenCalledOnce()
+  expect(existsSync(home)).toBe(false)
+
+  const next = fakeServer()
+  server.launch.mockReturnValueOnce(next.child)
+  const second = await startTurn({}, { ...server, ...next })
+  second.send(turnStart)
+  second.send(started)
+  first.send(delta('late'))
+  second.send(delta('fresh'))
+  second.send({ method: 'item/completed', params: { ...ids, item: { ...item, text: 'fresh' } } })
+  second.send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+  second.child.emit('close', 0)
+  expect(await second.pending).toEqual({ status: 'success', text: 'fresh' })
+  expect(first.onDelta.mock.calls).toEqual([['visible']])
+  expect(second.onDelta.mock.calls).toEqual([['fresh']])
+})
 
 test.each([null, 'final_answer'])('streams only the matching answer before completion (%s)', async phase => {
   const { pending, child, messages, send, onDelta } = await startTurn()
