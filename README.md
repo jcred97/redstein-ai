@@ -20,11 +20,11 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-**Ready for review · [P3.10, Codex shutdown and recovery](doc/plan.md#p3--codex-chat).** If the local Codex server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again. Completed exchanges remain available in **Recents**.
+**Complete · [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat).** Redstein retries a stalled shutdown once and lets you retry manually if Codex stays open. If the server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again.
 
 The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Both modes share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
 
-See the [build order](doc/plan.md#build-order) and [ideas to revisit](doc/plan.md#ideas-to-revisit).
+Next up is [8.1.13.2, Canvas export](doc/plan.md#build-order). See also [ideas to revisit](doc/plan.md#ideas-to-revisit).
 
 ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
 

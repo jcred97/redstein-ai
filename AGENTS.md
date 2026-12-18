@@ -33,11 +33,11 @@ Use this file as the operating guide for coding sessions. Follow
 
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
-   is complete. [P3.10, Codex shutdown and recovery](doc/plan.md#p3--codex-chat)
-   is ready for review. Keep the pinned Windows CLI bundled with Redstein.
+   is complete. [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat)
+   is complete. Keep the pinned Windows CLI bundled with Redstein.
    Only unauthenticated development checks may use a separate CLI. Keep the
    tests and catalog lookup isolated and user-initiated. A catalog entry does
-   not prove model access. Review P3.10 before starting Canvas export at 8.1.13.2.
+   not prove model access. Next is [8.1.13.2, Canvas export](doc/plan.md#build-order).
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text

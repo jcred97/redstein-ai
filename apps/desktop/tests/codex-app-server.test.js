@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { createCodexServerCheck } from '../electron/codex/app-server.cjs'
 
-function fixture({ installed = true, timeoutMs = 3000, verify } = {}) {
+function fixture({ installed = true, timeoutMs = 3000, verify, askRetry, retryMs } = {}) {
   const resourcesPath = mkdtempSync(join(tmpdir(), 'redstein-check-'))
   const bin = join(resourcesPath, 'codex', 'bin')
   const executable = join(bin, 'codex.exe')
@@ -16,8 +16,10 @@ function fixture({ installed = true, timeoutMs = 3000, verify } = {}) {
   }
   const server = fakeServer()
   const launch = vi.fn(() => server.child)
-  const engine = createCodexServerCheck({ resourcesPath, isPackaged: true, version: '0.1.0' }, { launch, timeoutMs, verify })
+  const engine = createCodexServerCheck({ resourcesPath, isPackaged: true, version: '0.1.0' },
+    { launch, timeoutMs, verify, askRetry, retryMs })
   onTestFinished(async () => {
+    if (askRetry && server.child.listenerCount('close')) server.child.emit('close', null)
     await engine.stop()
     rmSync(resourcesPath, { recursive: true, force: true })
   })
@@ -260,6 +262,91 @@ test('shutdown waits for a running turn to close and cleans its profile before r
   expect(await server.engine.sendTurn(planAccess(), turnInput)).toStrictEqual({ status: 'failed' })
   expect(server.launch).toHaveBeenCalledOnce()
 })
+
+test('a failed kill retries once and waits for close before releasing the profile', async () => {
+  const askRetry = vi.fn()
+  const server = fixture({ verify: async () => true, retryMs: 10, askRetry })
+  const { child, controller, pending } = await startTurn({}, server)
+  const home = server.launch.mock.lastCall[2].cwd
+  child.kill.mockImplementationOnce(() => {
+    child.emit('error', new Error('private'))
+    return false
+  })
+  controller.abort()
+  expect(child.stdin.writableEnded).toBe(true)
+  expect(existsSync(home)).toBe(true)
+  expect(await server.engine.test()).toEqual({ status: 'busy' })
+  expect(await pending).toEqual({ status: 'failed' })
+  expect(child.kill.mock.calls).toEqual([['SIGTERM'], ['SIGKILL']])
+  expect(askRetry).not.toHaveBeenCalled()
+  expect(existsSync(home)).toBe(false)
+})
+
+test.each(['retry', 'wait', 'late close'])('stalled shutdown prompts after one automatic retry (%s)', async action => {
+  const prompt = Promise.withResolvers()
+  const choice = Promise.withResolvers()
+  const askRetry = vi.fn(signal => {
+    prompt.resolve(signal)
+    return choice.promise
+  })
+  const { engine, child, started, launch } = fixture({ retryMs: 10, askRetry })
+  const pending = engine.test()
+  await started
+  const home = launch.mock.lastCall[2].cwd
+  child.kill.mockImplementationOnce(() => { throw new Error('private') }).mockReturnValueOnce(true)
+  const stopping = engine.stop()
+  const signal = await prompt.promise
+  expect(child.kill).toHaveBeenCalledTimes(2)
+  expect(existsSync(home)).toBe(true)
+  if (action === 'late close') child.emit('close', null)
+  choice.resolve(action !== 'wait')
+  if (action === 'wait') {
+    await choice.promise
+    expect(signal.aborted).toBe(false)
+    expect(existsSync(home)).toBe(true)
+    child.emit('close', null)
+  }
+  await stopping
+  expect(signal.aborted).toBe(true)
+  expect(askRetry).toHaveBeenCalledOnce()
+  expect(child.kill).toHaveBeenCalledTimes(action === 'retry' ? 3 : 2)
+  expect(await pending).toEqual({ status: 'failed' })
+  expect(launch).toHaveBeenCalledOnce()
+  expect(existsSync(home)).toBe(false)
+})
+
+test.each(['dialog failure', 'keep waiting', 'close while waiting', 'reject after close'])(
+  'shutdown asks again after 30 seconds only if Codex is still running (%s)', async action => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    onTestFinished(() => vi.useRealTimers())
+    const askRetry = vi.fn().mockResolvedValue(true)
+    if (action === 'dialog failure') askRetry.mockRejectedValueOnce(new Error('private'))
+    else if (action === 'reject after close') {
+      askRetry.mockImplementationOnce(signal => new Promise((_, reject) => {
+        signal.addEventListener('abort', () => reject(new Error('Dialog cancelled')), { once: true })
+      }))
+    }
+    else askRetry.mockResolvedValueOnce(false)
+    const { engine, child, started, launch } = fixture({ retryMs: 10, askRetry })
+    const pending = engine.test()
+    await started
+    child.kill.mockReturnValueOnce(false).mockReturnValueOnce(false)
+    const stopping = engine.stop()
+    await vi.advanceTimersByTimeAsync(20)
+    expect(askRetry).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(29999)
+    expect(askRetry).toHaveBeenCalledOnce()
+    expect(child.kill).toHaveBeenCalledTimes(2)
+    const closed = action === 'close while waiting' || action === 'reject after close'
+    if (closed) child.emit('close', null)
+    await vi.advanceTimersByTimeAsync(closed ? 30001 : 1)
+    expect(askRetry).toHaveBeenCalledTimes(closed ? 1 : 2)
+    expect(child.kill).toHaveBeenCalledTimes(closed ? 2 : 3)
+    await stopping
+    expect(await pending).toEqual({ status: 'failed' })
+    expect(launch).toHaveBeenCalledOnce()
+  },
+)
 
 test.each([null, 'final_answer'])('streams only the matching answer before completion (%s)', async phase => {
   const { pending, child, messages, send, onDelta } = await startTurn()

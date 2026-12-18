@@ -16,7 +16,16 @@ const codexOptions = {
   resourcesPath: app.isPackaged ? process.resourcesPath : path.join(__dirname, '../build/resources'),
   version: app.getVersion()
 }
-const codexServer = createCodexServerCheck(codexOptions)
+const codexServer = createCodexServerCheck(codexOptions, {
+  async askRetry(signal) {
+    const { response } = await dialog.showMessageBox({
+      type: 'warning', signal, buttons: ['Retry stop', 'Keep waiting'], defaultId: 0, cancelId: 1,
+      message: 'Codex is taking longer than expected to stop.',
+      detail: 'Redstein must wait for Codex to close before starting another request or quitting. Retrying the stop will not resend your message.',
+    })
+    return response === 0
+  }
+})
 let detection
 const { startLocalApi, apiRequest } = createApiClient(localApi)
 const checkingChatGPT = !app.isPackaged && process.argv.includes('--check-chatgpt')

@@ -1,0 +1,78 @@
+import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { setImmediate } from 'node:timers/promises'
+import { runInNewContext } from 'node:vm'
+import { expect, test, vi } from 'vitest'
+import { registerProviderHandlers } from '../electron/ipc/provider-handlers.cjs'
+
+const main = readFileSync('electron/main.cjs', 'utf8')
+
+function startDesktop(detectCodexCli, stopServer) {
+  const app = Object.assign(new EventEmitter(), {
+    getVersion: () => '1.0.0', getPath: vi.fn(), requestSingleInstanceLock: () => true,
+    whenReady: () => Promise.resolve(), quit: vi.fn(),
+  })
+  const handlers = new Map()
+  const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
+  const mainFrame = {}
+  class BrowserWindow extends EventEmitter {
+    webContents = Object.assign(new EventEmitter(), { mainFrame, setWindowOpenHandler: vi.fn() })
+    removeMenu() {}
+    loadFile() {}
+  }
+  const stopApi = vi.fn().mockResolvedValue(undefined)
+  const modules = {
+    'node:path': path,
+    electron: { app, BrowserWindow, ipcMain, nativeTheme: {} },
+    './local-api.cjs': { createLocalApi: () => ({ stop: stopApi }) },
+    './auth/chatgpt-sign-in.cjs': { createChatGPTSignIn: vi.fn() },
+    './auth/chatgpt-storage.cjs': { createChatGPTStorage: vi.fn() },
+    './auth/chatgpt-check.cjs': {},
+    './ipc/api-client.cjs': { createApiClient: () => ({ startLocalApi: vi.fn() }) },
+    './ipc/chat-handlers.cjs': { registerChatHandlers: vi.fn() },
+    './ipc/provider-handlers.cjs': { registerProviderHandlers },
+    './codex/detection.cjs': { detectCodexCli },
+    './codex/app-server.cjs': { createCodexServerCheck: () => ({ stop: stopServer }) },
+  }
+  runInNewContext(main, {
+    require: name => modules[name], __dirname: 'electron', process: { argv: [], platform: 'win32' },
+  })
+  return { app, stopApi, detect: () => handlers.get('codex-cli-detect')({ senderFrame: mainFrame }) }
+}
+
+test.each(['CLI detection', 'server cleanup'])('repeated quit waits for pending %s', async pending => {
+  const detection = Promise.withResolvers()
+  const cleanup = Promise.withResolvers()
+  const detectCodexCli = vi.fn(() => detection.promise)
+  const stopServer = vi.fn(() => cleanup.promise)
+  const { app, stopApi, detect } = startDesktop(detectCodexCli, stopServer)
+  await setImmediate()
+  const result = detect()
+  await setImmediate()
+  expect(detectCodexCli).toHaveBeenCalledOnce()
+
+  const preventDefault = vi.fn()
+  app.emit('will-quit', { preventDefault })
+  app.emit('will-quit', { preventDefault })
+  expect(preventDefault).toHaveBeenCalledTimes(2)
+  expect(stopApi).toHaveBeenCalledOnce()
+  expect(stopServer).toHaveBeenCalledOnce()
+
+  if (pending === 'CLI detection') cleanup.resolve()
+  else {
+    detection.resolve({ status: 'missing' })
+    await result
+    expect(await detect()).toEqual({ status: 'unavailable' })
+    expect(detectCodexCli).toHaveBeenCalledOnce()
+  }
+  await setImmediate()
+  expect(app.quit).not.toHaveBeenCalled()
+
+  if (pending === 'CLI detection') detection.resolve({ status: 'missing' })
+  else cleanup.resolve()
+  expect(await result).toEqual({ status: 'missing' })
+  await setImmediate()
+  expect(app.listenerCount('will-quit')).toBe(0)
+  expect(app.quit).toHaveBeenCalledOnce()
+})

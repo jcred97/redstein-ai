@@ -144,7 +144,9 @@ Disconnecting ChatGPT during a turn also discards incomplete output. Sign back i
 
 Closing Redstein stops its Codex App Server. After restarting, check **Recents** for completed exchanges. Draft recovery applies while the app stays open.
 
-For a local regression check, run `npm.cmd test -- tests/codex-app-server.test.js tests/codex-mode.test.tsx tests/ipc.test.js --maxWorkers=4` in `apps/desktop`. The tests simulate a dropped connection, a process exit and a manual retry without using a live account.
+If Codex takes more than two seconds to stop, Redstein tries once more. After another two seconds, choose **Retry stop** to try again or **Keep waiting** to wait another 30 seconds before the next reminder. If Redstein cannot display the warning, it tries to show it again after 30 seconds. The warning and reminders stop when Codex exits. Retrying the stop never resends your question. Redstein waits for cleanup before starting another Codex request or quitting.
+
+For a local regression check, run `npm.cmd test -- tests/codex-app-server.test.js tests/codex-mode.test.tsx tests/codex-quit.test.js tests/ipc.test.js --maxWorkers=4` in `apps/desktop`. The tests simulate failed termination, repeated quit requests, disconnect and sign-in, and manual recovery without using a live account.
 
 ### Finance with sample data
 

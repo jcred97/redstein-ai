@@ -239,10 +239,7 @@ test('reopening two Codex chats keeps each model and prior turn separate, even a
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
 })
 
-test.each([
-  ['interrupted', /Codex stopped unexpectedly/],
-  ['unauthorized', /Check your ChatGPT sign-in and plan access/],
-] as const)('Codex %s restores the draft in a saved chat and waits for a manual send', async (status, notice) => {
+async function streamSavedTurn(status: 'interrupted' | 'unauthorized') {
   const { chats, user, remount, bridge, emitUpdate } = setupModes()
   chats.set('existing', {
     id: 'existing', title: 'Saved chat', mode: 'codex', connection: 'chatgpt', accountKey,
@@ -261,6 +258,65 @@ test.each([
   const [requestId] = send.mock.calls[0]
   act(() => emitUpdate(requestId, 'Partial answer'))
   expect(await screen.findByText('Partial answer')).toBeVisible()
+  return { user, bridge, send, interrupt, draft, emitUpdate, requestId }
+}
+
+test('disconnecting in Settings preserves a Codex draft through sign-in with the same account', async () => {
+  const { user, bridge, send, interrupt } = await streamSavedTurn('unauthorized')
+  const account = await window.chatGPTSignIn.account()
+  let connected = true
+  vi.stubGlobal('codexModelPreference', {
+    read: async () => connected ? { accountKey, model: 'shared' } : { error: 'Signed out' },
+  })
+  vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
+  vi.stubGlobal('chatGPTSignIn', {
+    account: async () => connected ? account : null,
+    disconnect: async () => {
+      connected = false
+      interrupt()
+      return { status: 'disconnected' }
+    },
+    start: async () => {
+      connected = true
+      return { status: 'signed-in', account }
+    },
+  })
+  async function openSettings() {
+    await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
+    await user.click(screen.getByRole('button', { name: 'Settings' }))
+    return within(screen.getByRole('region', { name: 'ChatGPT' }))
+  }
+  const settings = await openSettings()
+  await user.click(await settings.findByRole('button', { name: 'Disconnect ChatGPT' }))
+  expect(await settings.findByRole('button', { name: 'Sign in' })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Continue')
+  expect(screen.queryByText('Partial answer')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+
+  const reconnect = await openSettings()
+  await user.click(await reconnect.findByRole('button', { name: 'Sign in' }))
+  expect(await reconnect.findByRole('button', { name: 'Disconnect ChatGPT' })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  const retry = screen.getByRole('button', { name: 'Send message' })
+  await waitFor(() => expect(retry).toBeEnabled())
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Continue')
+  expect(screen.getByText('Saved answer')).toBeVisible()
+  expect(send).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  await user.click(retry)
+  expect(await screen.findByText('Fresh answer')).toBeVisible()
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(send.mock.calls[1][1]).toEqual(send.mock.calls[0][1])
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['interrupted', /Codex stopped unexpectedly/],
+  ['unauthorized', /Check your ChatGPT sign-in and plan access/],
+] as const)('Codex %s restores the draft in a saved chat and waits for a manual send', async (status, notice) => {
+  const { user, bridge, send, interrupt, draft, emitUpdate, requestId } = await streamSavedTurn(status)
   await act(async () => interrupt())
   expect(await screen.findByText(notice)).toBeVisible()
   expect(draft).toHaveValue('Continue')

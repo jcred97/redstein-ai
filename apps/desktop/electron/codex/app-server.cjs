@@ -38,7 +38,41 @@ function isolatedEnvironment(home) {
   }
 }
 
-function exchange(child, version, signal, timeoutMs, operation, turn) {
+function terminate(child, { retryMs = 2000, askRetry }) {
+  const closed = new AbortController()
+  let timer
+  child.once('close', () => {
+    clearTimeout(timer)
+    closed.abort()
+  })
+
+  async function confirmRetry() {
+    let retry = false
+    try {
+      retry = await askRetry(closed.signal)
+    } catch {
+      if (closed.signal.aborted) return
+      console.error('Could not display the Codex shutdown warning. Retrying in 30 seconds.')
+    }
+    if (closed.signal.aborted) return
+    if (retry) attempt(false)
+    else timer = setTimeout(confirmRetry, 30000)
+  }
+
+  function attempt(first) {
+    timer = setTimeout(first ? () => attempt(false) : confirmRetry, retryMs)
+    try {
+      child.kill(first ? 'SIGTERM' : 'SIGKILL')
+    } catch {
+      // Only close confirms termination, even when kill reports success.
+    }
+  }
+
+  if (!child.stdin.writableEnded) child.stdin.end()
+  if (!closed.signal.aborted) attempt(true)
+}
+
+function exchange(child, version, signal, timeoutMs, operation, turn, cleanup) {
   return new Promise(resolve => {
     let buffer = ''
     let status
@@ -48,7 +82,8 @@ function exchange(child, version, signal, timeoutMs, operation, turn) {
     const timeout = setTimeout(() => fail('timeout'), timeoutMs)
     const abort = () => fail('failed')
     const exitStatus = turn ? 'interrupted' : 'failed'
-    const onError = () => fail(exitStatus)
+    let closed = false
+    const onError = () => { if (!closed) fail(exitStatus) }
 
     function requestPage(cursor) {
       expectedId++
@@ -58,11 +93,13 @@ function exchange(child, version, signal, timeoutMs, operation, turn) {
     function fail(reason) {
       if (status && status !== 'success') return
       status = reason
-      child.kill()
+      clearTimeout(timeout)
+      terminate(child, cleanup)
     }
 
     child.once('close', code => {
       clearTimeout(timeout)
+      closed = true
       signal.removeEventListener('abort', abort)
       if (!status || (status === 'success' && code !== 0)) status = exitStatus
       resolve(status === 'success' ? { status, ...payload } : { status })
@@ -147,7 +184,7 @@ function exchange(child, version, signal, timeoutMs, operation, turn) {
   })
 }
 
-function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = matchesPinnedCli } = {}) {
+function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = matchesPinnedCli, retryMs, askRetry } = {}) {
   const lifetime = new AbortController()
   let pending
 
@@ -171,7 +208,7 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
         stdio: ['pipe', 'pipe', 'ignore'],
       })
       const deadline = timeoutMs ?? (turn ? 120000 : operation === 'models' ? 30000 : 10000)
-      return await exchange(child, options.version, signal, deadline, operation, turn)
+      return await exchange(child, options.version, signal, deadline, operation, turn, { retryMs, askRetry })
     } finally {
       await rm(home, { recursive: true, force: true, maxRetries: 3 })
     }

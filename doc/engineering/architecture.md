@@ -193,6 +193,7 @@ The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main p
 | P3.8 | Stop the active turn, discard queued text and release the chat after cleanup. |
 | P3.9 | Restore verified exchanges in a fresh isolated thread and record its ID with the completed turn. |
 | P3.10 | Wait for child cleanup on shutdown or disconnect, report unexpected exits and require a manual retry. |
+| P3.10.1 | Close stdin and retry termination once if the child stays open. Electron offers a manual retry while the engine waits for close and profile removal. |
 
 [Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when the bundle is absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. React cannot choose the executable or arguments.
 
