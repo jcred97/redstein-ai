@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-The [desktop plan](doc/plan.md#chat-reliability) prioritizes save acknowledgements, Ollama history checks, draft settings and project loading before [Codex CLI detection](doc/plan.md#p3--codex-chat).
+The [chat reliability checks](doc/plan.md#chat-reliability) are complete. The next desktop milestone is [local Codex CLI detection](doc/plan.md#p3--codex-chat).
 
 ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
 

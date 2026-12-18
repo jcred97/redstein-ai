@@ -39,7 +39,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   const [projects, setProjects] = useState<Project[]>([])
   const [projectId, setProjectId] = useState<string | null>(null)
   const [creatingForComposer, setCreatingForComposer] = useState(false)
-  const projectRevision = useRef(0)
+  const projectChangesDuringLoad = useRef<Set<string> | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
@@ -57,15 +57,22 @@ export function ChatScreen({ active, onWorkspaceChange }: {
 
   useEffect(() => {
     if (!active) return
-    const revision = ++projectRevision.current
-    window.desktopChats.projects().then(result => {
-      if (revision !== projectRevision.current) return
-      if ('error' in result) setHistoryError(result.error)
-      else setProjects([...result.projects].sort(byProjectName))
-    }).catch(() => {
-      if (revision === projectRevision.current) setHistoryError('Could not load projects.')
+    const changed = new Set<string>()
+    projectChangesDuringLoad.current = changed
+    window.desktopChats.projects().catch(() => ({ error: 'Could not load projects.' })).then(result => {
+      if (projectChangesDuringLoad.current !== changed) return
+      projectChangesDuringLoad.current = null
+      if ('error' in result) {
+        setHistoryError(result.error)
+        return
+      }
+      const untouched = result.projects.filter(project => !changed.has(project.id))
+      setProjects(current => [
+        ...untouched,
+        ...current.filter(project => changed.has(project.id)),
+      ].sort(byProjectName))
     })
-    return () => { projectRevision.current++ }
+    return () => { projectChangesDuringLoad.current = null }
   }, [active])
 
   useEffect(() => {
@@ -165,8 +172,8 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   async function createProject(name: string, forComposer = false) {
     const result = await window.desktopChats.createProject(name)
     if ('error' in result) throw new Error(result.error)
-    projectRevision.current++
-    setProjects(previous => [...previous, result].sort(byProjectName))
+    projectChangesDuringLoad.current?.add(result.id)
+    setProjects(previous => [...previous.filter(project => project.id !== result.id), result].sort(byProjectName))
     if (forComposer) await assignProject(result.id)
     else selectProject(result.id)
   }
@@ -192,7 +199,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   async function renameProject(id: string, name: string) {
     const result = await window.desktopChats.renameProject(id, name)
     if ('error' in result) throw new Error(result.error)
-    projectRevision.current++
+    projectChangesDuringLoad.current?.add(id)
     setProjects(previous => previous.map(project => project.id === id ? result : project).sort(byProjectName))
   }
 
@@ -202,7 +209,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     if ('error' in result) throw new Error(result.error)
     if (!result.deleted) throw new Error('Could not delete this project.')
     canvas.close(id)
-    projectRevision.current++
+    projectChangesDuringLoad.current?.add(id)
     historyRevision.current++
     setProjects(previous => previous.filter(project => project.id !== id))
     setChats(previous => previous.map(chat => chat.projectId === id ? { ...chat, projectId: null } : chat))

@@ -1,5 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
+import type { Project } from '../src/bridge/projects'
 import { setupDesktop } from './desktop'
 
 const button = (name: string) => screen.getByRole('button', { name })
@@ -45,6 +46,65 @@ test('creating a project scopes its first question and restores the conversation
   await user.click(button('Where to go?'))
   expect(await screen.findByText('Cebu')).toBeVisible()
 })
+
+test.each(['before creation', 'after creation', 'before create confirmation', 'before rename', 'before deletion'])(
+  'a delayed startup list captured %s preserves current projects and saved chat tools',
+  async timing => {
+    const { user, bridge, projects, chats, remount } = setupDesktop()
+    projects.set('trip', 'Old')
+    chats.set('plans', {
+      id: 'plans', title: 'Itinerary', projectId: 'trip',
+      exchanges: [{ id: 'first', question: 'Destination?', reply: 'Cebu', model: 'gpt-6.2-sol' }],
+    })
+    const snapshot = () => Array.from(projects, ([id, name]) => ({ id, name }))
+    const initial = snapshot()
+    let release!: (result: { projects: Project[] }) => void
+    bridge.desktopChats.projects.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+    let confirmCreation!: (project: Project) => void
+    if (timing === 'before create confirmation') {
+      bridge.desktopChats.createProject.mockReturnValueOnce(new Promise(resolve => { confirmCreation = resolve }))
+    }
+    remount()
+    await screen.findByRole('button', { name: 'Itinerary' })
+    await user.click(button('New project'))
+    const create = dialog('New project')
+    await user.type(create.getByRole('textbox', { name: 'Project name' }), 'New')
+    await user.click(create.getByRole('button', { name: 'Create project' }))
+    if (timing === 'before create confirmation') {
+      const created = { id: 'new', name: 'New' }
+      await act(async () => release({ projects: [...initial, created] }))
+      expect(button('Old')).toBeVisible()
+      await act(async () => confirmCreation(created))
+    }
+    await screen.findByRole('heading', { name: 'New' })
+    const delayed = timing === 'before creation' ? initial : snapshot()
+    if (timing === 'before rename') {
+      await user.click(button('Project options for New'))
+      await user.click(button('Rename project'))
+      const rename = dialog('Rename project')
+      await user.type(rename.getByRole('textbox', { name: 'Project name' }), '{End} trip')
+      await user.click(rename.getByRole('button', { name: 'Save' }))
+    } else if (timing === 'before deletion') {
+      await user.click(button('Project options for New'))
+      await user.click(button('Delete project'))
+      await user.click(dialog('Delete project?').getByRole('button', { name: 'Delete project' }))
+    }
+
+    if (timing !== 'before create confirmation') await act(async () => release({ projects: delayed }))
+    expect(button('Old')).toBeVisible()
+    if (timing !== 'before deletion') {
+      expect(button(timing === 'before rename' ? 'New trip' : 'New')).toHaveAttribute('aria-pressed', 'true')
+    }
+    if (timing === 'before rename' || timing === 'before deletion') {
+      expect(screen.queryByRole('button', { name: 'New' })).toBeNull()
+    }
+    if (timing !== 'before deletion') await user.click(button('All projects'))
+    await user.click(button('Itinerary'))
+    await screen.findByText('Cebu')
+    expect(button('Open canvas')).toBeVisible()
+    expect(button('Project context')).toBeVisible()
+  },
+)
 
 test('switching projects filters history and restores a separate unsent draft for each project', async () => {
   const { user, bridge } = await setupProjects()

@@ -4,16 +4,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-### BUG-021
-
-**Medium · Creating a project during startup can hide existing projects and their Canvas controls.**
-
-**Reproduce** · In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), start with project `Old` and its saved chat `Itinerary`. Delay the initial `desktopChats.projects()` response. Create `New` from the sidebar, then release the response. Choose **All projects** and open `Itinerary`.
-
-**Observed** · The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) discarded the delayed list. Only `New` appeared in the sidebar. The saved chat opened without **Open canvas** or **Project context**. The simulated store still contained `Old`. Remounting restored the project and both controls.
-
-**Expected** · Both projects remain visible and the saved chat retains access to its project tools.
-
 ### BUG-023
 
 **Medium · An unfinished code block can absorb later messages in a whole-chat Markdown export.**
@@ -223,6 +213,14 @@ Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/mess
 [Commit 14ee5f6](https://github.com/jcred97/redstein-ai/commit/14ee5f6b3f0ad74c95c23f8fd80d9fe772bf5c20) removed the model and effort resets from the send callback and introduced [per-chat model selection](../../apps/desktop/src/chat/models/useChatBinding.ts). The current desktop passed the regression check without further application changes.
 
 The [model tests](../../apps/desktop/tests/models.test.tsx) open an unanswered Sol question, type `Separate followup` and choose High. With and without retrying the earlier question, they send `Second` in a new chat using Luna and Medium. Back in the original chat, the composer still shows the draft, Sol and High. The outgoing request uses those settings and a new turn ID in the original chat.
+
+### BUG-021
+
+**Creating a project during startup hid existing projects and their Canvas controls.** Creating `New` before the initial project list arrived caused the desktop to discard the entire list. The saved chat `Itinerary` still opened, but its project `Old` disappeared from the sidebar along with access to **Open canvas** and **Project context** until restart.
+
+The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) tracks which project IDs change during each load. It keeps local creations, renames and deletions while accepting the remaining projects from the response. It ignores responses from earlier visits to Ask Redstein.
+
+Five [project regression cases](../../apps/desktop/tests/projects.test.tsx) cover lists captured before and after creation, a list that arrives before creation is confirmed, and lists that predate a rename or deletion. Each verifies the sidebar and both project controls in the saved chat. A separate check confirmed that a delayed response arriving after a round trip through Finance could not replace the newer list.
 
 ### BUG-022
 

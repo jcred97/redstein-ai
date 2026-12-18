@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [Project creation during startup](bugs/README.md#bug-021)** in [chat reliability](#chat-reliability). [P3.1, local Codex CLI detection](#p3--codex-chat), remains the next provider milestone.
+**Next up · [P3.1, local Codex CLI detection](#p3--codex-chat).** The four [chat reliability checks](#chat-reliability) are complete.
 
 ## Development focus
 
@@ -8,14 +8,14 @@ Focus new feature work on the Windows app in `apps/desktop`. Development of the 
 
 ## Chat reliability
 
-Proposed order before P3.1. Fix and verify one issue at a time.
+The desktop regression suite covers these four issues.
 
 | Order | Issue | Regression check |
 |---|---|---|
 | 1 · Fixed | [BUG-022 · Unreadable API responses](bugs/README.md#bug-022) | Simulate truncated JSON and an interrupted response body. Keep the current history and unsaved reply warning until a valid save acknowledgement arrives. |
 | 2 · Fixed | [BUG-026 · Ollama history validation](bugs/README.md#bug-026) | Reject both a direct Ollama save and an explicit local-only lock when history includes attachments or unanswered turns. Verify the original connection, history and local-only flag are unchanged. |
 | 3 · Verified | [BUG-020 · Retry and separate drafts](bugs/README.md#bug-020) | With and without Retry, switch chats and return. Verify the draft displays and sends its original model and intelligence level. |
-| 4 | [BUG-021 · Project creation during startup](bugs/README.md#bug-021) | Delay the initial project list, create a project and release the list. Verify both projects and the existing chat’s Canvas controls. |
+| 4 · Fixed | [BUG-021 · Project creation during startup](bugs/README.md#bug-021) | Delay the initial project list, create a project and release the list. Verify both projects and the existing chat’s Canvas controls. |
 
 Revisit [Markdown fences](bugs/README.md#bug-023), [link destinations](bugs/README.md#bug-024) and [footnote numbering](bugs/README.md#bug-025) with Canvas export. Track the [Finance key warning](bugs/README.md#bug-027) separately.
 
@@ -67,8 +67,8 @@ Review each step before starting the next. P1–P4 identify provider work within
 | [P1 · ChatGPT connection](#p1--chatgpt-connection) · Complete | Sign in, check plan permission, refresh expired sessions and disconnect locally. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · Complete | Chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
 | **L1.5.1 · Local chat switching** · Complete | Keep history across model changes and enforce the local-only restriction on send. | Stop an Uncensored reply, reopen the chat and check that only local models are available. |
-| [Chat reliability](#chat-reliability) · Next | Protect saved replies, conversation routing, drafts and project access. | Add a regression test for each issue above. |
-| [P3 · Codex chat](#p3--codex-chat) | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
+| [Chat reliability](#chat-reliability) · Complete | Protect saved replies, conversation routing, drafts and project access. | Run the regression checks above. |
+| [P3 · Codex chat](#p3--codex-chat) · Next | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
