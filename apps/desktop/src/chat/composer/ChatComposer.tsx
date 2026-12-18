@@ -11,6 +11,7 @@ import './ChatComposer.css'
 
 type ChatComposerProps = PlanPickerProps & {
   checkingConnection?: boolean
+  planNotice?: string
   planTurn?: boolean
   planRecovery?: { label: string; refresh: () => void }
   usageLimit?: boolean
@@ -53,14 +54,14 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
-  checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
+  isChatGPT, checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [fileError, setFileError] = useState('')
   const editing = !!onCancelEdit
-  const plan = !!planModel || !!planNotice
+  const plan = isChatGPT
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const attachmentsBlocked = blocked || plan
   const hasDraft = Boolean(question.trim())
@@ -171,7 +172,7 @@ export function ChatComposer({
         )}
         <ModelPicker selection={selection} model={model} onChoose={onModelChange}
           disabled={pending || (!!planTurn && (!onPlanModelChange || blocked))} linkedAccountKey={linkedAccountKey}
-          planModel={planModel} planAccountKey={planAccountKey} planNotice={planNotice}
+          planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
         <span className="composer-connection" role="group" aria-label="Chat connection">
           {checkingConnection ? 'Checking connection…' : plan ? 'ChatGPT' : 'OpenAI API'}

@@ -207,7 +207,8 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     linkedAccountKey,
     onBindAccount: plan?.consent && !plan.checking ? bindAccount : undefined,
     checkingConnection: !!plan?.automatic && !!plan.checking && !plan.accountKey,
-    planNotice: plan?.checking ? 'Checking ChatGPT model…' : plan?.notice ?? plan?.consent ?? plan?.effortError,
+    isChatGPT: !!plan,
+    planNotice: plan?.checking ? undefined : plan?.notice ?? plan?.consent ?? plan?.effortError,
     onPlanModelChange: isNew || canSwitch ? choosePlan : undefined,
     onPlanCatalogChange(updated?: ChatGPTModel, error?: string) {
       if (plan && planModel) setChoice(updated ? { ...plan, model: updated }

@@ -39,7 +39,7 @@ export type PlanPickerProps = {
   planModel?: ChatGPTModel
   planAccountKey?: string
   linkedAccountKey?: string
-  planNotice?: string
+  isChatGPT: boolean
   onPlanModelChange?: (model: ChatGPTModel, accountKey: string, effort?: string) => void
   onPlanCatalogChange?: (model?: ChatGPTModel, error?: string) => void
 }
@@ -51,7 +51,7 @@ type ModelPickerProps = PlanPickerProps & {
   disabled: boolean
 }
 
-export function ModelPicker({ selection, model, onChoose, disabled, planModel, planNotice,
+export function ModelPicker({ selection, model, onChoose, disabled, planModel, isChatGPT,
   planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
@@ -60,7 +60,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
   const [provider, setProvider] = useState<Provider>('OpenAI')
   const [localRequested, setLocalRequested] = useState(false)
   const ollama = useOllamaModels(localRequested)
-  const currentConnection = planModel || planNotice ? 'ChatGPT' : 'OpenAI API'
+  const currentConnection = isChatGPT ? 'ChatGPT' : 'OpenAI API'
   const [connection, setConnection] = useState<typeof connections[number]>()
   const preview = provider === 'Anthropic' || provider === 'Google'
   const local = provider === 'Local' || provider === 'Uncensored'

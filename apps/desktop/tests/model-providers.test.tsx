@@ -232,7 +232,7 @@ test('new chats restore only the current account’s ChatGPT preference after re
 })
 
 test('a draft stays bound to its ChatGPT account across workspace changes without falling back to the API', async () => {
-  const { switchAccount } = setupChatGPT()
+  const { switchAccount, discover } = setupChatGPT()
   const { user, bridge, menu } = await openPicker('Keep this question')
   await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
   await user.click(await menu.findByRole('button', { name: 'Plan model' }))
@@ -246,7 +246,14 @@ test('a draft stays bound to its ChatGPT account across workspace changes withou
 
   await user.click(screen.getByRole('button', { name: 'My desk' }))
   switchAccount('account-a')
+  let finish!: () => void
+  discover.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(planCatalog) }))
   await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  await waitFor(() => expect(finish).toBeDefined())
+  expect(screen.queryByText(/Checking ChatGPT model/)).toBeNull()
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  await act(async () => finish())
   expect(await screen.findByRole('button', { name: /current model Plan model/ })).toBeVisible()
   expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
