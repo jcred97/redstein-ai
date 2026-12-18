@@ -3,7 +3,7 @@ import type { Attachment } from '../../bridge/attachments'
 import type { Project } from '../../bridge/projects'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
-import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
+import { IntelligencePicker, ModelPicker, temporaryChatNotice, type PlanPickerProps } from '../models/ModelPicker'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelectors'
 import './ChatComposer.css'
@@ -58,7 +58,8 @@ export function ChatComposer({
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const attachmentsBlocked = blocked || plan
   const hasDraft = Boolean(question.trim())
-  const canSend = !plan && hasDraft && !reading && !pending && !historyBusy && !onRetrySave && !!model
+  const ready = plan ? !!planModel && !!planAccountKey && !attachments.length && !editing : !!model
+  const canSend = ready && hasDraft && !reading && !pending && !historyBusy && !onRetrySave
   const generation = useRef(0)
   useEffect(() => {
     setReading(false)
@@ -150,7 +151,8 @@ export function ChatComposer({
       {keepOriginalFiles && <small>Sending this edit shares the original files with OpenAI again.</small>}
       {error && <small role="alert">{error}</small>}
       {plan ? (
-        <small role="status">{planNotice || 'ChatGPT plan chat isn’t available yet.'}</small>
+        <small role="status">{planNotice || (attachments.length
+          ? 'Remove attachments to send with ChatGPT.' : temporaryChatNotice)}</small>
       ) : hasDraft && !model && !selection.loading && (
         <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
       )}
@@ -182,7 +184,7 @@ export function ChatComposer({
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending} onChoose={onEffortChange} />
         )}
-        {pending ? (
+        {pending && (!plan || canSkipAnimation) ? (
           <button type="button" aria-label={stopLabel} title={stopLabel} disabled={historyBusy && !canSkipAnimation} onClick={onStop}>
             <span className="stop-icon" aria-hidden="true" />
           </button>

@@ -73,8 +73,8 @@ function openDesktop() {
     if (choice === 1) event.preventDefault()
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  registerChatHandlers({ ipcMain, window, shell, apiRequest })
   const chatGPTSignIn = desktopSignIn()
+  registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
   registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
 
   window.once('ready-to-show', () => window.show())

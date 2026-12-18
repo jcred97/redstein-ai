@@ -12,7 +12,8 @@ flowchart LR
     Main -->|Local HTTP| API[FastAPI]
     Web[Browser app] -->|Local HTTP| API
     API --> DB[(SQLite)]
-    API -->|Desktop AI requests| OpenAI
+    API -->|API key requests| OpenAI
+    Main -->|ChatGPT plan requests| OpenAI
     API -->|Browser chat| Ollama
     UI -->|Local export| Files[Word, PDF, Markdown]
 ```
@@ -22,7 +23,7 @@ flowchart LR
 | React renderer | [App](../../apps/desktop/src/app/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Finance and Settings mount only while selected. This lets [chat sessions](#how-a-message-travels) continue working in the background. |
 | Electron | The [preload bridge](../../apps/desktop/electron/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/electron/main.cjs) registers [chat and project handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/electron/ipc/api-client.cjs). The [local launcher](../../apps/desktop/electron/local-api.cjs) manages FastAPI startup and shutdown. |
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
-| AI connections | Desktop chat still requires an OpenAI API key. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
+| AI connections | Electron streams temporary ChatGPT replies using plan access. Saved chat uses an OpenAI API key. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
 
 ## ChatGPT sign-in and storage
 
@@ -50,7 +51,7 @@ The [model picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) keeps the
 
 ### Model preferences and chat binding
 
-The [chat binding hook](../../apps/desktop/src/chat/models/useChatBinding.ts) initializes each session from its branch request, saved API history or new-chat preference. A draft retains its own connection and model. The API request includes the selected model and effort. ChatGPT selections produce no sendable request, even when the two catalogs share a model ID.
+The [chat binding hook](../../apps/desktop/src/chat/models/useChatBinding.ts) initializes each session from its branch request, saved API history or new-chat preference. A draft retains its own connection and model. The API request includes the selected model and effort. ChatGPT requests include the selected account key, model and optional effort. The connection determines the request path even when the catalogs share a model ID.
 
 An explicit ChatGPT selection sets `chat.connection` in local storage. Choosing an API model in a new chat clears that marker. The last sent API model and per-model effort remain in their existing API preference keys. Electron stores ChatGPT model selections and optional per-model efforts separately in `chatgpt-model-preferences.enc`, keyed by the verified issuer and subject. The renderer receives an opaque account key. Electron checks that key, the active session and the catalog before saving a choice. An effort must be listed for the selected model. Older records without efforts still load.
 
@@ -77,6 +78,10 @@ At [commit d4d6883](https://github.com/jcred97/redstein-ai/commit/d4d68833369f8b
 The checks used synthetic history and simulated backend responses. The history remained readable, the API key indicator stayed unchanged and the chat bridge returned a simulated reply. No live OpenAI request was made.
 
 ## How a message travels
+
+**ChatGPT** supports one text exchange per new chat. The main process validates the caller and routes the prompt through the [ChatGPT request](#isolated-chatgpt-text-request). The session displays text updates for its own request ID and keeps the exchange in memory across navigation. A failed or interrupted stream restores the draft and clears the provisional reply. This path skips FastAPI, checkpoints, chat saves, titles and API key fallback.
+
+**OpenAI API** uses the saved conversation flow below.
 
 1. The [composer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) displays and edits the draft. [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts) owns the draft text and conversation turns. The [ChatSession component](../../apps/desktop/src/chat/session/ChatSession.tsx) tracks attachments, message edits and the draft's model and reasoning effort. Previewing an attachment stays local. Choosing project context copies the selected text or files into the draft for review.
 2. On send, the desktop saves the question, model and attachments locally. Electron passes the chat and turn IDs to [FastAPI](backend.md#what-happens-when-you-send-a-desktop-message) to request a reply.

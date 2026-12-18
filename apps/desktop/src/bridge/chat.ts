@@ -34,6 +34,7 @@ type TurnSaveResult = MessageTimes & {
 }
 
 export interface ChatBridge {
+  askChatGPT(requestId: string, input: { accountKey: string; model: string; effort?: string; prompt: string }): Result<{ reply: string }>
   askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Result<{ reply: string }>
   onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
   stopRedstein(requestId: string): Promise<void>

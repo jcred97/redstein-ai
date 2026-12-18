@@ -145,7 +145,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     return operation
   }
 
-  async function requestText(input) {
+  async function requestText(input, { signal: callerSignal, onDelta } = {}) {
     const { accountKey, model, effort, prompt } = input ?? {}
     if (typeof prompt !== 'string' || !prompt.trim() || typeof model !== 'string' || !model.trim() ||
         typeof accountKey !== 'string' || !accountKey) return { error: 'invalid-request' }
@@ -153,7 +153,10 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       const preference = await modelPreference()
       if (preference.accountKey !== accountKey) return { error: 'unauthorized' }
       const owner = session
-      const signal = AbortSignal.any([sessionRequests.signal, AbortSignal.timeout(120000)])
+      const signals = [sessionRequests.signal, AbortSignal.timeout(120000)]
+      if (callerSignal) signals.push(callerSignal)
+      const signal = AbortSignal.any(signals)
+      signal.throwIfAborted()
       const { models } = await listModels()
       const selected = models?.find(item => item.slug === model)
       if (!selected || (effort !== undefined && !selected.reasoningEfforts?.includes(effort))) {
@@ -162,7 +165,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       if (signal.aborted || pendingDisconnect || !owner || owner !== session || owner.expiresAt <= Date.now()) {
         return { error: 'unauthorized' }
       }
-      const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, prompt }, fetchImpl, signal)
+      const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, prompt }, fetchImpl, signal, onDelta)
       if (owner !== session || pendingDisconnect || signal.aborted) {
         return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
       }

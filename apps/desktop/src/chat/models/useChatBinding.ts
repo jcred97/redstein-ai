@@ -7,6 +7,7 @@ const connectionPreference = 'chat.connection'
 const unavailable = 'ChatGPT model unavailable. Check AI connections or choose another model.'
 
 export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string }
+export type PlanRequest = { accountKey: string; model: string; effort?: string }
 type PlanChoice = {
   connection: 'chatgpt'
   accountKey?: string
@@ -73,6 +74,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
       if (choice.model && list && !list.models.includes(choice.model)) setChoice(apiChoice(''))
       return
     }
+    if (!isNew) return
     if (!active) {
       if (!choice.checking) setChoice({ ...choice, checking: true })
       return
@@ -83,7 +85,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
       if (!cancelled) setChoice(result)
     })
     return () => { cancelled = true }
-  }, [active, choice, list, loadModels])
+  }, [active, choice, list, loadModels, isNew])
 
   async function choosePlan(model: ChatGPTModel, accountKey: string, effort?: string) {
     if (!isNew) return
@@ -116,10 +118,15 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
   const selected = choice.connection === 'openai-api' ? choice.effort : undefined
   const effort = selected && levels.includes(selected) ? selected : levels.includes('medium') ? 'medium' : levels[0]
   const request: ApiChoice | undefined = model ? { connection: 'openai-api', model, effort } : undefined
+  const selectedEffort = plan ? planEffort(plan) : request?.effort
+  const planRequest: PlanRequest | undefined = isNew && planModel && plan?.accountKey
+    ? { accountKey: plan.accountKey, model: planModel.slug, effort: selectedEffort } : undefined
 
   return {
     request,
-    effort: plan ? planEffort(plan) : request?.effort,
+    planRequest,
+    temporary: !!plan && !isNew,
+    effort: selectedEffort,
     planModel,
     planAccountKey: plan?.accountKey,
     planNotice: plan?.checking ? 'Checking ChatGPT model…' : plan?.notice ?? plan?.effortError,
@@ -128,6 +135,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
       if (plan && planModel) setChoice(updated ? { ...plan, model: updated } : { ...plan, notice: unavailable })
     },
     onModelChange(value: string) {
+      if (plan && !isNew) return
       if (!list?.models.includes(value)) return
       if (isNew) localStorage.removeItem(connectionPreference)
       if (value !== model) setChoice(apiChoice(value))

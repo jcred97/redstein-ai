@@ -34,7 +34,7 @@ Use this file as the operating guide for coding sessions. Follow
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
    is complete. The next provider milestone is
-   [P2.5, streamed ChatGPT replies](doc/plan.md#p2--chatgpt-conversations).
+   [P2.6, stopping ChatGPT replies](doc/plan.md#p2--chatgpt-conversations).
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -78,10 +78,11 @@ Use this file as the operating guide for coding sessions. Follow
   and remembers ChatGPT model choices per account. P2.3.1 saves intelligence
   levels per account and model when the catalog reports support. P2.4 adds an
   [isolated live check](doc/setup.md#live-chatgpt-connection-check) that consumes
-  plan allowance. The composer still uses the OpenAI API key through FastAPI.
-  Never fall back to it from ChatGPT.
+  plan allowance. P2.5 streams one temporary ChatGPT reply per new chat.
+  Keep OpenAI API chat on FastAPI and its existing storage path.
+  Never fall back to the API key from ChatGPT.
 - Keep ChatGPT tokens in Electron's main process and encrypted storage. Pass
-  only display fields and status to React. Use synthetic credentials and
+  only display fields, reply text and status to React. Use synthetic credentials and
   temporary profiles for tests. Keep callback URLs and tokens out of logs.
 - The Electron product is Redstein. The npm package remains `redstein-desk`.
   Follow the [Windows profile guide](doc/setup.md#windows-profile) when moving

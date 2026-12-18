@@ -22,7 +22,7 @@ const receipt = 'data:image/png;base64,iVBORw0KGgo='
 
 function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   start: vi.fn(), cancel: vi.fn(), account: vi.fn(), disconnect: vi.fn(), listModels: vi.fn(),
-  modelPreference: vi.fn(),
+  modelPreference: vi.fn(), requestText: vi.fn(),
 }) {
   const handlers = new Map()
   const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
@@ -32,7 +32,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   webContents.send = (name, ...args) => ipcRenderer.emit(name, {}, ...args)
   const window = { webContents, isDestroyed: () => false }
   const shell = { openExternal: vi.fn() }
-  registerChatHandlers({ ipcMain, window, shell, apiRequest })
+  registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
   registerProviderHandlers({ ipcMain, window, apiRequest, chatGPTSignIn })
 
   const bridge = {}
@@ -91,7 +91,7 @@ test('preload subscriptions forward only renderer data and stop independently', 
   expect(modelsChanged.mock.calls).toEqual([[]])
 })
 
-test.each([null, '1234'])('ChatGPT discovery uses only the restored plan token with API key suffix %s', async suffix => {
+test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored plan token with API key suffix %s', async suffix => {
   const directory = mkdtempSync(join(tmpdir(), 'redstein-models-'))
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
   const hostId = 'urn:uuid:00000000-0000-4000-8000-000000000001'
@@ -103,6 +103,9 @@ test.each([null, '1234'])('ChatGPT discovery uses only the restored plan token w
       scopes: ['chatgpt.tokens.use.direct'], name: null, email: null,
     }),
     remove: vi.fn(),
+    preferences: { load: async () => ({
+      [JSON.stringify(['https://auth.openai.com', 'user'])]: { accountKey: chat, model: 'plan-only' },
+    }) },
   }
   const fetchImpl = vi.fn(async () => Response.json({
     models: [{ slug: 'plan-only', display_name: 'Plan model', visibility: 'list' }],
@@ -120,9 +123,69 @@ test.each([null, '1234'])('ChatGPT discovery uses only the restored plan token w
   expect(fetchImpl.mock.calls[0][0]).toBe('https://api.openai.com/v1/models')
   expect(new Headers(fetchImpl.mock.calls[0][1].headers).get('authorization')).toBe('Bearer test-plan')
   expect(await bridge.listChatGPTModels(true)).toEqual(catalog)
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  const { accountKey } = await bridge.chatGPTModelPreference.read()
+  let stream
+  const body = new ReadableStream({ start(controller) { stream = controller } })
+  const push = event => stream.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n'))
+  fetchImpl.mockResolvedValueOnce(new Response(body))
+  const pending = bridge.askChatGPT(turn, { accountKey, model: 'plan-only', prompt: 'Say hi' })
+  push({ type: 'response.output_text.delta', delta: 'Hi' })
+  await vi.waitFor(() => expect(updates).toHaveBeenCalledWith(turn, { delta: 'Hi' }))
+  push({ type: 'response.output_text.delta', delta: '!' })
+  push({ type: 'response.completed' })
+  stream.close()
+  expect(await pending).toStrictEqual({ reply: 'Hi!' })
+  expect(updates.mock.calls).toEqual([[turn, { delta: 'Hi' }], [turn, { delta: '!' }]])
   await bridge.chatGPTSignIn.disconnect()
   expect(await bridge.listChatGPTModels()).toHaveProperty('error')
-  expect(fetchImpl).toHaveBeenCalledTimes(2)
+  expect(fetchImpl).toHaveBeenCalledTimes(3)
+  expect(new Headers(fetchImpl.mock.calls[2][1].headers).get('authorization')).toBe('Bearer test-plan')
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('the ChatGPT request bridge rejects invalid callers and never exposes raw errors', async () => {
+  const { bridge, event, chatGPTSignIn, apiRequest } = setupBridge()
+  const input = { accountKey: chat, model, prompt: 'Hello', effort: 'medium' }
+  const request = chatGPTSignIn.requestText.mockRejectedValueOnce(new Error('private details'))
+  const failure = await bridge.askChatGPT(turn, { ...input, token: 'private' })
+  expect(failure).toHaveProperty('error')
+  expect(failure.error).not.toContain('private')
+  expect(request.mock.calls[0][0]).toStrictEqual(input)
+  request.mockClear()
+  for (const change of [{ accountKey: '' }, { model: null }, { effort: 'invalid' }, { prompt: ' ' }]) {
+    expect(await bridge.askChatGPT(turn, { ...input, ...change })).toHaveProperty('error')
+  }
+  expect(await bridge.askChatGPT('invalid', input)).toHaveProperty('error')
+  event.senderFrame = {}
+  expect(await bridge.askChatGPT(turn, input)).toHaveProperty('error')
+  expect(request).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('ChatGPT isolates simultaneous streams and discards late updates after navigation', async () => {
+  const { bridge, chatGPTSignIn, webContents, apiRequest } = setupBridge()
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  const input = { accountKey: chat, model, prompt: 'Hello' }
+  const streams = []
+  chatGPTSignIn.requestText.mockImplementation((_, options) =>
+    new Promise(resolve => streams.push({ ...options, resolve })))
+  const first = bridge.askChatGPT(turn, input)
+  expect(await bridge.askChatGPT(turn, input)).toHaveProperty('error')
+  const second = bridge.askChatGPT(fileId, input)
+  streams[1].onDelta('B')
+  streams[0].onDelta('A')
+  streams[1].resolve({ error: 'incomplete', text: 'B' })
+  expect(await second).toHaveProperty('error')
+  streams[1].onDelta('late')
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(streams[0].signal.aborted).toBe(true)
+  streams[0].onDelta('late')
+  streams[0].resolve({ text: 'late' })
+  expect(await first).toHaveProperty('error')
+  expect(updates.mock.calls).toEqual([[fileId, { delta: 'B' }], [turn, { delta: 'A' }]])
   expect(apiRequest).not.toHaveBeenCalled()
 })
 

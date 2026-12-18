@@ -22,6 +22,7 @@ export function setupDesktop() {
   const projects = new Map<string, string>()
   const listeners = new Set<UpdateListener>()
   const requests: Request[] = []
+  const planRequests: { id: string; resolve: (result: Result) => void }[] = []
   const levels = ['low', 'medium', 'high', 'xhigh', 'max']
   const bridge = {
     openChatSource: vi.fn<Window['openChatSource']>().mockResolvedValue(true),
@@ -103,6 +104,8 @@ export function setupDesktop() {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    askChatGPT: vi.fn<Window['askChatGPT']>(id =>
+      new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
     askRedstein: vi.fn<Window['askRedstein']>((question, chatId, id, model, effort) =>
       new Promise<Result>(resolve => requests.push({ id, chatId, question, model, effort, resolve }))),
     stopRedstein: vi.fn(async (id: string) => {
@@ -113,7 +116,10 @@ export function setupDesktop() {
   localStorage.setItem('openai.chatModel', 'gpt-6.2-sol')
   let view = render(<App />)
   return {
-    user: userEvent.setup(), bridge, requests, chats, projects,
+    user: userEvent.setup(), bridge, requests, chats, projects, planRequests,
+    emitPlan(index: number, delta: string) {
+      for (const listener of listeners) listener(planRequests[index].id, { delta })
+    },
     emit(index: number, delta: string) {
       for (const listener of listeners) listener(requests[index].id, { delta })
     },

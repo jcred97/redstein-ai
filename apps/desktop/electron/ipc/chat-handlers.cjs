@@ -1,3 +1,5 @@
+const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
+
 function attachmentPayload(files) {
   if (files === undefined) return undefined
   if (!Array.isArray(files) || files.length > 4) return null
@@ -14,7 +16,7 @@ function attachmentPayload(files) {
   return attachments
 }
 
-function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
+function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn }) {
   ipcMain.handle('open-chat-source', async (event, href) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
     try {
@@ -228,6 +230,38 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest }) {
     const ask = activeAsks.get(requestId)
     activeAsks.delete(requestId)
     ask?.controller.abort()
+  })
+  ipcMain.handle('ask-chatgpt', async (event, requestId, input) => {
+    const { accountKey, model, effort, prompt } = input ?? {}
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !isChatId(accountKey)
+        || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()
+        || (effort !== undefined && !isReasoningEffort(effort))) {
+      return { error: 'Invalid ChatGPT request.' }
+    }
+    if (activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
+    const controller = new AbortController()
+    activeAsks.set(requestId, { controller })
+    const current = () => activeAsks.get(requestId)?.controller === controller
+    const interrupted = { error: 'ChatGPT did not finish the reply. Try again.' }
+    try {
+      const result = await chatGPTSignIn.requestText({ accountKey, model, effort, prompt: prompt.trim() }, {
+        signal: controller.signal,
+        onDelta(delta) {
+          if (current() && typeof delta === 'string') window.webContents.send('redstein-update', requestId, { delta })
+        }
+      })
+      if (!current()) return interrupted
+      if (result.error === 'unauthorized') return { error: 'Check your ChatGPT sign-in and plan access.' }
+      if (result.error === 'usage-limit') return { error: 'ChatGPT usage limit reached.' }
+      if (result.error === 'timeout') return { error: 'ChatGPT timed out. Try again.' }
+      if (result.error === 'unavailable') return { error: 'Check your ChatGPT connection, model and intelligence level.' }
+      if (result.error || typeof result.text !== 'string' || !result.text.trim()) return interrupted
+      return { reply: result.text }
+    } catch {
+      return interrupted
+    } finally {
+      if (current()) activeAsks.delete(requestId)
+    }
   })
   ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()

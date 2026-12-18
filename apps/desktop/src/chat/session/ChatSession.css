@@ -10,6 +10,32 @@
   background: #18191c;
 }
 
+.temporary-chat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  width: var(--chat-column-width);
+  margin: 12px auto 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.temporary-chat button {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: inherit;
+  padding: 10px 16px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.temporary-chat button:hover { color: white; border-color: var(--focus); }
+
 .conversation-header {
   display: flex;
   align-items: center;

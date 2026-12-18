@@ -29,7 +29,7 @@ async function* responseEvents(body) {
   }
 }
 
-async function fetchChatGPTResponse(accessToken, { model, effort, prompt }, fetchImpl, signal) {
+async function fetchChatGPTResponse(accessToken, { model, effort, prompt }, fetchImpl, signal, onDelta) {
   const request = { model, input: [{ role: 'user', content: prompt }], store: false, stream: true }
   if (effort) request.reasoning = { effort }
   try {
@@ -54,6 +54,7 @@ async function fetchChatGPTResponse(accessToken, { model, effort, prompt }, fetc
         case 'response.output_text.delta':
           if (typeof event.delta !== 'string') return { error: 'failed' }
           text += event.delta
+          if (event.delta) onDelta?.(event.delta)
           break
         case 'response.completed':
           return text.trim() ? { text } : { error: 'incomplete' }

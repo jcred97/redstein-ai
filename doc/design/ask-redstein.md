@@ -1,6 +1,6 @@
 # Ask Redstein workspace
 
-To send messages in the Windows app, [connect an OpenAI API key](../setup.md#configure-openai). Redstein saves your chats and project documents locally. Sending a message shares its contents and any attached files with OpenAI.
+For one temporary text exchange, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access. For saved conversations, [connect an OpenAI API key](../setup.md#configure-openai). Sending a message shares its contents and any attached files with OpenAI.
 
 | I want to… | Go to |
 |---|---|
@@ -11,15 +11,15 @@ To send messages in the Windows app, [connect an OpenAI API key](../setup.md#con
 
 ## ChatGPT sign-in and chat access
 
-Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls the key used for the chat picker, messages, retries and regenerated replies. Select **Sign in** in the **ChatGPT** row to open your browser. Anthropic and Google are previews.
+Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls access to OpenAI API models and saved chat requests. Select **Sign in** in the **ChatGPT** row to open your browser. Anthropic and Google are previews.
 
 With plan access, **Available models** shows the number of ChatGPT models the account can choose from. Discovery uses the ChatGPT sign-in and sends no chat message. Disconnecting removes the count. Signing in with another account loads its own catalog.
 
-After verification, **Signed in** appears with your name and email when available. **ChatGPT plan access** shows **Granted** if you authorized plan use or **Not granted** if you signed in without that permission. Both states leave your API key unchanged. [Chat using your ChatGPT plan](../plan.md#p2--chatgpt-conversations) is still planned.
+After verification, **Signed in** appears with your name and email when available. **ChatGPT plan access** shows **Granted** if you authorized plan use or **Not granted** if you signed in without that permission. Both states leave your API key unchanged.
 
 Redstein restores your encrypted sign-in when you reopen the app. Redstein automatically tries to renew expired sessions. If you see a sign-in prompt, follow the [session recovery steps](../setup.md#sign-in-with-chatgpt).
 
-To switch accounts or remove your sign-in from this PC, [disconnect ChatGPT](../setup.md#disconnect-chatgpt). Your saved chats and projects remain available, and Ask Redstein keeps using your configured OpenAI API key.
+To switch accounts or remove your sign-in from this PC, [disconnect ChatGPT](../setup.md#disconnect-chatgpt). Your saved chats and projects remain available. Redstein never switches a ChatGPT request to your API key.
 
 ## Step 8.1.1 · Shell and sidebar
 
@@ -35,7 +35,7 @@ Available [intelligence levels](../setup.md#how-redstein-chooses-intelligence-le
 
 ## Step 8.1.3 · Composer toolbar
 
-Choose the model and, when available, the intelligence level at the lower left. The arrow on the right brightens when the message is ready to send. Select the square that replaces it to stop a reply.
+Choose the model and, when available, the intelligence level at the lower left. The arrow on the right brightens when the message is ready to send. For OpenAI API replies, select the square that replaces it to stop generation.
 
 ## Step 8.1.3.1 · Reply formatting
 
@@ -49,7 +49,9 @@ Search by name or model ID. Search filters the loaded list locally. **Refresh** 
 
 In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). The connection label changes when you select a model. Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection.
 
-ChatGPT sending and attachments are disabled for now. To send the draft using your API key, explicitly choose a model under **OpenAI API**. Saved conversations stay on OpenAI API and reopen with their last recorded model. Start a new chat to select ChatGPT.
+**ChatGPT** streams one text reply per new chat. You can switch chats and come back while it finishes. If the stream fails, Redstein restores your draft and shows an error. The exchange stays in memory until you exit Redstein. Choose **New chat** to ask another question. Each request starts without previous conversation context. Stop, attachments, branching and regeneration are unavailable for ChatGPT.
+
+To send the draft using your API key, explicitly choose a model under **OpenAI API**. Saved conversations stay on OpenAI API and reopen with their last recorded model. Start a new chat to select ChatGPT.
 
 Press **Enter** to choose a single available match, or use the up and down arrows to focus an option and **Enter** to select it.
 

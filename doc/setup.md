@@ -11,7 +11,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r services\api\requirements.txt
 ```
 
-For desktop chat or OpenAI receipt scanning, [configure API key encryption](#configure-openai) before starting FastAPI for the first time. [ChatGPT sign-in](#sign-in-with-chatgpt) works independently of the API key.
+For saved OpenAI API chats or OpenAI receipt scanning, [configure API key encryption](#configure-openai) before starting FastAPI for the first time. [ChatGPT sign-in](#sign-in-with-chatgpt) works independently of the API key.
 
 ## Windows desktop preview
 
@@ -51,7 +51,7 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 1. Open **JR → Settings → AI connections → OpenAI** and select **Sign in**.
 2. Choose your account and review permissions in the browser. To stop, select **Cancel** in Redstein and close the browser tab.
-3. After **Signed in to Redstein** appears, return to Settings. Check the account details and **ChatGPT plan access**. Both **Granted** and **Not granted** can appear for a verified account. Plan chat is still unavailable.
+3. After **Signed in to Redstein** appears, return to Settings. Check the account details and **ChatGPT plan access**. Both **Granted** and **Not granted** can appear for a verified account. You need **Granted** access to send a ChatGPT prompt.
 4. With **Granted** access, check **Available models**. Redstein loads the account’s model count without an API key. **None available** means the catalog returned no visible models. If discovery fails, select **Retry**.
 5. Close and reopen Redstein. A valid saved connection should show **Signed in** without opening a browser.
 
@@ -69,7 +69,7 @@ To switch accounts, select **Sign in** after disconnecting and choose the other 
 
 ### Configure OpenAI
 
-Use the **API key** row for Ask Redstein and **Scan with OpenAI**, even if ChatGPT plan access shows **Granted**. After installing the backend, run this once to generate or validate the encryption key. The helper reads the repository's root `.env` and creates `PROVIDER_ENCRYPTION_KEY` there if no key is configured.
+Use the **API key** row for saved OpenAI API conversations and **Scan with OpenAI**. After installing the backend, run this once to generate or validate the encryption key. The helper reads the repository's root `.env` and creates `PROVIDER_ENCRYPTION_KEY` there if no key is configured.
 
 ```powershell
 Push-Location services\api
@@ -86,9 +86,13 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 
 Select an **OpenAI API** model and press **Enter** to send a question or **Shift+Enter** for a new line. Reopen the chat from **Recents**. If a reply fails to save, **Retry saving reply** stores it locally without resending the question.
 
-To check **ChatGPT** preferences, start a new chat and choose a ChatGPT model. Confirm the connection label changes and **Send** stays disabled. If the intelligence picker appears, choose a level. Restart Redstein and verify the same account’s model and level appear. Open a saved API chat and confirm its connection stays **OpenAI API**.
+To check **ChatGPT** streaming, use an account with plan access. This sends one real prompt and consumes plan allowance.
 
-**What leaves the device.** Desktop chat sends your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
+1. Start a new chat, select a ChatGPT model and choose a level if offered. Confirm the connection label reads **ChatGPT**.
+2. Enter a text prompt such as “List ten common trees, one per line.” Send it and watch the reply appear incrementally. Switch chats and return to verify the reply stays with the original chat.
+3. Choose **New chat** for another question. Restart Redstein and check that your model and level remain available while the temporary exchange is gone. Existing saved chats stay on **OpenAI API**.
+
+**What leaves the device.** ChatGPT sends only the current text prompt and model settings to OpenAI. It never falls back to your API key. OpenAI API chats send your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
 
 Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projects, Canvas and exports.
 

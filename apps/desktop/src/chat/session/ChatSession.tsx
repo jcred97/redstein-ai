@@ -24,6 +24,7 @@ export type SessionStatus = {
 }
 
 type ChatSessionProps = {
+  onNewChat: () => void
   ProjectContextBar: ComponentProps<typeof ChatComposer>['ProjectContextBar']
   insertRef: Ref<(text: string) => void>
   canvasOpen: boolean
@@ -48,7 +49,7 @@ type ChatSessionProps = {
 }
 
 export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
-  historyError, saveTurn, updateSession, selection, start, onBranch, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
+  historyError, saveTurn, updateSession, selection, start, onBranch, onNewChat, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
@@ -56,24 +57,24 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
 
   const {
     question, changeQuestion, exchanges, pending, historyBusy, error,
-    send, stop, savedRetryForDraft, retrySave, canSkipAnimation,
+    send, sendPlan, stop, savedRetryForDraft, retrySave, canSkipAnimation,
   } = useChatSession({ chatId, initialExchanges, saveTurn })
   const isNewChat = exchanges.length === 0
-  const { request, ...binding } = useChatBinding(active, selection, initialExchanges, isNewChat, start?.request)
+  const { request, planRequest, temporary, ...binding } = useChatBinding(active, selection, initialExchanges, isNewChat, start?.request)
   const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
 
   const firstQuestion = exchanges[0]?.question
-  const keepDraft = Boolean(keepDraftProject || question || attachments.length || error || edit || branchError)
+  const keepDraft = Boolean(temporary || keepDraftProject || question || attachments.length || error || edit || branchError)
   const draftName = question.trim() || attachments[0]?.name
   const draftTitle = !active && !firstQuestion && draftName
     ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
   const saving = historyBusy || !!retrySave || branching
-  const canAct = !pending && !saving && !edit
+  const canAct = !temporary && !pending && !saving && !edit
   useImperativeHandle(insertRef, () => (text: string) => {
-    if (pending || saving) return
+    if (pending || saving || temporary) return
     const draft = edit?.text ?? question
     const next = draft ? draft + '\n\n' + text : text
     if (edit) setEdit({ ...edit, text: next })
@@ -103,6 +104,11 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   }
 
   function submit(exchange?: Exchange) {
+    if (planRequest && !exchange && !attachments.length) {
+      followLatest.current = true
+      void sendPlan(planRequest)
+      return
+    }
     if (!request) return
     const { model, effort } = request
     const saved = exchange ?? (attachments.length ? undefined : savedRetryForDraft())
@@ -177,7 +183,12 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
           followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
         }}
       />
-      <ChatComposer
+      {temporary && !pending ? (
+        <footer className="temporary-chat">
+          <span role="status">This temporary chat closes when you exit Redstein.</span>
+          <button type="button" onClick={onNewChat}>Start new chat</button>
+        </footer>
+      ) : <ChatComposer
         ProjectContextBar={ProjectContextBar}
         canvasOpen={canvasOpen}
         onCanvas={onCanvas}
@@ -215,7 +226,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
           input.current?.focus()
         }}
         onRetrySave={retrySave}
-      />
+      />}
     </main>
   )
 }

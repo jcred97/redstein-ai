@@ -8,8 +8,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 | Goal | Start | What to expect |
 |---|---|---|
-| Chat and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) currently uses the API key for all desktop chat requests. Projects, chats and saved Canvas documents stay in local SQLite. |
-| Manage ChatGPT access | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | Redstein shows your account and plan permission. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
+| Save conversations and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for saved conversations. Projects, chats and saved Canvas documents stay in local SQLite. |
+| Try a temporary ChatGPT chat | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | With plan access you can send one text prompt per new chat and watch the reply stream. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export is planned after ChatGPT and Codex chat](doc/plan.md#build-order).
@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. Sending messages in the composer still requires an OpenAI API key. Next is [P2.5, streamed ChatGPT replies](doc/plan.md#p2--chatgpt-conversations).
+In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. Temporary ChatGPT exchanges disappear when you close the app. Next is [P2.6, stopping ChatGPT replies](doc/plan.md#p2--chatgpt-conversations).
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 

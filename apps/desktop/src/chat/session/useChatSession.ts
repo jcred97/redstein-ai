@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { ActivityEvent, Exchange, MessageTimes } from '../../bridge/chat'
-import type { ApiChoice } from '../models/useChatBinding'
+import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
 export type SavedTurn = Exchange & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
-type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean }
+type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean; temporary: boolean }
 const CHECKPOINT_INTERVAL_MS = 1500
 
 function visibleTurn(reply: IncomingReply): SavedTurn {
@@ -97,13 +97,13 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       const next = reply.text.codePointAt(reply.shown)
       if (next !== undefined) {
         reply.shown = motionEnabled() ? reply.shown + String.fromCodePoint(next).length : reply.text.length
-        if (!reply.complete) hasUnsavedReply.current = true
+        if (!reply.complete && !reply.temporary) hasUnsavedReply.current = true
         showReply(pending, reply.text.slice(0, reply.shown))
       }
       if (reply.complete && reply.shown >= reply.text.length) {
         incoming.current = null
         setPending('')
-      } else if (!reply.complete && reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
+      } else if (!reply.temporary && !reply.complete && reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
         const length = reply.shown
         nextCheckpoint = Date.now() + CHECKPOINT_INTERVAL_MS
         checkpoint.current = window.desktopChats.save(reply.chatId, reply.id, reply.question, reply.text.slice(0, length), reply.model)
@@ -126,6 +126,48 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     if (latest && latest.id === retryTurn.current?.id && latest.question === question.trim()) return latest
   }
 
+  function beginReply(requestId: string, submitted: string, model: string, temporary: boolean, saved?: Exchange) {
+    retryTurn.current = null
+    const reply: IncomingReply = { id: requestId, chatId, question: submitted, model, text: '', shown: 0, complete: false, temporary }
+    setPending(requestId)
+    const exchange: Exchange = {
+      id: requestId, question: submitted, reply: '', model,
+      attachments: saved?.attachments,
+      activity: [{ stage: 'started', at: Date.now() }],
+    }
+    setExchanges(previous => saved
+      ? previous.map(item => item.id === requestId ? { ...exchange, questionAt: item.questionAt } : item)
+      : [...previous, exchange])
+    setError('')
+    return reply
+  }
+
+  function finishReply(reply: IncomingReply, text: string) {
+    reply.text = text
+    reply.complete = true
+    updateActivity(reply.id, 'received')
+  }
+
+  async function sendPlan(request: PlanRequest) {
+    const prompt = question.trim()
+    if (!prompt || exchanges.length || incoming.current || historyBusy || unsavedTurn) return
+    const reply = beginReply(crypto.randomUUID(), prompt, request.model, true)
+    incoming.current = reply
+    setQuestion('')
+    const result = await window.askChatGPT(reply.id, { ...request, prompt })
+      .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
+    if (incoming.current !== reply) return
+    if ('error' in result) {
+      incoming.current = null
+      setPending('')
+      setExchanges([])
+      setQuestion(question)
+      setError(result.error)
+      return
+    }
+    finishReply(reply, result.reply)
+  }
+
   async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[]) {
     if (request.connection !== 'openai-api') return
     const { model, effort } = request
@@ -135,20 +177,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     const failed = retryTurn.current
     const retry = !files && failed?.question === submitted && failed.model === model
     const requestId = saved?.id ?? (retry ? failed.id : crypto.randomUUID())
-    retryTurn.current = null
-    const reply: IncomingReply = { id: requestId, chatId, question: submitted, model, text: '', shown: 0, complete: false }
+    const reply = beginReply(requestId, submitted, model, false, saved)
     incoming.current = reply
     if (!preserveDraft) setQuestion('')
-    setPending(requestId)
-    const exchange: Exchange = {
-      id: requestId, question: submitted, reply: '',
-      attachments: saved?.attachments,
-      activity: [{ stage: 'started', at: Date.now() }],
-    }
-    setExchanges(previous => saved
-      ? previous.map(item => item.id === requestId ? { ...exchange, questionAt: item.questionAt } : item)
-      : [...previous, exchange])
-    setError('')
     setHistoryBusy(true)
     try {
       const { questionAt } = saved ?? await saveTurn({ chatId, id: requestId, question: submitted, model, files, reply: '' })
@@ -174,9 +205,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
       if ('error' in result) {
         throw new Error(result.error)
       }
-      reply.text = result.reply
-      reply.complete = true
-      updateActivity(requestId, 'received')
+      finishReply(reply, result.reply)
       void saveReply({ chatId, id: requestId, question: submitted, model, reply: result.reply, completed: true })
     } catch (failure) {
       if (incoming.current !== reply) return
@@ -194,7 +223,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
 
   async function stop() {
     const reply = incoming.current
-    if (!reply || (historyBusy && !reply.complete)) return
+    if (!reply || ((reply.temporary || historyBusy) && !reply.complete)) return
     incoming.current = null
     setPending('')
     if (reply.complete) {
@@ -230,6 +259,6 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   return {
     question, changeQuestion, exchanges, pending, historyBusy, error,
     canSkipAnimation: !!pending && exchanges.at(-1)?.activity?.at(-1)?.stage === 'received',
-    send, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
+    send, sendPlan, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
   }
 }

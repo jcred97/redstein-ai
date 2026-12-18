@@ -361,7 +361,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
               projects, projectId: assigned ?? null, moving: isSaved,
               disabled: deleting || updating, onWorkspaceChange, onProjectChange: assignProject,
             }}
-            start={start} onBranch={branchChat}
+            start={start} onBranch={branchChat} onNewChat={() => openDraft()}
             initialExchanges={start?.exchanges ?? (id === current.id ? current.exchanges : [])} title={selected?.title}
             archived={selected?.archived}
             actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)
