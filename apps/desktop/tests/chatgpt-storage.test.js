@@ -107,6 +107,7 @@ test.each([undefined, 'synthetic-api-key'])('plan text uses only the refreshed a
   expect(url).toBe('https://api.openai.com/v1/responses')
   expect(new Headers(options.headers).get('authorization')).toBe('Bearer fresh-plan-token')
   expect(JSON.parse(options.body)).toStrictEqual({
+    instructions: expect.stringContaining('You are Redstein'),
     model: 'first', input: [{ role: 'user', content: request.prompt }], reasoning: { effort: 'low' },
     stream: true, store: false,
   })

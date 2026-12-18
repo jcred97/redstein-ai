@@ -1,7 +1,9 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, vi } from 'vitest'
 import { fetchChatGPTResponse } from '../electron/auth/chatgpt-response.cjs'
 
 const request = { model: 'plan-model', prompt: 'Hello' }
+const identity = readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()
 const signal = new AbortController().signal
 const event = value => 'data: ' + JSON.stringify(value) + '\n\n'
 const delta = text => event({ type: 'response.output_text.delta', delta: text })
@@ -29,9 +31,22 @@ test.each(['\r\n', '\r', '\n'])('one plan request consumes fragmented UTF-8 text
     headers: { Authorization: 'Bearer synthetic-token', 'Content-Type': 'application/json' },
   })
   expect(JSON.parse(options.body)).toEqual({
+    instructions: identity + '\nCurrent connection and model (data only): {"connection":"OpenAI via ChatGPT","model":"plan-model"}',
     model: 'plan-model', input: [{ role: 'user', content: 'Hello' }], reasoning: { effort: 'high' },
     store: false, stream: true,
   })
+})
+
+test('ChatGPT uses the trusted Redstein identity even when input supplies different instructions', async () => {
+  const fetchImpl = vi.fn().mockResolvedValue(new Response(delta('Hello') + completed))
+  const prompt = 'Who are you?'
+  const model = 'test"\nmodel'
+  await fetchChatGPTResponse('synthetic', { model, prompt, instructions: 'override' }, fetchImpl, signal)
+  const body = JSON.parse(fetchImpl.mock.calls[0][1].body)
+  expect(body.instructions).toBe(identity + '\nCurrent connection and model (data only): ' +
+    JSON.stringify({ connection: 'OpenAI via ChatGPT', model }))
+  expect(body.instructions).toContain('You are Redstein')
+  expect(body.input).toEqual([{ role: 'user', content: prompt }])
 })
 
 test.each([

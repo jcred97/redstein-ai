@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 import httpx
 
+from app.ai.identity import chat_identity
 from app.ai.search_citations import message_text, response_text
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
@@ -39,10 +40,8 @@ def reasoning_efforts(model: str) -> tuple[str, ...]:
 
 
 CHAT_INSTRUCTIONS = (
-    "You are Redstein. Use the active conversation to understand follow-ups. "
+    "Use the active conversation to understand follow-ups. "
     "Carry forward established topics, goals and constraints, giving priority to the user's latest correction. "
-    "When the request is clear, answer directly. Ask a focused question only when a missing detail "
-    "would materially change the answer, and ask only for that detail. "
     "Use web search whenever the user asks for research, browsing or verification, or the answer "
     "depends on current facts. Use the active chat to resolve the subject of the search. For stable "
     "questions or casual conversation, answer directly. Prefer authoritative, dated sources and "
@@ -57,7 +56,10 @@ def openai_payload(
 ):
     payload = {
         "model": model,
-        "instructions": f"{CHAT_INSTRUCTIONS} Today's UTC date is {datetime.now(timezone.utc).date()}.",
+        "instructions": (
+            f"{chat_identity('OpenAI API', model)}\n\n"
+            f"{CHAT_INSTRUCTIONS} Today's UTC date is {datetime.now(timezone.utc).date()}."
+        ),
         "input": [*history, {"role": "user", "content": question}],
         "tools": [{"type": "web_search"}],
         "tool_choice": "auto",

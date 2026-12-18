@@ -93,6 +93,15 @@ At [commit d4d6883](https://github.com/jcred97/redstein-ai/commit/d4d68833369f8b
 
 The checks used synthetic history and simulated backend responses. The history remained readable, the API key indicator stayed unchanged and the chat bridge returned a simulated reply. No live OpenAI request was made.
 
+## Shared assistant identity
+
+[Redstein’s shared instructions](../../shared/redstein-identity.txt) define the assistant’s name and conversational style. Chat clients add the connection and selected model separately so the assistant can distinguish “Who are you?” from “Which model are you using?”
+
+- Electron supplies the instructions to [ChatGPT](../../apps/desktop/electron/auth/chatgpt-response.cjs) in the Responses request.
+- FastAPI uses the [same identity](../../services/api/app/ai/identity.py) for [OpenAI API](../../services/api/app/ai/openai_client.py) instructions and the [Ollama](../../services/api/app/ai/ollama_client.py) system message.
+
+Keep personal details and saved memories out of the shared text. Each client adds only the context and tools available on its own path. New chat providers should reuse the shared text. Include it when distributing either runtime. Title generation, summarization and receipt extraction keep their own task instructions.
+
 ## How a message travels
 
 **ChatGPT** supports one text exchange per new chat. The main process validates the caller and routes the prompt through the [ChatGPT request](#isolated-chatgpt-text-request). The session displays text updates for its own request ID and keeps the exchange in memory across navigation. A failed stream restores the draft and clears the provisional reply. Only a completed exchange goes to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.

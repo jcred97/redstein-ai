@@ -20,6 +20,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
+ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
+
 In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. You can [stop a ChatGPT reply](doc/design/ask-redstein.md#step-816--reply-activity) and keep the visible text. Completed ChatGPT exchanges share the API chat database. Stopped replies stay in memory until exit. Next is [P2.8, ChatGPT follow-ups](doc/plan.md#p2--chatgpt-conversations).
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.

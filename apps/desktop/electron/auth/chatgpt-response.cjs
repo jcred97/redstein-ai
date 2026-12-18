@@ -1,3 +1,8 @@
+const { readFile } = require('node:fs/promises')
+const { join } = require('node:path')
+
+const identityPath = join(__dirname, '../../../../shared/redstein-identity.txt')
+
 function failure(code, status) {
   if (code === 'subscription_sharing_usage_limit_exceeded') return { error: 'usage-limit' }
   if (code === 'subscription_sharing_usage_unavailable') return { error: 'unavailable' }
@@ -30,9 +35,13 @@ async function* responseEvents(body) {
 }
 
 async function fetchChatGPTResponse(accessToken, { model, effort, prompt }, fetchImpl, signal, onDelta) {
-  const request = { model, input: [{ role: 'user', content: prompt }], store: false, stream: true }
-  if (effort) request.reasoning = { effort }
   try {
+    const identity = (await readFile(identityPath, 'utf8')).trim()
+    if (!identity) return { error: 'failed' }
+    const details = JSON.stringify({ connection: 'OpenAI via ChatGPT', model })
+    const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
+    const request = { model, instructions, input: [{ role: 'user', content: prompt }], store: false, stream: true }
+    if (effort) request.reasoning = { effort }
     signal.throwIfAborted()
     const response = await fetchImpl('https://api.openai.com/v1/responses', {
       method: 'POST',

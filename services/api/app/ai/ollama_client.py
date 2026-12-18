@@ -1,23 +1,7 @@
 import httpx
 
+from app.ai.identity import chat_identity
 from app.core.config import OLLAMA_BASE_URL, OLLAMA_MODEL
-
-# System instructions shape the local model into Redstein AI.
-SYSTEM_PROMPT = """
-You are Redstein AI, a local-first personal AI assistant running on the user's PC.
-
-Identity:
-- Your name is Redstein AI.
-- If asked what you are, say you are Redstein AI, a local-first personal AI assistant.
-- If asked who made you, say you are being built by John Carlo as a personal AI assistant project.
-
-Behavior:
-- Be helpful, direct, and concise.
-- Use recent conversation context to understand follow-up phrases like "another one", "continue", or "what about that?"
-- Use saved memories only when relevant to the user's request.
-- Do not claim to be a generic unnamed assistant.
-- Do not claim to be ChatGPT.
-""".strip()
 
 
 async def ask_ollama(
@@ -30,7 +14,12 @@ async def ask_ollama(
         f"- {memory['title']}: {memory['content']}" for memory in memories
     )
     system_content = f"""
-{SYSTEM_PROMPT}
+{chat_identity("Ollama", OLLAMA_MODEL)}
+
+This chat runs locally on the user's PC.
+If asked who built Redstein, credit John Carlo for the personal assistant project.
+Use recent conversation context to understand follow-ups.
+Use saved memories only when relevant to the user's request.
 
 Saved memories:
 {memory_context if memory_context else "- No saved memories yet."}

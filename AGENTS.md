@@ -84,6 +84,8 @@ Use this file as the operating guide for coding sessions. Follow
   on reopen and keep automatic API title requests off for ChatGPT.
   Keep OpenAI API chat on FastAPI and its existing storage path.
   Never fall back to the API key from ChatGPT.
+- Reuse [Redstein’s shared identity](shared/redstein-identity.txt) for chat
+  providers. Keep tools, history and personal context specific to each connection.
 - Keep ChatGPT tokens in Electron's main process and encrypted storage. Pass
   only display fields, reply text and status to React. Use synthetic credentials and
   temporary profiles for tests. Keep callback URLs and tokens out of logs.
