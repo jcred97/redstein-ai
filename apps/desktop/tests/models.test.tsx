@@ -138,6 +138,45 @@ test('changing only the intelligence level keeps the draft on its model after an
   expect(requests[1]).toMatchObject({ question: 'Review', model: 'gpt-6.2-sol', effort: 'high' })
 })
 
+test.each(['with', 'without'])('a separate draft keeps its model and intelligence %s Retry on an earlier question', async mode => {
+  const desktop = setupDesktop()
+  const { user, requests } = desktop
+  const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+  desktop.chats.set('original', {
+    id: 'original', title: 'Original chat',
+    exchanges: [{ id: 'earlier', question: 'Earlier question', reply: '', model: 'gpt-6.2-sol' }],
+  })
+  desktop.remount()
+  await user.click(await screen.findByRole('button', { name: 'Original chat' }))
+  await screen.findByText('Earlier question')
+  await user.type(composer(), 'Separate followup')
+  await choose(desktop, /^Intelligence level, Medium$/, 'High')
+  if (mode === 'with') {
+    await user.click(button('Retry'))
+    await waitFor(() => expect(requests).toHaveLength(1))
+    expect(requests[0]).toMatchObject({ chatId: 'original', id: 'earlier', question: 'Earlier question' })
+    await complete(desktop, 0)
+  }
+
+  await user.click(button('New chat'))
+  await choose(desktop, /^Select model/, 'GPT-6 Luna')
+  const second = await send(desktop, 'Second')
+  expect(requests[second]).toMatchObject({ model: 'gpt-6-luna', effort: 'medium' })
+  await complete(desktop, second)
+
+  await user.click(button('Original chat'))
+  await waitFor(() => expect(composer()).toHaveValue('Separate followup'))
+  expect(button(/current model GPT-6.2 Sol/)).toBeVisible()
+  expect(button('Intelligence level, High')).toBeVisible()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(second + 2))
+  expect(requests[second + 1]).toMatchObject({
+    chatId: 'original', question: 'Separate followup', model: 'gpt-6.2-sol', effort: 'high',
+  })
+  expect(requests[second + 1].id).not.toBe('earlier')
+  await complete(desktop, second + 1)
+})
+
 test('a draft whose model became unavailable requires a new selection before sending', async () => {
   const desktop = setupDesktop()
   const { user, bridge, requests } = desktop

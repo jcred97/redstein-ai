@@ -4,16 +4,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-### BUG-020
-
-**Medium · Retry clears the model and intelligence level of a separate draft.**
-
-**Reproduce** · Open a saved chat ending in an unanswered Sol question. Type `Separate followup`, select High and choose **Retry** on the earlier question. After the reply finishes, send `Second` in **New chat** using Luna and Medium. Reopen the original chat and send the draft. Repeat without choosing **Retry**.
-
-**Observed** · In the [desktop test harness](../../apps/desktop/tests/desktop.tsx), the draft kept its text but displayed and sent Luna with Medium. The control sent Sol with High. The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) preserves the separate draft’s text while the [session component](../../apps/desktop/src/chat/session/ChatSession.tsx) clears its selections.
-
-**Expected** · Retrying the earlier question preserves the separate draft’s text, model and intelligence level.
-
 ### BUG-021
 
 **Medium · Creating a project during startup can hide existing projects and their Canvas controls.**
@@ -225,6 +215,14 @@ Verified on 2026-12-17 with [regression tests](../../apps/desktop/tests/export-m
 [Fix c2c4988](https://github.com/jcred97/redstein-ai/commit/c2c498867ca82d157ee16672d937a1dbf895914c) makes the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) start each confirmed branch in its own chat session. Navigation determines whether the branch opens on screen. If the user has moved elsewhere, the reply runs in the background with the model and intelligence level chosen for that branch.
 
 Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/message-actions.test.tsx) in jsdom and a [simulated Electron bridge](../../apps/desktop/tests/desktop.tsx). Both actions sent one request and saved one answer whether the user stayed or moved to a new chat. The original exchange stayed intact, and the new draft kept its text, model and keyboard focus. Switching to **My desk** preserved the original chat on return. Reopening a running branch created by **Retry** sent no duplicate request, and a simulated failure appeared in that branch and could be retried there.
+
+### BUG-020
+
+**Retrying an earlier question cleared a separate draft’s model and intelligence level.** The draft kept its text but inherited Luna and Medium after another chat sent a message. Without **Retry**, the draft kept Sol and High.
+
+[Commit 14ee5f6](https://github.com/jcred97/redstein-ai/commit/14ee5f6b3f0ad74c95c23f8fd80d9fe772bf5c20) removed the model and effort resets from the send callback and introduced [per-chat model selection](../../apps/desktop/src/chat/models/useChatBinding.ts). The current desktop passed the regression check without further application changes.
+
+The [model tests](../../apps/desktop/tests/models.test.tsx) open an unanswered Sol question, type `Separate followup` and choose High. With and without retrying the earlier question, they send `Second` in a new chat using Luna and Medium. Back in the original chat, the composer still shows the draft, Sol and High. The outgoing request uses those settings and a new turn ID in the original chat.
 
 ### BUG-022
 
