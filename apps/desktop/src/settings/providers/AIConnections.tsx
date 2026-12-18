@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import { ChatGPTConnectionCard } from './ChatGPTConnectionCard'
+import { CodexCliRow } from './CodexCliRow'
 import { OllamaConnectionCard } from './OllamaConnectionCard'
 import { OpenAIAPICard } from './OpenAIAPICard'
 import './AIConnections.css'
@@ -16,6 +17,7 @@ export function AIConnections() {
           <div className="provider-card connection-rows">
             <ChatGPTConnectionCard />
             <OpenAIAPICard />
+            <CodexCliRow />
           </div>
           <p className="connection-note">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">

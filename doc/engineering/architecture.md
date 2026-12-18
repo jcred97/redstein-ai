@@ -24,7 +24,8 @@ flowchart LR
 | React renderer | [App](../../apps/desktop/src/app/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Finance and Settings mount only while selected. This lets [chat sessions](#how-a-message-travels) continue working in the background. |
 | Electron | The [preload bridge](../../apps/desktop/electron/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/electron/main.cjs) registers [chat and project handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/electron/ipc/api-client.cjs). The [local launcher](../../apps/desktop/electron/local-api.cjs) manages FastAPI startup and shutdown. |
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
-| AI connections | Electron streams ChatGPT replies using plan access. FastAPI saves completed ChatGPT turns alongside OpenAI API chats. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
+| AI connections | Electron streams ChatGPT replies using plan access. FastAPI saves completed ChatGPT turns alongside OpenAI API chats. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. Manual Finance uses sample data and works without a provider key. |
+| Local inference | Ollama loads the downloaded model and generates replies. [Desktop chat](../../apps/desktop/electron/ipc/ollama.cjs) calls Ollama directly from Electron for both Standard and Uncensored models. [Browser chat](../guides/web.md) reaches Ollama through [FastAPI](../../services/api/app/ai/ollama_client.py) and keeps its own history and memories. |
 
 ## ChatGPT sign-in and storage
 
@@ -173,6 +174,24 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 ### Coding in Ask Redstein
 
 Users can already discuss code they paste into Ask Redstein. Coding conversations use the same composer, transcript, streaming, history and per-chat session as other conversations. [P3](../plan.md#p3--codex-chat) will add Codex as a [mode under ChatGPT](../design/ask-redstein.md#planned-chatgpt-mode-picker). Chat uses the Responses API and Codex uses the local Codex App Server. Both modes share the signed-in account. Only Codex conversations need a Codex thread association.
+
+#### Codex engine
+
+The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main process. P3.1 implements only executable selection and version detection.
+
+| Milestone | Engine responsibility |
+|---|---|
+| P3.1 | Select the executable and check its version with a timeout. Return a display status and version. |
+| P3.2 | Launch the App Server and initialize the connection using the same executable selection. |
+| P3.3–P3.10 | Use the existing ChatGPT session, handle protocol requests and events, cancel turns and manage shutdown and recovery. |
+
+[Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. P3.2 will reuse the same selection for App Server startup. React receives the status and version through preload and cannot choose an executable or supply command arguments.
+
+For detection, [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs) validate the caller and delegate to the engine. Expose the result through [preload](../../apps/desktop/electron/preload.cjs) and the [provider bridge types](../../apps/desktop/src/bridge/providers.ts) to [Settings](../../apps/desktop/src/settings/providers/).
+
+For conversations, the engine handles Codex protocol events. [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) and the existing [chat sessions](../../apps/desktop/src/chat/session/) continue to manage the composer, transcript, drafts and background replies by chat ID. FastAPI keeps ownership of saved history and the mapping from chat IDs to Codex threads.
+
+#### Project tools
 
 In [P4](../plan.md#p4--local-repositories-and-coding-agents), `ChatScreen` will connect the selected project's development tools to the conversation. For example, `coding/` will display a proposed diff and return the user's decision through a callback. The chat session keeps its draft and history. The process performing the operation must enforce project scope and permissions outside React.
 

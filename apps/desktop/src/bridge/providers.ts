@@ -4,7 +4,12 @@ export type SavedAccount = ChatGPTAccount | { status: 'storage-error' | 'expired
 export type SignInFailure = 'cancelled' | 'invalid' | 'denied' | 'timeout' | 'error' | 'busy' | 'storage-error' | 'unavailable'
 export type SignInResult = { status: 'signed-in'; account: ChatGPTAccount } | { status: SignInFailure }
 
+export type CodexCliStatus =
+  | { status: 'available'; version: string }
+  | { status: 'missing' | 'timeout' | 'unreadable' | 'unavailable' }
+
 export interface ProviderBridge {
+  detectCodexCli(): Promise<CodexCliStatus>
   openChatGPTUsage(): Promise<boolean>
   chatGPTSignIn: {
     account(): Promise<SavedAccount>

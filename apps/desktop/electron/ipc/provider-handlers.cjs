@@ -24,7 +24,7 @@ function validReceiptImage(image) {
     /^[A-Za-z0-9+/]+={0,2}$/.test(payload)
 }
 
-function registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn }) {
+function registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli }) {
   async function providerRequest(options) {
     const result = await apiRequest('providers/openai', options)
     return result.error ? result : { suffix: result.data.key_suffix }
@@ -108,6 +108,20 @@ function registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTS
     } catch {
       return unavailable
     }
+  })
+
+  let pendingDetection
+  ipcMain.handle('codex-cli-detect', async event => {
+    const unavailable = { status: 'unavailable' }
+    if (event.senderFrame !== window.webContents.mainFrame) return unavailable
+    if (pendingDetection) return pendingDetection
+    pendingDetection = Promise.resolve().then(() => detectCodexCli()).then(({ status, version }) => {
+      if (status === 'available' && typeof version === 'string') return { status, version }
+      return ['missing', 'timeout', 'unreadable'].includes(status) ? { status } : unavailable
+    }).catch(() => unavailable).finally(() => {
+      pendingDetection = undefined
+    })
+    return pendingDetection
   })
 
   ipcMain.handle('ollama-models', event => {

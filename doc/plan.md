@@ -1,6 +1,10 @@
 # Redstein desktop plan
 
-**Next up · [P3.1, local Codex CLI detection](#p3--codex-chat).** The four [chat reliability checks](#chat-reliability) are complete.
+**Ready for review · [P3.1.1, Windows Codex bundle](#p3--codex-chat).** Verify the bundled CLI version in **Settings → AI connections → OpenAI**. Review the package before starting the Codex App Server in P3.2.
+
+**Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
+
+**Later** · Finish text-only Codex chat in Ask Redstein, then complete the [Canvas and file milestones](#build-order) before adding [repository tools in P4](#p4--local-repositories-and-coding-agents).
 
 ## Development focus
 
@@ -124,17 +128,20 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 
 ### P3 · Codex chat
 
-Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-in-ask-redstein). Reuse the existing composer, transcript, history and session management. Use the [Codex App Server integration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) with the P1 connection. Keep repository access, file edits and command execution disabled throughout P3.
+Build the [Codex engine](engineering/architecture.md#codex-engine) in `apps/desktop/electron/codex/` starting in P3.1. It will own CLI detection, App Server lifecycle and protocol messages. Reuse the P1 connection for the [Codex App Server integration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server).
+
+Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-in-ask-redstein). Reuse the composer, transcript, history and per-chat sessions. Keep P3 text-only with repository access, file edits and command execution disabled.
 
 | Step | Change | Review check |
 |---|---|---|
-| **P3.1 · Next provider milestone** | Show local Codex CLI availability and version in **Settings → AI connections → OpenAI**. | Test installed, missing, timed-out and unreadable version responses without starting the app server or a task. |
-| P3.2 | Start the local app server and initialize communication. | Verify a successful handshake and a readable startup failure. |
+| P3.1 · Complete | [Check the Codex CLI version](setup.md#verify-codex-cli-detection) through the provider bridge in **Settings → AI connections → OpenAI**. | Test bundled and development installations, a missing executable, a timeout and unreadable output. Start no server or task. |
+| **P3.1.1 · Ready for review** | [Bundle a verified, pinned Codex CLI](setup.md#windows-codex-cli-bundle) with Redstein for Windows x64, including required files and notices. | Verify the packaged version without a separate CLI. Confirm a different CLI on `PATH` cannot override or replace the bundle. |
+| P3.2 | Add App Server startup and initialization to the Codex engine. Reuse the executable selection from P3.1. | Verify a successful handshake and a readable startup failure. |
 | P3.3 | Use the authorized ChatGPT session for Codex. | Verify a disconnected account blocks the request even if an API key exists. |
 | P3.4 | Load the Codex model catalog. | Handle an empty list. A listed model still needs a successful request to confirm access. |
 | P3.5 | Add the [Chat and Codex mode selector](design/ask-redstein.md#planned-chatgpt-mode-picker) under the ChatGPT connection. | Switch modes in a new chat. Check the composer label, separate model preferences and shared Recents list. |
 | P3.6 | Complete a text-only Codex turn. | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
-| P3.7 | Display Codex response events as streaming text. | Check ordering and ensure the final text appears once. |
+| P3.7 | Translate Codex response events into streaming text for the shared transcript. | Switch chats during a reply. Verify the reply stays with its original chat, text appears in order, the final text appears once and the other draft stays intact. |
 | P3.8 | Cancel an active turn. | Stop generation and start another turn without receiving stale output. |
 | P3.9 | Associate each saved Codex conversation in the shared database with its Codex thread. | Reopen two conversations and verify each resumes its own context. |
 | P3.10 | Handle shutdown, disconnect and recovery. | Exit Redstein and verify its child process stops. Recover from an unexpected exit without resending a prompt. |
@@ -159,6 +166,14 @@ At Step 8.1.14, add development tools to the selected project in Ask Redstein. U
 | P4.10 | Display Git status and changes. | Compare with Git and verify existing edits remain intact. |
 | P4.11 | Enable subagents where supported. | Delegate a small task and verify the same access limits apply. |
 | P4.12 | Display progress per subagent. | Track two tasks independently through completion, failure or cancellation. |
+
+## Ideas to revisit
+
+These questions can wait. They do not change the [build order](#build-order).
+
+- **Code on the navigation rail.** Once project tools are available, would a shortcut to the file tree and change previews help users resume work? Keep the [Ask Redstein conversation and draft](engineering/architecture.md#coding-in-ask-redstein) intact.
+- **A Redstein agent harness.** Which personal tasks would benefit from Redstein managing a loop of model requests, tool calls and result checks? P4.11–P4.12 already cover coding subagents. Coordinating personal agents is a separate question.
+- **Local inference without a separate Ollama installation.** Could a bundled engine such as llama.cpp run existing GGUF model files reliably on Windows? Compare loading, reply quality, memory use and cancellation with Ollama before deciding. Preserve local-only conversations.
 
 ## Product phases
 

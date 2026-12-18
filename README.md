@@ -20,7 +20,11 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-The [chat reliability checks](doc/plan.md#chat-reliability) are complete. The next desktop milestone is [local Codex CLI detection](doc/plan.md#p3--codex-chat).
+**Ready for review · [P3.1.1, Windows Codex bundle](doc/plan.md#p3--codex-chat).** The [Windows x64 preview](doc/setup.md#windows-codex-cli-bundle) includes Codex CLI 0.179.0. Check the version in **Settings → AI connections → OpenAI**. Codex chat will come later and requires ChatGPT plan access.
+
+The [Codex engine](doc/engineering/architecture.md#codex-engine) will run in Electron. Chat and Codex will share the Ask Redstein composer, conversation history and Recents list.
+
+See the [build order](doc/plan.md#build-order) and [ideas to revisit](doc/plan.md#ideas-to-revisit).
 
 ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
 

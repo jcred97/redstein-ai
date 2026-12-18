@@ -6,6 +6,7 @@ const { createChatGPTStorage } = require('./auth/chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
+const { detectCodexCli } = require('./codex/detection.cjs')
 const { checkChatGPT } = require('./auth/chatgpt-check.cjs')
 
 const localApi = createLocalApi()
@@ -75,7 +76,13 @@ function openDesktop() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
   registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
-  registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
+  registerProviderHandlers({
+    ipcMain, window, shell, apiRequest, chatGPTSignIn,
+    detectCodexCli: () => detectCodexCli({
+      isPackaged: app.isPackaged,
+      resourcesPath: app.isPackaged ? process.resourcesPath : path.join(__dirname, '../build/resources')
+    })
+  })
 
   window.once('ready-to-show', () => window.show())
   const devPort = process.argv.find(arg => /^--desktop-dev-port=\d+$/.test(arg))

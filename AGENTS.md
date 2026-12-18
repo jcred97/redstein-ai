@@ -33,8 +33,10 @@ Use this file as the operating guide for coding sessions. Follow
 
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
-   is complete. The next provider milestone is
-   [P3.1, local Codex CLI detection](doc/plan.md#p3--codex-chat).
+   is complete. [P3.1.1, Windows Codex bundle](doc/plan.md#p3--codex-chat)
+   is ready for review. Keep
+   a pinned CLI with Redstein for Windows. Only development builds may use
+   a separate installation. Review the bundle before P3.2 starts the App Server.
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -60,6 +62,9 @@ Use this file as the operating guide for coding sessions. Follow
   preload API, Electron caller checks and FastAPI storage responsibilities.
 - Keep chat sessions keyed by chat ID and Canvas panels keyed by project ID.
   Preserve drafts, background replies and unsaved edits across navigation.
+- Starting in P3.1, keep the [Codex engine](doc/engineering/architecture.md#codex-engine)
+  in `apps/desktop/electron/codex/`. Start with executable selection and version
+  detection. Add App Server management in P3.2. Keep caller validation in IPC.
 - Keep [coding inside Ask Redstein](doc/engineering/architecture.md#coding-in-ask-redstein).
   Reuse the chat UI and sessions. Avoid a separate coding workspace or chat
   implementation. Keep P3 text-only. In P4, use `apps/desktop/src/coding/` for
@@ -126,6 +131,9 @@ npm.cmd run build
 ```
 
 Run `npm.cmd start` from `apps/desktop` to open the built preview.
+Use `npm.cmd run bundle:codex` to stage the verified CLI for local previews.
+Use `npm.cmd run package:win` for the [Windows x64 package](doc/setup.md#windows-codex-cli-bundle).
+Keep generated bundles, downloaded archives and packaged builds out of Git.
 
 Manual backend with auto-reload
 
@@ -170,6 +178,7 @@ npm.cmd run build
 - Frontend: keep UI practical and focused on the working assistant, not a
   marketing page.
 - SQLite is enough for the current MVP.
-- Ollama powers browser chat. Manual Finance and Tesseract receipt scanning
-  work without a provider key.
+- Ollama powers desktop Local and Uncensored chat and browser chat. Preserve
+  the [local-only rule](doc/setup.md#installed-ollama-models) across restarts.
+  Manual Finance and Tesseract receipt scanning work without a provider key.
 - Prefer clear names over clever abstractions.

@@ -81,7 +81,7 @@ ChatGPT and OpenAI API conversations appear together in **Recents**. The current
 
 **P3.5** adds a **Mode** row when you choose **OpenAI → ChatGPT** in a new chat. Choose **Chat** for direct replies or **Codex** for coding conversations, then pick a model. Each mode remembers its own model selection. The composer shows **ChatGPT · Chat** or **ChatGPT · Codex** beside the model.
 
-Both modes use the same ChatGPT sign-in, projects, search and Recents list inside Ask Redstein. Choosing **OpenAI API** hides the mode row. Codex has no separate provider tab or workspace.
+Both modes use the same ChatGPT sign-in, composer, transcript, projects, search and Recents list inside Ask Redstein. The [Codex engine](../engineering/architecture.md#codex-engine) runs behind this shared interface. Switching conversations keeps drafts and background replies with their original chats. Choosing **OpenAI API** hides the mode row. Codex has no separate provider tab or workspace.
 
 ![Proposed picker with OpenAI, ChatGPT and Codex selected](chatgpt-mode-picker-concept.png)
 

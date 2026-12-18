@@ -11,6 +11,8 @@
     "check:chatgpt": "electron . --check-chatgpt",
     "prebuild": "npm run check:architecture",
     "build": "tsc --noEmit && vite build --base ./ --outDir out",
+    "bundle:codex": "node scripts/bundle-codex.mjs",
+    "package:win": "npm run build && npm run bundle:codex && node scripts/package-windows.mjs",
     "start": "electron ."
   },
   "dependencies": {

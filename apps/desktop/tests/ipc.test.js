@@ -37,15 +37,34 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
     return route.endsWith('/route') ? routeRequest(route, ...args) : apiRequest(route, ...args)
   }
   registerChatHandlers({ ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn })
-  registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
+  const detectCodexCli = vi.fn()
+  registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli })
 
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn }
+  return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn, detectCodexCli }
 }
+
+test('Codex detection accepts no renderer options and shares only the current main-frame check', async () => {
+  const { bridge, event, detectCodexCli, apiRequest, chatGPTSignIn } = setupBridge()
+  const display = { status: 'available', version: '0.179.0-alpha.5.1' }
+  detectCodexCli.mockResolvedValueOnce({ ...display, path: 'private' }).mockRejectedValueOnce(new Error('private'))
+  const first = bridge.detectCodexCli('other.exe', 'app-server')
+  const second = bridge.detectCodexCli()
+  const frame = event.senderFrame
+  event.senderFrame = {}
+  expect(await bridge.detectCodexCli()).toEqual({ status: 'unavailable' })
+  expect(await Promise.all([first, second])).toEqual([display, display])
+  expect(detectCodexCli.mock.calls).toEqual([[]])
+  event.senderFrame = frame
+  expect(await bridge.detectCodexCli()).toEqual({ status: 'unavailable' })
+  expect(detectCodexCli).toHaveBeenCalledTimes(2)
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.account).not.toHaveBeenCalled()
+})
 
 test('Ollama lists only installed models from the fixed local endpoint for the main frame', async () => {
   const { bridge, event, apiRequest } = setupBridge()

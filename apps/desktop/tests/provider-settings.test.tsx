@@ -1,6 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { ChatGPTConnectionCard } from '../src/settings/providers/ChatGPTConnectionCard'
+import { CodexCliRow } from '../src/settings/providers/CodexCliRow'
 import { setupDesktop } from './desktop'
 
 const catalog = { models: [{ slug: 'test-one', displayName: 'First' }, { slug: 'test-two', displayName: 'Second' }] }
@@ -80,6 +81,33 @@ async function openSignIn(issue?: 'expired' | 'storage-error') {
   expect(discover).not.toHaveBeenCalled()
   return { user, signIn, settings, chatGPT, api, button, bridge, discover }
 }
+
+test('OpenAI settings can recheck the Codex CLI version while signed out', async () => {
+  const detect = vi.fn<Window['detectCodexCli']>()
+    .mockResolvedValueOnce({ status: 'missing' })
+    .mockResolvedValueOnce({ status: 'available', version: '0.179.0-alpha.5.1' })
+  vi.stubGlobal('detectCodexCli', detect)
+  const { user, signIn } = await openSignIn()
+  const row = within(screen.getByRole('region', { name: 'Codex CLI' }))
+  expect(await row.findByText('Not found')).toBeVisible()
+  await user.click(row.getByRole('button', { name: 'Check again' }))
+  expect(await row.findByText('Version 0.179.0-alpha.5.1')).toBeVisible()
+  expect(row.getByRole('status')).toHaveTextContent('Installed')
+  expect(detect).toHaveBeenCalledTimes(2)
+  expect(signIn.start).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['timeout', 'Timed out'],
+  ['unreadable', 'Version unreadable'],
+  ['unavailable', 'Unavailable'],
+])('Codex CLI displays %s after checking', async (status, label) => {
+  vi.stubGlobal('detectCodexCli', async () => ({ status }))
+  render(<CodexCliRow />)
+  expect(screen.getByRole('status')).toHaveTextContent('Checking…')
+  expect(screen.getByRole('button', { name: 'Check again' })).toBeDisabled()
+  expect(await screen.findByText(label)).toBeVisible()
+})
 
 test('switching settings sections focuses the heading and discards an unsaved replacement key', async () => {
   const { user, api, settings } = await openSignIn()

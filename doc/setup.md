@@ -39,6 +39,42 @@ npm.cmd start
 
 The build checks TypeScript and bundles the renderer into `apps/desktop/out`. The built preview uses the same local API launcher.
 
+### Verify Codex CLI detection
+
+Restart Electron after updating the main process or preload. Open **Settings → AI connections → OpenAI** and find **Codex CLI** below the API key. The check runs `codex --version` locally, even when signed out. It starts no App Server or coding task.
+
+In development, Redstein looks for a bundled executable first, then checks Windows `PATH` for a native CLI or a supported global npm installation. Expect **Installed** and a version, or **Not found** if neither is present. Select **Check again** to retry. Restart Redstein if you changed `PATH` while it was open.
+
+**Timed out** means the version command exceeded five seconds. **Version unreadable** means Redstein could not parse the output. **Unavailable** indicates another failure, such as a blocked executable.
+
+### Windows Codex CLI bundle
+
+For the regular development and built previews, stage the CLI once on Windows x64. Close and reopen Electron to pick up main-process changes.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd run bundle:codex
+```
+
+The [bundle script](../apps/desktop/scripts/bundle-codex.mjs) downloads the [official 0.179.0 release](https://github.com/openai/codex/releases/tag/rust-v0.179.0) and notices on first use. It verifies SHA-256 hashes before extraction with Windows `tar.exe`, keeps the package layout and checks the executable hash and version. Downloads stay in `build/downloads/0.179.0` and are rechecked on reuse. If verification fails, inspect the named input and remove the damaged cache file before retrying. The staged CLI lives in `build/resources/codex`. Launching Redstein requires no Codex download.
+
+To generate a fresh unpacked Windows preview, run the following from the repository root.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd run package:win
+```
+
+This [packaging step](../apps/desktop/scripts/package-windows.mjs) runs the renderer build and CLI staging, then writes a new `build/Redstein-win-x64-*` folder. Keep the entire folder together. The unsigned preview includes Electron, the desktop app, the verified CLI, shared identity and Python backend source. It excludes your local database, environment files and virtual environment. For backend features, repeat the [Python setup](#setup) from inside the generated folder before launching `Redstein.exe`. The package has its own SQLite data folder. It uses the existing Windows Redstein profile for sign-in. Close other Redstein instances first.
+
+Use the usual `npm.cmd start` preview to keep working with your existing development database. Both previews should show **Installed** and **Version 0.179.0**. Detection alone needs no account or Python setup. The App Server remains off during this milestone.
+
+For each Windows release with Codex, follow these checks.
+
+1. Update the version, sources and SHA-256 pins in [codex-release.mjs](../apps/desktop/scripts/codex-release.mjs) against the official release. Review the companion files and third-party licenses before changing the pin.
+2. Package the executable and required supporting files outside Electron's `app.asar`. Include the release's `LICENSE`, `NOTICE` and applicable third-party notices. See the [Codex repository](https://github.com/openai/codex) and [Apache 2.0 redistribution terms](https://www.apache.org/licenses/LICENSE-2.0).
+3. Verify the pinned version on Windows with and without another CLI on `PATH`. In a test copy missing `resources/codex/bin/codex.exe`, expect **Not found** even with that other CLI installed.
+
 ### Finance with sample data
 
 Select **Finance → Overview**, choose a month and open a category to compare the total with its expenses. The [Finance guide](guides/finance.md) covers sample groups, budgets, recurring expenses, billing and file imports. [Most changes last only for this session](#local-data).
