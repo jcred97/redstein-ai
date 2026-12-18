@@ -60,13 +60,15 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
   const [connection, setConnection] = useState<typeof connections[number]>()
   const preview = provider !== 'OpenAI'
   const browsingPlan = !preview && connection === 'ChatGPT'
+  const blockedApi = !preview && connection === 'OpenAI API' && !!linkedAccountKey
+  const blockedPlan = browsingPlan && currentConnection !== 'ChatGPT' && !onPlanModelChange
   const chatGPT = useChatGPTModels(browsingPlan, !!onPlanModelChange, linkedAccountKey)
-  const { error, loading } = browsingPlan ? chatGPT : selection
+  const { error, loading } = blockedApi ? { error: '', loading: false } : browsingPlan ? chatGPT : selection
   const label = planModel?.displayName ?? (model ? modelName(model) : 'Select model')
   const selected = browsingPlan ? planModel?.slug : model
-  const readOnly = preview || (browsingPlan && (!onPlanModelChange || !chatGPT.preference))
+  const readOnly = preview || blockedApi || (browsingPlan && (!onPlanModelChange || !chatGPT.preference))
   const filter = query.trim().toLowerCase()
-  const names = preview ? previewModels[provider] : selection.list?.models
+  const names = preview ? previewModels[provider] : linkedAccountKey ? undefined : selection.list?.models
   const models = browsingPlan ? chatGPT.models : names?.map(slug => ({ slug, displayName: modelName(slug) }))
   const matches = models?.filter(({ slug, displayName }) =>
     slug.toLowerCase().includes(filter) || displayName.toLowerCase().includes(filter))
@@ -84,12 +86,12 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
     if (connection === next) return
     setConnection(next)
     setQuery('')
-    if (next === 'OpenAI API' && !selection.list && !selection.loading) void selection.loadModels()
+    if (next === 'OpenAI API' && !linkedAccountKey && !selection.list && !selection.loading) void selection.loadModels()
   }
 
   function refreshModels() {
     if (browsingPlan) chatGPT.refresh()
-    else void selection.loadModels(true)
+    else if (!linkedAccountKey) void selection.loadModels(true)
   }
 
   function choose(value: ChatGPTModel) {
@@ -121,20 +123,20 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
           }
         }}>
         <div className="model-menu-header">
-          <strong>{linkedAccountKey ? 'Select ChatGPT model' : 'Select model'}</strong>
+          <strong>Select model</strong>
           {preview ? <small className="preview-label">Preview only</small> : (
-            <button type="button" disabled={loading} onClick={refreshModels}>
+            <button type="button" disabled={blockedApi || loading} onClick={refreshModels}>
               {loading ? 'Loading…' : error ? 'Retry' : 'Refresh'}
             </button>
           )}
         </div>
-        {!linkedAccountKey && <ProviderStrip selected={provider} onSelect={next => {
+        <ProviderStrip selected={provider} onSelect={next => {
           if (next === provider) return
           setProvider(next)
           setConnection(currentConnection)
           setQuery('')
-        }} />}
-        {!linkedAccountKey && !preview && (
+        }} />
+        {!preview && (
           <div className="model-connections" role="group" aria-label="OpenAI connection">
             {connections.map(name => (
               <button key={name} type="button" aria-pressed={connection === name}
@@ -144,7 +146,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
         )}
         <div className="model-search">
           <span aria-hidden="true">{'\uE721'}</span>
-          <input ref={search} type="search" aria-label="Search models" placeholder="Search models"
+          <input ref={search} type="search" aria-label="Search models" placeholder="Search models" disabled={blockedApi}
             value={query} onChange={event => setQuery(event.target.value)}
             onKeyDown={event => {
               if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
@@ -156,7 +158,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
             search.current?.focus()
           }}>×</button>}
         </div>
-        <div className="model-options" key={preview ? provider : connection}>
+        {!blockedApi && <div className="model-options" key={preview ? provider : connection}>
           {!preview && loading && !models && <p role="status" className="model-loading">Loading models…</p>}
           {!preview && error && <p role="alert">{error}</p>}
           {models?.length === 0 && <p role="status">No compatible models available.</p>}
@@ -170,14 +172,14 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
                 browsingPlan && chatGPT.preference?.model === item.slug && <small aria-hidden="true">Saved</small>}
             </button>
           ))}
-        </div>
-        {browsingPlan && currentConnection !== 'ChatGPT' && !onPlanModelChange && (
-          <p className="plan-chat-note">
+        </div>}
+        {(blockedApi || blockedPlan) && (
+          <p className="plan-chat-note" role="status">
             <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" aria-hidden="true">
               <circle cx="8" cy="8" r="7" />
               <path d="M8 7v5M8 4v1.5" strokeWidth="1.5" />
             </svg>
-            Start a new chat to select a ChatGPT model.
+            {blockedApi ? 'Start a new chat to select an OpenAI API model.' : 'Start a new chat to select a ChatGPT model.'}
           </p>
         )}
       </div>

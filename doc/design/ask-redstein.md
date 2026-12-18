@@ -45,7 +45,9 @@ Assistant replies display Markdown tables with a shaded header and bordered cell
 
 With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats start on **ChatGPT** unless you already chose a connection or have a saved API model. Redstein uses the model saved for your account. If you have no saved ChatGPT model, automatic selection uses the first model in the list. If a saved model becomes unavailable, refresh the list or choose another model.
 
-In a new chat, open the model menu and choose **OpenAI**. Switch between **OpenAI API** and **ChatGPT** to browse the two lists. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
+New and existing chats share the **Select model** heading and provider tabs. Under **OpenAI**, a new chat lets you browse both **OpenAI API** and **ChatGPT** models. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
+
+In a linked ChatGPT chat, opening **OpenAI API** shows a reminder to start a new chat without loading the API model list. In an existing API chat, you can browse ChatGPT models, but selecting one requires a new chat.
 
 In a linked ChatGPT chat, select the model name beside the **ChatGPT** label to choose another model for this conversation. Your draft and new-chat default stay unchanged. When you send, the new model receives the completed exchanges from this chat. A notice above your message shows which model changed. The notice remains when you reopen the saved conversation.
 

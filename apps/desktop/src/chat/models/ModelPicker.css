@@ -76,7 +76,7 @@
   overflow-wrap: anywhere;
 }
 
-.model-menu:popover-open:has(.model-options) {
+.model-menu:popover-open:has(.model-search) {
   display: flex;
   flex-direction: column;
   width: min(22rem, 100% - 8px);
