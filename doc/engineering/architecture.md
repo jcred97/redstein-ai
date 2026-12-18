@@ -151,9 +151,9 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 | Folder under `apps/desktop/src/` | What belongs here |
 |---|---|
 | `app/` | The application shell, navigation rail, active workspace and app-wide preference state. Keep `src/main.tsx` as the renderer entry point. |
-| `screens/` | Top-level Chat, Finance and Settings screens. Each screen assembles features and connects them through props and callbacks. |
+| `screens/` | Top-level Chat, Finance and Settings screens and the planned Coding screen. Each screen assembles features and connects them through props and callbacks. |
 | `chat/` | Group the conversation UI and logic under `session/`, `composer/`, `transcript/`, `history/`, `models/` and `attachments/`. Keep draft choices separate from the last model used to send a message. |
-| `coding/` (planned) | [Development tools inside Ask Redstein](#coding-in-ask-redstein), including the repository tree, file diffs, approval prompts, agent activity and terminal output. |
+| `coding/` (planned) | [Coding workspace](#chat-and-coding-workspaces) controls and later the repository tree, file diffs, approval prompts, agent activity and terminal output. |
 | `projects/` | Project lists, membership controls, instructions and reusable files. The user chooses which context to copy into a chat. |
 | `canvas/` | Project document lists, editing, preview, version checks and unsaved changes. Keep each open panel keyed by project ID. |
 | `documents/` | Reusable Markdown rendering and parsing, document blocks and local Word, PDF and Markdown writers. The caller selects the content to export. |
@@ -171,11 +171,17 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 - [Sample records and storage](../../apps/desktop/src/finance/sample/) stay together. [SampleExpensesProvider](../../apps/desktop/src/finance/sample/sampleExpenses.tsx) supplies the workflows with session data. [Budget edits](../../apps/desktop/src/finance/sample/sampleBudgets.ts) for the original groups persist locally. Budgets for copied or newly created groups last for the window session.
 - [Import previews](../../apps/desktop/src/finance/imports/importRows.ts) and sample storage share the [expense row type and row limit](../../apps/desktop/src/finance/expenseImport.ts). File parsing and [exports](../../apps/desktop/src/finance/exports/exportFiles.ts) stay outside the sample store. [Receipt scanning](../../apps/desktop/src/finance/receipts/) keeps its own model preferences and on-device reader.
 
-### Coding in Ask Redstein
+### Chat and Coding workspaces
 
-In a new chat, users can choose [Chat or Codex under ChatGPT](../design/ask-redstein.md#chatgpt-mode-picker). Both modes share the composer, signed-in account and per-chat session. Chat uses the Responses API directly. Codex sends text through the local App Server.
+**Current behavior.** In a new chat, users can choose [Chat or Codex under ChatGPT](../design/ask-redstein.md#chatgpt-mode-picker). Both modes share the composer, signed-in account and per-chat session. Chat uses the Responses API directly. Codex sends text through the local App Server.
 
 `useCodexModels` loads the catalog on demand and ignores late results after a switch. Electron checks the account and catalog before saving `codexModel` separately in encrypted account preferences. Selecting a Codex model affects the current draft and leaves the default connection unchanged.
+
+**Planned separation.** [P3.11](../plan.md#p311--workspace-separation) gives [Coding](../design/coding.md) its own navigation entry and `CodingScreen`. `ChatScreen` keeps general conversations, projects and Canvas. `CodingScreen` starts with text-only Codex conversations. Both screens compose the same `chat/` session, composer, transcript and history features through props and callbacks. Keep one session per chat ID and remember each workspace’s selection separately. Switching screens must preserve drafts, background replies and unsaved Canvas edits.
+
+FastAPI will store a stable workspace ID (`chat` or `coding`) on desktop projects and conversations independently of provider, connection and mode. Check workspace ownership for project membership and for every history operation, including search, archive and export. Electron must verify the saved scope before sending history. A model choice or a navigation change cannot move a conversation.
+
+Existing desktop projects and conversations stay in Chat (Ask Redstein), including earlier Codex chats. An explicit move to Coding changes the Codex chat’s workspace and clears its project assignment in one transaction. Preserve the conversation, message, turn and thread IDs, account and model binding, and saved transcript. Leave the source project’s instructions, files and Canvas documents in Chat. Moving a conversation grants no repository access.
 
 #### Codex engine
 
@@ -221,7 +227,7 @@ The bundled CLI requires a fresh ephemeral thread for explicit tool isolation. O
 
 #### Project tools
 
-In [P4](../plan.md#p4--local-repositories-and-coding-agents), `ChatScreen` will connect the selected project's development tools to the conversation. For example, `coding/` will display a proposed diff and return the user's decision through a callback. The chat session keeps its draft and history. The process performing the operation must enforce project scope and permissions outside React.
+In [P4](../plan.md#p4--local-repositories-and-coding-agents), `CodingScreen` will connect repository tools to the conversation. Selecting or browsing a folder sends no files. The user reviews context before sending it and can approve or reject proposed edits and commands. The process performing each operation must enforce workspace, repository scope and permissions outside React. Keep the existing text-only Codex path isolated from repository tools.
 
 ### Connecting features
 
@@ -329,7 +335,7 @@ Steps 1–7 are complete. Use the table to find the relevant regression checks a
 
 ## Reuse across workspaces
 
-Before adding the Finance panel, assign existing desktop chats to Ask Redstein. Use stable workspace and assistant IDs so renaming an assistant preserves its history. Enforce access in FastAPI for every operation, including history retrieval and export.
+Extend the [Chat and Coding workspace boundaries](#chat-and-coding-workspaces) to the future Finance panel. Use stable workspace and assistant IDs so renaming an assistant preserves its history. Enforce access in FastAPI for every operation, including history retrieval and export.
 
 Reuse chat controls, streaming logic and history storage. Give each assistant its own session, instructions, permitted tools and workspace context.
 

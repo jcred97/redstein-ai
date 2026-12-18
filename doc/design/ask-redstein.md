@@ -77,6 +77,8 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### ChatGPT mode picker
 
+**Today**, Ask Redstein handles both general chat and text-only coding. The [planned Coding workspace](coding.md) will give new coding conversations their own destination.
+
 ChatGPT and OpenAI API conversations appear together in **Recents**. Switching modes previews the available models. Selecting a model applies the mode to the draft. After the first successful Codex reply, the mode and model stay fixed. Reopening a Codex conversation restores its completed exchanges. Stopped partial replies stay in memory only.
 
 **P3.5** adds a **Mode** row when you choose **OpenAI → ChatGPT** in a new chat. Choose **Chat** for direct replies or **Codex** for coding conversations, then pick a model. Each mode remembers its own model selection. The composer shows **ChatGPT · Chat** or **ChatGPT · Codex** beside the model.
@@ -85,7 +87,13 @@ Both modes use the same ChatGPT sign-in, composer, transcript, projects, search 
 
 ![Proposed picker with OpenAI, ChatGPT and Codex selected](chatgpt-mode-picker-concept.png)
 
-The mockup illustrates the picker and composer label only. Model names are examples. The surrounding navigation stays unchanged.
+The mockup illustrates the current picker and composer label only. Model names are examples.
+
+### Planned workspace separation
+
+Under [P3.11](../plan.md#p311--workspace-separation), choose **Ask Redstein** for everyday chat, projects and Canvas. Choose **Coding** from the navigation rail or workspace selector to start a coding conversation. Switching workspaces will restore the selected conversation and draft in each. Background replies will continue in their original chats, and unsaved Canvas edits will stay with their project during the session.
+
+All existing conversations will remain in Ask Redstein, including Codex chats. You can continue those chats here or explicitly [move a Codex chat to Coding](coding.md#moving-an-existing-codex-chat). Each conversation’s [workspace ID](../engineering/architecture.md#chat-and-coding-workspaces) will determine where it appears, independently of its model or mode.
 
 ## Step 8.1.5 · Active conversations
 

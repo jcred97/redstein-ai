@@ -37,7 +37,9 @@ Use this file as the operating guide for coding sessions. Follow
    is complete. Keep the pinned Windows CLI bundled with Redstein.
    Only unauthenticated development checks may use a separate CLI. Keep the
    tests and catalog lookup isolated and user-initiated. A catalog entry does
-   not prove model access. Next is [8.1.13.2, Canvas export](doc/plan.md#build-order).
+   not prove model access. The workspace design is complete. Next is
+   [P3.11.2, workspace isolation in SQLite and FastAPI](doc/plan.md#p311--workspace-separation).
+   Finish P3.11 before Canvas export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text
@@ -73,10 +75,12 @@ Use this file as the operating guide for coding sessions. Follow
 - Keep the [Codex engine](doc/engineering/architecture.md#codex-engine)
   in `apps/desktop/electron/codex/`. Reuse executable selection for version
   detection and App Server startup. Keep caller validation in IPC.
-- Keep [coding inside Ask Redstein](doc/engineering/architecture.md#coding-in-ask-redstein).
-  Reuse the chat UI and sessions. Avoid a separate coding workspace or chat
-  implementation. Keep P3 text-only. In P4, use `apps/desktop/src/coding/` for
-  development tools and enforce repository permissions outside React.
+- Separate [Ask Redstein and Coding](doc/engineering/architecture.md#chat-and-coding-workspaces)
+  while reusing the composer, transcript and session logic. Enforce workspace
+  ownership in FastAPI independently of provider and mode. Keep existing desktop
+  chats in Ask Redstein unless the user explicitly moves a Codex conversation.
+  Keep Codex text-only through P3.11. In P4, place development tools in
+  `apps/desktop/src/coding/` and enforce repository permissions outside React.
 - For code moves, verify the affected behavior before and after, update links,
   run the [desktop tests and build](doc/setup.md#useful-checks) and check the
   affected UI. Keep bug fixes and new features separate from file moves.

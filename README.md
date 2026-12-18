@@ -12,7 +12,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Chat with your ChatGPT plan | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | Reopen a chat from **Recents** to read it offline or continue with the linked account and plan access. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
-**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export is planned after ChatGPT and Codex chat](doc/plan.md#build-order).
+**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export follows workspace separation](doc/plan.md#build-order).
 
 ## Legacy browser app
 
@@ -22,9 +22,9 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Complete · [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat).** Redstein retries a stalled shutdown once and lets you retry manually if Codex stays open. If the server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again.
 
-The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Both modes share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
+The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Today, Chat and Codex share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
 
-Next up is [8.1.13.2, Canvas export](doc/plan.md#build-order). See also [ideas to revisit](doc/plan.md#ideas-to-revisit).
+**P3.11.1 · Design complete.** The planned [Coding workspace](doc/design/coding.md) will have its own conversations, projects and drafts. Existing chats will stay in Ask Redstein unless you choose to move a Codex conversation. Next is [P3.11.2, workspace isolation in SQLite and FastAPI](doc/plan.md#p311--workspace-separation).
 
 ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
 

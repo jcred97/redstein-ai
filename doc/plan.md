@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [8.1.13.2, Canvas export](#build-order).** [P3, Codex chat](#p3--codex-chat) is complete, including shutdown retries and [recovery after an interruption](setup.md#recover-an-interrupted-codex-reply).
+**Next · [P3.11.2, workspace isolation in SQLite and FastAPI](#p311--workspace-separation).** The [Coding workspace design](design/coding.md) is complete. The app still uses the [P3 Chat and Codex picker](design/ask-redstein.md#chatgpt-mode-picker).
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -73,11 +73,12 @@ Review each step before starting the next. P1–P4 identify provider work within
 | **L1.5.1 · Local chat switching** · Complete | Keep history across model changes and enforce the local-only restriction on send. | Stop an Uncensored reply, reopen the chat and check that only local models are available. |
 | [Chat reliability](#chat-reliability) · Complete | Protect saved replies, conversation routing, drafts and project access. | Run the regression checks above. |
 | [P3 · Codex chat](#p3--codex-chat) · Complete | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
+| [P3.11 · Workspace separation](#p311--workspace-separation) | Give Ask Redstein and Coding independent conversations and projects using shared chat components. | Switch during a reply and reopen the app. Verify each workspace shows only its own saved chats. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
 | **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents)** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
-| **Remaining Step 8 · Conversation isolation** | Introduce stable workspace and assistant IDs. Assign existing desktop chats to Ask Redstein and enforce access in FastAPI. | Test listing, opening, saving, exporting, deleting and loading history across workspaces. A rename must preserve the correct threads. |
+| **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |
 
 ## Provider implementation steps
@@ -130,7 +131,7 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 
 Build the [Codex engine](engineering/architecture.md#codex-engine) in `apps/desktop/electron/codex/` starting in P3.1. It will own CLI detection, App Server lifecycle and protocol messages. Reuse the P1 connection for the [Codex App Server integration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server).
 
-Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-in-ask-redstein). Reuse the composer, transcript, history and per-chat sessions. Keep P3 text-only with repository access, file edits and command execution disabled.
+P3 delivered text-only Codex conversations in Ask Redstein. [P3.11](#p311--workspace-separation) separates the workspaces while keeping repository access, file edits and commands disabled.
 
 | Step | Change | Review check |
 |---|---|---|
@@ -147,11 +148,25 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 | P3.10 · Complete | [Handle shutdown, disconnect and recovery](setup.md#recover-an-interrupted-codex-reply). | Exit Redstein and verify its child process stops. Disconnect during a turn and check that incomplete output disappears. Recover from an unexpected exit without automatically resending a prompt. |
 | P3.10.1 · Complete | Retry stalled Codex shutdown and warn if the process stays open. | Verify one automatic retry, manual retry, delayed close and repeated quit requests. Check that a draft survives disconnect and sign-in with the same account. |
 
-**After P3** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.
+### P3.11 · Workspace separation
+
+Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separate places in the desktop app. Share the [conversation components and Codex engine](engineering/architecture.md#chat-and-coding-workspaces). Keep the existing ChatGPT sign-in and separate model preferences.
+
+| Step | Deliverable | Review check |
+|---|---|---|
+| P3.11.1 · Complete | Document the workspace design, architecture and build order. | Check links and distinguish current features from planned behavior. |
+| P3.11.2 | Persist workspace IDs for desktop conversations and projects in SQLite. Enforce ownership in FastAPI. | Upgrade a populated database. Keep existing desktop chats and projects in Ask Redstein. Test listing, opening, saving, exporting, deleting and loading history with the wrong workspace. Preserve browser data. |
+| P3.11.3 | Add Coding to the navigation rail and workspace selector. | Reach the same destination from either control. Return to Ask Redstein without losing a draft or Canvas edit. |
+| P3.11.4 | Compose the Coding screen from shared conversation components. | Verify a new task opens with its own composer and transcript. Opening the screen starts no model request. |
+| P3.11.5 | Start new Codex conversations in Coding and simplify the Ask Redstein picker. | Send a text-only task. Verify unavailable Codex access never falls back to another provider. Reopen an existing Codex chat in Ask Redstein. |
+| P3.11.6 | Separate projects, Recents, search, archives and drafts. Offer an explicit move for existing Codex chats. | Move one chat. Verify its history and thread IDs survive, it appears only in Coding and it inherits no project context or permissions. |
+| P3.11.7 | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
+
+**After P3.11** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.
 
 ### P4 · Local repositories and coding agents
 
-At Step 8.1.14, add development tools to the selected project in Ask Redstein. Use `apps/desktop/src/coding/` for the file tree, change previews, approval prompts and command output. Keep each permission separate so browsing a repository never grants permission to change it.
+At Step 8.1.14, add development tools to the selected project in Coding. Use `apps/desktop/src/coding/` for the file tree, change previews, approval prompts and command output. Keep each permission separate so browsing a repository never grants permission to change it.
 
 | Step | Change | Review check |
 |---|---|---|
@@ -172,7 +187,6 @@ At Step 8.1.14, add development tools to the selected project in Ask Redstein. U
 
 These questions can wait. They do not change the [build order](#build-order).
 
-- **Code on the navigation rail.** Once project tools are available, would a shortcut to the file tree and change previews help users resume work? Keep the [Ask Redstein conversation and draft](engineering/architecture.md#coding-in-ask-redstein) intact.
 - **A Redstein agent harness.** Which personal tasks would benefit from Redstein managing a loop of model requests, tool calls and result checks? P4.11–P4.12 already cover coding subagents. Coordinating personal agents is a separate question.
 - **Local inference without a separate Ollama installation.** Could a bundled engine such as llama.cpp run existing GGUF model files reliably on Windows? Compare loading, reply quality, memory use and cancellation with Ollama before deciding. Preserve local-only conversations.
 
@@ -193,7 +207,7 @@ Steps 8 and 9 prepare the Phase 4 Finance assistant. Project folders organize ch
 
 ## Storage decisions
 
-All desktop providers, connections, modes and models share one SQLite database, one conversation history and the same project structure. P2.7 prepares the metadata for future modes. P3 introduces the picker redesign and Codex execution.
+Desktop conversations share one SQLite database. Today they appear together in Ask Redstein. [P3.11](#p311--workspace-separation) scopes history and projects by stable workspace ID independently of the provider, mode or model.
 
 - **Today** · See [local data and backups](setup.md#local-data) for what survives a restart and [FastAPI storage](engineering/backend.md) for schema ownership. Preserve existing records during migrations.
 - **Phase 5** · Store real Finance records separately from samples in Redstein’s SQLite database. Keep RedTally independent.
