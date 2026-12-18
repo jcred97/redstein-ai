@@ -36,16 +36,17 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   function chatRequest(route, ...args) {
     return route.endsWith('/route') ? routeRequest(route, ...args) : apiRequest(route, ...args)
   }
-  registerChatHandlers({ ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn })
+
   const detectCodexCli = vi.fn()
   const testCodexConnection = vi.fn()
   const testCodexPlan = vi.fn()
   const listCodexModels = vi.fn()
   const sendCodexTurn = vi.fn()
-  registerProviderHandlers({
+  const runCodexTurn = registerProviderHandlers({
     ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn,
   })
 
+  registerChatHandlers({ ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn })
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
@@ -61,39 +62,86 @@ test('Codex accepts only main-frame text in an unsaved cloud-eligible chat', asy
   const withCodexAccess = vi.fn()
   const { bridge, event, webContents, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
   event.senderFrame = {}
-  expect(await bridge.sendCodexMessage(codexInput)).toEqual({ status: 'failed' })
+  expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'failed' })
   event.senderFrame = webContents.mainFrame
+  expect(await bridge.sendCodexMessage('bad-id', codexInput)).toEqual({ status: 'invalid' })
   for (const change of [{ chatId: '../' }, { accountKey: '' }, { model: 1 }, { prompt: ' ' }, { prompt: 'x'.repeat(64001) }]) {
-    expect(await bridge.sendCodexMessage({ ...codexInput, ...change })).toEqual({ status: 'invalid' })
+    expect(await bridge.sendCodexMessage(documentId, { ...codexInput, ...change })).toEqual({ status: 'invalid' })
   }
   expect(routeRequest).not.toHaveBeenCalled()
   for (const data of [{ exists: false, localOnly: true }, { exists: true, localOnly: false }, {}, null]) {
     routeRequest.mockResolvedValueOnce({ data })
-    expect(await bridge.sendCodexMessage(codexInput)).toEqual({ status: 'blocked' })
+    expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'blocked' })
   }
   expect(withCodexAccess).not.toHaveBeenCalled()
   expect(apiRequest).not.toHaveBeenCalled()
 })
 
 test('Codex uses only the trusted identity, selected model, plan session and prompt', async () => {
-  const plan = { accessToken: 'synthetic' }
+  const plan = { accessToken: 'synthetic', signal: new AbortController().signal }
   const withCodexAccess = vi.fn(run => run(plan))
   const { bridge, sendCodexTurn, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', private: true })
-  const result = bridge.sendCodexMessage({ ...codexInput, instructions: 'override', token: 'fake', cwd: 'private' })
+  const result = bridge.sendCodexMessage(documentId, { ...codexInput, instructions: 'override', token: 'fake', cwd: 'private' })
   expect(await bridge.listCodexModels()).toEqual({ status: 'busy' })
   expect(await result).toStrictEqual({ status: 'success', text: 'Answer' })
-  expect(routeRequest).toHaveBeenCalledExactlyOnceWith(`desktop/chats/${chat}/route`)
+  expect(routeRequest).toHaveBeenCalledExactlyOnceWith(`desktop/chats/${chat}/route`, { signal: expect.any(AbortSignal) })
   expect(withCodexAccess).toHaveBeenCalledWith(expect.any(Function), { turn: { accountKey: turn, model } })
-  expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith(plan, {
+  expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith({ ...plan, signal: expect.any(AbortSignal) }, {
+    onDelta: expect.any(Function),
     model, prompt: codexInput.prompt,
     instructions: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()),
   })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: ' ' })
-  expect(await bridge.sendCodexMessage(codexInput)).toEqual({ status: 'invalid' })
+  expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'invalid' })
   sendCodexTurn.mockRejectedValueOnce(new Error('private'))
-  expect(await bridge.sendCodexMessage(codexInput)).toEqual({ status: 'failed' })
+  expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'failed' })
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('Codex sends only ordered text to the active request and releases the shared chat lock', async () => {
+  const session = new AbortController()
+  const withCodexAccess = vi.fn(run => run({ signal: session.signal }))
+  const { bridge, sendCodexTurn } = setupBridge(vi.fn(), { withCodexAccess })
+  const updates = vi.fn()
+  const unsubscribe = bridge.onRedsteinUpdate(updates)
+  let finish
+  sendCodexTurn.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const pending = bridge.sendCodexMessage(documentId, codexInput)
+  await vi.waitFor(() => expect(sendCodexTurn).toHaveBeenCalledOnce())
+  const { onDelta } = sendCodexTurn.mock.calls[0][1]
+  onDelta('One')
+  onDelta({ private: true })
+  onDelta(' two')
+  expect(updates.mock.calls).toEqual([[documentId, { delta: 'One' }], [documentId, { delta: ' two' }]])
+  expect(await bridge.askChatGPT(documentId, { ...codexInput, chatId: fileId })).toHaveProperty('error')
+  expect(await bridge.desktopChats.lockLocal(chat)).toHaveProperty('error')
+  finish({ status: 'success', text: 'One two' })
+  expect(await pending).toEqual({ status: 'success', text: 'One two' })
+  onDelta('late')
+  sendCodexTurn.mockImplementationOnce(async (_, input) => {
+    session.abort()
+    input.onDelta('disconnected')
+    return { status: 'unauthorized' }
+  })
+  expect(await bridge.sendCodexMessage(fileId, codexInput)).toEqual({ status: 'unauthorized' })
+  expect(updates).toHaveBeenCalledTimes(2)
+  unsubscribe()
+})
+
+test('a replaced renderer receives no further Codex updates', async () => {
+  const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
+  const { bridge, sendCodexTurn, webContents } = setupBridge(vi.fn(), { withCodexAccess })
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  sendCodexTurn.mockImplementationOnce(async ({ signal }, { onDelta }) => {
+    webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+    expect(signal.aborted).toBe(true)
+    onDelta('late')
+    return { status: 'success', text: 'late' }
+  })
+  expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'failed' })
+  expect(updates).not.toHaveBeenCalled()
 })
 
 test('Codex rejects a disconnected account even with a saved API key and renderer-supplied credentials', async () => {

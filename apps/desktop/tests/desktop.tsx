@@ -147,6 +147,9 @@ export function setupDesktop() {
   let view = render(<App />)
   return {
     user: userEvent.setup(), bridge, requests, chats, projects, planRequests,
+    emitUpdate(id: string, delta: string) {
+      for (const listener of listeners) listener(id, { delta })
+    },
     emitPlan(index: number, delta: string) {
       for (const listener of listeners) listener(planRequests[index].id, { delta })
     },

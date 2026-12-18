@@ -31,7 +31,7 @@ async function askPlan(id: string, request: PlanRequest, input: {
     failed: 'Codex could not complete the reply. Try again.',
   }
   try {
-    const result = await window.sendCodexMessage({
+    const result = await window.sendCodexMessage(id, {
       chatId: input.chatId, prompt: input.prompt, model: request.model, accountKey: request.accountKey,
     })
     return result.status === 'success' ? { reply: result.text } : { error: errors[result.status] }
@@ -196,6 +196,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   }
 
   function finishReply(reply: IncomingReply, text: string) {
+    if (reply.shown && !text.startsWith(reply.text.slice(0, reply.shown))) {
+      reply.shown = text.length
+      showReply(reply.id, text)
+    }
     reply.text = text
     reply.complete = true
     updateActivity(reply.id, 'received')

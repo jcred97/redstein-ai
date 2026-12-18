@@ -151,19 +151,24 @@ function registerProviderHandlers({
     return pendingDetection
   })
 
-  async function requestCodexTurn(input) {
+  async function requestCodexTurn({ input, signal, onDelta }) {
     const { chatId, accountKey, model, prompt } = input ?? {}
     if (!validKey(chatId) || !validKey(accountKey) || !validModel(model) ||
         typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) return { status: 'invalid' }
-    const route = await apiRequest(`desktop/chats/${chatId}/route`)
+    const route = await apiRequest(`desktop/chats/${chatId}/route`, { signal })
     if (route.error || route.data?.exists !== false || route.data.localOnly !== false) return { status: 'blocked' }
     const identity = (await readFile(join(__dirname, '../../../../shared/redstein-identity.txt'), 'utf8')).trim()
     if (!identity) return { status: 'failed' }
     const details = JSON.stringify({ connection: 'Codex via ChatGPT', model })
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
-    return chatGPTSignIn.withCodexAccess(
-      plan => sendCodexTurn(plan, { model, prompt, instructions }), { turn: { accountKey, model } }
-    )
+    signal.throwIfAborted()
+    return chatGPTSignIn.withCodexAccess(plan => {
+      const combined = AbortSignal.any([signal, plan.signal])
+      return sendCodexTurn({ ...plan, signal: combined }, {
+        model, prompt, instructions,
+        onDelta: delta => { if (!combined.aborted) onDelta(delta) },
+      })
+    }, { turn: { accountKey, model } })
   }
 
   let codexBusy = false
@@ -200,7 +205,6 @@ function registerProviderHandlers({
   ipcMain.handle('codex-connection-test', event => runCodex(event, 'local'))
   ipcMain.handle('codex-plan-test', event => runCodex(event, 'plan'))
   ipcMain.handle('codex-models', event => runCodex(event, 'catalog'))
-  ipcMain.handle('codex-turn', (event, input) => runCodex(event, 'turn', input))
 
   ipcMain.handle('ollama-models', event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
@@ -358,6 +362,8 @@ function registerProviderHandlers({
     }
     return changeProvider({ method: 'DELETE' })
   })
+
+  return (event, input, signal, onDelta) => runCodex(event, 'turn', { input, signal, onDelta })
 }
 
 module.exports = { registerProviderHandlers }

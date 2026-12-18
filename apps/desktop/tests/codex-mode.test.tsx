@@ -39,8 +39,11 @@ async function openChatGPT() {
 }
 
 test('a blocked Codex request restores the draft without fallback and allows switching back to Chat', async () => {
-  const { user, trigger, draft, menu, bridge, saveChat, saveCodex } = await openChatGPT()
-  const send = vi.fn().mockResolvedValue({ status: 'blocked' })
+  const { user, trigger, draft, menu, bridge, saveChat, saveCodex, emitUpdate } = await openChatGPT()
+  let block!: () => void
+  const send = vi.fn().mockImplementation(() => new Promise(resolve => {
+    block = () => resolve({ status: 'blocked' })
+  }))
   vi.stubGlobal('sendCodexMessage', send)
   await user.click(menu.getByRole('button', { name: 'Codex' }))
   await user.click(await menu.findByRole('button', { name: 'Coding model' }))
@@ -52,6 +55,12 @@ test('a blocked Codex request restores the draft without fallback and allows swi
   expect(screen.queryByRole('button', { name: /Intelligence level/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
   await user.type(draft, '{Enter}')
+  const requestId = send.mock.calls[0][0]
+  act(() => emitUpdate(requestId, 'Partial text'))
+  expect(await screen.findByText('Partial text')).toBeVisible()
+  await act(async () => block())
+  act(() => emitUpdate(requestId, 'Late text'))
+  expect(screen.queryByText(/Partial text|Late text/)).toBeNull()
   expect(await screen.findByText(/File access and commands are disabled/)).toBeVisible()
   expect(send).toHaveBeenCalledOnce()
   expect(draft).toHaveValue('Keep this draft')
@@ -75,8 +84,8 @@ test('a blocked Codex request restores the draft without fallback and allows swi
   }))
 })
 
-test('a background Codex turn stays in its temporary chat and sends only the current prompt', async () => {
-  const { user, draft, menu, bridge } = await openChatGPT()
+test('Codex streams in order to its temporary chat and displays the completed answer once', async () => {
+  const { user, draft, menu, bridge, emitUpdate } = await openChatGPT()
   let finish!: () => void
   const send = vi.fn().mockImplementationOnce(() => new Promise(resolve => {
     finish = () => resolve({ status: 'success', text: 'Coding answer' })
@@ -88,12 +97,21 @@ test('a background Codex turn stays in its temporary chat and sends only the cur
   await user.click(screen.getByRole('button', { name: 'Send message' }))
   fireEvent.submit(draft.closest('form')!)
   expect(send).toHaveBeenCalledOnce()
-  expect(send).toHaveBeenCalledWith({ chatId: expect.any(String), accountKey, model: 'shared', prompt: 'Keep this draft' })
+  expect(send).toHaveBeenCalledWith(expect.any(String), { chatId: expect.any(String), accountKey, model: 'shared', prompt: 'Keep this draft' })
+  const [requestId, input] = send.mock.calls[0]
+  act(() => {
+    emitUpdate('unrelated', 'Ignored')
+    emitUpdate(requestId, 'Cod')
+    emitUpdate(requestId, 'ing')
+  })
+  expect(await screen.findByText('Coding')).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Stop response' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'New chat' }))
   const other = screen.getByRole('textbox', { name: 'Message Redstein' })
   await user.type(other, 'Other draft')
+  act(() => emitUpdate(requestId, ' answer'))
   await act(async () => finish())
+  act(() => emitUpdate(requestId, 'Late text'))
   expect(other).toHaveValue('Other draft')
   expect(screen.queryByText('Coding answer')).toBeNull()
   await user.click(await screen.findByRole('button', { name: /Keep this draft/ }))
@@ -101,13 +119,32 @@ test('a background Codex turn stays in its temporary chat and sends only the cur
   expect(screen.getByRole('button', { name: /current model Coding model/ })).toBeDisabled()
   await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Another question{Enter}')
   expect(await screen.findByText('Another answer')).toBeVisible()
-  expect(send).toHaveBeenLastCalledWith({
-    chatId: send.mock.calls[0][0].chatId, accountKey, model: 'shared', prompt: 'Another question',
+  expect(screen.getAllByText('Coding answer')).toHaveLength(1)
+  expect(send.mock.calls[1][0]).not.toBe(requestId)
+  expect(send).toHaveBeenLastCalledWith(expect.any(String), {
+    chatId: input.chatId, accountKey, model: 'shared', prompt: 'Another question',
   })
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   expect(bridge.askOllama).not.toHaveBeenCalled()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('a shorter final answer replaces all previously displayed Codex text', async () => {
+  const { user, draft, menu, emitUpdate } = await openChatGPT()
+  let finish!: () => void
+  const send = vi.fn().mockImplementation(() => new Promise(resolve => {
+    finish = () => resolve({ status: 'success', text: 'Corrected' })
+  }))
+  vi.stubGlobal('sendCodexMessage', send)
+  await user.click(menu.getByRole('button', { name: 'Codex' }))
+  await user.click(await menu.findByRole('button', { name: 'Coding model' }))
+  await user.type(draft, '{Enter}')
+  act(() => emitUpdate(send.mock.calls[0][0], 'Preliminary answer'))
+  expect(await screen.findByText('Preliminary answer')).toBeVisible()
+  await act(async () => finish())
+  expect(await screen.findByText('Corrected')).toBeVisible()
+  expect(screen.queryByText('Preliminary answer')).toBeNull()
 })
 
 test('the saved Codex model is marked independently from the Chat model with the same slug', async () => {

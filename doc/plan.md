@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Ready for review · [P3.6, text-only Codex replies](#p3--codex-chat).** [Verify a completed Codex turn](setup.md#send-a-codex-message) before adding streaming in P3.7.
+**Ready for review · [P3.7, streaming Codex replies](#p3--codex-chat).** [Check streaming across chats](setup.md#send-a-codex-message) before adding cancellation in P3.8.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -140,8 +140,8 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 | P3.3 · Complete | [Test the ChatGPT plan configuration](setup.md#test-codex-with-chatgpt) with the verified bundle and the current authorized session. | Check provider settings locally. Block a disconnected account even with a saved API key. Cancel on session loss and send no prompt. |
 | P3.4 · Complete | [Load the Codex catalog](setup.md#load-the-codex-model-catalog) on request and show the visible model count in Settings. | Check empty and paginated results, errors, retry and disconnect. A listed model still needs a successful request to confirm access. |
 | P3.5 · Complete | Add the [Chat and Codex mode selector](design/ask-redstein.md#chatgpt-mode-picker) under the ChatGPT connection. | Switch modes in a new chat. Check the composer label, separate model preferences and shared Recents list. |
-| **P3.6 · Ready for review** | [Complete a text-only Codex turn](setup.md#send-a-codex-message). | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
-| P3.7 | Translate Codex response events into streaming text for the shared transcript. | Switch chats during a reply. Verify the reply stays with its original chat, text appears in order, the final text appears once and the other draft stays intact. |
+| P3.6 · Complete | [Complete a text-only Codex turn](setup.md#send-a-codex-message). | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
+| **P3.7 · Ready for review** | Translate Codex response events into streaming text for the shared transcript. | Switch chats during a reply. Verify the reply stays with its original chat, text appears in order, the final text appears once and the other draft stays intact. |
 | P3.8 | Cancel an active turn. | Stop generation and start another turn without receiving stale output. |
 | P3.9 | Associate each saved Codex conversation in the shared database with its Codex thread. | Reopen two conversations and verify each resumes its own context. |
 | P3.10 | Handle shutdown, disconnect and recovery. | Exit Redstein and verify its child process stops. Recover from an unexpected exit without resending a prompt. |

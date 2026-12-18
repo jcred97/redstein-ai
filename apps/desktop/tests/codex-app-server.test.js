@@ -104,7 +104,8 @@ const thread = {
 
 async function startTurn(overrides = {}) {
   const { engine, child, started, messages, launch } = fixture({ verify: async () => true })
-  const pending = engine.sendTurn(planAccess(), turnInput)
+  const onDelta = vi.fn()
+  const pending = engine.sendTurn(planAccess(), { ...turnInput, onDelta })
   await started
   expect(messages[0].params.capabilities).toEqual({ experimentalApi: true })
   const args = launch.mock.calls[0][1]
@@ -125,7 +126,7 @@ async function startTurn(overrides = {}) {
   } })
   expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
   send({ id: 3, result: { ...thread, ...overrides } })
-  return { pending, child, messages, send }
+  return { pending, child, messages, send, onDelta }
 }
 
 test.each([
@@ -142,20 +143,57 @@ test.each([
 const turnStart = { id: 4, result: { turn: { id: 'a' } } }
 const ids = { threadId: 't1', turnId: 'a' }
 
-test.each([null, 'final_answer'])('waits for a successful turn and returns only the completed answer (%s)', async phase => {
-  const { pending, child, messages, send } = await startTurn()
+test.each([null, 'final_answer'])('streams only the matching answer before completion (%s)', async phase => {
+  const { pending, child, messages, send, onDelta } = await startTurn()
   expect(messages.at(-1)).toEqual({ id: 4, method: 'turn/start', params: {
     threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [],
   } })
   send(turnStart)
-  send({ method: 'item/agentMessage/delta', params: { ...ids, delta: 'partial' } })
-  send({ method: 'item/completed', params: { ...ids, item: { type: 'agentMessage', phase, text: 'answer' } } })
-  send({ method: 'item/completed', params: { ...ids, item: { type: 'agentMessage', phase: 'commentary', text: 'other' } } })
+  const answer = { id: 'm1', type: 'agentMessage', phase }
+  const commentary = { id: 'm2', type: 'agentMessage', phase: 'commentary' }
+  function delta(value, changes = {}) {
+    send({ method: 'item/agentMessage/delta', params: { ...ids, itemId: answer.id, delta: value, ...changes } })
+  }
+  delta('early')
+  send({ method: 'item/started', params: { ...ids, item: commentary } })
+  delta('private', { itemId: commentary.id })
+  send({ method: 'item/completed', params: { ...ids, item: { ...commentary, text: 'other' } } })
+  send({ method: 'item/started', params: { ...ids, item: answer } })
+  delta('an')
+  delta('foreign', { threadId: 'wrong' })
+  delta('foreign', { turnId: 'wrong' })
+  delta('foreign', { itemId: 'wrong' })
+  send({ method: 'item/reasoning/textDelta', params: { ...ids, itemId: answer.id, delta: 'private' } })
+  delta('')
+  delta('sw')
+  expect(onDelta.mock.calls).toEqual([['an'], ['sw']])
+  send({ method: 'item/completed', params: { ...ids, item: { ...answer, text: 'answer' } } })
+  delta('late')
   expect(child.stdin.writableEnded).toBe(false)
   send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
   expect(child.stdin.writableEnded).toBe(true)
   child.emit('close', 0)
   expect(await pending).toStrictEqual({ status: 'success', text: 'answer' })
+  expect(onDelta.mock.calls).toEqual([['an'], ['sw']])
+})
+
+test('a completed message without streamed text still supplies the answer', async () => {
+  const { pending, child, send, onDelta } = await startTurn()
+  send(turnStart)
+  send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'complete' } } })
+  send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', text: 'complete' })
+  expect(onDelta).not.toHaveBeenCalled()
+})
+
+test('a malformed answer delta stops the turn without disclosing payloads', async () => {
+  const { pending, send, onDelta } = await startTurn()
+  send(turnStart)
+  send({ method: 'item/started', params: { ...ids, item: { id: 'm1', type: 'agentMessage' } } })
+  send({ method: 'item/agentMessage/delta', params: { ...ids, itemId: 'm1', delta: { private: true } } })
+  expect(await pending).toStrictEqual({ status: 'invalid' })
+  expect(onDelta).not.toHaveBeenCalled()
 })
 
 test.each([

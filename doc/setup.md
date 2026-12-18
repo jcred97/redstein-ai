@@ -111,11 +111,12 @@ An empty catalog has its own message. If loading fails, select **Load models** a
 
 This live check uses ChatGPT plan allowance. Use a test profile without an OpenAI API key to verify the ChatGPT connection independently.
 
-1. [Choose Codex](#choose-chat-or-codex) in a new chat and select a model. Enter “Explain recursion in one sentence” and press **Send** or **Enter**.
-2. Wait for the completed text. You can open another chat while waiting and return through **Recents**. If the request fails, check that the draft returns. Redstein never retries through your API key.
-3. Check that attachments are disabled. Codex receives only the current message, without earlier turns, project files or command tools. Each send starts a fresh temporary thread. To change modes after a successful reply, start a new chat.
+1. [Choose Codex](#choose-chat-or-codex) in a new chat and select a model. Enter “Explain recursion in five steps with a short Python example” and press **Send** or **Enter**.
+2. Watch the answer appear in order. While it streams, open another chat and type a draft. Check that the Codex answer stays in its original chat. Return through **Recents** and verify the completed answer appears once. Switch back and confirm the other draft is intact.
+3. If the request fails, check that the partial answer disappears and the draft returns. Redstein never retries through your API key.
+4. Check that attachments are disabled. Codex receives only the current message, without earlier turns, project files or command tools. Each send starts a fresh temporary thread. To change modes after a successful reply, start a new chat.
 
-Codex exchanges disappear when Redstein closes. Streaming, cancellation and saved conversation context are planned for P3.7 through P3.9.
+Codex exchanges disappear when Redstein closes. P3.8 will add cancellation and P3.9 will add saved conversation context.
 
 ### Finance with sample data
 

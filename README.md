@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-**Ready for review · [P3.6, text-only Codex replies](doc/plan.md#p3--codex-chat).** In a new chat, choose **OpenAI → ChatGPT → Codex**, select a model and [send a message](doc/setup.md#send-a-codex-message). Each message uses your ChatGPT plan independently. Replies stay in memory until you close Redstein.
+**Ready for review · [P3.7, streaming Codex replies](doc/plan.md#p3--codex-chat).** In a new chat, choose **OpenAI → ChatGPT → Codex**, select a model and [send a message](doc/setup.md#send-a-codex-message). Watch the answer appear as it arrives. You can switch chats and return through Recents. Each message uses your ChatGPT plan independently. Replies stay in memory until you close Redstein.
 
 The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Both modes share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
 

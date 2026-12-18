@@ -25,7 +25,9 @@ export type CodexTurnResult =
   | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' }
 
 export interface ProviderBridge {
-  sendCodexMessage(input: { chatId: string; accountKey: string; model: string; prompt: string }): Promise<CodexTurnResult>
+  sendCodexMessage(requestId: string, input: {
+    chatId: string; accountKey: string; model: string; prompt: string
+  }): Promise<CodexTurnResult>
   detectCodexCli(): Promise<CodexCliStatus>
   testCodexConnection(): Promise<CodexConnectionResult>
   testCodexPlan(): Promise<CodexPlanResult>

@@ -83,8 +83,7 @@ function openDesktop() {
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
-  registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
-  registerProviderHandlers({
+  const runCodexTurn = registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
     detectCodexCli: () => detectCodexCli(codexOptions),
     testCodexConnection: codexServer.test,
@@ -92,6 +91,7 @@ function openDesktop() {
     listCodexModels: codexServer.listModels,
     sendCodexTurn: codexServer.sendTurn
   })
+  registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, runCodexTurn })
 
   window.once('ready-to-show', () => window.show())
   const devPort = process.argv.find(arg => /^--desktop-dev-port=\d+$/.test(arg))

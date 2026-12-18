@@ -61,7 +61,7 @@ function attachmentPayload(files) {
   return attachments
 }
 
-function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn }) {
+function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, runCodexTurn }) {
   ipcMain.handle('open-chat-source', async (event, href) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
     try {
@@ -382,6 +382,27 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     }
     return history
   }
+  ipcMain.handle('codex-turn', async (event, requestId, input) => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
+    const chatId = input?.chatId
+    if (!isChatId(requestId) || !isChatId(chatId)) return { status: 'invalid' }
+    if (locking.has(chatId) || activeAsks.has(requestId) ||
+        [...activeAsks.values()].some(ask => ask.chatId === chatId)) return { status: 'busy' }
+    const controller = new AbortController()
+    const ask = { chatId, controller }
+    activeAsks.set(requestId, ask)
+    function onDelta(delta) {
+      if (activeAsks.get(requestId) === ask && typeof delta === 'string' && delta) {
+        window.webContents.send('redstein-update', requestId, { delta })
+      }
+    }
+    try {
+      const result = await runCodexTurn(event, input, controller.signal, onDelta)
+      return controller.signal.aborted ? { status: 'failed' } : result
+    } finally {
+      if (activeAsks.get(requestId) === ask) activeAsks.delete(requestId)
+    }
+  })
   ipcMain.handle('ask-chatgpt', (event, requestId, input) => askText(event, requestId, input, false))
   ipcMain.handle('ask-ollama', (event, requestId, input) => askText(event, requestId, input, true))
   async function askText(event, requestId, input, local) {

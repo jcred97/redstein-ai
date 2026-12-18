@@ -31,6 +31,7 @@ function isolatedThread(result, model, provider) {
 function createTextTurn(input, provider) {
   let threadId
   let turnId
+  let answerId
   let text
 
   function handle(message) {
@@ -52,12 +53,28 @@ function createTextTurn(input, provider) {
       return
     }
 
+    if (method === 'item/agentMessage/delta') {
+      if (!answerId || text || params?.threadId !== threadId || params.turnId !== turnId ||
+          params.itemId !== answerId) return
+      if (typeof params.delta !== 'string') return { status: 'invalid' }
+      try {
+        if (params.delta) input.onDelta?.(params.delta)
+      } catch {
+        return { status: 'failed' }
+      }
+      return
+    }
     if (method === 'item/started' || method === 'item/completed') {
       const item = params?.item
       if (!allowedItems.has(item?.type)) return { status: 'blocked' }
       if (!turnId || params.threadId !== threadId || params.turnId !== turnId) return { status: 'invalid' }
-      if (method === 'item/completed' && item.type === 'agentMessage' &&
-          (item.phase == null || item.phase === 'final_answer')) {
+      if (item.type !== 'agentMessage' || (item.phase != null && item.phase !== 'final_answer')) return
+      if (typeof item.id !== 'string' || !item.id.trim() || (answerId && item.id !== answerId)) {
+        return { status: 'invalid' }
+      }
+      if (method === 'item/started') {
+        answerId = item.id
+      } else {
         if (typeof item.text !== 'string' || !item.text.trim()) return { status: 'invalid' }
         text = item.text
       }
