@@ -118,7 +118,7 @@ test.each([
   if (planAccess) expect(await chatGPT.findByText('2 models')).toBeVisible()
   else expect(chatGPT.queryByText('Available models')).not.toBeInTheDocument()
   expect(screen.getByText(/sign-in and API key are encrypted on this PC/)).toBeVisible()
-  expect(chatGPT.getByText(/Chat with your plan isn.t available yet/)).toBeVisible()
+  expect(chatGPT.getByText('Completed ChatGPT replies are saved on this PC.')).toBeVisible()
   expect(chatGPT.getByRole('button', { name: 'Disconnect ChatGPT' })).toHaveAccessibleDescription(/only your ChatGPT sign-in on this PC/)
   expect(api.getByText('••••1234')).toBeVisible()
   expect(settings.testAndSave).not.toHaveBeenCalled()

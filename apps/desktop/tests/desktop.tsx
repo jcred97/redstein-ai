@@ -2,10 +2,10 @@ import { render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from '../src/app/App'
-import type { ChatBridge, Exchange, ReplyStatus } from '../src/bridge/chat'
+import type { ChatBridge, ChatSummary, Exchange, ReplyStatus } from '../src/bridge/chat'
 
 type Turn = Exchange & { model: string }
-type Chat = { id: string; title: string; projectId?: string | null; pinned?: boolean; archived?: boolean; updatedAt?: string; exchanges: Turn[] }
+type Chat = ChatSummary & { exchanges: Turn[] }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
 type Result = Awaited<ReturnType<Window['askRedstein']>>
 type Request = {
@@ -67,8 +67,7 @@ export function setupDesktop() {
         return branch
       }),
       list: vi.fn(async () => ({
-        chats: Array.from(chats.values(), ({ id, title, projectId, pinned, archived, updatedAt }) =>
-          ({ id, title, projectId, pinned, archived, updatedAt })),
+        chats: Array.from(chats.values(), ({ exchanges, ...summary }) => summary),
       })),
       update: vi.fn<Window['desktopChats']['update']>(async (id, changes) => {
         const chat = chats.get(id)
@@ -78,16 +77,24 @@ export function setupDesktop() {
       }),
       load: vi.fn(async (id: string) => {
         const chat = chats.get(id)
-        return chat ? { exchanges: structuredClone(chat.exchanges) } : { error: 'Chat missing' }
+        if (!chat) return { error: 'Chat missing' }
+        const { provider, connection, mode, exchanges } = chat
+        return { provider, connection, mode, exchanges: structuredClone(exchanges) }
       }),
-      save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files, projectId) => {
-        const chat: Chat = chats.get(chatId) ?? { id: chatId, title: question, projectId, exchanges: [] }
+      save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files, projectId, options) => {
+        const chat: Chat = chats.get(chatId) ?? {
+          id: chatId, title: question, projectId, exchanges: [],
+          provider: 'openai', connection: options?.connection ?? 'openai-api', mode: 'chat',
+        }
         const turn = chat.exchanges.find(item => item.id === id)
         const attachments = files?.map(({ name, mime, size }) => ({ name, mime, size })) ?? turn?.attachments
         if (turn) turn.reply = reply
-        else chat.exchanges.push({ id, question, reply, model, attachments })
+        else chat.exchanges.push({ id, question, reply, model, attachments, effort: options?.effort })
         chats.set(chatId, chat)
-        return { title: chat.title, needs_title: false, attachments, projectId: chat.projectId ?? undefined }
+        return {
+          title: chat.title, needs_title: false, attachments, projectId: chat.projectId ?? undefined,
+          connection: chat.connection, provider: chat.provider, mode: chat.mode,
+        }
       }),
       delete: vi.fn(async (id: string) => ({ deleted: chats.delete(id) })),
       generateTitle: vi.fn<Window['desktopChats']['generateTitle']>(),

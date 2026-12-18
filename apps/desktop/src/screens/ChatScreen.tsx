@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Attachment } from '../bridge/attachments'
-import type { ChatChanges, ChatSummary, Exchange } from '../bridge/chat'
+import type { ChatChanges, ChatMetadata, ChatSummary, Exchange } from '../bridge/chat'
 import type { Project } from '../bridge/projects'
 import { CanvasPanel } from '../canvas/CanvasPanel'
 import { useProjectCanvas } from '../canvas/useProjectCanvas'
@@ -29,7 +29,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   const selection = useChatModel(active)
   const canvas = useProjectCanvas()
 
-  const [current, setCurrent] = useState<{ id: string; exchanges: Exchange[] }>(
+  const [current, setCurrent] = useState<ChatMetadata & { id: string; exchanges: Exchange[] }>(
     () => ({ id: crypto.randomUUID(), exchanges: [] })
   )
   const [retained, setRetained] = useState<Record<string, SessionStatus>>({})
@@ -93,7 +93,11 @@ export function ChatScreen({ active, onWorkspaceChange }: {
 
   const saveTurn = useCallback(async (turn: SavedTurn, draftProject?: string) => {
     const revision = historyRevision.current
-    const result = await window.desktopChats.save(turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, draftProject)
+    const options = { connection: turn.connection, effort: turn.effort }
+    const result = await window.desktopChats.save(
+      turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, draftProject,
+      ...(turn.connection === 'chatgpt' || turn.effort ? [options] : [])
+    )
     if ('error' in result) throw new Error(result.error)
     if (turn.files && result.attachments?.length !== turn.files.length) {
       throw new Error('Attachments were not saved. Restart the local API and try again.')
@@ -105,13 +109,16 @@ export function ChatScreen({ active, onWorkspaceChange }: {
       const summary = {
         ...existing,
         id: turn.chatId,
+        connection: turn.connection,
+        provider: result.provider,
+        mode: result.mode,
         projectId: existing ? existing.projectId : result.projectId,
         title: historyChanged && existing ? existing.title : result.title,
         updatedAt: result.updatedAt ?? existing?.updatedAt,
       }
       return [summary, ...current.filter(chat => chat.id !== turn.chatId)]
     })
-    if (turn.completed && result.needs_title && !titleRequests.current.has(turn.chatId)) {
+    if (turn.connection === 'openai-api' && turn.completed && result.needs_title && !titleRequests.current.has(turn.chatId)) {
       titleRequests.current.add(turn.chatId)
       void window.desktopChats.generateTitle(turn.chatId, turn.id).then(response => {
         if ('error' in response || !titleRequests.current.has(turn.chatId)) return
@@ -211,7 +218,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
       const result = await window.desktopChats.load(id)
       if (revision !== navigation.current) return
       if ('error' in result) throw new Error(result.error)
-      setCurrent({ id, exchanges: result.exchanges })
+      setCurrent({ id, exchanges: result.exchanges, connection: result.connection ?? chats.find(chat => chat.id === id)?.connection })
     } catch (failure) {
       if (revision === navigation.current) {
         setHistoryError(failure instanceof Error ? failure.message : 'Could not open this chat.')
@@ -362,6 +369,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
               disabled: deleting || updating, onWorkspaceChange, onProjectChange: assignProject,
             }}
             start={start} onBranch={branchChat} onNewChat={() => openDraft()}
+            initialConnection={id === current.id ? current.connection : undefined}
             initialExchanges={start?.exchanges ?? (id === current.id ? current.exchanges : [])} title={selected?.title}
             archived={selected?.archived}
             actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)
@@ -379,7 +387,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
             <CanvasPanel project={project} seed={panel.seed}
               onHide={() => canvas.open(project.id)}
               onClose={() => canvas.close(project.id)} onDirtyChange={panel.onDirtyChange}
-              canInsert={visible && !currentSession?.replying && !currentSession?.saving && !updating && !deleting}
+              canInsert={visible && selected?.connection !== 'chatgpt' && !currentSession?.replying && !currentSession?.saving && !updating && !deleting}
               onInsert={text => canvas.insertText(project.id, text)} />
           </div>
         )

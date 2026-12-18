@@ -127,7 +127,7 @@ export function ChatGPTConnectionCard() {
             {issue === 'expired' && 'Your ChatGPT session expired. '}
             {issue === 'storage-error' && 'Redstein could not read your saved ChatGPT sign-in. '}
             {issue && 'Sign in again. Redstein will replace the saved session only after verifying your account. '}
-            Chat with your plan isn’t available yet.
+            Completed ChatGPT replies are saved on this PC.
           </p>
         </div>
         <span className="provider-status" role="status" data-state={account ? 'signed-in' : pending ? 'connecting' : 'disconnected'}>

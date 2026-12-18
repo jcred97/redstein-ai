@@ -23,8 +23,8 @@ contextBridge.exposeInMainWorld('desktopChats', {
   delete: chatId => ipcRenderer.invoke('desktop-chat-delete', chatId),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
   branch: (chatId, turnId, question, model, files) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model, files),
-  save: (chatId, turnId, question, reply, model, files, projectId) =>
-    ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model, files, projectId)
+  save: (chatId, turnId, question, reply, model, files, projectId, options) =>
+    ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model, files, projectId, options)
 })
 
 contextBridge.exposeInMainWorld('chatGPTModelPreference', {

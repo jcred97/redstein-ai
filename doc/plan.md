@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [P2.7, saving ChatGPT conversations](#p2--chatgpt-conversations).** Ask Redstein streams one temporary text reply per new chat with ChatGPT plan access.
+**Next up · [P2.8, ChatGPT follow-ups](#p2--chatgpt-conversations).** Ask Redstein saves one completed ChatGPT exchange per new chat in the same database as API conversations.
 
 ## Development focus
 
@@ -27,6 +27,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.4 | The [live ChatGPT check](setup.md#live-chatgpt-connection-check) verified a complete text reply using plan access without starting FastAPI or saving a chat. |
 | P2.5 | [ChatGPT replies](setup.md#ask-redstein) stream in Ask Redstein. A failed request restores the draft. |
 | P2.6 | [Stop response](design/ask-redstein.md#step-816--reply-activity) keeps visible ChatGPT text or restores the draft if no text has appeared. |
+| P2.7 | Completed ChatGPT exchanges share [local history](engineering/architecture.md#conversation-metadata) with API chats and reopen read-only, even offline. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 | A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. See the [migration verification results](engineering/architecture.md#migration-verification). |
 
@@ -38,7 +39,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 |---|---|---|
 | [P1 · ChatGPT connection](#p1--chatgpt-connection) · Complete | Sign in, check plan permission, refresh expired sessions and disconnect locally. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · In progress | Add text chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
-| [P3 · Codex chat](#p3--codex-chat) | Add local Codex to Ask Redstein’s model picker using the same ChatGPT authorization. | Resume a text conversation with file access and commands disabled. |
+| [P3 · Codex chat](#p3--codex-chat) | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
@@ -82,8 +83,8 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 | P2.4 · Complete | Send one isolated text prompt with plan authorization. | Consume the stream through completion with the API key disconnected. Save no chat yet. |
 | P2.5 · Complete | Display streamed text in the chat. | See incremental output. An interrupted stream never appears complete. |
 | P2.6 · Complete | Stop a ChatGPT reply. | Cancel mid-reply and verify later chunks are ignored. |
-| **P2.7 · Next** | Save completed turns and their connection locally. | Reopen a new chat and a legacy API chat. Keep automatic title requests off for plan chats. |
-| P2.8 | Include the active conversation in follow-ups. | Recall a detail after reopening. A separate chat cannot recall it. |
+| P2.7 · Complete | Save completed ChatGPT turns in the [shared conversation tables](engineering/architecture.md#conversation-metadata). Keep the existing picker. | Restart and reopen a ChatGPT chat and a legacy API chat using the same model. Verify their connections stay distinct and ChatGPT makes no automatic title request. |
+| **P2.8 · Next** | Include the active conversation in follow-ups. | Recall a detail after reopening. A separate chat cannot recall it. |
 | P2.9 | Use a local title for plan chats. | Send the first message and verify the sidebar title persists without a second AI request. |
 | P2.10 | Handle long histories. | Test the context limit. Show a clear error if the history cannot fit without a key-based summary. |
 | P2.11 | Handle unavailable models and exhausted allowances. | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
@@ -99,11 +100,11 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 | P3.2 | Start the local app server and initialize communication. | Verify a successful handshake and a readable startup failure. |
 | P3.3 | Use the authorized ChatGPT session for Codex. | Verify a disconnected account blocks the request even if an API key exists. |
 | P3.4 | Load the Codex model catalog. | Handle an empty list. A listed model still needs a successful request to confirm access. |
-| P3.5 | Add Codex to the animated picker. | Switch between ChatGPT and Codex without losing either model preference. |
+| P3.5 | Add the [Chat and Codex mode selector](design/ask-redstein.md#planned-chatgpt-mode-picker) under the ChatGPT connection. | Switch modes in a new chat. Check the composer label, separate model preferences and shared Recents list. |
 | P3.6 | Complete a text-only Codex turn. | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
 | P3.7 | Display Codex response events as streaming text. | Check ordering and ensure the final text appears once. |
 | P3.8 | Cancel an active turn. | Stop generation and start another turn without receiving stale output. |
-| P3.9 | Associate each saved chat with its Codex thread. | Reopen two conversations and verify each resumes its own context. |
+| P3.9 | Associate each saved Codex conversation in the shared database with its Codex thread. | Reopen two conversations and verify each resumes its own context. |
 | P3.10 | Handle shutdown, disconnect and recovery. | Exit Redstein and verify its child process stops. Recover from an unexpected exit without resending a prompt. |
 
 **After P3** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.
@@ -143,6 +144,8 @@ Steps 8 and 9 prepare the Phase 4 Finance assistant. Project folders organize ch
 | 8. Additional workspaces | Choose Health or Fitness. Define its first manual task, record types, and named assistant before adding the next workspace. | Complete the task by hand, then ask the specialist about the same saved record. |
 
 ## Storage decisions
+
+All desktop providers, connections, modes and models share one SQLite database, one conversation history and the same project structure. P2.7 prepares the metadata for future modes. P3 introduces the picker redesign and Codex execution.
 
 - **Today** · See [local data and backups](setup.md#local-data) for what survives a restart and [FastAPI storage](engineering/backend.md) for schema ownership. Preserve existing records during migrations.
 - **Phase 5** · Store real Finance records separately from samples in Redstein’s SQLite database. Keep RedTally independent.

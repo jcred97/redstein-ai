@@ -19,7 +19,8 @@ class TurnConflict(Exception):
     pass
 
 
-SUMMARY_COLUMNS = """desktop_id AS id, title, pinned, archived, project_id AS projectId,
+ROUTING_COLUMNS = """desktop_provider AS provider, desktop_connection AS connection, desktop_mode AS mode"""
+SUMMARY_COLUMNS = f"""desktop_id AS id, title, pinned, archived, project_id AS projectId, {ROUTING_COLUMNS},
                      strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) AS updatedAt"""
 
 
@@ -119,7 +120,7 @@ def _add_metadata(connection, conversation_id, by_turn, turn_id=None):
 def _exchanges(connection, conversation_id: int):
     turns = connection.execute(
         """SELECT q.desktop_turn_id AS id, q.content AS question, COALESCE(r.content, '') AS reply,
-                  q.desktop_model AS model,
+                  q.desktop_model AS model, q.desktop_effort AS effort,
                   strftime('%Y-%m-%dT%H:%M:%SZ', q.created_at) AS questionAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', r.created_at) AS replyAt
            FROM messages q LEFT JOIN messages r
@@ -134,15 +135,22 @@ def _exchanges(connection, conversation_id: int):
     return exchanges
 
 
-def open_chat(chat_id: UUID):
+def load_chat(chat_id: UUID):
     with get_connection() as connection:
         connection.execute("BEGIN")
         chat = connection.execute(
-            "SELECT id FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            f"SELECT id, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
         if chat is None:
             raise ChatNotFound("This chat could not be found.")
-        return _exchanges(connection, chat["id"])
+        return {
+            "provider": chat["provider"], "connection": chat["connection"], "mode": chat["mode"],
+            "exchanges": _exchanges(connection, chat["id"]),
+        }
+
+
+def open_chat(chat_id: UUID):
+    return load_chat(chat_id)["exchanges"]
 
 
 def _short_title(text: str) -> str:
@@ -184,21 +192,25 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
         selected = connection.execute(
             """SELECT m.id, m.conversation_id, c.project_id FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
-               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'""",
+               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
+                 AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'""",
             (str(chat_id), str(turn_id)),
         ).fetchone()
         if selected is None:
             raise ChatNotFound("This message could not be found in the selected chat.")
         plan_history(_context_history(connection, selected["conversation_id"], selected["id"]), question)
         branch, updated_at = connection.execute(
-            "INSERT INTO conversations(desktop_id, title, title_pending, updated_at, project_id) VALUES (?, ?, 0, ?, ?)"
-            " RETURNING id, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at)",
+            """INSERT INTO conversations(desktop_id, title, title_pending, updated_at, project_id,
+                                         desktop_provider, desktop_connection, desktop_mode)
+               VALUES (?, ?, 0, ?, ?, 'openai', 'openai-api', 'chat')
+               RETURNING id, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at)""",
             (branch_id, title, datetime.now(timezone.utc).isoformat(), selected["project_id"]),
         ).fetchone()
         connection.execute(
             """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at,
-                                    desktop_context_checked)
-               SELECT ?, desktop_turn_id, role, content, desktop_model, created_at, desktop_context_checked FROM messages
+                                    desktop_context_checked, desktop_effort)
+               SELECT ?, desktop_turn_id, role, content, desktop_model, created_at, desktop_context_checked, desktop_effort
+               FROM messages
                WHERE conversation_id = ? AND id < ? AND role IN ('user', 'assistant') ORDER BY id""",
             (branch, selected["conversation_id"], selected["id"]),
         )
@@ -250,7 +262,7 @@ def delete_chat(chat_id: UUID):
 
 def _saved_turn(connection, identifiers):
     row = connection.execute(
-        """SELECT c.title, c.title_pending, c.project_id AS projectId,
+        f"""SELECT c.title, c.title_pending, c.project_id AS projectId, {ROUTING_COLUMNS},
                   strftime('%Y-%m-%dT%H:%M:%fZ', c.updated_at) AS updatedAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', q.created_at) AS questionAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', r.created_at) AS replyAt
@@ -268,11 +280,15 @@ def _saved_turn(connection, identifiers):
 
 
 def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: str | None,
-              attachments: list[dict] | None = None, project_id: UUID | None = None):
+              attachments: list[dict] | None = None, project_id: UUID | None = None, *,
+              provider="openai", chat_connection="openai-api", mode="chat", effort: str | None = None):
+    plan = chat_connection == "chatgpt"
+    if plan and (not reply.strip() or not model or not model.strip() or attachments):
+        raise TurnConflict("ChatGPT requires a completed text reply and a model without attachments.")
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
-            "SELECT id FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            f"SELECT id, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
         if chat is None:
             deleted = connection.execute(
@@ -282,21 +298,33 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                 raise ChatDeleted("This chat has been deleted.")
             title = _short_title(question)
             chat = connection.execute(
-                "INSERT INTO conversations(desktop_id, title, title_pending, project_id) VALUES (?, ?, 1, ?)"
-                " RETURNING id",
-                (str(chat_id), title, require_project(connection, project_id)),
+                """INSERT INTO conversations(desktop_id, title, title_pending, project_id,
+                                             desktop_provider, desktop_connection, desktop_mode)
+                   VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                (str(chat_id), title, not plan, require_project(connection, project_id), provider, chat_connection, mode),
             ).fetchone()
+        elif (chat["provider"], chat["connection"], chat["mode"]) != (provider, chat_connection, mode):
+            raise TurnConflict("The connection does not match the saved chat.")
 
         identifiers = (chat["id"], str(turn_id))
-        saved = dict(connection.execute(
-            "SELECT role, content FROM messages WHERE conversation_id = ? AND desktop_turn_id = ?",
+        saved = {row["role"]: row for row in connection.execute(
+            "SELECT role, content, desktop_model, desktop_effort FROM messages WHERE conversation_id = ? AND desktop_turn_id = ?",
             identifiers,
-        ))
-        if "user" in saved and saved["user"] != question:
+        )}
+        user = saved.get("user")
+        if user and user["content"] != question:
             raise TurnConflict("This turn already contains a different question.")
         if saved and attachments is not None and _files(connection, identifiers) != attachments:
             raise TurnConflict("This turn already contains different attachments.")
-        old_reply = saved.get("assistant", "")
+        old_reply = saved["assistant"]["content"] if "assistant" in saved else ""
+        if user and plan:
+            if old_reply != reply or user["desktop_model"] != model or user["desktop_effort"] != effort:
+                raise TurnConflict("This ChatGPT turn is already complete.")
+        if user and effort and effort != user["desktop_effort"] and reply and reply.startswith(old_reply):
+            connection.execute(
+                "UPDATE messages SET desktop_effort = ? WHERE conversation_id = ? AND desktop_turn_id = ? AND role = 'user'",
+                (effort, *identifiers),
+            )
         if saved and old_reply.startswith(reply):
             return _saved_turn(connection, identifiers)
         if not reply.startswith(old_reply):
@@ -307,8 +335,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                 plan_history(_context_history(connection, chat["id"]), question)
             message_id = connection.execute(
                 """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model,
-                                        desktop_context_checked) VALUES (?, ?, 'user', ?, ?, ?)""",
-                (*identifiers, question, model, not reply),
+                                        desktop_context_checked, desktop_effort) VALUES (?, ?, 'user', ?, ?, ?, ?)""",
+                (*identifiers, question, model, not reply, effort),
             ).lastrowid
             if attachments:
                 _store_files(connection, message_id, attachments)
@@ -334,11 +362,11 @@ def claim_title(chat_id: UUID, turn_id: UUID):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
-            "SELECT id, title, title_pending FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            "SELECT id, title, title_pending, desktop_connection FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
         if chat is None:
             raise ChatNotFound("This chat could not be found.")
-        if not chat["title_pending"]:
+        if chat["desktop_connection"] != "openai-api" or not chat["title_pending"]:
             return chat["title"], None
         messages = dict(connection.execute(
             "SELECT role, substr(content, 1, 1500) FROM messages WHERE conversation_id = ? AND desktop_turn_id = ?",
@@ -364,7 +392,8 @@ def active_history(chat_id: UUID, turn_id: UUID, question: str, model: str) -> l
         current = connection.execute(
             """SELECT m.id, m.conversation_id, m.content, m.desktop_model FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
-               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'""",
+               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
+                 AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'""",
             (str(chat_id), str(turn_id)),
         ).fetchone()
         if current is None:

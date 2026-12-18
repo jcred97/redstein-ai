@@ -23,7 +23,7 @@ flowchart LR
 | React renderer | [App](../../apps/desktop/src/app/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Finance and Settings mount only while selected. This lets [chat sessions](#how-a-message-travels) continue working in the background. |
 | Electron | The [preload bridge](../../apps/desktop/electron/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/electron/main.cjs) registers [chat and project handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/electron/ipc/api-client.cjs). The [local launcher](../../apps/desktop/electron/local-api.cjs) manages FastAPI startup and shutdown. |
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
-| AI connections | Electron streams temporary ChatGPT replies using plan access. Saved chat uses an OpenAI API key. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
+| AI connections | Electron streams ChatGPT replies using plan access. FastAPI saves completed ChatGPT turns alongside OpenAI API chats. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. [Browser chat](../guides/web.md) uses Ollama and has its own history and memory behavior. Manual Finance uses sample data and works without a provider key. |
 
 ## ChatGPT sign-in and storage
 
@@ -51,11 +51,27 @@ The [model picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) keeps the
 
 ### Model preferences and chat binding
 
-The [chat binding hook](../../apps/desktop/src/chat/models/useChatBinding.ts) initializes each session from its branch request, saved API history or new-chat preference. A draft retains its own connection and model. The API request includes the selected model and effort. ChatGPT requests include the selected account key, model and optional effort. The connection determines the request path even when the catalogs share a model ID.
+The [chat binding hook](../../apps/desktop/src/chat/models/useChatBinding.ts) initializes each session from its branch request, saved conversation metadata or new-chat preference. A draft retains its own connection and model. The API request includes the selected model and effort. ChatGPT requests include the selected account key, model and optional effort. The connection determines the request path even when the catalogs share a model ID.
 
 An explicit ChatGPT selection sets `chat.connection` in local storage. Choosing an API model in a new chat clears that marker. The last sent API model and per-model effort remain in their existing API preference keys. Electron stores ChatGPT model selections and optional per-model efforts separately in `chatgpt-model-preferences.enc`, keyed by the verified issuer and subject. The renderer receives an opaque account key. Electron checks that key, the active session and the catalog before saving a choice. An effort must be listed for the selected model. Older records without efforts still load.
 
-Returning to a ChatGPT draft revalidates the account and available models. If the account changes or permission is missing, the draft stays blocked until the user restores access or selects another model. Existing saved chats use the API connection. Saving completed ChatGPT turns is planned for P2.7.
+Returning to a ChatGPT draft revalidates the account and available models. If the account changes or permission is missing, the draft stays blocked until the user restores access or selects another model. Saved ChatGPT exchanges open read-only from local history even when disconnected.
+
+### Conversation metadata
+
+P2.7 uses the existing [SQLite database](backend.md#sqlite-ownership-and-migrations) and shared `conversations` and `messages` tables for every desktop provider and model. FastAPI owns persistence. Projects, Recents and search continue to use the same conversation IDs.
+
+| Scope | Field | Purpose |
+|---|---|---|
+| Conversation | Provider | Identifies the service, such as `openai`. |
+| Conversation | Connection | Records the authorization path, such as `openai-api` or `chatgpt`. |
+| Conversation | Mode | Records how Redstein runs the conversation. P2.7 uses `chat`. P3 adds `codex` under `openai` → `chatgpt`. |
+| Turn | Model | Preserve the model ID used for that exchange in `messages.desktop_model`. |
+| Turn | Intelligence | Record the selected reasoning effort in `messages.desktop_effort` when available. Leave unknown values unset. |
+
+Treat legacy desktop chats as OpenAI → OpenAI API → Chat. Reopen each chat using its stored settings, even if another connection offers the same model ID. Reject writes that change the conversation’s connection or mode. Keep credentials and tokens out of conversation records.
+
+FastAPI saves the question and completed ChatGPT reply together. A manual retry uses the same turn ID without another inference request. Stopped partials and failed streams stay out of persistent history. ChatGPT saves never trigger API-key title generation. P2.8 adds follow-up context and P2.9 handles local titles.
 
 ### Isolated ChatGPT text request
 
@@ -79,7 +95,7 @@ The checks used synthetic history and simulated backend responses. The history r
 
 ## How a message travels
 
-**ChatGPT** supports one text exchange per new chat. The main process validates the caller and routes the prompt through the [ChatGPT request](#isolated-chatgpt-text-request). The session displays text updates for its own request ID and keeps the exchange in memory across navigation. A failed stream restores the draft and clears the provisional reply. This path skips FastAPI, checkpoints, chat saves, titles and API key fallback.
+**ChatGPT** supports one text exchange per new chat. The main process validates the caller and routes the prompt through the [ChatGPT request](#isolated-chatgpt-text-request). The session displays text updates for its own request ID and keeps the exchange in memory across navigation. A failed stream restores the draft and clears the provisional reply. Only a completed exchange goes to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.
 
 **Stop response** clears the active request in the renderer before calling `window.stopRedstein(requestId)`. Electron removes that request and aborts its stream. Late updates and completion are ignored. The session restores the draft if no text is visible, otherwise it keeps only the visible text marked **Stopped**. After completion, **Skip animation** reveals the full reply locally.
 
@@ -131,7 +147,7 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ### Coding in Ask Redstein
 
-Users can already discuss code they paste into Ask Redstein. Coding conversations use the same composer, transcript, streaming, history and per-chat session as other conversations. [P3](../plan.md#p3--codex-chat) will add Codex to the existing picker for text-only chat.
+Users can already discuss code they paste into Ask Redstein. Coding conversations use the same composer, transcript, streaming, history and per-chat session as other conversations. [P3](../plan.md#p3--codex-chat) will add Codex as a [mode under ChatGPT](../design/ask-redstein.md#planned-chatgpt-mode-picker). Chat uses the Responses API and Codex uses the local Codex App Server. Both modes share the signed-in account. Only Codex conversations need a Codex thread association.
 
 In [P4](../plan.md#p4--local-repositories-and-coding-agents), `ChatScreen` will connect the selected project's development tools to the conversation. For example, `coding/` will display a proposed diff and return the user's decision through a callback. The chat session keeps its draft and history. The process performing the operation must enforce project scope and permissions outside React.
 

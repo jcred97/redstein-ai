@@ -14,6 +14,7 @@ from app.ai import chat_context, openai_client
 from app.api import ask, desktop_chats
 from app.db import conversation_repository, session
 from app.services import chat_service
+from migration_fixture import remove_desktop_routing
 
 
 class ChatTitleTests(unittest.TestCase):
@@ -127,7 +128,8 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         turn_id = uuid4()
         with self.db:
             self.db.execute(
-                "INSERT OR IGNORE INTO conversations(desktop_id, title) VALUES (?, 'Legacy chat')", (str(chat_id),)
+                """INSERT OR IGNORE INTO conversations(desktop_id, title, desktop_provider, desktop_connection, desktop_mode)
+                   VALUES (?, 'Legacy chat', 'openai', 'openai-api', 'chat')""", (str(chat_id),)
             )
             self.db.execute(
                 """INSERT INTO messages(conversation_id, desktop_turn_id, role, content)
@@ -350,6 +352,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             self.db.execute(
                 "INSERT INTO messages(conversation_id, role, content) VALUES (?, 'user', 'Web question')", (web_id,),
             )
+            remove_desktop_routing(self.db)
             self.db.execute("ALTER TABLE messages DROP COLUMN desktop_context_checked")
             self.db.execute("ALTER TABLE messages DROP COLUMN desktop_model")
             self.db.execute("ALTER TABLE conversations DROP COLUMN pinned")
@@ -391,7 +394,8 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get(path)).status_code, 404)
         remaining, = desktop_chats.list_chats()["chats"]
         self.assertTrue(remaining.pop("updatedAt").endswith("Z"))
-        self.assertEqual(remaining, {"id": str(other), "title": "Keep", "pinned": False, "archived": False})
+        self.assertEqual(remaining, {"id": str(other), "title": "Keep", "pinned": False, "archived": False,
+                                     "provider": "openai", "connection": "openai-api", "mode": "chat"})
         self.assertEqual([row[0] for row in self.db.execute("SELECT content FROM messages ORDER BY id")],
                          ["Keep", "Also keep", "Web message"])
         self.assertEqual([row[0] for row in self.db.execute("SELECT chat_id FROM desktop_chat_summaries")],
@@ -417,7 +421,8 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.save(fresh, "Question", "Answer")
         remaining, = desktop_chats.list_chats()["chats"]
         self.assertTrue(remaining.pop("updatedAt").endswith("Z"))
-        self.assertEqual(remaining, {"id": str(fresh), "title": "Question", "pinned": False, "archived": False})
+        self.assertEqual(remaining, {"id": str(fresh), "title": "Question", "pinned": False, "archived": False,
+                                     "provider": "openai", "connection": "openai-api", "mode": "chat"})
 
     async def test_summary_finishing_after_delete_cannot_recreate_chat_data(self):
         chat = uuid4()
@@ -600,6 +605,7 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
             self.save_legacy_question(chat, question)
         original = desktop_chats.open_chat(chat)
         with self.db:
+            remove_desktop_routing(self.db)
             self.db.execute("ALTER TABLE messages DROP COLUMN desktop_context_checked")
             self.db.execute("PRAGMA user_version = 7")
         session.init_db()

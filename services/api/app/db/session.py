@@ -123,6 +123,16 @@ def init_db():
         if connection.execute("PRAGMA user_version").fetchone()[0] < 8:
             connection.execute("ALTER TABLE messages ADD COLUMN desktop_context_checked INTEGER NOT NULL DEFAULT 0")
             connection.execute("PRAGMA user_version = 8")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 9:
+            connection.execute("ALTER TABLE conversations ADD COLUMN desktop_provider TEXT")
+            connection.execute("ALTER TABLE conversations ADD COLUMN desktop_connection TEXT")
+            connection.execute("ALTER TABLE conversations ADD COLUMN desktop_mode TEXT")
+            connection.execute("ALTER TABLE messages ADD COLUMN desktop_effort TEXT")
+            connection.execute(
+                """UPDATE conversations SET desktop_provider = 'openai', desktop_connection = 'openai-api',
+                          desktop_mode = 'chat' WHERE desktop_id IS NOT NULL"""
+            )
+            connection.execute("PRAGMA user_version = 9")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_attachments (

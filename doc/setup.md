@@ -91,7 +91,8 @@ To check **ChatGPT** streaming, use an account with plan access. Each prompt con
 1. Start a new chat, select a ChatGPT model and choose a level if offered. Confirm the connection label reads **ChatGPT**.
 2. Enter a text prompt such as “Describe thirty common trees, one paragraph each.” Send it and watch the reply appear incrementally.
 3. While text is streaming, select **Stop response**. Switch chats and return. Confirm the visible text stays unchanged and the status reads **Stopped**. To check draft recovery in a new chat, stop before the first text appears.
-4. Choose **New chat** for another question. Restart Redstein and check that your model and level remain available while the temporary exchange is gone. Existing saved chats stay on **OpenAI API**.
+4. Choose **New chat**, send a short question and let the reply finish saving. If saving fails, use **Retry saving reply** to retry the local write without resending the prompt.
+5. Restart Redstein. Reopen the completed exchange in **Recents** and verify the ChatGPT connection, model and reply. The stopped partial reply should be gone. Saved ChatGPT exchanges are read-only and remain available offline. Older API chats keep their **OpenAI API** connection.
 
 **What leaves the device.** ChatGPT sends only the current text prompt and model settings to OpenAI. It never falls back to your API key. OpenAI API chats send your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
 
@@ -144,7 +145,7 @@ Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides
 
 ## Local data
 
-- FastAPI creates `data/sqlite/redstein.db` on startup. It holds browser conversations and memories, desktop chats and summaries, attachment contents, projects, reusable instructions and files, Canvas documents and the encrypted provider key when configured. See [backend storage](engineering/backend.md).
+- FastAPI creates `data/sqlite/redstein.db` on startup. It holds browser conversations and memories, completed ChatGPT exchanges, API chats and summaries, attachment contents, projects, reusable instructions and files, Canvas documents and the encrypted provider key when configured. See [backend storage](engineering/backend.md).
 - Keep the database and root `.env` private and out of Git. Preserve the encryption key separately when backing up the database. Treat exported files as independent copies. Deleting a chat leaves its exported files on disk.
 - Save Canvas edits with **Ctrl+S** before closing. Unsent drafts and unsaved changes live in memory. The desktop keeps the last API model used to send a message, per-model API intelligence levels and animation preferences in local storage.
 - Finance uses sample data. Expense and group changes, imported purchases, categories, payment providers, recurring schedules, paid status and budgets for new or copied groups last for the window session. Export any sample purchases you want to keep before closing the window.
@@ -154,7 +155,7 @@ Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides
 
 Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. The encrypted file `chatgpt-session.enc` holds the verified account, registration, tokens, granted permissions and expiry. The separate encrypted file `chatgpt-model-preferences.enc` remembers model choices and per-model intelligence levels by account. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI. Other apps running as your Windows user may be able to decrypt these files.
 
-Keep the profile private and out of Git. A SQLite backup omits the ChatGPT connection. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
+Keep the profile private and out of Git. A SQLite backup includes saved ChatGPT conversations and their connection labels. ChatGPT credentials and model preferences stay in the Windows profile. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
 
 **Upgrading from Redstein Desk.** Close all Redstein windows and let the app exit. Back up the old profile privately. If only `%APPDATA%\redstein-desk` exists, rename that entire folder to `Redstein` before first launch. Keep `Local State`, the installation ID and the encrypted session together. If both folders exist, preserve both and avoid merging or overwriting them. After restarting, check Settings and your saved preferences. Earlier releases with session-only sign-in require a fresh sign-in.
 

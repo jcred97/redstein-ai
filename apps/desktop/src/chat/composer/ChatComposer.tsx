@@ -3,7 +3,7 @@ import type { Attachment } from '../../bridge/attachments'
 import type { Project } from '../../bridge/projects'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
-import { IntelligencePicker, ModelPicker, temporaryChatNotice, type PlanPickerProps } from '../models/ModelPicker'
+import { IntelligencePicker, ModelPicker, planChatNotice, type PlanPickerProps } from '../models/ModelPicker'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelectors'
 import './ChatComposer.css'
@@ -152,7 +152,7 @@ export function ChatComposer({
       {error && <small role="alert">{error}</small>}
       {plan ? (
         <small role="status">{planNotice || (attachments.length
-          ? 'Remove attachments to send with ChatGPT.' : temporaryChatNotice)}</small>
+          ? 'Remove attachments to send with ChatGPT.' : planChatNotice)}</small>
       ) : hasDraft && !model && !selection.loading && (
         <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
       )}

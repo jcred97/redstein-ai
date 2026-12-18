@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Exchange } from '../../bridge/chat'
+import type { ChatMetadata, Exchange } from '../../bridge/chat'
 import type { ChatGPTModel } from '../../bridge/models'
 import { savedEffort, type ChatModelSelection } from './useChatModel'
 
@@ -51,9 +51,10 @@ async function restorePlan(choice: PlanChoice): Promise<PlanChoice> {
 }
 
 export function useChatBinding(active: boolean, selection: ChatModelSelection, initial: Exchange[], isNew: boolean,
-  branch?: ApiChoice) {
+  branch?: ApiChoice, connection?: ChatMetadata['connection']) {
   const [choice, setChoice] = useState<ApiChoice | PlanChoice>(() => {
     if (branch) return branch
+    if (connection === 'chatgpt') return { connection }
     if (initial.length) {
       for (let i = initial.length - 1; i >= 0; i--) {
         const model = initial[i].model
@@ -125,7 +126,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, i
   return {
     request,
     planRequest,
-    temporary: !!plan && !isNew,
+    planTurn: !!plan && !isNew,
     effort: selectedEffort,
     planModel,
     planAccountKey: plan?.accountKey,

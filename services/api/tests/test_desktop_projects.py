@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api import desktop_chats, desktop_projects
 from app.db import conversation_repository, project_repository, session
+from migration_fixture import remove_desktop_routing
 
 
 class DesktopProjectTests(unittest.TestCase):
@@ -39,6 +40,7 @@ class DesktopProjectTests(unittest.TestCase):
         project = self.create("Existing")
         self.client.put(self.turn, json={**self.message, "projectId": project})
         with self.db:
+            remove_desktop_routing(self.db)
             self.db.execute("ALTER TABLE messages DROP COLUMN desktop_context_checked")
             self.db.execute("DROP TABLE desktop_documents")
             self.db.execute("DROP TABLE desktop_project_files")
@@ -108,6 +110,7 @@ class DesktopProjectTests(unittest.TestCase):
         instructions = {"instructions": "Use pesos."}
         self.client.patch(context, json=instructions)
         with self.db:
+            remove_desktop_routing(self.db)
             self.db.execute("ALTER TABLE messages DROP COLUMN desktop_context_checked")
             self.db.execute("DROP TABLE desktop_documents")
             self.db.execute("PRAGMA user_version = 6")

@@ -7,7 +7,7 @@ import { useChatGPTModels } from './useChatGPTModels'
 import './ModelPicker.css'
 
 const connections = ['OpenAI API', 'ChatGPT'] as const
-export const temporaryChatNotice = 'Temporary chat · One message only. Nothing is saved to history.'
+export const planChatNotice = 'One message per chat. Completed replies are saved locally.'
 
 const previewModels = {
   Anthropic: ['Claude Sonnet', 'Claude Opus', 'Claude Haiku'],
@@ -177,7 +177,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
               <circle cx="8" cy="8" r="7" />
               <path d="M8 7v5M8 4v1.5" strokeWidth="1.5" />
             </svg>
-            {onPlanModelChange ? temporaryChatNotice : 'Start a new chat to select a ChatGPT model.'}
+            {onPlanModelChange ? planChatNotice : 'Start a new chat to select a ChatGPT model.'}
           </p>
         )}
       </div>

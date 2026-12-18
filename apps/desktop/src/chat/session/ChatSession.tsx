@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
-import type { Exchange, MessageTimes } from '../../bridge/chat'
+import type { ChatMetadata, Exchange, MessageTimes } from '../../bridge/chat'
+import { modelName } from '../../shared/modelName'
 import type { Project } from '../../bridge/projects'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { playComposerTransition } from '../../shared/motion'
@@ -40,6 +41,7 @@ type ChatSessionProps = {
   chatId: string
   active: boolean
   initialExchanges: Exchange[]
+  initialConnection?: ChatMetadata['connection']
   title?: string
   actions: ReactNode
   archived?: boolean
@@ -49,7 +51,7 @@ type ChatSessionProps = {
 }
 
 export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
-  historyError, saveTurn, updateSession, selection, start, onBranch, onNewChat, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
+  historyError, saveTurn, updateSession, selection, start, onBranch, onNewChat, initialConnection, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
@@ -60,21 +62,25 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     send, sendPlan, stop, savedRetryForDraft, retrySave, canSkipAnimation,
   } = useChatSession({ chatId, initialExchanges, saveTurn })
   const isNewChat = exchanges.length === 0
-  const { request, planRequest, temporary, ...binding } = useChatBinding(active, selection, initialExchanges, isNewChat, start?.request)
+  const { request, planRequest, planTurn, ...binding } = useChatBinding(
+    active, selection, initialExchanges, isNewChat, start?.request, initialConnection
+  )
+  const last = exchanges.at(-1)
+  const stopped = last?.activity?.at(-1)?.stage === 'stopped'
   const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
 
   const firstQuestion = exchanges[0]?.question
-  const keepDraft = Boolean(temporary || keepDraftProject || question || attachments.length || error || edit || branchError)
+  const keepDraft = Boolean(stopped || keepDraftProject || question || attachments.length || error || edit || branchError)
   const draftName = question.trim() || attachments[0]?.name
   const draftTitle = !active && !firstQuestion && draftName
     ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
   const saving = historyBusy || !!retrySave || branching
-  const canAct = !temporary && !pending && !saving && !edit
+  const canAct = !planTurn && !pending && !saving && !edit
   useImperativeHandle(insertRef, () => (text: string) => {
-    if (pending || saving || temporary) return
+    if (pending || saving || planTurn) return
     const draft = edit?.text ?? question
     const next = draft ? draft + '\n\n' + text : text
     if (edit) setEdit({ ...edit, text: next })
@@ -183,10 +189,16 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
           followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
         }}
       />
-      {temporary && !pending ? (
-        <footer className="temporary-chat">
-          {error ? <span role="alert">{error}</span> :
-            <span role="status">This temporary chat closes when you exit Redstein.</span>}
+      {planTurn && !pending ? (
+        <footer className="plan-chat-footer">
+          <div>
+            <strong role="group" aria-label="Chat connection">ChatGPT</strong>
+            {last?.model && <span title={last.model}>{modelName(last.model)}</span>}
+            {error || historyError ? <span role="alert">{error || historyError}</span> :
+              <span role="status">{stopped ? 'This temporary chat closes when you exit Redstein.' :
+                historyBusy ? 'Saving…' : 'Saved locally'}</span>}
+          </div>
+          {retrySave && <button type="button" disabled={historyBusy} onClick={retrySave}>Retry saving reply</button>}
           <button type="button" onClick={onNewChat}>Start new chat</button>
         </footer>
       ) : <ChatComposer

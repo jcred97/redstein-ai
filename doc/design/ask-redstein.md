@@ -1,6 +1,6 @@
 # Ask Redstein workspace
 
-For one temporary text exchange, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access. For saved conversations, [connect an OpenAI API key](../setup.md#configure-openai). Sending a message shares its contents and any attached files with OpenAI.
+For one saved text exchange per chat, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access. For multi-turn conversations, [connect an OpenAI API key](../setup.md#configure-openai). Sending a message shares its contents and any attached files with OpenAI.
 
 | I want to… | Go to |
 |---|---|
@@ -11,7 +11,7 @@ For one temporary text exchange, [sign in with ChatGPT](../setup.md#sign-in-with
 
 ## ChatGPT sign-in and chat access
 
-Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls access to OpenAI API models and saved chat requests. Select **Sign in** in the **ChatGPT** row to open your browser. Anthropic and Google are previews.
+Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls access to OpenAI API models. Select **Sign in** in the **ChatGPT** row to open your browser. Anthropic and Google are previews.
 
 With plan access, **Available models** shows the number of ChatGPT models the account can choose from. Discovery uses the ChatGPT sign-in and sends no chat message. Disconnecting removes the count. Signing in with another account loads its own catalog.
 
@@ -49,13 +49,25 @@ Search by name or model ID. Search filters the loaded list locally. **Refresh** 
 
 In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). The connection label changes when you select a model. Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection.
 
-**ChatGPT** streams one text reply per new chat. You can switch chats and come back while it finishes. If the stream fails, Redstein restores your draft and shows an error. The exchange stays in memory until you exit Redstein. Choose **New chat** to ask another question. Each request starts without previous conversation context. Attachments, branching and regeneration are unavailable for ChatGPT.
+**ChatGPT** streams one text reply per new chat. You can switch chats and come back while it finishes. If the stream fails, Redstein restores your draft and shows an error. Redstein automatically saves the question and completed reply together. If saving fails, choose **Retry saving reply** to save locally without sending another request. Choose **New chat** to ask another question. Each request starts without previous conversation context. Attachments, branching and regeneration are unavailable for ChatGPT.
 
-To send the draft using your API key, explicitly choose a model under **OpenAI API**. Saved conversations stay on OpenAI API and reopen with their last recorded model. Start a new chat to select ChatGPT.
+To send the draft using your API key, explicitly choose a model under **OpenAI API**. Saved conversations reopen with their original connection and last recorded model. Start a new chat to select ChatGPT.
 
 Press **Enter** to choose a single available match, or use the up and down arrows to focus an option and **Enter** to select it.
 
 Both menus mark the current selection with a checkmark. The intelligence menu shows the levels available for the selected model with a short description of each.
+
+### Planned ChatGPT mode picker
+
+**P2.7** keeps the current picker. Completed ChatGPT conversations appear alongside API chats in **Recents**. You can read them offline or after disconnecting. They remain read-only until P2.8 adds follow-ups.
+
+**P3.5** adds a **Mode** row when you choose **OpenAI → ChatGPT** in a new chat. Choose **Chat** for direct replies or **Codex** for coding conversations, then pick a model. Each mode remembers its own model selection. The composer shows **ChatGPT · Chat** or **ChatGPT · Codex** beside the model.
+
+Both modes use the same ChatGPT sign-in, projects, search and Recents list inside Ask Redstein. Choosing **OpenAI API** hides the mode row. Codex has no separate provider tab or workspace.
+
+![Proposed picker with OpenAI, ChatGPT and Codex selected](chatgpt-mode-picker-concept.png)
+
+The mockup illustrates the picker and composer label only. Model names are examples. The surrounding navigation stays unchanged.
 
 ## Step 8.1.5 · Active conversations
 
@@ -83,7 +95,7 @@ The setting applies throughout the desktop app. **Disabled** keeps the dots and 
 
 Hover over a message or use **Tab** to see its saved date and time alongside the actions. Touchscreens show both directly. Times use your device’s local time zone. In **Recents**, hover over a chat title to see when it was last updated. **Copy message** copies your question. **Copy reply** preserves Markdown, including tables and code. Neither includes the timestamp.
 
-**Edit message** opens the question in the composer. **Cancel edit** or **Escape** restores your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
+In OpenAI API chats, **Edit message** opens the question in the composer. **Cancel edit** or **Escape** restores your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
 
 Both actions create a separate local conversation labeled **Branch ·** in Recents. It contains only the history before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
 

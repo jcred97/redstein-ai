@@ -186,6 +186,7 @@ test('streamed text appears before completion and the final reply is saved once 
   await waitFor(() => expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false'))
   expect(bridge.desktopChats.save).toHaveBeenCalledTimes(1)
   expect(screen.getByText('First part and last')).toBeVisible()
+  expect(bridge.desktopChats.save.mock.calls[0][7]).toEqual({ connection: 'openai-api', effort: 'medium' })
   expect(chats.get(requests[0].chatId)?.exchanges).toEqual([
     expect.objectContaining({ id: requests[0].id, reply: 'First part and last' }),
   ])

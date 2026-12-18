@@ -493,6 +493,46 @@ test('project membership is optional on save and can be assigned or cleared on u
   ])
 })
 
+test.each(['chatgpt', 'openai-api'])('history preserves %s routing and per-turn effort for the same model', async connection => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const metadata = { provider: 'openai', connection, mode: 'chat' }
+  const summary = { ...metadata, id: chat, projectId, title: 'Hi' }
+  const exchange = { id: turn, question: 'Hi', reply: 'Hello', model, effort: 'medium' }
+  const opened = { ...metadata, exchanges: [exchange] }
+  apiRequest.mockResolvedValueOnce({ data: { ...summary, needs_title: false } })
+    .mockResolvedValueOnce({ data: { chats: [summary] } })
+    .mockResolvedValueOnce({ data: opened })
+  const options = { connection, effort: 'medium', accountKey: 'private' }
+  expect(await desktopChats.save(chat, turn, 'Hi', 'Hello', model, undefined, projectId, options))
+    .toEqual({ ...summary, needs_title: false })
+  const [route, request] = apiRequest.mock.calls[0]
+  expect(route).toBe(`desktop/chats/${chat}/turns/${turn}${connection === 'chatgpt' ? '/chatgpt' : ''}`)
+  expect(request.method).toBe('PUT')
+  expect(JSON.parse(request.body)).toEqual({ question: 'Hi', reply: 'Hello', model, projectId, ...metadata, effort: 'medium' })
+  expect(await desktopChats.list()).toEqual({ chats: [summary] })
+  expect(await desktopChats.load(chat)).toEqual(opened)
+  expect(apiRequest).toHaveBeenCalledTimes(3)
+})
+
+test('invalid or incomplete ChatGPT saves are rejected and storage failures never fall back to an API save', async () => {
+  const { bridge: { desktopChats }, apiRequest, event } = setupBridge()
+  const plan = { connection: 'chatgpt' }
+  const save = options => desktopChats.save(chat, turn, 'Hi', 'Hello', model, undefined, undefined, options)
+  for (const options of [null, {}, { connection: 'other' }, { ...plan, effort: 'bad' }]) {
+    expect(await save(options)).toHaveProperty('error')
+  }
+  for (const args of [[' ', 'Hello', model], ['Hi', ' ', model], ['Hi', 'Hello'], ['Hi', 'Hello', model, [projectFile]]]) {
+    const [question, answer, choice, files] = args
+    expect(await desktopChats.save(chat, turn, question, answer, choice, files, undefined, plan)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ error: 'Route unavailable.' })
+  expect(await save(plan)).toEqual({ error: 'Route unavailable.' })
+  event.senderFrame = {}
+  expect(await save(plan)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(1)
+})
+
 test('invalid project IDs or names never reach the API', async () => {
   const { bridge: { desktopChats }, apiRequest } = setupBridge()
   for (const name of [null, {}, '  ', 'a'.repeat(81)]) {

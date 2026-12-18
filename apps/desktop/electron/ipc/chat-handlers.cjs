@@ -200,7 +200,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       body: JSON.stringify({ question: question.trim(), model, attachments })
     })
   })
-  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model, files, projectId) => {
+  ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model, files, projectId, options) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
         || (projectId !== undefined && !isChatId(projectId))
         || typeof question !== 'string' || typeof reply !== 'string'
@@ -209,9 +209,21 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     }
     const attachments = attachmentPayload(files)
     if (attachments === null) return { error: 'Invalid or oversized attachments.' }
-    return historyRequest(`/${chatId}/turns/${turnId}`, {
+    const body = { question, reply, model, attachments, projectId }
+    if (options !== undefined) {
+      const { connection, effort } = options ?? {}
+      if (!['openai-api', 'chatgpt'].includes(connection) || (effort !== undefined && !isReasoningEffort(effort))) {
+        return { error: 'Invalid chat settings.' }
+      }
+      if (connection === 'chatgpt' && (!model || !question.trim() || !reply.trim() || attachments?.length)) {
+        return { error: 'Only completed ChatGPT text replies can be saved.' }
+      }
+      Object.assign(body, { provider: 'openai', connection, mode: 'chat', effort })
+    }
+    const suffix = body.connection === 'chatgpt' ? '/chatgpt' : ''
+    return historyRequest(`/${chatId}/turns/${turnId}${suffix}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, reply, model, attachments, projectId })
+      body: JSON.stringify(body)
     })
   })
 

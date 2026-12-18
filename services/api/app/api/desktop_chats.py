@@ -1,3 +1,4 @@
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Path, Response
@@ -27,6 +28,10 @@ class FileRequest(BaseModel):
 
 
 class DesktopTurn(FileRequest):
+    provider: Literal["openai"] = "openai"
+    connection: Literal["openai-api", "chatgpt"] = "openai-api"
+    mode: Literal["chat"] = "chat"
+    effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
     project_id: UUID | None = Field(default=None, alias="projectId")
     question: str
     reply: str
@@ -66,7 +71,7 @@ def list_chats():
 @router.get("/{chat_id}")
 def open_chat(chat_id: UUID):
     try:
-        return {"exchanges": conversations.open_chat(chat_id)}
+        return conversations.load_chat(chat_id)
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
 
@@ -110,9 +115,25 @@ def question_to_save(text: str, reply: str = "") -> str:
 
 @router.put("/{chat_id}/turns/{turn_id}")
 def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
+    if turn.connection != "openai-api":
+        raise HTTPException(400, "Use the ChatGPT save route for ChatGPT replies.")
+    return _save_turn(chat_id, turn_id, turn)
+
+
+@router.put("/{chat_id}/turns/{turn_id}/chatgpt")
+def save_chatgpt_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
+    if turn.connection != "chatgpt":
+        raise HTTPException(400, "Choose the ChatGPT connection.")
+    return _save_turn(chat_id, turn_id, turn)
+
+
+def _save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
     question = question_to_save(turn.question, turn.reply)
     try:
-        return conversations.save_turn(chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id)
+        return conversations.save_turn(
+            chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id,
+            provider=turn.provider, chat_connection=turn.connection, mode=turn.mode, effort=turn.effort,
+        )
     except ContextLimitExceeded as error:
         raise HTTPException(400, str(error)) from None
     except ProjectNotFound as error:

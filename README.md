@@ -8,8 +8,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 | Goal | Start | What to expect |
 |---|---|---|
-| Save conversations and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for saved conversations. Projects, chats and saved Canvas documents stay in local SQLite. |
-| Try a temporary ChatGPT chat | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | With plan access you can send one text prompt per new chat and watch the reply stream. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
+| Chat with an API key and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for multi-turn conversations. Projects, chats and saved Canvas documents stay in local SQLite. |
+| Chat with your ChatGPT plan | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | With plan access you can send one text prompt per new chat and reopen the completed exchange from **Recents**, even offline. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export is planned after ChatGPT and Codex chat](doc/plan.md#build-order).
@@ -20,10 +20,10 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. You can [stop a ChatGPT reply](doc/design/ask-redstein.md#step-816--reply-activity) and keep the visible text. Temporary ChatGPT exchanges disappear when you close the app. Next is [P2.7, saving ChatGPT conversations](doc/plan.md#p2--chatgpt-conversations).
+In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. You can [stop a ChatGPT reply](doc/design/ask-redstein.md#step-816--reply-activity) and keep the visible text. Completed ChatGPT exchanges share the API chat database. Stopped replies stay in memory until exit. Next is [P2.8, ChatGPT follow-ups](doc/plan.md#p2--chatgpt-conversations).
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 
 - **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
-- **Planning** · [Desktop plan](doc/plan.md) · [Original My desk concept](doc/design/redstein-desk-reference.png)
+- **Planning** · [Desktop plan](doc/plan.md) · [P2.7 shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [P3 Chat and Codex picker](doc/design/ask-redstein.md#planned-chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
 - **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)

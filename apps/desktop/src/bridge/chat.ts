@@ -10,11 +10,18 @@ export type Exchange = MessageTimes & {
   question: string
   reply: string
   model?: string | null
+  effort?: string | null
   attachments?: AttachmentInfo[]
   activity?: ActivityEvent[]
 }
 
-export type ChatSummary = {
+export type ChatSaveOptions = { connection: 'openai-api' | 'chatgpt'; effort?: string }
+export type ChatMetadata = {
+  provider?: 'openai'
+  connection?: ChatSaveOptions['connection']
+  mode?: 'chat'
+}
+export type ChatSummary = ChatMetadata & {
   id: string
   title: string
   updatedAt?: string
@@ -25,7 +32,7 @@ export type ChatSummary = {
 export type ChatChanges = Partial<Pick<ChatSummary, 'title' | 'pinned' | 'archived' | 'projectId'>>
 
 type Result<T> = Promise<T | { error: string }>
-type TurnSaveResult = MessageTimes & {
+type TurnSaveResult = MessageTimes & ChatMetadata & {
   title: string
   projectId?: string
   attachments?: AttachmentInfo[]
@@ -44,9 +51,10 @@ export interface ChatBridge {
     branch(chatId: string, turnId: string, question: string, model: string, files?: Attachment[]): Result<ChatSummary & { exchanges: Exchange[] }>
     list(): Result<{ chats: ChatSummary[] }>
     update(chatId: string, changes: ChatChanges): Result<ChatSummary>
-    load(chatId: string): Result<{ exchanges: Exchange[] }>
+    load(chatId: string): Result<ChatMetadata & { exchanges: Exchange[] }>
     delete(chatId: string): Result<{ deleted: boolean }>
-    save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[], projectId?: string): Result<TurnSaveResult>
+    save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[],
+      projectId?: string, options?: ChatSaveOptions): Result<TurnSaveResult>
     generateTitle(chatId: string, turnId: string): Result<{ title: string }>
   }
 }
