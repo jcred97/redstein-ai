@@ -540,6 +540,42 @@ test('switching provider previews replaces the list and clears search without fe
   expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
 })
 
+test('Local and Uncensored previews keep separate search results and cannot replace the active model', async () => {
+  const { discover, save } = setupChatGPT()
+  const { user, trigger, menu, bridge } = await openPicker('Keep this draft')
+  const providers = within(menu.getByRole('group', { name: 'AI providers' }))
+  const search = menu.getByRole('searchbox', { name: 'Search models' })
+  const llama = 'Llama 3.1'
+  const qwen = 'Qwen3.6 35B A3B Uncensored'
+  const kimi = 'Kimi K3.1 Pro Abliterated'
+  bridge.listOpenAIModels.mockClear()
+
+  await user.click(providers.getByRole('button', { name: 'Local (preview)' }))
+  expect(menu.getByRole('button', { name: 'Qwen3.6 35B A3B' })).toBeDisabled()
+  expect(menu.queryByRole('button', { name: /Uncensored$|Abliterated$/ })).toBeNull()
+  await user.type(search, 'llama{Enter}')
+  expect(menu.getByRole('button', { name: llama })).toBeDisabled()
+  expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Sol')
+
+  await user.click(providers.getByRole('button', { name: 'Uncensored (preview)' }))
+  expect(search).toHaveValue('')
+  expect(menu.queryByRole('button', { name: llama })).toBeNull()
+  expect(menu.getByRole('button', { name: qwen })).toBeDisabled()
+  expect(menu.getByRole('button', { name: kimi })).toBeDisabled()
+  expect(menu.getByRole('button', { name: 'DeepSeek V4.1 Flash Abliterated' })).toBeDisabled()
+  expect(menu.getByRole('button', { name: 'GLM 5.3 Flash Uncensored' })).toBeDisabled()
+  await user.type(search, 'kimi{Enter}')
+  expect(menu.queryByRole('button', { name: qwen })).toBeNull()
+  expect(menu.getByRole('button', { name: kimi })).toBeDisabled()
+  expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Sol')
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep this draft')
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  expect(discover).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+})
+
 test('Enter on a preview keeps the draft and the picker reopens on the real model', async () => {
   const { user, trigger, picker, menu, requests } = await openPicker('Keep this')
   const draft = screen.getByRole('textbox', { name: 'Message Redstein' })

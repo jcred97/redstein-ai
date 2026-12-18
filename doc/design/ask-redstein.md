@@ -47,6 +47,8 @@ With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats sta
 
 New and existing chats share the **Select model** heading and provider tabs. Under **OpenAI**, a new chat lets you browse both **OpenAI API** and **ChatGPT** models. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
 
+**Local** and **Uncensored** appear only in the model picker. Both tabs show disabled example models marked **Preview only**. Browsing them keeps your draft and active connection unchanged and never downloads or runs a model.
+
 In a linked ChatGPT chat, opening **OpenAI API** shows a reminder to start a new chat without loading the API model list. In an existing API chat, you can browse ChatGPT models, but selecting one requires a new chat.
 
 In a linked ChatGPT chat, select the model name beside the **ChatGPT** label to choose another model for this conversation. Your draft and new-chat default stay unchanged. When you send, the new model receives the completed exchanges from this chat. A notice above your message shows which model changed. The notice remains when you reopen the saved conversation.

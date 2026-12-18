@@ -11,6 +11,13 @@ const connections = ['OpenAI API', 'ChatGPT'] as const
 const previewModels = {
   Anthropic: ['Claude Sonnet', 'Claude Opus', 'Claude Haiku'],
   Google: ['Gemini Flash', 'Gemini Pro'],
+  Local: ['Llama 3.1', 'Qwen3.6 35B A3B'],
+  Uncensored: [
+    'Qwen3.6 35B A3B Uncensored',
+    'DeepSeek V4.1 Flash Abliterated',
+    'Kimi K3.1 Pro Abliterated',
+    'GLM 5.3 Flash Uncensored',
+  ],
 }
 
 const effortLabels: Record<string, string> = {
@@ -130,7 +137,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
             </button>
           )}
         </div>
-        <ProviderStrip selected={provider} onSelect={next => {
+        <ProviderStrip includeLocal selected={provider} onSelect={next => {
           if (next === provider) return
           setProvider(next)
           setConnection(currentConnection)

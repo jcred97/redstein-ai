@@ -366,6 +366,7 @@ test('ChatGPT sign-in stays disconnected and allows retry after errors and brows
 test('provider previews leave OpenAI credentials alone and clear unsaved changes', async () => {
   const { user, api, settings, bridge } = await openSignIn()
   const tabs = within(screen.getByRole('group', { name: 'AI providers' }))
+  expect(tabs.getAllByRole('button')).toHaveLength(3)
   await user.click(api.getByRole('button', { name: 'Manage' }))
   await user.click(api.getByRole('button', { name: 'Replace key' }))
   await user.type(api.getByLabelText('API key'), 'test-unsaved')
