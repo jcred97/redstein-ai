@@ -70,6 +70,30 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Expected** · Both references point to one numbered note using the first definition, consistent with the rendered reply.
 
+### BUG-026
+
+**Medium · A direct Ollama save can lock a chat containing attachments to local models.**
+
+**Reproduce** · Use the temporary database and FastAPI client in [ChatGPTHistoryTests](../../services/api/tests/test_chatgpt_history.py). Save an OpenAI API turn with a small text attachment. Set `previousTurnId` to that turn’s ID for both requests below. All paths are relative to `/api/desktop/chats/{chat_id}`.
+
+1. Send `PUT /local-only`.
+2. Send `PUT /turns/{new_turn_id}/ollama` with a text question and reply, connection `ollama-uncensored` and model `qwen-uncensored`.
+3. Check `GET /route` and reload the chat.
+
+**Observed** · The explicit lock rejected the attachment history with HTTP 409. The direct save returned HTTP 200 and set `localOnly` to `true`, blocking further OpenAI turns. The [desktop send path](../../apps/desktop/electron/ipc/chat-handlers.cjs) checks for attachments before contacting Ollama. This reproduction used the backend directly.
+
+**Expected** · The [conversation repository](../../services/api/app/db/conversation_repository.py) applies the same history check to both requests. Both return HTTP 409, the chat stays on the OpenAI API with `localOnly` set to `false`, and the original turn and attachment remain unchanged.
+
+### BUG-027
+
+**Low · Finance group controls share a React key on the Categories tab.**
+
+**Reproduce** · From `apps/desktop`, run `npm.cmd test -- tests/expense-history.test.tsx -t "group tabs preserve" --reporter=dot --silent=false`. The [test](../../apps/desktop/tests/expense-history.test.tsx) opens Personal expenses, changes the filters, visits Categories and returns to Expenses.
+
+**Observed** · The test passes, but React reports two children with the key `personal`. In the [group header](../../apps/desktop/src/finance/groups/GroupWorkspace.tsx), GroupSettings and NewCategoryButton both use the group ID as their key. No visible loss of filter state was observed.
+
+**Expected** · Each sibling control has a distinct key. Switching tabs preserves expense filters, and switching groups resets group-specific controls without React warnings.
+
 ## Deferred
 
 ### BUG-004

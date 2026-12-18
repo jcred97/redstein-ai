@@ -55,6 +55,8 @@ Redstein groups models by name. Names containing hints such as `uncensored` or `
 
 In Ask Redstein, open **New chat → Select model**. Choose **Local** for standard models or **Uncensored** for modified variants. Search for a full tag from `ollama list` and choose **Refresh** after installing or removing models. Embedding models cannot be used for chat.
 
+To continue an existing chat with Ollama, use a history of completed text exchanges without attachments. Start a new chat if the history includes files or unanswered questions. The desktop applies the same [64,000-character check](#chatgpt-conversation-limits) to Ollama and ChatGPT. Each model also has its own context limit.
+
 1. Select an installed chat model. Send “Remember the code TULIP-572 and reply OK.” The first reply may take longer while Ollama loads the model.
 2. After saving finishes, restart Redstein. Reopen the chat in **Recents** and ask “Which code did I give you?” Verify the model, response and previous exchange.
 3. In a standard Local text chat, select an Uncensored or Abliterated model and read the warning. Before sending, switch back to Local or a cloud model. Sending to a cloud model shares the saved text context with that provider.
@@ -226,7 +228,7 @@ npm.cmd test -- --maxWorkers=4
 npm.cmd run build
 ```
 
-Run backend tests with an in-memory database and simulated provider responses.
+Run backend tests with isolated test databases and simulated provider responses. The [chat history tests](../services/api/tests/test_chatgpt_history.py) use temporary SQLite files. Use this fixture for the [Ollama save regression](bugs/README.md#bug-026) to avoid locking a real chat.
 
 ```powershell
 Set-Location services\api

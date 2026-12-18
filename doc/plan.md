@@ -1,10 +1,23 @@
 # Redstein desktop plan
 
-**Next up · [P3.1, local Codex CLI detection](#p3--codex-chat).** [Local Ollama chat](setup.md#installed-ollama-models) supports streaming and saved follow-ups.
+**Next up · [Chat reliability](#chat-reliability)**, starting with save acknowledgements. [P3.1, local Codex CLI detection](#p3--codex-chat), remains the next provider milestone.
 
 ## Development focus
 
 Focus new feature work on the Windows app in `apps/desktop`. Development of the legacy browser app in `apps/web` is paused. Preserve its Ollama chat, history and saved memories when changing the shared backend. Revisit [BUG-004](bugs/README.md#bug-004) if browser development resumes.
+
+## Chat reliability
+
+Proposed order before P3.1. Fix and verify one issue at a time.
+
+| Order | Issue | Regression check |
+|---|---|---|
+| 1 | [BUG-022 · Unreadable API responses](bugs/README.md#bug-022) | Simulate truncated JSON and an interrupted response body. Keep the current history and unsaved reply warning until a valid save acknowledgement arrives. |
+| 2 | [BUG-026 · Ollama history validation](bugs/README.md#bug-026) | Reject both a direct Ollama save and an explicit local-only lock when history includes attachments or unanswered turns. Verify the original connection, history and local-only flag are unchanged. |
+| 3 | [BUG-020 · Retry and separate drafts](bugs/README.md#bug-020) | Retry an earlier question, switch chats and return. Send the draft with its original model and intelligence level. |
+| 4 | [BUG-021 · Project creation during startup](bugs/README.md#bug-021) | Delay the initial project list, create a project and release the list. Verify both projects and the existing chat’s Canvas controls. |
+
+Revisit [Markdown fences](bugs/README.md#bug-023), [link destinations](bugs/README.md#bug-024) and [footnote numbering](bugs/README.md#bug-025) with Canvas export. Track the [Finance key warning](bugs/README.md#bug-027) separately.
 
 ## Completed desktop milestones
 
@@ -54,7 +67,8 @@ Review each step before starting the next. P1–P4 identify provider work within
 | [P1 · ChatGPT connection](#p1--chatgpt-connection) · Complete | Sign in, check plan permission, refresh expired sessions and disconnect locally. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · Complete | Chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
 | **L1.5.1 · Local chat switching** · Complete | Keep history across model changes and enforce the local-only restriction on send. | Stop an Uncensored reply, reopen the chat and check that only local models are available. |
-| [P3 · Codex chat](#p3--codex-chat) · Next | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
+| [Chat reliability](#chat-reliability) · Next | Protect saved replies, conversation routing, drafts and project access. | Add a regression test for each issue above. |
+| [P3 · Codex chat](#p3--codex-chat) | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
@@ -114,7 +128,7 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 
 | Step | Change | Review check |
 |---|---|---|
-| **P3.1 · Next** | Detect the local Codex CLI and version. | Check installed and missing CLI states without starting a task. |
+| **P3.1 · Next provider milestone** | Show local Codex CLI availability and version in **Settings → AI connections → OpenAI**. | Test installed, missing, timed-out and unreadable version responses without starting the app server or a task. |
 | P3.2 | Start the local app server and initialize communication. | Verify a successful handshake and a readable startup failure. |
 | P3.3 | Use the authorized ChatGPT session for Codex. | Verify a disconnected account blocks the request even if an API key exists. |
 | P3.4 | Load the Codex model catalog. | Handle an empty list. A listed model still needs a successful request to confirm access. |
