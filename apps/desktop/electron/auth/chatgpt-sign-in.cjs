@@ -83,6 +83,32 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     catalog = undefined
   }
 
+  async function withCodexAccess(run) {
+    const unauthorized = { status: 'unauthorized' }
+    const current = await account()
+    if (current?.status === 'storage-error') return { status: 'failed' }
+    const owner = session
+    if (!current?.planAccess || !owner?.scopes.includes('chatgpt.tokens.use.direct') || pendingDisconnect) {
+      return unauthorized
+    }
+    const remaining = owner.expiresAt - Date.now()
+    if (remaining <= 0) return unauthorized
+    const expiry = new AbortController()
+    const timer = setTimeout(() => expiry.abort(), Math.min(remaining, 2147483647))
+    const signal = AbortSignal.any([sessionRequests.signal, expiry.signal])
+    function stale() {
+      return signal.aborted || pendingDisconnect || storageError || owner !== session || owner.expiresAt <= Date.now()
+    }
+    try {
+      const { status } = await run({ accessToken: owner.accessToken, signal })
+      return stale() ? unauthorized : { status }
+    } catch {
+      return stale() ? unauthorized : { status: 'failed' }
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
   async function listModels(refresh = false) {
     const current = await account()
     if (!current?.planAccess || !session || pendingDisconnect || session.expiresAt <= Date.now()) {
@@ -343,7 +369,10 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     })
   }
 
-  return { start, account, listModels, modelPreference, requestText, disconnect, cancel: () => active?.finish('cancelled') }
+  return {
+    start, account, withCodexAccess, listModels, modelPreference, requestText, disconnect,
+    cancel: () => active?.finish('cancelled'),
+  }
 }
 
 module.exports = { createChatGPTSignIn }

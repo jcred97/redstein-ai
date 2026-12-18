@@ -33,10 +33,10 @@ Use this file as the operating guide for coding sessions. Follow
 
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
-   is complete. [P3.2, local Codex App Server initialization](doc/plan.md#p3--codex-chat)
+   is complete. [P3.3, ChatGPT authorization for Codex](doc/plan.md#p3--codex-chat)
    is ready for review. Keep the pinned Windows CLI bundled with Redstein.
-   Only development builds may use a separate installation. Keep the connection
-   test isolated and user-initiated. Review it before P3.3 adds account access.
+   Only unauthenticated development checks may use a separate CLI. Keep the
+   tests isolated and user-initiated. Review P3.3 before loading models in P3.4.
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -102,7 +102,10 @@ Use this file as the operating guide for coding sessions. Follow
   Never fall back to the API key from ChatGPT.
 - Reuse [Redstein’s shared identity](shared/redstein-identity.txt) for chat
   providers. Keep tools, history and personal context specific to each connection.
-- Keep ChatGPT tokens in Electron's main process and encrypted storage. Pass
+- Electron owns the encrypted ChatGPT session and refresh logic. Only the
+  verified bundled Codex App Server may receive the current plan access
+  token in its child environment for authorized Codex operations. Keep
+  refresh tokens, ID tokens and API keys out of the child. Pass
   only display fields, reply text and status to React. Use synthetic credentials and
   temporary profiles for tests. Keep callback URLs and tokens out of logs.
 - The Electron product is Redstein. The npm package remains `redstein-desk`.

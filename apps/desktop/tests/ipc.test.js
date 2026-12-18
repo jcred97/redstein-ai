@@ -39,15 +39,46 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   registerChatHandlers({ ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn })
   const detectCodexCli = vi.fn()
   const testCodexConnection = vi.fn()
-  registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection })
+  const testCodexPlan = vi.fn()
+  registerProviderHandlers({
+    ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan,
+  })
 
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn, detectCodexCli, testCodexConnection }
+  return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn,
+    detectCodexCli, testCodexConnection, testCodexPlan }
 }
+
+test('Codex rejects a disconnected account even with a saved API key and renderer-supplied credentials', async () => {
+  const api = vi.fn().mockResolvedValue({ data: { key_suffix: '1234' } })
+  const signIn = createChatGPTSignIn({ storage: { load: async () => null } })
+  const { bridge, testCodexPlan, testCodexConnection } = setupBridge(api, signIn)
+  expect(await bridge.openAISettings.status()).toEqual({ suffix: '1234' })
+  api.mockClear()
+  expect(await bridge.testCodexPlan('renderer-token')).toEqual({ status: 'unauthorized' })
+  expect(testCodexPlan).not.toHaveBeenCalled()
+  expect(testCodexConnection).not.toHaveBeenCalled()
+  expect(api).not.toHaveBeenCalled()
+})
+
+test('Codex plan checks share the local test lock and return only allowed statuses to the main frame', async () => {
+  const withCodexAccess = vi.fn().mockResolvedValueOnce({ status: 'success', accessToken: 'private' })
+    .mockResolvedValueOnce({ status: 'private' })
+  const { bridge, event, webContents, testCodexPlan } = setupBridge(vi.fn(), { withCodexAccess })
+  event.senderFrame = {}
+  expect(await bridge.testCodexPlan()).toEqual({ status: 'failed' })
+  expect(withCodexAccess).not.toHaveBeenCalled()
+  event.senderFrame = webContents.mainFrame
+  const first = bridge.testCodexPlan()
+  expect(await bridge.testCodexConnection()).toEqual({ status: 'busy' })
+  expect(await first).toEqual({ status: 'success' })
+  expect(withCodexAccess).toHaveBeenCalledExactlyOnceWith(testCodexPlan)
+  expect(await bridge.testCodexPlan()).toEqual({ status: 'failed' })
+})
 
 test('only the main frame can test one local Codex connection without renderer arguments', async () => {
   const { bridge, event, webContents, testCodexConnection, apiRequest, chatGPTSignIn } = setupBridge()

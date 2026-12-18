@@ -25,7 +25,7 @@ function validReceiptImage(image) {
 }
 
 function registerProviderHandlers({
-  ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection,
+  ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan,
 }) {
   async function providerRequest(options) {
     const result = await apiRequest('providers/openai', options)
@@ -127,19 +127,24 @@ function registerProviderHandlers({
   })
 
   let testingCodex = false
-  ipcMain.handle('codex-connection-test', async event => {
+  async function checkCodex(event, usePlan) {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
     if (testingCodex) return { status: 'busy' }
     testingCodex = true
     try {
-      const { status } = await testCodexConnection()
+      const { status } = usePlan
+        ? await chatGPTSignIn.withCodexAccess(testCodexPlan)
+        : await testCodexConnection()
+      if (usePlan && (status === 'unauthorized' || status === 'unverified')) return { status }
       return ['success', 'missing', 'timeout', 'invalid', 'busy'].includes(status) ? { status } : { status: 'failed' }
     } catch {
       return { status: 'failed' }
     } finally {
       testingCodex = false
     }
-  })
+  }
+  ipcMain.handle('codex-connection-test', event => checkCodex(event, false))
+  ipcMain.handle('codex-plan-test', event => checkCodex(event, true))
 
   ipcMain.handle('ollama-models', event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }

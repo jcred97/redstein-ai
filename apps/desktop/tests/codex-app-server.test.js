@@ -6,7 +6,7 @@ import { PassThrough } from 'node:stream'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { createCodexServerCheck } from '../electron/codex/app-server.cjs'
 
-function fixture({ installed = true, timeoutMs = 3000 } = {}) {
+function fixture({ installed = true, timeoutMs = 3000, verify } = {}) {
   const resourcesPath = mkdtempSync(join(tmpdir(), 'redstein-check-'))
   const bin = join(resourcesPath, 'codex', 'bin')
   const executable = join(bin, 'codex.exe')
@@ -27,7 +27,7 @@ function fixture({ installed = true, timeoutMs = 3000 } = {}) {
     })
   })
   const launch = vi.fn(() => child)
-  const engine = createCodexServerCheck({ resourcesPath, isPackaged: true, version: '0.1.0' }, { launch, timeoutMs })
+  const engine = createCodexServerCheck({ resourcesPath, isPackaged: true, version: '0.1.0' }, { launch, timeoutMs, verify })
   onTestFinished(async () => {
     await engine.stop()
     rmSync(resourcesPath, { recursive: true, force: true })
@@ -50,9 +50,10 @@ test('initializes over isolated stdio, ignores notifications and waits for exit 
   expect(env.CODEX_HOME).toBe(cwd)
   expect(env.USERPROFILE).toBe(cwd)
   expect(env.OPENAI_API_KEY).toBeUndefined()
+  expect(env.ACCESS_TOKEN).toBeUndefined()
   expect(existsSync(cwd)).toBe(true)
   expect(messages).toEqual([{ id: 1, method: 'initialize',
-    params: { clientInfo: { name: 'redstein', title: 'Redstein', version: '0.1.0' } } }])
+    params: { clientInfo: { name: 'Redstein', title: 'Redstein', version: '0.1.0' } } }])
   child.stdout.write('{"method":"remoteControl/status/changed"}\r\n' + reply.slice(0, 8))
   expect(messages).toHaveLength(1)
   child.stdout.write(reply.slice(8))
@@ -62,6 +63,71 @@ test('initializes over isolated stdio, ignores notifications and waits for exit 
   expect(await pending).toEqual({ status: 'success' })
   expect(existsSync(cwd)).toBe(false)
   expect(child.kill).not.toHaveBeenCalled()
+})
+
+function planAccess(controller = new AbortController()) {
+  return { signal: controller.signal, accessToken: 'synthetic-plan-token' }
+}
+
+test('the plan check uses only the child environment and reads back the configured provider', async () => {
+  const { engine, launch, messages, started, child } = fixture({ verify: async () => true })
+  const pending = engine.testPlan(planAccess())
+  await started
+  const [, args, { env }] = launch.mock.calls[0]
+  expect(env.ACCESS_TOKEN).toBe('synthetic-plan-token')
+  expect(env.OPENAI_API_KEY).toBeUndefined()
+  expect(env.CODEX_API_KEY).toBeUndefined()
+  expect(args).toContain('model_provider="openai_chatgpt_plan"')
+  const provider = { name: 'ChatGPT plan', env_key: 'ACCESS_TOKEN', wire_api: 'responses',
+    base_url: 'https://api.openai.com/v1', requires_openai_auth: false, supports_websockets: false }
+  for (const [key, value] of Object.entries(provider)) {
+    expect(args).toContain(`model_providers.openai_chatgpt_plan.${key}=${JSON.stringify(value)}`)
+  }
+  child.stdout.write(reply)
+  expect(messages.map(message => message.method)).toEqual(['initialize', 'initialized', 'config/read'])
+  expect(JSON.stringify({ args, messages })).not.toContain('synthetic-plan-token')
+  const config = { model_provider: 'openai_chatgpt_plan', model_providers: { openai_chatgpt_plan: provider } }
+  child.stdout.write(JSON.stringify({ id: 2, result: { config } }) + '\n')
+  expect(child.stdin.writableEnded).toBe(true)
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success' })
+})
+
+test('rejects a different active provider and stops the child', async () => {
+  const { engine, child, started } = fixture({ verify: async () => true })
+  const pending = engine.testPlan(planAccess())
+  await started
+  child.stdout.write(reply)
+  child.stdout.write('{"id":2,"result":{"config":{"model_provider":"openai"}}}\n')
+  expect(await pending).toEqual({ status: 'invalid' })
+  expect(child.kill).toHaveBeenCalledOnce()
+})
+
+test('the plan check never passes an access token to an unverified executable', async () => {
+  const { engine, launch } = fixture()
+  expect(await engine.testPlan()).toEqual({ status: 'unauthorized' })
+  expect(await engine.testPlan(planAccess())).toEqual({ status: 'unverified' })
+  expect(launch).not.toHaveBeenCalled()
+})
+
+test('a development PATH installation cannot receive ChatGPT credentials', async () => {
+  const { executable, launch } = fixture()
+  const searchPath = join(executable, '..')
+  const engine = createCodexServerCheck({
+    resourcesPath: searchPath, isPackaged: false, searchPath,
+  }, { launch, verify: async () => true })
+  expect(await engine.testPlan(planAccess())).toEqual({ status: 'unverified' })
+  expect(launch).not.toHaveBeenCalled()
+})
+
+test('losing the ChatGPT session stops the child during initialization', async () => {
+  const { engine, child, started } = fixture({ verify: async () => true })
+  const controller = new AbortController()
+  const pending = engine.testPlan(planAccess(controller))
+  await started
+  controller.abort()
+  expect(await pending).toEqual({ status: 'failed' })
+  expect(child.kill).toHaveBeenCalledOnce()
 })
 
 test.each([

@@ -4,6 +4,7 @@ import { access, mkdir, readFile, rename, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { detectCodexCli } from '../electron/codex/detection.cjs'
+import { matchesPinnedCli } from '../electron/codex/executable.cjs'
 
 export const version = '0.179.0'
 const target = 'x86_64-pc-windows-msvc'
@@ -63,7 +64,7 @@ export async function checkBundle(resourcesPath) {
     await access(join(directory, file))
   }
   for (const notice of notices) await verify(join(directory, notice.name), notice.sha256)
-  await verify(join(directory, manifest.entrypoint), 'a6820f2e507da17ca63f7d27b0ab1dae8481895f99f8f3192924c6c0fddd2213')
+  if (!await matchesPinnedCli(join(directory, manifest.entrypoint))) throw new Error('Codex executable SHA-256 mismatch')
   const result = await detectCodexCli({ resourcesPath, isPackaged: true, searchPath: '' })
   if (result.version !== version) throw new Error(`Codex ${version} check failed: ${result.status}`)
 }

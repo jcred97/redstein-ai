@@ -12,9 +12,14 @@ export type CodexConnectionResult = {
   status: 'success' | 'missing' | 'timeout' | 'failed' | 'invalid' | 'busy'
 }
 
+export type CodexPlanResult = {
+  status: CodexConnectionResult['status'] | 'unauthorized' | 'unverified'
+}
+
 export interface ProviderBridge {
   detectCodexCli(): Promise<CodexCliStatus>
   testCodexConnection(): Promise<CodexConnectionResult>
+  testCodexPlan(): Promise<CodexPlanResult>
   openChatGPTUsage(): Promise<boolean>
   chatGPTSignIn: {
     account(): Promise<SavedAccount>

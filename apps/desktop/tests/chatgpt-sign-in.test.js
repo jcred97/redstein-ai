@@ -378,6 +378,60 @@ async function setupExpiredSignIn() {
 
 const visibleModel = { slug: 'test-z', display_name: 'Model Z', visibility: 'list' }
 
+test('Codex gets only the refreshed access token and a cancellation signal in the main process', async () => {
+  const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(saved)
+  fetchImpl.mockResolvedValueOnce(Response.json(renewed))
+  const signIn = launch()
+  const run = vi.fn().mockResolvedValue({ status: 'success', extra: 'private' })
+  expect(await signIn.withCodexAccess(run)).toStrictEqual({ status: 'success' })
+  expect(run).toHaveBeenCalledExactlyOnceWith({ accessToken: renewed.access_token, signal: expect.any(AbortSignal) })
+  run.mockRejectedValueOnce(new Error('private'))
+  expect(await signIn.withCodexAccess(run)).toStrictEqual({ status: 'failed' })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+})
+
+test('Codex never starts without an authorized plan, including after a scope downgrade', async () => {
+  const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
+  storage.load.mockResolvedValueOnce(null)
+    .mockResolvedValueOnce({ ...saved, refreshToken: null })
+    .mockResolvedValueOnce({ ...saved, expiresAt: Date.now() + 60000, scopes: ['openid'] })
+    .mockResolvedValueOnce(saved)
+  fetchImpl.mockResolvedValueOnce(Response.json({ ...renewed, scope: 'openid' }))
+  const run = vi.fn()
+  for (let i = 0; i < 4; i++) {
+    expect(await launch().withCodexAccess(run)).toStrictEqual({ status: 'unauthorized' })
+  }
+  expect(run).not.toHaveBeenCalled()
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+})
+
+test('disconnect aborts Codex and rejects stale success', async () => {
+  const { signIn } = await setupExpiredSignIn()
+  let observed
+  const result = await signIn.withCodexAccess(async ({ signal }) => {
+    observed = signal
+    await signIn.disconnect()
+    return { status: 'success' }
+  })
+  expect(observed.aborted).toBe(true)
+  expect(result).toStrictEqual({ status: 'unauthorized' })
+})
+
+test('Codex aborts at token expiry without waiting for another account lookup', async () => {
+  const { signIn } = await setupExpiredSignIn()
+  vi.useFakeTimers()
+  onTestFinished(() => vi.useRealTimers())
+  let observed
+  const result = await signIn.withCodexAccess(async ({ signal }) => {
+    observed = signal
+    vi.advanceTimersByTime(601000)
+    return { status: 'success' }
+  })
+  expect(observed.aborted).toBe(true)
+  expect(result).toStrictEqual({ status: 'unauthorized' })
+})
+
 test('discovery keeps only supported intelligence levels and a matching default', async () => {
   const { signIn, fetchImpl } = await setupExpiredSignIn()
   fetchImpl.mockResolvedValueOnce(Response.json({ models: [

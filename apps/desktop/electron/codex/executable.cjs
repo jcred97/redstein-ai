@@ -1,3 +1,5 @@
+const { createHash } = require('node:crypto')
+const { createReadStream } = require('node:fs')
 const { access } = require('node:fs/promises')
 const path = require('node:path')
 
@@ -24,10 +26,14 @@ async function npmExecutable(directory) {
   }
 }
 
-async function findCodexExecutable({ resourcesPath, isPackaged, searchPath = process.env.PATH ?? '' }) {
+async function findBundledCodex(resourcesPath) {
   const bundled = path.join(resourcesPath, 'codex', 'bin', 'codex.exe')
   if (await exists(bundled)) return bundled
-  if (isPackaged !== false) return
+}
+
+async function findCodexExecutable({ resourcesPath, isPackaged, searchPath = process.env.PATH ?? '' }) {
+  const bundled = await findBundledCodex(resourcesPath)
+  if (bundled || isPackaged !== false) return bundled
 
   for (const entry of searchPath.split(path.delimiter)) {
     const directory = entry.replace(/^"(.+)"$/, '$1')
@@ -41,4 +47,10 @@ async function findCodexExecutable({ resourcesPath, isPackaged, searchPath = pro
   }
 }
 
-module.exports = { findCodexExecutable }
+async function matchesPinnedCli(executable) {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(executable)) hash.update(chunk)
+  return hash.digest('hex') === 'a6820f2e507da17ca63f7d27b0ab1dae8481895f99f8f3192924c6c0fddd2213'
+}
+
+module.exports = { findCodexExecutable, findBundledCodex, matchesPinnedCli }

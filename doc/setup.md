@@ -71,7 +71,7 @@ Use the usual `npm.cmd start` preview to keep working with your existing develop
 
 For each Windows release with Codex, follow these checks.
 
-1. Update the version, sources and SHA-256 pins in [codex-release.mjs](../apps/desktop/scripts/codex-release.mjs) against the official release. Review the companion files and third-party licenses before changing the pin.
+1. Update the release sources and checksums in [codex-release.mjs](../apps/desktop/scripts/codex-release.mjs) and the shared [executable SHA-256 pin](../apps/desktop/electron/codex/executable.cjs) against the official release. Review the companion files and third-party licenses before changing the pin.
 2. Package the executable and required supporting files outside Electron's `app.asar`. Include the release's `LICENSE`, `NOTICE` and applicable third-party notices. See the [Codex repository](https://github.com/openai/codex) and [Apache 2.0 redistribution terms](https://www.apache.org/licenses/LICENSE-2.0).
 3. Verify the pinned version on Windows with and without another CLI on `PATH`. In a test copy missing `resources/codex/bin/codex.exe`, expect **Not found** even with that other CLI installed.
 
@@ -81,7 +81,15 @@ Restart Redstein after updating Electron. Go to **Settings → AI connections �
 
 Expect **Connection successful. The local Codex App Server has stopped.** This confirms that Redstein and the CLI can exchange initialization messages. It does not check ChatGPT authorization or model access. The test uses a temporary profile, sends no prompt and starts no coding task.
 
-Both buttons are disabled during the check. If startup fails or the server takes more than ten seconds, check the CLI version and retry. The test never resends a request automatically.
+The controls are disabled during either check. If startup fails or the server takes more than ten seconds, check the CLI version and retry. The test never resends a request automatically.
+
+### Test Codex with ChatGPT
+
+Restart Redstein and open **Settings → AI connections → OpenAI**. With ChatGPT signed in and plan access granted, select **Test with ChatGPT** under **Codex CLI**. This requires the [verified Windows bundle](#windows-codex-cli-bundle), even in development. **Test connection** remains available without a ChatGPT session.
+
+Redstein refreshes an expired session when possible, starts the server with the current plan access token and checks the active provider settings. Success confirms that the server loaded the ChatGPT plan configuration and stopped cleanly. No prompt is sent. Actual model access requires a successful turn in a later milestone.
+
+Without plan access, expect a sign-in message even if the API key is saved. Disconnecting during the test stops the authorized check. A failed bundle verification blocks startup with credentials. Run `npm.cmd run bundle:codex` from `apps/desktop` to restore the development bundle.
 
 ### Finance with sample data
 
