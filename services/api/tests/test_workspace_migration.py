@@ -4,7 +4,7 @@ from contextlib import closing
 from unittest.mock import patch
 
 from app.db import session
-from migration_fixture import remove_workspaces
+from migration_fixture import remove_deleted_chat_workspace, remove_workspaces
 
 
 class WorkspaceMigrationTests(unittest.TestCase):
@@ -42,7 +42,7 @@ class WorkspaceMigrationTests(unittest.TestCase):
         before = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY rowid")]
                   for table in tables}
         session.init_db()
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 12)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 13)
         for table, rows in before.items():
             columns = ", ".join(rows[0])
             actual = db.execute(f"SELECT {columns} FROM {table} ORDER BY rowid")
@@ -51,6 +51,19 @@ class WorkspaceMigrationTests(unittest.TestCase):
         scopes = db.execute("SELECT desktop_workspace FROM conversations ORDER BY id")
         self.assertEqual([row[0] for row in scopes], [None, "chat", "chat"])
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_deleted_chat_ownership_survives_upgrade_and_restart(self):
+        db = self.db
+        with db:
+            remove_deleted_chat_workspace(db)
+            db.execute("PRAGMA user_version = 12")
+            db.execute("INSERT INTO deleted_desktop_chats(chat_id) VALUES ('legacy')")
+        session.init_db()
+        with db:
+            db.execute("INSERT INTO deleted_desktop_chats(chat_id, workspace) VALUES ('new', 'coding')")
+        session.init_db()
+        rows = db.execute("SELECT chat_id, workspace FROM deleted_desktop_chats ORDER BY chat_id")
+        self.assertEqual([tuple(row) for row in rows], [("legacy", "chat"), ("new", "coding")])
 
     def test_failed_upgrade_restores_version_eleven_and_can_retry(self):
         db = self.db
@@ -89,6 +102,8 @@ class WorkspaceMigrationTests(unittest.TestCase):
                            (scope,))
 
     def test_invalid_workspace_assignments_are_rejected(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.db.execute("INSERT INTO deleted_desktop_chats(chat_id, workspace) VALUES ('x', 'other')")
         with self.assertRaises(sqlite3.IntegrityError):
             self.db.execute("INSERT INTO conversations(title, desktop_workspace) VALUES ('Browser', 'chat')")
         with self.assertRaises(sqlite3.IntegrityError):

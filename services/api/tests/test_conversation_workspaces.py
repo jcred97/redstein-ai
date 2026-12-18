@@ -1,0 +1,137 @@
+import sqlite3
+import unittest
+from contextlib import closing
+from unittest.mock import patch
+from uuid import uuid4
+
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api import ask, desktop_chats, desktop_projects
+from app.db import conversation_repository, project_repository, session
+
+
+class ConversationWorkspaceTests(unittest.TestCase):
+    def setUp(self):
+        self.db = self.enterContext(closing(sqlite3.connect(":memory:", check_same_thread=False)))
+        self.db.row_factory = sqlite3.Row
+        for module in (session, conversation_repository, project_repository):
+            self.enterContext(patch.object(module, "get_connection", return_value=self.db))
+        session.init_db()
+        app = FastAPI()
+        for router in (ask.router, desktop_chats.router, desktop_projects.router):
+            app.include_router(router)
+        self.client = self.enterContext(TestClient(app))
+        self.chats = "/api/desktop/chats"
+        self.coding = {"workspace": "coding"}
+        self.body = {"question": "Plan", "reply": "First", "model": "gpt-6-luna"}
+        self.plan = {**self.body, "connection": "chatgpt", "accountKey": str(uuid4())}
+        self.codex = {**self.plan, "mode": "codex", "codexThreadId": str(uuid4())}
+
+    def test_codex_history_and_projects_follow_the_saved_workspace(self):
+        projects = "/api/desktop/projects"
+        home = self.client.post(projects, json={"name": "Home"}).json()["id"]
+        work = self.client.post(projects, params=self.coding, json={"name": "Work"}).json()["id"]
+        legacy, chat = f"{self.chats}/{uuid4()}", f"{self.chats}/{uuid4()}"
+        old = {**self.codex, "codexThreadId": str(uuid4()), "reply": "Legacy"}
+        self.assertEqual(self.client.put(f"{legacy}/turns/{uuid4()}/chatgpt", json=old).status_code, 200)
+        turn = str(uuid4())
+        route = f"{chat}/turns/{turn}/chatgpt"
+        wrong = {**self.codex, "projectId": home}
+        self.assertEqual(self.client.put(route, params=self.coding, json=wrong).status_code, 404)
+        first = {**self.codex, "projectId": work}
+        self.assertEqual(self.client.put(route, params=self.coding, json=first).json()["projectId"], work)
+        self.assertTrue(self.client.get(chat + "/route", params=self.coding).json()["exists"])
+        self.assertEqual(self.client.patch(chat, params=self.coding, json={"projectId": home}).status_code, 404)
+        for project in (None, work):
+            moved = self.client.patch(chat, params=self.coding, json={"projectId": project})
+            self.assertEqual(moved.status_code, 200)
+            self.assertEqual(moved.json().get("projectId"), project)
+        second = {**self.codex, "previousTurnId": turn, "previousCodexThreadId": first["codexThreadId"],
+                  "codexThreadId": str(uuid4()), "reply": "Second"}
+        followup = f"{chat}/turns/{uuid4()}/chatgpt"
+        self.assertEqual(self.client.put(followup, params=self.coding, json=second).status_code, 200)
+        session.init_db()
+        for scope, expected in (({}, legacy), ({"workspace": "chat"}, legacy), (self.coding, chat)):
+            summary, = self.client.get(self.chats, params=scope).json()["chats"]
+            self.assertEqual(f"{self.chats}/{summary['id']}", expected)
+        loaded = self.client.get(chat, params=self.coding).json()
+        self.assertEqual([item["reply"] for item in loaded["exchanges"]], ["First", "Second"])
+        self.assertEqual(loaded["codexThreadId"], second["codexThreadId"])
+        self.assertEqual(self.client.delete(chat, params=self.coding).status_code, 200)
+        self.assertEqual(self.client.get(chat, params=self.coding).status_code, 404)
+        session.init_db()
+        self.assertEqual(self.client.delete(chat, params=self.coding).status_code, 200)
+        self.assertEqual(self.client.delete(chat).status_code, 404)
+        self.assertEqual(self.client.get(chat + "/route").status_code, 404)
+        self.assertEqual(self.client.put(followup, json=second).status_code, 404)
+        self.assertEqual(self.client.put(followup, params=self.coding, json=second).status_code, 410)
+        self.assertEqual(self.client.get(legacy).json()["exchanges"][0]["reply"], "Legacy")
+
+    def test_unsaved_local_only_draft_is_reserved_for_chat(self):
+        chat = f"{self.chats}/{uuid4()}"
+        lock = chat + "/local-only"
+        self.assertEqual(self.client.put(lock, params=self.coding, json={}).status_code, 409)
+        self.assertEqual(self.client.put(lock, json={}).status_code, 200)
+        session.init_db()
+        self.assertEqual(self.client.get(chat + "/route", params=self.coding).status_code, 404)
+        self.assertEqual(self.client.delete(chat, params=self.coding).status_code, 404)
+        turn = f"{chat}/turns/{uuid4()}/chatgpt"
+        self.assertEqual(self.client.put(turn, params=self.coding, json=self.codex).status_code, 404)
+        self.assertEqual(self.client.get(chat + "/route").json(), {"exists": False, "localOnly": True})
+
+    def test_unknown_scope_and_non_codex_coding_saves_are_rejected(self):
+        turn = f"{self.chats}/{uuid4()}/turns/{uuid4()}"
+        invalid = {"workspace": "unknown"}
+        self.assertEqual(self.client.get(self.chats, params=invalid).status_code, 422)
+        self.assertEqual(self.client.put(turn, params=invalid, json=self.body).status_code, 422)
+        for suffix, body in (("", self.body), ("/chatgpt", self.plan), ("/ollama", {**self.body, "connection": "ollama"})):
+            self.assertEqual(self.client.put(turn + suffix, params=self.coding, json=body).status_code, 409)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM conversations").fetchone()[0], 0)
+
+    def test_foreign_chat_requests_return_not_found_without_mutating_history(self):
+        read_key = self.enterContext(patch.object(desktop_chats, "read_openai_key"))
+        self.enterContext(patch.object(desktop_chats, "generate_chat_title"))
+        image = {"mime": "image/png", "name": "plan.png", "data": "iVBORw0KGgo="}
+        for owner, foreign, suffix, body in (
+            ({"workspace": "chat"}, self.coding, "", {**self.body, "attachments": [image]}),
+            (self.coding, {}, "/chatgpt", self.codex),
+        ):
+            chat, turn_id = f"{self.chats}/{uuid4()}", str(uuid4())
+            turn = f"{chat}/turns/{turn_id}"
+            self.assertEqual(self.client.put(turn + suffix, params=owner, json=body).status_code, 200)
+            if not suffix:
+                self.assertEqual(self.client.get(turn + "/images/0").status_code, 200)
+            before = list(self.db.iterdump())
+            binding = {"previousTurnId": turn_id, "accountKey": self.plan["accountKey"]}
+            for method, path, payload in (
+                ("GET", chat, None), ("GET", chat + "/route", None), ("GET", turn + "/images/0", None),
+                ("PUT", turn + suffix, body), ("PUT", chat + "/local-only", binding),
+                ("PATCH", chat, {"title": "Changed", "archived": True, "pinned": True}),
+                ("POST", turn + "/branch", self.body), ("POST", chat + "/bind-chatgpt", binding),
+                ("POST", chat + "/title", {"turn_id": turn_id}), ("DELETE", chat, None),
+            ):
+                with self.subTest(owner=owner, method=method, path=path):
+                    response = self.client.request(method, path, params=foreign, json=payload)
+                    self.assertEqual(response.status_code, 404)
+            self.assertEqual(list(self.db.iterdump()), before)
+        read_key.assert_not_called()
+
+    def test_ask_rejects_coding_history_even_with_an_api_model(self):
+        chat, turn = str(uuid4()), str(uuid4())
+        path = f"{self.chats}/{chat}/turns/{turn}"
+        self.assertEqual(self.client.put(path, json={**self.body, "reply": ""}).status_code, 200)
+        conversation_repository.save_summary(chat, "old", "Private")
+        self.assertEqual(conversation_repository.get_summary(chat, "old"), "Private")
+        with self.db:
+            self.db.execute("UPDATE conversations SET desktop_workspace = 'coding' WHERE desktop_id = ?", (chat,))
+        self.assertIsNone(conversation_repository.get_summary(chat, "old"))
+        conversation_repository.save_summary(chat, "new", "Unexpected")
+        self.assertEqual(self.db.execute("SELECT count(*) FROM desktop_chat_summaries").fetchone()[0], 1)
+        request = {"chat_id": chat, "turn_id": turn, "question": self.body["question"], "model": self.body["model"]}
+        with patch.object(ask, "read_openai_key") as key, patch.object(ask.chat_service, "reply_events") as provider:
+            self.assertEqual(self.client.post("/api/ask", json={"question": "Hi", **self.coding}).status_code, 404)
+            for params in ({}, self.coding):
+                self.assertEqual(self.client.post("/api/ask", params=params, json=request).status_code, 404)
+            key.assert_not_called()
+            provider.assert_not_called()

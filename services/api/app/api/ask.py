@@ -12,6 +12,7 @@ from app.ai.chat_context import plan_history
 from app.ai.openai_client import OPENAI_MODEL, OpenAIError, is_supported_chat_model, reasoning_efforts
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
+from app.db.project_repository import Workspace
 from app.services import chat_service
 
 router = APIRouter(prefix="/api", tags=["ask"])
@@ -20,6 +21,7 @@ STREAM_TYPE = "application/x-ndjson"
 
 class AskRequest(BaseModel):
     question: str
+    workspace: Workspace = "chat"
     model: str = OPENAI_MODEL
     reasoning_effort: str | None = None
     chat_id: UUID | None = None
@@ -80,7 +82,9 @@ async def reply_until_disconnect(request: Request, events):
 
 
 @router.post("/ask")
-async def ask_redstein(body: AskRequest, request: Request):
+async def ask_redstein(body: AskRequest, request: Request, workspace: Workspace = "chat"):
+    if workspace != "chat" or body.workspace != "chat":
+        raise HTTPException(404, "This chat could not be found.")
     question = body.question.strip()
     if not question:
         raise HTTPException(400, "Enter a message for Redstein.")

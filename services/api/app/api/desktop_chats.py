@@ -9,7 +9,7 @@ from app.ai.chat_context import ContextLimitExceeded, history_budget
 from app.ai.openai_client import generate_chat_title, is_supported_chat_model
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
-from app.db.project_repository import ProjectNotFound
+from app.db.project_repository import ProjectNotFound, Workspace
 
 router = APIRouter(prefix="/api/desktop/chats", tags=["desktop chats"])
 
@@ -90,28 +90,35 @@ class ChatUpdate(BaseModel):
 
 
 @router.get("")
-def list_chats():
-    return {"chats": conversations.list_chats()}
+def list_chats(workspace: Workspace = "chat"):
+    return {"chats": conversations.list_chats(workspace=workspace)}
 
 
 @router.get("/{chat_id}")
-def open_chat(chat_id: UUID):
+def open_chat(chat_id: UUID, workspace: Workspace = "chat"):
     try:
-        return conversations.load_chat(chat_id)
+        return conversations.load_chat(chat_id, workspace=workspace)
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.get("/{chat_id}/route")
-def chat_route(chat_id: UUID):
-    return conversations.chat_route(chat_id)
+def chat_route(chat_id: UUID, workspace: Workspace = "chat"):
+    try:
+        return conversations.chat_route(chat_id, workspace=workspace)
+    except conversations.ChatNotFound as error:
+        raise HTTPException(404, str(error)) from None
 
 
 @router.put("/{chat_id}/local-only")
-def lock_local(chat_id: UUID, request: LocalOnlyRequest):
+def lock_local(chat_id: UUID, request: LocalOnlyRequest, workspace: Workspace = "chat"):
     try:
-        conversations.lock_local(chat_id, request.previous_turn_id, request.account_key)
+        conversations.lock_local(
+            chat_id, request.previous_turn_id, request.account_key, workspace=workspace,
+        )
         return {"localOnly": True}
+    except conversations.ChatNotFound as error:
+        raise HTTPException(404, str(error)) from None
     except conversations.ChatDeleted as error:
         raise HTTPException(410, str(error)) from None
     except conversations.TurnConflict as error:
@@ -119,8 +126,11 @@ def lock_local(chat_id: UUID, request: LocalOnlyRequest):
 
 
 @router.get("/{chat_id}/turns/{turn_id}/images/{position}")
-def turn_image(chat_id: UUID, turn_id: UUID, response: Response, position: int = Path(ge=0, le=3)):
-    image = conversations.turn_image(chat_id, turn_id, position)
+def turn_image(
+    chat_id: UUID, turn_id: UUID, response: Response, position: int = Path(ge=0, le=3),
+    workspace: Workspace = "chat",
+):
+    image = conversations.turn_image(chat_id, turn_id, position, workspace=workspace)
     if image is None:
         raise HTTPException(404, "This image could not be found.")
     response.headers["Cache-Control"] = "no-store"
@@ -128,18 +138,23 @@ def turn_image(chat_id: UUID, turn_id: UUID, response: Response, position: int =
 
 
 @router.patch("/{chat_id}")
-def update_chat(chat_id: UUID, changes: ChatUpdate):
+def update_chat(chat_id: UUID, changes: ChatUpdate, workspace: Workspace = "chat"):
     if not changes.model_fields_set:
         raise HTTPException(400, "Choose a change to make.")
     try:
-        return conversations.update_chat(chat_id, **changes.model_dump(exclude_unset=True))
+        return conversations.update_chat(
+            chat_id, workspace=workspace, **changes.model_dump(exclude_unset=True)
+        )
     except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.delete("/{chat_id}")
-def delete_chat(chat_id: UUID):
-    conversations.delete_chat(chat_id)
+def delete_chat(chat_id: UUID, workspace: Workspace = "chat"):
+    try:
+        conversations.delete_chat(chat_id, workspace=workspace)
+    except conversations.ChatNotFound as error:
+        raise HTTPException(404, str(error)) from None
     return {"deleted": True}
 
 
@@ -156,9 +171,11 @@ def question_to_save(text: str, reply: str = "") -> str:
 
 
 @router.post("/{chat_id}/bind-chatgpt")
-def bind_chatgpt(chat_id: UUID, binding: ChatGPTBinding):
+def bind_chatgpt(chat_id: UUID, binding: ChatGPTBinding, workspace: Workspace = "chat"):
     try:
-        conversations.bind_chatgpt(chat_id, binding.account_key, binding.previous_turn_id)
+        conversations.bind_chatgpt(
+            chat_id, binding.account_key, binding.previous_turn_id, workspace=workspace,
+        )
         return {"accountKey": str(binding.account_key)}
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
@@ -167,36 +184,43 @@ def bind_chatgpt(chat_id: UUID, binding: ChatGPTBinding):
 
 
 @router.put("/{chat_id}/turns/{turn_id}")
-def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
+def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn, workspace: Workspace = "chat"):
     if turn.connection != "openai-api":
         raise HTTPException(400, "Use the ChatGPT save route for ChatGPT replies.")
-    return _save_turn(chat_id, turn_id, turn)
+    return _save_turn(chat_id, turn_id, turn, workspace=workspace)
 
 
 @router.put("/{chat_id}/turns/{turn_id}/chatgpt")
-def save_chatgpt_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
+def save_chatgpt_turn(
+    chat_id: UUID, turn_id: UUID, turn: DesktopTurn,
+    workspace: Workspace = "chat",
+):
     if turn.connection != "chatgpt" or turn.account_key is None:
         raise HTTPException(400, "Choose a ChatGPT account.")
-    return _save_turn(chat_id, turn_id, turn)
+    return _save_turn(chat_id, turn_id, turn, workspace=workspace)
 
 
 @router.put("/{chat_id}/turns/{turn_id}/ollama")
-def save_ollama_turn(chat_id: UUID, turn_id: UUID, turn: OllamaTurn):
-    return _save_turn(chat_id, turn_id, turn)
+def save_ollama_turn(chat_id: UUID, turn_id: UUID, turn: OllamaTurn, workspace: Workspace = "chat"):
+    return _save_turn(chat_id, turn_id, turn, workspace=workspace)
 
 
-def _save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn | OllamaTurn):
+def _save_turn(
+    chat_id: UUID, turn_id: UUID, turn: DesktopTurn | OllamaTurn,
+    workspace: Workspace = "chat",
+):
     question = question_to_save(turn.question, turn.reply)
     try:
         return conversations.save_turn(
             chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id,
+            workspace=workspace,
             provider=turn.provider, chat_connection=turn.connection, mode=turn.mode, effort=turn.effort,
             account_key=turn.account_key, previous_turn_id=turn.previous_turn_id,
             codex_thread_id=turn.codex_thread_id, previous_codex_thread_id=turn.previous_codex_thread_id,
         )
     except ContextLimitExceeded as error:
         raise HTTPException(400, str(error)) from None
-    except ProjectNotFound as error:
+    except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
     except conversations.ChatDeleted as error:
         raise HTTPException(410, str(error)) from None
@@ -205,12 +229,17 @@ def _save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn | OllamaTurn):
 
 
 @router.post("/{chat_id}/turns/{turn_id}/branch")
-def branch_chat(chat_id: UUID, turn_id: UUID, request: BranchRequest):
+def branch_chat(
+    chat_id: UUID, turn_id: UUID, request: BranchRequest,
+    workspace: Workspace = "chat",
+):
     question = question_to_save(request.question)
     if not is_supported_chat_model(request.model):
         raise HTTPException(400, "Choose a supported chat model.")
     try:
-        return conversations.branch_chat(chat_id, turn_id, question, request.model, request.files())
+        return conversations.branch_chat(
+            chat_id, turn_id, question, request.model, request.files(), workspace=workspace,
+        )
     except ContextLimitExceeded as error:
         raise HTTPException(400, str(error)) from None
     except conversations.ChatNotFound as error:
@@ -218,9 +247,11 @@ def branch_chat(chat_id: UUID, turn_id: UUID, request: BranchRequest):
 
 
 @router.post("/{chat_id}/title")
-def title_chat(chat_id: UUID, request: TitleRequest):
+def title_chat(chat_id: UUID, request: TitleRequest, workspace: Workspace = "chat"):
     try:
-        fallback, messages = conversations.claim_title(chat_id, request.turn_id)
+        fallback, messages = conversations.claim_title(
+            chat_id, request.turn_id, workspace=workspace,
+        )
     except conversations.ChatNotFound as error:
         raise HTTPException(404, str(error)) from None
     if not messages:
@@ -231,5 +262,5 @@ def title_chat(chat_id: UUID, request: TitleRequest):
         return {"title": fallback}
     title = generate_chat_title(key, messages["user"], messages["assistant"])
     if title:
-        title = conversations.update_title(chat_id, title)
+        title = conversations.update_title(chat_id, title, workspace=workspace)
     return {"title": title or fallback}

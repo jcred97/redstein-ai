@@ -176,6 +176,12 @@ def init_db():
             connection.execute("ALTER TABLE desktop_projects_v12 RENAME TO desktop_projects")
             connection.execute("PRAGMA user_version = 12")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 13:
+            connection.execute(
+                """ALTER TABLE deleted_desktop_chats ADD COLUMN workspace TEXT NOT NULL DEFAULT 'chat'
+                   CHECK (workspace IN ('chat', 'coding'))"""
+            )
+            connection.execute("PRAGMA user_version = 13")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_codex_threads (
                 message_id INTEGER PRIMARY KEY REFERENCES messages(id),

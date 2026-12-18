@@ -128,8 +128,9 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         turn_id = uuid4()
         with self.db:
             self.db.execute(
-                """INSERT OR IGNORE INTO conversations(desktop_id, title, desktop_provider, desktop_connection, desktop_mode)
-                   VALUES (?, 'Legacy chat', 'openai', 'openai-api', 'chat')""", (str(chat_id),)
+                """INSERT OR IGNORE INTO conversations(desktop_id, title, desktop_provider, desktop_connection,
+                                                      desktop_mode, desktop_workspace)
+                   VALUES (?, 'Legacy chat', 'openai', 'openai-api', 'chat', 'chat')""", (str(chat_id),)
             )
             self.db.execute(
                 """INSERT INTO messages(conversation_id, desktop_turn_id, role, content)

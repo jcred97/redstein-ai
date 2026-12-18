@@ -1,4 +1,9 @@
+def remove_deleted_chat_workspace(db):
+    db.execute("ALTER TABLE deleted_desktop_chats DROP COLUMN workspace")
+
+
 def remove_workspaces(db):
+    remove_deleted_chat_workspace(db)
     db.execute("ALTER TABLE conversations DROP COLUMN desktop_workspace")
     db.execute(
         """CREATE TABLE desktop_projects_v11 (

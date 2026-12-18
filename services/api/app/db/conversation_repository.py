@@ -4,7 +4,7 @@ from uuid import UUID, uuid4
 
 from app.ai.chat_context import ContextLimitExceeded, plan_history
 from app.db.session import get_connection
-from app.db.project_repository import require_project
+from app.db.project_repository import Workspace, require_project
 
 
 class ChatNotFound(Exception):
@@ -35,11 +35,11 @@ def _summary(row):
             "localOnly": bool(row["localOnly"])}
 
 
-def list_chats():
+def list_chats(*, workspace: Workspace = "chat"):
     with get_connection() as connection:
         rows = connection.execute(
             f"""SELECT {SUMMARY_COLUMNS} FROM conversations
-                WHERE desktop_id IS NOT NULL ORDER BY updated_at DESC, conversations.id DESC"""
+                WHERE desktop_workspace = ? ORDER BY updated_at DESC, conversations.id DESC""", (workspace,),
         ).fetchall()
     return [_summary(row) for row in rows]
 
@@ -48,11 +48,11 @@ UNCHANGED = object()
 
 
 def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None = None,
-                archived: bool | None = None, project_id=UNCHANGED):
+                archived: bool | None = None, project_id=UNCHANGED, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         move = project_id is not UNCHANGED
-        destination = require_project(connection, project_id, workspace="chat") if move else None
+        destination = require_project(connection, project_id, workspace=workspace) if move else None
         row = connection.execute(
             f"""UPDATE conversations
                 SET title = COALESCE(:title, title),
@@ -61,9 +61,9 @@ def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None 
                     pinned = COALESCE(:pinned, pinned),
                     project_id = CASE WHEN :move THEN :destination ELSE project_id END,
                     archived = COALESCE(:archived, archived)
-                WHERE desktop_id = :chat_id AND desktop_workspace = 'chat' RETURNING {SUMMARY_COLUMNS}""",
+                WHERE desktop_id = :chat_id AND desktop_workspace = :workspace RETURNING {SUMMARY_COLUMNS}""",
             {"chat_id": str(chat_id), "title": title, "pinned": pinned, "archived": archived,
-             "move": move, "destination": destination},
+             "move": move, "destination": destination, "workspace": workspace},
         ).fetchone()
         if row is None:
             raise ChatNotFound("This chat could not be found.")
@@ -91,20 +91,20 @@ def _files(connection, identifiers):
 def turn_attachments(chat_id: UUID, turn_id: UUID) -> list[dict]:
     with get_connection() as connection:
         chat = connection.execute(
-            "SELECT id FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            "SELECT id FROM conversations WHERE desktop_id = ? AND desktop_workspace = 'chat'", (str(chat_id),)
         ).fetchone()
         return _files(connection, (chat["id"], str(turn_id))) if chat else []
 
 
-def turn_image(chat_id: UUID, turn_id: UUID, position: int) -> dict | None:
+def turn_image(chat_id: UUID, turn_id: UUID, position: int, *, workspace: Workspace = "chat") -> dict | None:
     with get_connection() as connection:
         row = connection.execute(
             """SELECT a.mime, a.data FROM desktop_attachments a
                JOIN messages m ON m.id = a.message_id
                JOIN conversations c ON c.id = m.conversation_id
-               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
+               WHERE c.desktop_id = ? AND c.desktop_workspace = ? AND m.desktop_turn_id = ? AND m.role = 'user'
                  AND a.position = ? AND a.mime IN ('image/png', 'image/jpeg', 'image/webp')""",
-            (str(chat_id), str(turn_id), position),
+            (str(chat_id), workspace, str(turn_id), position),
         ).fetchone()
     if row is None:
         return None
@@ -142,12 +142,31 @@ def _exchanges(connection, conversation_id: int):
     return exchanges
 
 
-def load_chat(chat_id: UUID):
+def _workspace_chat(connection, chat_id: UUID, workspace: Workspace):
+    chat = connection.execute(
+        f"""SELECT id, desktop_workspace, desktop_account_key, {ROUTING_COLUMNS}
+            FROM conversations WHERE desktop_id = ?""", (str(chat_id),)
+    ).fetchone()
+    if chat is not None and chat["desktop_workspace"] != workspace:
+        raise ChatNotFound("This chat could not be found.")
+    if chat is None and workspace != "chat" and is_local_only(connection, chat_id):
+        raise ChatNotFound("This chat could not be found.")
+    return chat
+
+
+def _deleted(connection, chat_id: UUID, workspace: Workspace) -> bool:
+    marker = connection.execute(
+        "SELECT workspace FROM deleted_desktop_chats WHERE chat_id = ?", (str(chat_id),)
+    ).fetchone()
+    if marker is not None and marker["workspace"] != workspace:
+        raise ChatNotFound("This chat could not be found.")
+    return marker is not None
+
+
+def load_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN")
-        chat = connection.execute(
-            f"SELECT id, desktop_account_key, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
-        ).fetchone()
+        chat = _workspace_chat(connection, chat_id, workspace)
         if chat is None:
             raise ChatNotFound("This chat could not be found.")
         result = {
@@ -166,8 +185,8 @@ def load_chat(chat_id: UUID):
         return result
 
 
-def open_chat(chat_id: UUID):
-    return load_chat(chat_id)["exchanges"]
+def open_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
+    return load_chat(chat_id, workspace=workspace)["exchanges"]
 
 
 def _short_title(text: str, *, whole_words: bool = False) -> str:
@@ -206,7 +225,8 @@ def _context_history(connection, conversation_id: int, before_id: int | None = N
     return history
 
 
-def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachments: list[dict] | None = None):
+def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str,
+                attachments: list[dict] | None = None, *, workspace: Workspace = "chat"):
     branch_id = str(uuid4())
     title = _short_title("Branch · " + question)
     with get_connection() as connection:
@@ -214,13 +234,13 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
         selected = connection.execute(
             """SELECT m.id, m.conversation_id, c.project_id, c.desktop_workspace FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
-               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
+               WHERE c.desktop_id = ? AND c.desktop_workspace = ? AND m.desktop_turn_id = ? AND m.role = 'user'
                  AND (c.project_id IS NULL OR EXISTS (
                      SELECT 1 FROM desktop_projects p WHERE p.id = c.project_id AND p.workspace = c.desktop_workspace
                  ))
                  AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'
                  AND c.desktop_account_key IS NULL AND c.desktop_id NOT IN (SELECT chat_id FROM desktop_local_only)""",
-            (str(chat_id), str(turn_id)),
+            (str(chat_id), workspace, str(turn_id)),
         ).fetchone()
         if selected is None:
             raise ChatNotFound("This message could not be found in the selected chat.")
@@ -269,29 +289,28 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
         return result
 
 
-def delete_chat(chat_id: UUID):
+def delete_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
-        connection.execute("INSERT OR IGNORE INTO deleted_desktop_chats(chat_id) VALUES (?)", (str(chat_id),))
+        chat = _workspace_chat(connection, chat_id, workspace)
+        if _deleted(connection, chat_id, workspace):
+            return
+        connection.execute(
+            "INSERT INTO deleted_desktop_chats(chat_id, workspace) VALUES (?, ?)", (str(chat_id), workspace)
+        )
+        if chat is None:
+            return
         connection.execute(
             """DELETE FROM desktop_codex_threads WHERE message_id IN (
-                   SELECT m.id FROM messages m JOIN conversations c ON m.conversation_id = c.id
-                   WHERE c.desktop_id = ?
-               )""",
-            (str(chat_id),),
+                   SELECT id FROM messages WHERE conversation_id = ?)""", (chat["id"],)
         )
         connection.execute(
             """DELETE FROM desktop_attachments WHERE message_id IN (
-                SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id
-                WHERE c.desktop_id = ?)""",
-            (str(chat_id),),
+                   SELECT id FROM messages WHERE conversation_id = ?)""", (chat["id"],)
         )
-        connection.execute(
-            "DELETE FROM messages WHERE conversation_id = (SELECT id FROM conversations WHERE desktop_id = ?)",
-            (str(chat_id),),
-        )
+        connection.execute("DELETE FROM messages WHERE conversation_id = ?", (chat["id"],))
         connection.execute("DELETE FROM desktop_chat_summaries WHERE chat_id = ?", (str(chat_id),))
-        connection.execute("DELETE FROM conversations WHERE desktop_id = ?", (str(chat_id),))
+        connection.execute("DELETE FROM conversations WHERE id = ?", (chat["id"],))
 
 
 def _saved_turn(connection, identifiers):
@@ -329,12 +348,12 @@ def is_local_only(connection, chat_id: UUID):
     return connection.execute("SELECT 1 FROM desktop_local_only WHERE chat_id = ?", (str(chat_id),)).fetchone() is not None
 
 
-def chat_route(chat_id: UUID):
+def chat_route(chat_id: UUID, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN")
-        saved = connection.execute("SELECT 1 FROM conversations WHERE desktop_id = ?", (str(chat_id),)).fetchone()
-        deleted = connection.execute("SELECT 1 FROM deleted_desktop_chats WHERE chat_id = ?", (str(chat_id),)).fetchone()
-        return {"exists": saved is not None, "localOnly": bool(deleted) or is_local_only(connection, chat_id)}
+        saved = _workspace_chat(connection, chat_id, workspace)
+        deleted = _deleted(connection, chat_id, workspace)
+        return {"exists": saved is not None, "localOnly": deleted or is_local_only(connection, chat_id)}
 
 
 def _check_local_history(connection, conversation_id: int):
@@ -355,20 +374,19 @@ def _mark_local_only(connection, chat_id: UUID):
     connection.execute("DELETE FROM desktop_chat_summaries WHERE chat_id = ?", (str(chat_id),))
 
 
-def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID | None):
+def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID | None, *,
+               workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
-        if connection.execute("SELECT 1 FROM deleted_desktop_chats WHERE chat_id = ?", (str(chat_id),)).fetchone():
+        chat = _workspace_chat(connection, chat_id, workspace)
+        if _deleted(connection, chat_id, workspace):
             raise ChatDeleted("This chat has been deleted.")
-        chat = connection.execute(
-            "SELECT id, desktop_account_key, desktop_connection, desktop_mode FROM conversations WHERE desktop_id = ?", (str(chat_id),)
-        ).fetchone()
+        if workspace == "coding" or (chat and chat["mode"] == "codex"):
+            raise TurnConflict("Start a new chat in Ask Redstein to use a local model.")
         if chat:
-            if chat["desktop_mode"] == "codex":
-                raise TurnConflict("Start a new chat to use a local model.")
             _check_previous_turn(connection, chat["id"], previous_turn_id)
             _check_local_history(connection, chat["id"])
-            if chat["desktop_connection"] == "chatgpt" and not chat["desktop_account_key"]:
+            if chat["connection"] == "chatgpt" and not chat["desktop_account_key"]:
                 raise TurnConflict("Link the ChatGPT account before continuing.")
             if account_key and chat["desktop_account_key"] != str(account_key):
                 raise TurnConflict("This chat is not linked to the selected ChatGPT account.")
@@ -377,14 +395,14 @@ def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID |
         _mark_local_only(connection, chat_id)
 
 
-def bind_chatgpt(chat_id: UUID, account_key: UUID, previous_turn_id: UUID):
+def bind_chatgpt(chat_id: UUID, account_key: UUID, previous_turn_id: UUID, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
-            """SELECT id, desktop_account_key FROM conversations WHERE desktop_id = ?
+            """SELECT id, desktop_account_key FROM conversations WHERE desktop_id = ? AND desktop_workspace = ?
                AND desktop_provider = 'openai' AND desktop_connection = 'chatgpt' AND desktop_mode = 'chat'
                AND desktop_id NOT IN (SELECT chat_id FROM desktop_local_only)""",
-            (str(chat_id),),
+            (str(chat_id), workspace),
         ).fetchone()
         if chat is None:
             raise ChatNotFound("This ChatGPT conversation could not be found.")
@@ -423,7 +441,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
               attachments: list[dict] | None = None, project_id: UUID | None = None, *,
               provider="openai", chat_connection="openai-api", mode="chat", effort: str | None = None,
               account_key: UUID | None = None, previous_turn_id: UUID | None = None,
-              codex_thread_id: UUID | None = None, previous_codex_thread_id: UUID | None = None):
+              codex_thread_id: UUID | None = None, previous_codex_thread_id: UUID | None = None,
+              workspace: Workspace = "chat"):
     plan = chat_connection == "chatgpt"
     codex = mode == "codex"
     if codex:
@@ -443,11 +462,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("The Ollama model does not match this connection.")
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
+        chat = _workspace_chat(connection, chat_id, workspace)
+        if chat is None and _deleted(connection, chat_id, workspace):
+            raise ChatDeleted("This chat has been deleted.")
+        if workspace == "coding" and not codex:
+            raise TurnConflict("Coding requires a Codex conversation.")
         if not local and is_local_only(connection, chat_id):
             raise TurnConflict("This conversation is local only.")
-        chat = connection.execute(
-            f"SELECT id, desktop_account_key, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
-        ).fetchone()
         switching = chat is not None and chat["connection"] != chat_connection
         if switching and chat["provider"] == "openai" and not local:
             raise TurnConflict("Start a new chat to switch OpenAI connections.")
@@ -459,19 +480,14 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if bound_account and (not local or account_key) and bound_account != str(account_key):
             raise TurnConflict("This chat is not linked to the selected ChatGPT account.")
         if chat is None:
-            deleted = connection.execute(
-                "SELECT 1 FROM deleted_desktop_chats WHERE chat_id = ?", (str(chat_id),)
-            ).fetchone()
-            if deleted:
-                raise ChatDeleted("This chat has been deleted.")
             title = _short_title(question, whole_words=completed_only)
             chat = connection.execute(
                 """INSERT INTO conversations(desktop_id, title, title_pending, project_id,
                                              desktop_provider, desktop_connection, desktop_mode, desktop_account_key,
                                              desktop_workspace)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'chat') RETURNING id""",
-                (str(chat_id), title, not completed_only, require_project(connection, project_id, workspace="chat"),
-                 provider, chat_connection, mode, str(account_key) if plan else None),
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                (str(chat_id), title, not completed_only, require_project(connection, project_id, workspace=workspace),
+                 provider, chat_connection, mode, str(account_key) if plan else None, workspace),
             ).fetchone()
         elif chat["mode"] != mode:
             raise TurnConflict("The connection does not match the saved chat.")
@@ -551,11 +567,12 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         return _saved_turn(connection, identifiers)
 
 
-def claim_title(chat_id: UUID, turn_id: UUID):
+def claim_title(chat_id: UUID, turn_id: UUID, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
-            "SELECT id, title, title_pending, desktop_connection FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            """SELECT id, title, title_pending, desktop_connection FROM conversations
+               WHERE desktop_id = ? AND desktop_workspace = ?""", (str(chat_id), workspace)
         ).fetchone()
         if chat is None:
             raise ChatNotFound("This chat could not be found.")
@@ -571,11 +588,11 @@ def claim_title(chat_id: UUID, turn_id: UUID):
     return chat["title"], messages
 
 
-def update_title(chat_id: UUID, title: str):
+def update_title(chat_id: UUID, title: str, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         row = connection.execute(
             """UPDATE conversations SET title = CASE WHEN manual_title THEN title ELSE ? END
-               WHERE desktop_id = ? RETURNING title""", (title, str(chat_id))
+               WHERE desktop_id = ? AND desktop_workspace = ? RETURNING title""", (title, str(chat_id), workspace)
         ).fetchone()
         return row["title"] if row else None
 
@@ -587,7 +604,7 @@ def active_history(chat_id: UUID, turn_id: UUID, question: str, model: str,
         current = connection.execute(
             """SELECT m.id, m.conversation_id, m.content, m.desktop_model, c.desktop_account_key FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
-               WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
+               WHERE c.desktop_id = ? AND c.desktop_workspace = 'chat' AND m.desktop_turn_id = ? AND m.role = 'user'
                  AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'
                  AND COALESCE(m.turn_connection, 'openai-api') = 'openai-api'
                  AND c.desktop_id NOT IN (SELECT chat_id FROM desktop_local_only)""",
@@ -608,8 +625,10 @@ def active_history(chat_id: UUID, turn_id: UUID, question: str, model: str,
 def get_summary(chat_id: UUID, input_hash: str) -> str | None:
     with get_connection() as connection:
         saved = connection.execute(
-            """SELECT summary FROM desktop_chat_summaries WHERE chat_id = ? AND input_hash = ?
-               AND chat_id NOT IN (SELECT chat_id FROM desktop_local_only)""",
+            """SELECT s.summary FROM desktop_chat_summaries s
+               JOIN conversations c ON c.desktop_id = s.chat_id
+               WHERE s.chat_id = ? AND s.input_hash = ? AND c.desktop_workspace = 'chat'
+               AND s.chat_id NOT IN (SELECT chat_id FROM desktop_local_only)""",
             (str(chat_id), input_hash),
         ).fetchone()
     return saved["summary"] if saved else None
@@ -619,7 +638,7 @@ def save_summary(chat_id: UUID, input_hash: str, summary: str):
     with get_connection() as connection:
         connection.execute(
             """INSERT OR IGNORE INTO desktop_chat_summaries(chat_id, input_hash, summary)
-               SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM conversations WHERE desktop_id = ?
+               SELECT ?, ?, ? WHERE EXISTS (SELECT 1 FROM conversations WHERE desktop_id = ? AND desktop_workspace = 'chat'
                    AND desktop_id NOT IN (SELECT chat_id FROM desktop_local_only))""",
             (str(chat_id), input_hash, summary, str(chat_id)),
         )
