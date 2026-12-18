@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [P2.12, default ChatGPT selection](#p2--chatgpt-conversations).** Ask Redstein now offers recovery actions for unavailable models and ChatGPT usage limits.
+**Next up · [P3.1, local Codex CLI detection](#p3--codex-chat).** New chats can now use ChatGPT by default while preserving existing connection choices.
 
 ## Development focus
 
@@ -33,6 +33,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.9 | [Local ChatGPT titles](setup.md#verify-local-chatgpt-titles) appear in the heading and Recents while the reply streams. |
 | P2.10 | [ChatGPT conversation limits](setup.md#chatgpt-conversation-limits) protect drafts and saved history when a request is too large. |
 | P2.11 | [ChatGPT availability and usage](setup.md#chatgpt-model-availability-and-usage) offers model refresh and **Manage usage** while preserving drafts. |
+| P2.12 | [New chats default to ChatGPT](setup.md#default-chatgpt-selection) with plan access and no previous connection choice or saved API model. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 | A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. See the [migration verification results](engineering/architecture.md#migration-verification). |
 
@@ -43,8 +44,8 @@ Review each step before starting the next. P1–P4 identify provider work within
 | Order | Proposed scope | How to verify it |
 |---|---|---|
 | [P1 · ChatGPT connection](#p1--chatgpt-connection) · Complete | Sign in, check plan permission, refresh expired sessions and disconnect locally. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
-| [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · In progress | Add text chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
-| [P3 · Codex chat](#p3--codex-chat) | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
+| [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · Complete | Chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
+| [P3 · Codex chat](#p3--codex-chat) · Next | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
@@ -94,7 +95,7 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 | P2.9 · Complete | Save a local title from the first completed ChatGPT exchange. | Send the first message and verify the sidebar title persists without a second AI request. |
 | P2.10 · Complete | Check the full ChatGPT history before sending. | Verify the local limit, provider errors and draft recovery without truncating history or using the API key. |
 | P2.11 · Complete | Handle unavailable models and exhausted allowances. | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
-| **P2.12 · Next** | Default new chats to ChatGPT when authorized and no explicit preference exists. | Chat with the key disconnected. Preserve existing chats and explicit API choices. |
+| P2.12 · Complete | Default new chats to ChatGPT when authorized and no explicit preference exists. | Chat with the key disconnected. Preserve existing chats and explicit API choices. |
 
 ### P3 · Codex chat
 
@@ -102,7 +103,7 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 
 | Step | Change | Review check |
 |---|---|---|
-| P3.1 | Detect the local Codex CLI and version. | Check installed and missing CLI states without starting a task. |
+| **P3.1 · Next** | Detect the local Codex CLI and version. | Check installed and missing CLI states without starting a task. |
 | P3.2 | Start the local app server and initialize communication. | Verify a successful handshake and a readable startup failure. |
 | P3.3 | Use the authorized ChatGPT session for Codex. | Verify a disconnected account blocks the request even if an API key exists. |
 | P3.4 | Load the Codex model catalog. | Handle an empty list. A listed model still needs a successful request to confirm access. |

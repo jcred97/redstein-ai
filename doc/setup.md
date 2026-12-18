@@ -98,6 +98,12 @@ To check **ChatGPT** streaming, use an account with plan access. Each prompt con
 
 Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projects, Canvas and exports.
 
+### Default ChatGPT selection
+
+To check automatic selection, use a fresh test profile with the API key disconnected. [Sign in with ChatGPT](#sign-in-with-chatgpt) and verify that plan access is **Granted**. Choose **New chat** without selecting a model. Check the **ChatGPT** connection label and the first available model in the picker. If the account already has a saved ChatGPT model, expect that model instead. [Intelligence levels](#how-redstein-chooses-intelligence-levels) follow the usual per-model preferences.
+
+Checking the selection sends no prompt. To verify a reply, send a short test message using plan allowance. On a profile with an explicit **OpenAI API** choice or a previously saved API model, check that new chats retain that connection. Reopen a saved chat and verify its original connection and model.
+
 ### ChatGPT model availability and usage
 
 With plan access, go to **Settings → AI connections → OpenAI → ChatGPT** and select **Manage usage**. This opens [ChatGPT usage settings](https://chatgpt.com/settings/usage) in your browser. Check that the browser is signed in to the intended account. A limit can apply to an individual app. Redstein does not estimate your remaining allowance or reset time.

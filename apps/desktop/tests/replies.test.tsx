@@ -234,7 +234,10 @@ test('skipping reveals the full reply and closing stays guarded until a failed s
 
     await act(async () => release())
     expect(closeBlocked()).toBe(true)
-    await user.click(screen.getByRole('button', { name: 'Retry saving reply' }))
+    const retry = screen.getByRole('button', { name: 'Retry saving reply' })
+    expect(retry.closest('form')).toBeNull()
+    expect(screen.getByText('Save failed').closest('form')).toBeNull()
+    await user.click(retry)
     expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe(reply)
     expect(closeBlocked()).toBe(false)
     expect(save).toHaveBeenCalledTimes(3)

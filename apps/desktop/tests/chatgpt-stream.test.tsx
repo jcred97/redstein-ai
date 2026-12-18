@@ -10,6 +10,12 @@ const stop = () => screen.getByRole('button', { name: 'Stop response' })
 const send = () => screen.getByRole('button', { name: 'Send message' })
 const idle = () => waitFor(() => expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false'))
 
+function expectBelowComposer(element: HTMLElement) {
+  const notices = composer().closest('form')!.nextElementSibling
+  expect(notices).toContainElement(element)
+  expect(notices?.nextElementSibling).toHaveClass('composer-tools')
+}
+
 async function openChatGPT() {
   localStorage.setItem('chat.connection', 'chatgpt')
   vi.stubGlobal('chatGPTModelPreference', {
@@ -35,7 +41,7 @@ function expectIsolated({ bridge }: ReturnType<typeof setupDesktop>, saves = 0) 
 test('ChatGPT saves the completed turn once with its model and effort, without checkpoints', async () => {
   const desktop = await openChatGPT()
   const { user, planRequests, bridge, emitPlan } = desktop
-  expect(screen.getByText(/Completed replies are saved locally/)).toBeVisible()
+  expect(screen.queryByText(/saved locally/i)).toBeNull()
   await user.type(composer(), 'My question{Enter}')
   expect(bridge.askChatGPT).toHaveBeenCalledWith(planRequests[0].id, {
     chatId: expect.any(String), accountKey: 'account-a', model: 'gpt-6.2-sol', effort: 'high', prompt: 'My question',
@@ -59,7 +65,7 @@ test('ChatGPT saves the completed turn once with its model and effort, without c
   expect(send()).toBeDisabled()
   expect(await model()).toBeDisabled()
   expect(composer()).toHaveValue('')
-  expect(await screen.findByText(/Saved locally/)).toBeVisible()
+  expect(screen.queryByText(/saved locally/i)).toBeNull()
   expect(bridge.desktopChats.save).toHaveBeenCalledWith(
     bridge.askChatGPT.mock.calls[0][1].chatId, planRequests[0].id, 'My question', 'First answer', 'gpt-6.2-sol',
     undefined, undefined, { connection: 'chatgpt', effort: 'high', accountKey: 'account-a' },
@@ -108,7 +114,7 @@ test('ChatGPT shows a compact title while streaming and keeps a rename across fo
 
   remount()
   await user.click(await screen.findByRole('button', { name: title }))
-  await screen.findByText(/Saved locally/)
+  expect(await reply()).toHaveTextContent('First answer')
   checkTitle(title)
   const more = within(screen.getByRole('list')).getByRole('button', { name: 'More options for ' + title })
   await user.click(more)
@@ -125,7 +131,7 @@ test('ChatGPT shows a compact title while streaming and keeps a rename across fo
   checkTitle('Cebu trip')
   remount()
   await user.click(await screen.findByRole('button', { name: 'Cebu trip' }))
-  await screen.findByText(/Saved locally/)
+  expect(await screen.findByText('Second answer')).toBeVisible()
   checkTitle('Cebu trip')
   expect(bridge.askChatGPT).toHaveBeenCalledTimes(2)
   expectIsolated(desktop, 2)
@@ -143,11 +149,14 @@ test('a ChatGPT save retry reuses the turn without resending or generating an AP
   const retry = await screen.findByRole('button', { name: 'Retry saving reply' })
   expect(await reply()).toHaveTextContent('Answer')
   expect(screen.getByRole('alert')).toHaveTextContent('Storage unavailable')
+  expectBelowComposer(screen.getByRole('alert'))
+  expectBelowComposer(retry)
   expect(screen.queryByText(/Saved locally/)).toBeNull()
   await user.type(composer(), 'Follow up{Enter}')
   expect(send()).toBeDisabled()
   await user.click(retry)
-  expect(await screen.findByText(/Saved locally/)).toBeVisible()
+  await waitFor(() => expect(send()).toBeEnabled())
+  expect(retry).not.toBeInTheDocument()
   expect(save.mock.calls[1]).toEqual(save.mock.calls[0])
   expect(planRequests).toHaveLength(1)
   expectIsolated(desktop, 2)
@@ -162,7 +171,7 @@ test('a saved project reply reopens after restart without a signed-in account or
   await model()
   await user.type(composer(), 'Plan trip{Enter}')
   await act(async () => planRequests[0].resolve({ reply: 'Cebu' }))
-  await screen.findByText(/Saved locally/)
+  await idle()
   const [chat] = chats.values()
   expect(chat).toMatchObject({
     projectId: 'trip', connection: 'chatgpt', accountKey: 'account-a',
@@ -191,7 +200,7 @@ test('a reopened chat uses its saved model, effort and previous turn even when p
   const { user, chats, planRequests, bridge, remount } = desktop
   await user.type(composer(), 'Remember red{Enter}')
   await act(async () => planRequests[0].resolve({ reply: 'Remembered' }))
-  await screen.findByText(/Saved locally/)
+  await idle()
   const [chat] = chats.values()
   vi.stubGlobal('chatGPTModelPreference', {
     read: async () => ({ accountKey: 'account-a', model: 'other', efforts: { 'gpt-6.2-sol': 'medium' } }),
@@ -246,7 +255,10 @@ test('a missing saved model can be refreshed without switching model, account or
   await user.type(composer(), 'Continue{Enter}')
   await act(async () => planRequests[0].resolve(failure))
   expect(send()).toBeDisabled()
-  await user.click(await screen.findByRole('button', { name: 'Refresh models' }))
+  const refresh = await screen.findByRole('button', { name: 'Refresh models' })
+  expectBelowComposer(refresh)
+  expectBelowComposer(screen.getByText(failure.error))
+  await user.click(refresh)
   expect(await screen.findByText(failure.error)).toBeVisible()
   expect(send()).toBeDisabled()
   expect(screen.queryByRole('button', { name: 'Manage usage' })).toBeNull()
@@ -275,6 +287,8 @@ test('an exhausted allowance preserves a streamed draft and opens usage settings
   expect(composer()).toHaveValue('Continue')
   expect(open).not.toHaveBeenCalled()
   const manage = screen.getByRole('button', { name: 'Manage usage' })
+  expectBelowComposer(screen.getByRole('alert'))
+  expectBelowComposer(manage)
   await user.click(manage)
   expect(await screen.findByText(/Could not open ChatGPT usage settings/)).toBeVisible()
   await user.click(manage)
@@ -344,7 +358,7 @@ test('a stopped follow-up stays visible but the next request references the last
   act(() => emitPlan(0, 'Incomplete'))
   await screen.findByText('Incomplete')
   await user.click(stop())
-  await screen.findByText(/excluded from follow-ups/)
+  expectBelowComposer(await screen.findByText(/excluded from follow-ups/))
   await user.type(composer(), 'Continue{Enter}')
   expect(bridge.askChatGPT).toHaveBeenLastCalledWith(planRequests[1].id, {
     chatId: 'saved', accountKey: 'account-a', previousTurnId: 'initial',

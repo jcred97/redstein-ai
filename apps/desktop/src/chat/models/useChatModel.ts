@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ModelList } from '../../bridge/models'
 
+export const connectionPreference = 'chat.connection'
 const preference = 'openai.chatModel'
 const effortPreference = (model: string) => `openai.reasoningEffort.${model}`
 
@@ -18,8 +19,10 @@ export function useChatModel(active: boolean) {
   const pending = useRef<number | null>(null)
 
   function rememberModel(value: string, effort: string | undefined) {
-    setLastSent(value)
-    localStorage.setItem(preference, value)
+    if (localStorage.getItem(connectionPreference) || localStorage.getItem(preference)) {
+      setLastSent(value)
+      localStorage.setItem(preference, value)
+    }
     if (effort) {
       localStorage.setItem(effortPreference(value), effort)
     }

@@ -4,12 +4,13 @@ import type { Project } from '../../bridge/projects'
 import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
-import { IntelligencePicker, ModelPicker, planChatNotice, type PlanPickerProps } from '../models/ModelPicker'
+import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelectors'
 import './ChatComposer.css'
 
 type ChatComposerProps = PlanPickerProps & {
+  checkingConnection?: boolean
   planTurn?: boolean
   planRecovery?: { label: string; refresh: () => void }
   usageLimit?: boolean
@@ -52,7 +53,7 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
-  planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
+  checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -93,6 +94,11 @@ export function ChatComposer({
   const fileNotice = !plan && attachments.length
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
+  const planMessage = planNotice || (attachments.length ? 'Remove attachments to send with ChatGPT.' : undefined)
+  const modelMessage = hasDraft && !model && !selection.loading
+    ? selection.error || 'Select an available model to send your message.'
+    : undefined
+  const notice = plan ? planMessage : modelMessage
 
   const form = (
     <form className="chat-composer" data-dragging={dragging || undefined}
@@ -115,12 +121,6 @@ export function ChatComposer({
         event.preventDefault()
         if (canSend) onSend()
       }}>
-      {onCancelEdit && (
-        <div className="editing-message">
-          Editing message · Sends in a new chat
-          <button type="button" disabled={historyBusy} onClick={onCancelEdit}>Cancel edit</button>
-        </div>
-      )}
       {!!attachments.length && <DraftFiles files={attachments} disabled={blocked || reading}
         onRemove={index => {
           setFileError('')
@@ -151,27 +151,6 @@ export function ChatComposer({
         }}
         onChange={event => onQuestionChange(event.target.value)}
       />
-      {reading && <small role="status">Reading files…</small>}
-      {fileError && <small role="alert">{fileError}</small>}
-      {keepOriginalFiles && <small>Sending this edit shares the original files with OpenAI again.</small>}
-      {error && <small role="alert">{error}</small>}
-      {usageLimit ? <ManageChatGPTUsage className="composer-recovery" /> : plan ? (
-        <small role="status">{planNotice || (attachments.length
-          ? 'Remove attachments to send with ChatGPT.' : planChatNotice)}</small>
-      ) : hasDraft && !model && !selection.loading && (
-        <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
-      )}
-      {planRecovery && (
-        <button type="button" className="composer-recovery" disabled={blocked} onClick={planRecovery.refresh}>
-          {planRecovery.label}
-        </button>
-      )}
-      {onBindAccount && (
-        <button type="button" className="composer-recovery" onClick={onBindAccount}>Continue with this account</button>
-      )}
-      {onRetrySave && (
-        <button type="button" disabled={historyBusy} onClick={onRetrySave}>Retry saving reply</button>
-      )}
       <div className="composer-actions">
         {!keepOriginalFiles && (
           <div className="file-picker">
@@ -193,7 +172,9 @@ export function ChatComposer({
         <ModelPicker selection={selection} model={model} disabled={pending || !!planTurn} onChoose={onModelChange}
           planModel={planModel} planAccountKey={planAccountKey} planNotice={planNotice}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
-        <span className="composer-connection" role="group" aria-label="Chat connection">{plan ? 'ChatGPT' : 'OpenAI API'}</span>
+        <span className="composer-connection" role="group" aria-label="Chat connection">
+          {checkingConnection ? 'Checking connection…' : plan ? 'ChatGPT' : 'OpenAI API'}
+        </span>
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
         )}
@@ -216,6 +197,41 @@ export function ChatComposer({
   return (
     <div className="composer-area">
       {form}
+      <div className="composer-notices">
+        {onCancelEdit && (
+          <div className="editing-message">
+            Editing message · Sends in a new chat
+            <button type="button" disabled={historyBusy} onClick={onCancelEdit}>Cancel edit</button>
+          </div>
+        )}
+        {keepOriginalFiles && <span>Sending this edit shares the original files with OpenAI again.</span>}
+        {reading && <span role="status">Reading files…</span>}
+        {fileError && <span role="alert">{fileError}</span>}
+        {(error || onRetrySave) && (
+          <div className="composer-notice">
+            {error && <span role="alert">{error}</span>}
+            {usageLimit && <ManageChatGPTUsage className="composer-recovery" />}
+            {onRetrySave && (
+              <button type="button" className="composer-recovery" disabled={historyBusy} onClick={onRetrySave}>
+                Retry saving reply
+              </button>
+            )}
+          </div>
+        )}
+        {!checkingConnection && !usageLimit && notice && (
+          <div className="composer-notice">
+            <span role="status">{notice}</span>
+            {planRecovery && (
+              <button type="button" className="composer-recovery" disabled={blocked} onClick={planRecovery.refresh}>
+                {planRecovery.label}
+              </button>
+            )}
+            {onBindAccount && (
+              <button type="button" className="composer-recovery" onClick={onBindAccount}>Continue with this account</button>
+            )}
+          </div>
+        )}
+      </div>
       <div className="composer-tools">
         <ComposerSelectors {...selectors} disabled={selectors.disabled || blocked || reading || editing} />
         {project && <button type="button" className="canvas-trigger" onClick={onCanvas}

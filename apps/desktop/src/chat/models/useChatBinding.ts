@@ -2,15 +2,15 @@ import { useEffect, useState } from 'react'
 import type { ChatGPTFailureReason, ChatMetadata, Exchange } from '../../bridge/chat'
 import type { ChatGPTModel } from '../../bridge/models'
 import { modelName } from '../../shared/modelName'
-import { savedEffort, type ChatModelSelection } from './useChatModel'
+import { connectionPreference, savedEffort, type ChatModelSelection } from './useChatModel'
 
-const connectionPreference = 'chat.connection'
 const unavailable = 'This ChatGPT model is currently unavailable.'
 
 export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string }
 export type PlanRequest = { accountKey: string; model: string; effort?: string }
 type PlanChoice = {
   connection: 'chatgpt'
+  automatic?: boolean
   accountKey?: string
   model?: ChatGPTModel
   effort?: string
@@ -35,12 +35,23 @@ function apiChoice(model: string): ApiChoice {
   return { connection: 'openai-api', model, effort: savedEffort(model) }
 }
 
-async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoice> {
+function newChatChoice(lastSent: string): ApiChoice | PlanChoice {
+  const preference = localStorage.getItem(connectionPreference)
+  if (preference === 'chatgpt') return { connection: 'chatgpt', checking: true }
+  if (preference === 'openai-api' || lastSent) return apiChoice(lastSent)
+  return { connection: 'chatgpt', checking: true, automatic: true }
+}
+
+async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoice | ApiChoice> {
   const blocked: PlanChoice = {
     ...choice, consent: undefined, checking: false, recovery: undefined,
     notice: 'Check your ChatGPT sign-in and plan access in AI connections.',
   }
   try {
+    if (choice.automatic && !choice.accountKey) {
+      const account = await window.chatGPTSignIn.account()
+      if (!account || 'status' in account || !account.planAccess) return apiChoice('')
+    }
     const saved = await window.chatGPTModelPreference.read()
     if ('error' in saved) return blocked
     if (!choice.unbound && choice.accountKey && choice.accountKey !== saved.accountKey) {
@@ -50,20 +61,20 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
     }
     const slug = choice.model?.slug ?? saved.model
     if (!isNew && !choice.model) return { ...blocked, notice: 'This chat has no saved model. Start a new chat.' }
-    if (!slug) return { connection: 'chatgpt', notice: 'Select a ChatGPT model.' }
+    if (!slug && !choice.automatic) return { connection: 'chatgpt', notice: 'Select a ChatGPT model.' }
     const selected = {
       ...blocked, accountKey: saved.accountKey,
-      model: choice.model ?? { slug, displayName: modelName(slug) },
+      model: choice.model ?? (slug ? { slug, displayName: modelName(slug) } : undefined),
     }
     const catalog = await window.listChatGPTModels(!!choice.recovery).catch(() => null)
     if (!catalog || 'error' in catalog) return { ...selected, notice: 'Could not load ChatGPT models.', recovery: 'Retry' }
-    const model = catalog.models.find(item => item.slug === slug)
-    const effort = choice.effort ?? saved.efforts?.[slug]
+    const model = slug ? catalog.models.find(item => item.slug === slug) : catalog.models[0]
     if (!model) return {
       ...selected, recovery: 'Refresh models',
-      notice: isNew ? unavailable + ' Choose another model or refresh the list.' : unavailable,
+      notice: !slug ? 'No ChatGPT models available.' : isNew ? unavailable + ' Choose another model or refresh the list.' : unavailable,
     }
-    const restored: PlanChoice = { connection: 'chatgpt', accountKey: saved.accountKey, model, effort }
+    const effort = choice.effort ?? saved.efforts?.[model.slug]
+    const restored: PlanChoice = { connection: 'chatgpt', accountKey: saved.accountKey, model, effort, automatic: choice.automatic }
     if (!choice.unbound) return restored
     const account = await window.chatGPTSignIn.account()
     const label = account && 'email' in account && (account.email || account.name)
@@ -75,7 +86,7 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
 }
 
 export function useChatBinding(active: boolean, selection: ChatModelSelection, exchanges: Exchange[],
-  chatId: string, initialAccountKey?: string | null, branch?: ApiChoice, connection?: ChatMetadata['connection']) {
+  chatId: string, hasDraft: boolean, initialAccountKey?: string | null, branch?: ApiChoice, connection?: ChatMetadata['connection']) {
   const isNew = exchanges.length === 0
   const [choice, setChoice] = useState<ApiChoice | PlanChoice>(() => {
     if (branch) return branch
@@ -94,22 +105,25 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
       }
       return apiChoice('')
     }
-    if (localStorage.getItem(connectionPreference) === 'chatgpt') {
-      return { connection: 'chatgpt', checking: true }
-    }
-    return apiChoice(selection.lastSent)
+    return newChatChoice(selection.lastSent)
   })
-  const { list, loadModels } = selection
+  const { list, loadModels, lastSent } = selection
+  const resetDefault = !active && isNew && !hasDraft && !branch
 
   useEffect(() => {
     if (choice.connection === 'openai-api') {
+      if (resetDefault && !choice.model && !lastSent && !localStorage.getItem(connectionPreference)) {
+        setChoice(newChatChoice(lastSent))
+        return
+      }
       if (active && !list) void loadModels()
       if (choice.model && list && !list.models.includes(choice.model)) setChoice(apiChoice(''))
       return
     }
     if (choice.binding) return
     if (!active) {
-      if (!choice.checking) setChoice({ ...choice, checking: true })
+      if (!choice.checking) setChoice(resetDefault && choice.automatic
+        ? newChatChoice(lastSent) : { ...choice, checking: true })
       return
     }
     if (!choice.checking) return
@@ -118,7 +132,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
       if (!cancelled) setChoice(result)
     })
     return () => { cancelled = true }
-  }, [active, choice, list, loadModels, isNew])
+  }, [active, choice, list, loadModels, isNew, lastSent, resetDefault])
 
   async function choosePlan(model: ChatGPTModel, accountKey: string, effort?: string) {
     if (!isNew) return
@@ -185,6 +199,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     planModel: isNew ? planModel : plan?.model,
     planAccountKey: planRequest?.accountKey,
     onBindAccount: plan?.consent && !plan.checking ? bindAccount : undefined,
+    checkingConnection: !!plan?.automatic && !!plan.checking && !plan.accountKey,
     planNotice: plan?.checking ? 'Checking ChatGPT model…' : plan?.notice ?? plan?.consent ?? plan?.effortError,
     onPlanModelChange: isNew ? choosePlan : undefined,
     onPlanCatalogChange(updated?: ChatGPTModel, error?: string) {
@@ -194,7 +209,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     onModelChange(value: string) {
       if (plan && !isNew) return
       if (!list?.models.includes(value)) return
-      if (isNew) localStorage.removeItem(connectionPreference)
+      if (isNew) localStorage.setItem(connectionPreference, 'openai-api')
       if (value !== model) setChoice(apiChoice(value))
     },
     onEffortChange(value: string) {

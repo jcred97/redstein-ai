@@ -34,7 +34,7 @@ Use this file as the operating guide for coding sessions. Follow
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
    is complete. The next provider milestone is
-   [P2.12, default ChatGPT selection](doc/plan.md#p2--chatgpt-conversations).
+   [P3.1, local Codex CLI detection](doc/plan.md#p3--codex-chat).
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -90,6 +90,9 @@ Use this file as the operating guide for coding sessions. Follow
   Keep the draft and all saved turns intact when a request is too large.
   P2.11 separates ChatGPT usage limits from temporary throttling. Keep
   recovery user-initiated and Manage usage limited to the official page.
+  P2.12 defaults new chats to ChatGPT with plan access when there is no
+  explicit connection choice or previously saved API model. Keep existing
+  chat bindings, drafts and user choices intact.
   Keep OpenAI API chat on FastAPI and its existing storage path.
   Never fall back to the API key from ChatGPT.
 - Reuse [Redstein’s shared identity](shared/redstein-identity.txt) for chat

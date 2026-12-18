@@ -43,11 +43,13 @@ Assistant replies display Markdown tables with a shaded header and bordered cell
 
 ## Step 8.1.4 · Model and intelligence dropdowns
 
+With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats start on **ChatGPT** unless you already chose a connection or have a saved API model. Redstein uses the model saved for your account. If you have no saved ChatGPT model, automatic selection uses the first model in the list. If a saved model becomes unavailable, refresh the list or choose another model in a new chat.
+
 Open the model menu and choose **OpenAI**. Switch between **OpenAI API** and **ChatGPT** to browse the two lists. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
 
 Search by name or model ID. Search filters the loaded list locally. **Refresh** updates only the displayed list. Switching lists clears the search and keeps your draft.
 
-In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). The connection label changes when you select a model. Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection.
+In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). The connection label changes when you select a model. Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection. If you explicitly chose ChatGPT and then switch to an account without a saved model, select a model for that account before sending.
 
 **ChatGPT** supports text follow-ups. Continue in the same chat or reopen it from **Recents**. Each message includes that chat’s saved questions and completed replies. Choose **New chat** for a fresh conversation. Attachments, branching and regeneration are unavailable for ChatGPT.
 
