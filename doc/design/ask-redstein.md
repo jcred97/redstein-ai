@@ -111,6 +111,8 @@ If Redstein restores a saved question to the composer after a failed reply, pres
 
 ## Step 8.1.8 · Conversation management
 
+For ChatGPT, the heading and **Recents** preview the first question on one line. Redstein shortens long titles to 60 characters or fewer, keeping whole words where possible and ending with an ellipsis. It saves the title locally with the first completed reply. A stopped first attempt stays temporary. Follow-ups keep the saved title.
+
 Once the reply finishes saving, open **More** (…) beside the chat heading or in **Recents** to rename, pin, archive or delete the conversation. A name you choose takes priority over an automatic title. Deletion requires confirmation.
 
 **Recents** lists pinned chats first and groups the rest by the local date of the last message. Renaming, pinning and archiving leave that date unchanged. Use the dropdown to switch to **Pinned**, **Archived** or **All chats**. **Search chats** filters titles locally, matching every word in any order and ignoring case.

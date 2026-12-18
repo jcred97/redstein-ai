@@ -1,5 +1,6 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
+import { chatGPTTitle } from '../src/chat/session/chatGPTTitle'
 import { setupDesktop } from './desktop'
 
 const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
@@ -68,6 +69,66 @@ test('ChatGPT saves the completed turn once with its model and effort, without c
   expect(composer()).toHaveValue('')
   expect(planRequests).toHaveLength(1)
   expectIsolated(desktop, 1)
+})
+
+test('ChatGPT titles count Unicode code points and preserve whole words at the cutoff', () => {
+  const prefix = 'Trip ' + '🚆'.repeat(54)
+  expect(chatGPTTitle('  Trip\n\t' + '🚆'.repeat(55))).toBe(prefix + '🚆')
+  expect(chatGPTTitle(prefix + ' costs')).toBe(prefix + '…')
+  expect(chatGPTTitle('🚆'.repeat(61))).toBe('🚆'.repeat(59) + '…')
+})
+
+test('ChatGPT shows a compact title while streaming and keeps a rename across follow-ups and restarts', async () => {
+  const desktop = await openChatGPT()
+  const { user, planRequests, bridge, chats, remount } = desktop
+  const prompt = 'Plan a weekend   in Cebu\nwith an itinerary including transportation costs'
+  const title = 'Plan a weekend in Cebu with an itinerary including…'
+  const save = bridge.desktopChats.save.getMockImplementation()!
+  bridge.desktopChats.save.mockImplementationOnce(async (...args) => {
+    const result = await save(...args)
+    chats.get(args[0])!.title = title
+    return { ...result, title }
+  })
+  const checkTitle = (name: string) => {
+    expect(screen.getByRole('heading', { name })).toHaveAttribute('title', name)
+    expect(screen.getByRole('button', { name })).toBeVisible()
+  }
+  fireEvent.change(composer(), { target: { value: prompt } })
+  await user.click(send())
+  act(() => desktop.emitPlan(0, 'First'))
+  checkTitle(title)
+  expect(bridge.askChatGPT.mock.calls[0][1].prompt).toBe(prompt)
+  expectIsolated(desktop)
+  await act(async () => planRequests[0].resolve({ reply: 'First answer' }))
+  await idle()
+  checkTitle(title)
+  expect(bridge.desktopChats.save.mock.calls[0][2]).toBe(prompt)
+  expect(bridge.askChatGPT).toHaveBeenCalledTimes(1)
+  expectIsolated(desktop, 1)
+
+  remount()
+  await user.click(await screen.findByRole('button', { name: title }))
+  await screen.findByText(/Saved locally/)
+  checkTitle(title)
+  const more = within(screen.getByRole('list')).getByRole('button', { name: 'More options for ' + title })
+  await user.click(more)
+  await user.click(screen.getByRole('button', { name: 'Rename' }))
+  const input = screen.getByRole('textbox', { name: 'Chat title' })
+  await user.clear(input)
+  await user.type(input, 'Cebu trip')
+  await user.click(screen.getByRole('button', { name: 'Save' }))
+  checkTitle('Cebu trip')
+  await user.type(composer(), 'How much?{Enter}')
+  checkTitle('Cebu trip')
+  await act(async () => planRequests[1].resolve({ reply: 'Second answer' }))
+  await idle()
+  checkTitle('Cebu trip')
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Cebu trip' }))
+  await screen.findByText(/Saved locally/)
+  checkTitle('Cebu trip')
+  expect(bridge.askChatGPT).toHaveBeenCalledTimes(2)
+  expectIsolated(desktop, 2)
 })
 
 test('a ChatGPT save retry reuses the turn without resending or generating an API title', async () => {

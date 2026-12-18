@@ -151,7 +151,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
 
   function resumeProjectDraft(target: string | null) {
     const draft = Object.keys(retained).find(id =>
-      id !== current.id && !retained[id].firstQuestion && retained[id].projectId === target)
+      id !== current.id && !retained[id].provisionalTitle && retained[id].projectId === target)
     openDraft(draft)
   }
 
@@ -245,7 +245,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     setChats(previous => [{ id, title, projectId: result.projectId, updatedAt: result.updatedAt }, ...previous.filter(chat => chat.id !== id)])
     updateSession(id, {
       projectId: result.projectId ?? null, replying: true, saving: false,
-      firstQuestion: exchanges[0].question, start: { exchanges, turn, request },
+      provisionalTitle: exchanges[0].question, start: { exchanges, turn, request },
     })
     if (revision === navigation.current) setCurrent({ id, exchanges })
   }
@@ -303,7 +303,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   for (const [id, session] of Object.entries(retained)) {
     if (session.replying) busyIds.add(id)
     if (session.saving) protectedIds.add(id)
-    const title = session.firstQuestion ?? session.draftTitle
+    const title = session.provisionalTitle ?? session.draftTitle
     if (title && !chats.some(chat => chat.id === id)) {
       recents.unshift({ id, title, projectId: session.projectId })
       protectedIds.add(id)

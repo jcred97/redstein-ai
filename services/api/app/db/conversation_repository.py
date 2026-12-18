@@ -156,9 +156,14 @@ def open_chat(chat_id: UUID):
     return load_chat(chat_id)["exchanges"]
 
 
-def _short_title(text: str) -> str:
+def _short_title(text: str, *, whole_words: bool = False) -> str:
     title = " ".join(text.split())
-    return title if len(title) <= 60 else title[:59].rstrip() + "…"
+    if len(title) <= 60:
+        return title
+    prefix = title[:59]
+    if whole_words and title[59] != " " and " " in prefix:
+        prefix = prefix.rsplit(" ", 1)[0]
+    return prefix.rstrip() + "…"
 
 
 def _context_history(connection, conversation_id: int, before_id: int | None = None) -> list[dict[str, str]]:
@@ -328,7 +333,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             ).fetchone()
             if deleted:
                 raise ChatDeleted("This chat has been deleted.")
-            title = _short_title(question)
+            title = _short_title(question, whole_words=plan)
             chat = connection.execute(
                 """INSERT INTO conversations(desktop_id, title, title_pending, project_id,
                                              desktop_provider, desktop_connection, desktop_mode, desktop_account_key)

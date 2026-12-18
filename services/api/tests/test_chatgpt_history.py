@@ -72,6 +72,41 @@ class ChatGPTHistoryTests(unittest.TestCase):
             self.assertEqual(turn["reply"], self.body["reply"])
             self.assertEqual(turn.get("effort"), "medium" if connection == "chatgpt" else None)
 
+    def test_local_plan_title_prefers_whole_words_within_sixty_characters(self):
+        cases = [
+            ("  Plan\n\t  a trip  ", "Plan a trip"),
+            ("🗺" * 60, "🗺" * 60),
+            ("🗺" * 61, "🗺" * 59 + "…"),
+            ("A" * 58 + " trip", "A" * 58 + "…"),
+            ("A" * 54 + " trip now", "A" * 54 + " trip…"),
+            ("A" * 54 + " travel plans", "A" * 54 + "…"),
+        ]
+        for question, expected in cases:
+            with self.subTest(question=question):
+                route = f"{self.chats}/{uuid4()}/turns/{uuid4()}/chatgpt"
+                saved = self.client.put(route, json={**self.message, "question": question}).json()
+                self.assertEqual(saved["title"], expected)
+                self.assertFalse(saved["needs_title"])
+
+        api = self.client.put(self.turn, json={**self.body, "question": "A" * 54 + " travel plans"}).json()
+        self.assertEqual(api["title"], "A" * 54 + " trav…")
+        self.assertTrue(api["needs_title"])
+
+    def test_local_plan_title_survives_restart_follow_ups_and_manual_rename(self):
+        first = {**self.message, "question": "Plan\n  a trip"}
+        saved = self.client.put(self.plan, json=first).json()
+        self.assertEqual(saved["title"], "Plan a trip")
+        self.assertEqual(self.client.put(self.plan, json=first).json(), saved)
+        session.init_db()
+        self.assertEqual(self.client.get(self.chats).json()["chats"][0]["title"], "Plan a trip")
+        second = f"{self.chat}/turns/{uuid4()}/chatgpt"
+        follow_up = {**self.message, "question": "Continue", "previousTurnId": self.turn_id}
+        self.assertEqual(self.client.put(second, json=follow_up).json()["title"], "Plan a trip")
+        self.assertEqual(self.client.patch(self.chat, json={"title": "Cebu"}).status_code, 200)
+        self.assertEqual(self.client.put(second, json=follow_up).json()["title"], "Cebu")
+        session.init_db()
+        self.assertEqual(self.client.get(self.chats).json()["chats"][0]["title"], "Cebu")
+
     def test_follow_up_requires_matching_account_and_latest_turn(self):
         second = f"{self.chat}/turns/{uuid4()}/chatgpt"
         follow_up = {**self.message, "question": "Continue", "previousTurnId": self.turn_id}

@@ -17,7 +17,7 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 
 ## What happens when you send a desktop message
 
-**ChatGPT** streams through Electron. Once the reply completes, Electron sends both messages to `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}/chatgpt`. The dedicated route prevents an older backend from treating a ChatGPT turn as an API turn. The repository saves both messages in one transaction and uses a short title from the question with automatic title generation disabled.
+**ChatGPT** streams through Electron. Once the reply completes, Electron sends both messages to `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}/chatgpt`. The dedicated route prevents an older backend from treating a ChatGPT turn as an API turn. The repository saves both messages in one transaction and creates a title from the first saved question without calling a model. Match the desktop preview by collapsing whitespace and limiting the title to 60 Unicode code points, including the ellipsis when shortened. Prefer a word boundary. Later saves keep the existing title.
 
 The first completed turn links the chat to the opaque UUID in `accountKey`. For a follow-up, Electron reads the chat from `GET /api/desktop/chats/{chat_id}` and includes the latest saved turn ID as `previousTurnId` on the next save. SQLite checks the account and latest turn under the same write lock as the insert. A stale append or account mismatch returns HTTP 409. Retrying the same completed turn with the same account and content does not add a duplicate.
 

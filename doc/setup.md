@@ -98,6 +98,12 @@ To check **ChatGPT** streaming, use an account with plan access. Each prompt con
 
 Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projects, Canvas and exports.
 
+### Verify local ChatGPT titles
+
+From `apps/desktop`, run `npm.cmd test -- tests/chatgpt-stream.test.tsx` to check titles with simulated replies. This uses no plan allowance.
+
+For a manual check, send a multiline question longer than 60 characters in a new ChatGPT chat. Each message uses plan allowance. Compare the heading and **Recents** while the reply streams and after it saves. Reopen the conversation after restarting Redstein. Check that the title is unchanged, rename the chat and send a follow-up. The new name should remain in both places.
+
 ### Verify ChatGPT follow-ups
 
 This optional check sends three real prompts using ChatGPT plan allowance. Use a made-up test code and avoid personal details.

@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { ChatMetadata, Exchange, MessageTimes } from '../../bridge/chat'
 import type { Project } from '../../bridge/projects'
@@ -9,6 +9,7 @@ import type { ComposerSelectorsProps } from '../composer/ComposerSelectors'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { useChatBinding, type ApiChoice } from '../models/useChatBinding'
 import { ChatTranscript } from '../transcript/ChatTranscript'
+import { chatGPTTitle } from './chatGPTTitle'
 import { useChatSession, type SavedTurn } from './useChatSession'
 import './ChatSession.css'
 
@@ -19,7 +20,7 @@ export type SessionStatus = {
   replying: boolean
   saving: boolean
   start?: BranchStart
-  firstQuestion?: string
+  provisionalTitle?: string
   draftTitle?: string
 }
 
@@ -70,7 +71,11 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
 
-  const firstQuestion = exchanges[0]?.question
+  const firstQuestion = planTurn
+    ? exchanges.find(item => item.activity?.at(-1)?.stage !== 'stopped')?.question ?? exchanges[0]?.question
+    : exchanges[0]?.question
+  const provisionalTitle = useMemo(() => planTurn && firstQuestion
+    ? chatGPTTitle(firstQuestion) : firstQuestion, [planTurn, firstQuestion])
   const keepDraft = Boolean(exchanges.some(item => item.activity?.at(-1)?.stage === 'stopped') || keepDraftProject || question || attachments.length || error || edit || branchError)
   const draftName = question.trim() || attachments[0]?.name
   const draftTitle = !active && !firstQuestion && draftName
@@ -131,9 +136,9 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
 
   useLayoutEffect(() => {
     updateSession(chatId, pending || saving || keepDraft
-      ? { replying: !!pending, saving, firstQuestion, draftTitle, projectId: project?.id ?? null }
+      ? { replying: !!pending, saving, provisionalTitle, draftTitle, projectId: project?.id ?? null }
       : null)
-  }, [chatId, project?.id, pending, saving, keepDraft, firstQuestion, draftTitle, updateSession])
+  }, [chatId, project?.id, pending, saving, keepDraft, provisionalTitle, draftTitle, updateSession])
 
   useEffect(() => { if (active) input.current?.focus() }, [active])
   useLayoutEffect(() => {
@@ -153,7 +158,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   }, [active, isNewChat])
 
   if (!active) return null
-  const title = isNewChat ? project?.name ?? 'Ask Redstein' : chatTitle ?? exchanges[0].question
+  const title = isNewChat ? project?.name ?? 'Ask Redstein' : chatTitle ?? provisionalTitle
   return (
     <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
       {isNewChat ? <h1 id="chat-title">{title}</h1> : (
