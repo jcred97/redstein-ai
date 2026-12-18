@@ -44,13 +44,13 @@ class DocumentUpdate(DocumentBody):
 
 
 @router.get("")
-def list_projects():
-    return {"projects": projects.list_projects()}
+def list_projects(workspace: projects.Workspace = "chat"):
+    return {"projects": projects.list_projects(workspace=workspace)}
 
 
-def _save(name: str, project_id: UUID | None = None):
+def _save(name: str, workspace: projects.Workspace, project_id: UUID | None = None):
     try:
-        return projects.save_project(name, project_id)
+        return projects.save_project(name, project_id, workspace=workspace)
     except projects.DuplicateProject as error:
         raise HTTPException(409, str(error)) from None
     except projects.ProjectNotFound as error:
@@ -58,45 +58,47 @@ def _save(name: str, project_id: UUID | None = None):
 
 
 @router.post("")
-def create_project(project: ProjectName):
-    return _save(project.name)
+def create_project(project: ProjectName, workspace: projects.Workspace = "chat"):
+    return _save(project.name, workspace)
 
 
 @router.patch("/{project_id}")
-def rename_project(project_id: UUID, project: ProjectName):
-    return _save(project.name, project_id)
+def rename_project(project_id: UUID, project: ProjectName, workspace: projects.Workspace = "chat"):
+    return _save(project.name, workspace, project_id)
 
 
 @router.delete("/{project_id}")
-def delete_project(project_id: UUID):
+def delete_project(project_id: UUID, workspace: projects.Workspace = "chat"):
     try:
-        projects.delete_project(project_id)
+        projects.delete_project(project_id, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
     return {"deleted": True}
 
 
 @router.get("/{project_id}/context")
-def project_context(project_id: UUID, response: Response):
+def project_context(project_id: UUID, response: Response, workspace: projects.Workspace = "chat"):
     response.headers["Cache-Control"] = "no-store"
     try:
-        return projects.get_context(project_id)
+        return projects.get_context(project_id, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.patch("/{project_id}/context")
-def update_context(project_id: UUID, body: ProjectInstructions):
+def update_context(
+    project_id: UUID, body: ProjectInstructions, workspace: projects.Workspace = "chat",
+):
     try:
-        return projects.save_instructions(project_id, body.instructions)
+        return projects.save_instructions(project_id, body.instructions, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.post("/{project_id}/context/files")
-def add_project_files(project_id: UUID, body: ProjectFiles):
+def add_project_files(project_id: UUID, body: ProjectFiles, workspace: projects.Workspace = "chat"):
     try:
-        return projects.add_files(project_id, body.attachments)
+        return projects.add_files(project_id, body.attachments, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
     except ValueError as error:
@@ -104,52 +106,60 @@ def add_project_files(project_id: UUID, body: ProjectFiles):
 
 
 @router.get("/{project_id}/context/files/{file_id}")
-def project_file(project_id: UUID, file_id: UUID, response: Response):
+def project_file(
+    project_id: UUID, file_id: UUID, response: Response, workspace: projects.Workspace = "chat",
+):
     response.headers["Cache-Control"] = "no-store"
     try:
-        return projects.get_file(project_id, file_id)
+        return projects.get_file(project_id, file_id, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.delete("/{project_id}/context/files/{file_id}")
-def delete_project_file(project_id: UUID, file_id: UUID):
+def delete_project_file(project_id: UUID, file_id: UUID, workspace: projects.Workspace = "chat"):
     try:
-        return projects.delete_file(project_id, file_id)
+        return projects.delete_file(project_id, file_id, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.get("/{project_id}/documents")
-def list_documents(project_id: UUID, response: Response):
+def list_documents(project_id: UUID, response: Response, workspace: projects.Workspace = "chat"):
     response.headers["Cache-Control"] = "no-store"
     try:
-        return {"documents": projects.list_documents(project_id)}
+        return {"documents": projects.list_documents(project_id, workspace=workspace)}
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.post("/{project_id}/documents")
-def create_document(project_id: UUID, body: DocumentBody):
+def create_document(project_id: UUID, body: DocumentBody, workspace: projects.Workspace = "chat"):
     try:
-        return projects.create_document(project_id, body.title, body.content)
+        return projects.create_document(project_id, body.title, body.content, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.get("/{project_id}/documents/{document_id}")
-def get_document(project_id: UUID, document_id: UUID, response: Response):
+def get_document(
+    project_id: UUID, document_id: UUID, response: Response, workspace: projects.Workspace = "chat",
+):
     response.headers["Cache-Control"] = "no-store"
     try:
-        return projects.get_document(project_id, document_id)
+        return projects.get_document(project_id, document_id, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.patch("/{project_id}/documents/{document_id}")
-def update_document(project_id: UUID, document_id: UUID, body: DocumentUpdate):
+def update_document(
+    project_id: UUID, document_id: UUID, body: DocumentUpdate, workspace: projects.Workspace = "chat",
+):
     try:
-        return projects.update_document(project_id, document_id, body.title, body.content, body.version)
+        return projects.update_document(
+            project_id, document_id, body.title, body.content, body.version, workspace=workspace,
+        )
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
     except projects.DocumentConflict as error:
@@ -157,9 +167,12 @@ def update_document(project_id: UUID, document_id: UUID, body: DocumentUpdate):
 
 
 @router.delete("/{project_id}/documents/{document_id}")
-def delete_document(project_id: UUID, document_id: UUID, version: int = Query(ge=1)):
+def delete_document(
+    project_id: UUID, document_id: UUID, version: int = Query(ge=1),
+    workspace: projects.Workspace = "chat",
+):
     try:
-        projects.delete_document(project_id, document_id, version)
+        projects.delete_document(project_id, document_id, version, workspace=workspace)
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
     except projects.DocumentConflict as error:

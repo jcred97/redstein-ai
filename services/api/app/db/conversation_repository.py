@@ -52,7 +52,7 @@ def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None 
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         move = project_id is not UNCHANGED
-        destination = require_project(connection, project_id) if move else None
+        destination = require_project(connection, project_id, workspace="chat") if move else None
         row = connection.execute(
             f"""UPDATE conversations
                 SET title = COALESCE(:title, title),
@@ -61,7 +61,7 @@ def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None 
                     pinned = COALESCE(:pinned, pinned),
                     project_id = CASE WHEN :move THEN :destination ELSE project_id END,
                     archived = COALESCE(:archived, archived)
-                WHERE desktop_id = :chat_id RETURNING {SUMMARY_COLUMNS}""",
+                WHERE desktop_id = :chat_id AND desktop_workspace = 'chat' RETURNING {SUMMARY_COLUMNS}""",
             {"chat_id": str(chat_id), "title": title, "pinned": pinned, "archived": archived,
              "move": move, "destination": destination},
         ).fetchone()
@@ -215,6 +215,9 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
             """SELECT m.id, m.conversation_id, c.project_id, c.desktop_workspace FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
                WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
+                 AND (c.project_id IS NULL OR EXISTS (
+                     SELECT 1 FROM desktop_projects p WHERE p.id = c.project_id AND p.workspace = c.desktop_workspace
+                 ))
                  AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'
                  AND c.desktop_account_key IS NULL AND c.desktop_id NOT IN (SELECT chat_id FROM desktop_local_only)""",
             (str(chat_id), str(turn_id)),
@@ -467,8 +470,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                                              desktop_provider, desktop_connection, desktop_mode, desktop_account_key,
                                              desktop_workspace)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'chat') RETURNING id""",
-                (str(chat_id), title, not completed_only, require_project(connection, project_id), provider, chat_connection, mode,
-                 str(account_key) if plan else None),
+                (str(chat_id), title, not completed_only, require_project(connection, project_id, workspace="chat"),
+                 provider, chat_connection, mode, str(account_key) if plan else None),
             ).fetchone()
         elif chat["mode"] != mode:
             raise TurnConflict("The connection does not match the saved chat.")

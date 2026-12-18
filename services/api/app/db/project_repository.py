@@ -1,10 +1,14 @@
 import base64
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
+from typing import Literal
 from uuid import UUID, uuid4
 
 from app.ai.attachments import Attachment, validate_attachments
 from app.db.session import get_connection
+
+Workspace = Literal["chat", "coding"]
 
 
 class ProjectNotFound(Exception):
@@ -19,34 +23,46 @@ class DocumentConflict(Exception):
     pass
 
 
-def require_project(connection, project_id: UUID | None) -> str | None:
+def require_project(connection, project_id: UUID | None, *, workspace: Workspace) -> str | None:
     if project_id is None:
         return None
-    row = connection.execute("SELECT id FROM desktop_projects WHERE id = ?", (str(project_id),)).fetchone()
+    row = connection.execute(
+        "SELECT id FROM desktop_projects WHERE id = ? AND workspace = ?", (str(project_id), workspace),
+    ).fetchone()
     if row is None:
         raise ProjectNotFound("This project could not be found.")
     return row["id"]
 
 
-def list_projects():
+@contextmanager
+def _project_transaction(project_id: UUID, workspace: Workspace, *, write: bool = False):
     with get_connection() as connection:
-        rows = connection.execute("SELECT id, name FROM desktop_projects ORDER BY name_key")
+        connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+        require_project(connection, project_id, workspace=workspace)
+        yield connection
+
+
+def list_projects(*, workspace: Workspace):
+    with get_connection() as connection:
+        rows = connection.execute(
+            "SELECT id, name FROM desktop_projects WHERE workspace = ? ORDER BY name_key", (workspace,),
+        )
         return [dict(row) for row in rows]
 
 
-def save_project(name: str, project_id: UUID | None = None):
+def save_project(name: str, project_id: UUID | None = None, *, workspace: Workspace):
     try:
         with get_connection() as connection:
             if project_id is None:
                 project_id = uuid4()
                 connection.execute(
-                    "INSERT INTO desktop_projects (id, name, name_key) VALUES (?, ?, ?)",
-                    (str(project_id), name, name.casefold()),
+                    "INSERT INTO desktop_projects (id, name, name_key, workspace) VALUES (?, ?, ?, ?)",
+                    (str(project_id), name, name.casefold(), workspace),
                 )
             else:
                 updated = connection.execute(
-                    "UPDATE desktop_projects SET name = ?, name_key = ? WHERE id = ?",
-                    (name, name.casefold(), str(project_id)),
+                    "UPDATE desktop_projects SET name = ?, name_key = ? WHERE id = ? AND workspace = ?",
+                    (name, name.casefold(), str(project_id), workspace),
                 )
                 if not updated.rowcount:
                     raise ProjectNotFound("This project could not be found.")
@@ -55,11 +71,13 @@ def save_project(name: str, project_id: UUID | None = None):
     return {"id": str(project_id), "name": name}
 
 
-def delete_project(project_id: UUID):
-    with get_connection() as connection:
-        connection.execute("BEGIN IMMEDIATE")
-        key = require_project(connection, project_id)
-        connection.execute("UPDATE conversations SET project_id = NULL WHERE project_id = ?", (key,))
+def delete_project(project_id: UUID, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace, write=True) as connection:
+        key = str(project_id)
+        connection.execute(
+            "UPDATE conversations SET project_id = NULL WHERE project_id = ? AND desktop_workspace = ?",
+            (key, workspace),
+        )
         connection.execute("DELETE FROM desktop_project_files WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_documents WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_projects WHERE id = ?", (key,))
@@ -76,15 +94,14 @@ def _context(connection, key: str):
     return {"instructions": project["instructions"], "files": [dict(row) for row in files]}
 
 
-def get_context(project_id: UUID):
-    with get_connection() as connection:
-        connection.execute("BEGIN")
+def get_context(project_id: UUID, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace) as connection:
         return _context(connection, str(project_id))
 
 
-def save_instructions(project_id: UUID, instructions: str):
-    key = str(project_id)
-    with get_connection() as connection:
+def save_instructions(project_id: UUID, instructions: str, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace, write=True) as connection:
+        key = str(project_id)
         connection.execute("UPDATE desktop_projects SET instructions = ? WHERE id = ?", (instructions, key))
         return _context(connection, key)
 
@@ -93,8 +110,8 @@ def _attachment(row):
     return Attachment(name=row["name"], mime=row["mime"], data=base64.b64encode(row["data"]).decode("ascii"))
 
 
-def get_file(project_id: UUID, file_id: UUID):
-    with get_connection() as connection:
+def get_file(project_id: UUID, file_id: UUID, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace) as connection:
         row = connection.execute(
             "SELECT name, mime, data FROM desktop_project_files WHERE project_id = ? AND id = ?",
             (str(project_id), str(file_id)),
@@ -104,10 +121,9 @@ def get_file(project_id: UUID, file_id: UUID):
         return {**_attachment(row).model_dump(), "size": len(row["data"])}
 
 
-def add_files(project_id: UUID, attachments: list[Attachment]):
-    with get_connection() as connection:
-        connection.execute("BEGIN IMMEDIATE")
-        key = require_project(connection, project_id)
+def add_files(project_id: UUID, attachments: list[Attachment], *, workspace: Workspace):
+    with _project_transaction(project_id, workspace, write=True) as connection:
+        key = str(project_id)
         rows = connection.execute("SELECT name, mime, data FROM desktop_project_files WHERE project_id = ?", (key,))
         existing = [_attachment(row) for row in rows]
         if len(existing) + len(attachments) > 4:
@@ -121,9 +137,9 @@ def add_files(project_id: UUID, attachments: list[Attachment]):
         return _context(connection, key)
 
 
-def delete_file(project_id: UUID, file_id: UUID):
-    key = str(project_id)
-    with get_connection() as connection:
+def delete_file(project_id: UUID, file_id: UUID, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace, write=True) as connection:
+        key = str(project_id)
         deleted = connection.execute(
             "DELETE FROM desktop_project_files WHERE project_id = ? AND id = ?", (key, str(file_id)),
         )
@@ -132,10 +148,9 @@ def delete_file(project_id: UUID, file_id: UUID):
         return _context(connection, key)
 
 
-def list_documents(project_id: UUID):
-    with get_connection() as connection:
-        connection.execute("BEGIN")
-        key = require_project(connection, project_id)
+def list_documents(project_id: UUID, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace) as connection:
+        key = str(project_id)
         rows = connection.execute(
             """SELECT id, title, updated_at AS updatedAt, version FROM desktop_documents
                WHERE project_id = ? ORDER BY updated_at DESC, rowid DESC""", (key,),
@@ -153,15 +168,14 @@ def _document(connection, project_id: UUID, document_id: UUID):
     return dict(row)
 
 
-def get_document(project_id: UUID, document_id: UUID):
-    with get_connection() as connection:
+def get_document(project_id: UUID, document_id: UUID, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace) as connection:
         return _document(connection, project_id, document_id)
 
 
-def create_document(project_id: UUID, title: str, content: str):
-    with get_connection() as connection:
-        connection.execute("BEGIN IMMEDIATE")
-        key = require_project(connection, project_id)
+def create_document(project_id: UUID, title: str, content: str, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace, write=True) as connection:
+        key = str(project_id)
         document_id = uuid4()
         connection.execute(
             "INSERT INTO desktop_documents(id, project_id, title, content, updated_at) VALUES (?, ?, ?, ?, ?)",
@@ -181,9 +195,10 @@ def _check_version(connection, project_id: UUID, document_id: UUID, version: int
         raise DocumentConflict("This document has changed. Reopen it to see the latest version.")
 
 
-def update_document(project_id: UUID, document_id: UUID, title: str, content: str, version: int):
-    with get_connection() as connection:
-        connection.execute("BEGIN IMMEDIATE")
+def update_document(
+    project_id: UUID, document_id: UUID, title: str, content: str, version: int, *, workspace: Workspace,
+):
+    with _project_transaction(project_id, workspace, write=True) as connection:
         _check_version(connection, project_id, document_id, version)
         connection.execute(
             """UPDATE desktop_documents SET title = ?, content = ?, updated_at = ?, version = version + 1
@@ -193,9 +208,8 @@ def update_document(project_id: UUID, document_id: UUID, title: str, content: st
         return _document(connection, project_id, document_id)
 
 
-def delete_document(project_id: UUID, document_id: UUID, version: int):
-    with get_connection() as connection:
-        connection.execute("BEGIN IMMEDIATE")
+def delete_document(project_id: UUID, document_id: UUID, version: int, *, workspace: Workspace):
+    with _project_transaction(project_id, workspace, write=True) as connection:
         _check_version(connection, project_id, document_id, version)
         connection.execute(
             "DELETE FROM desktop_documents WHERE project_id = ? AND id = ?", (str(project_id), str(document_id)),

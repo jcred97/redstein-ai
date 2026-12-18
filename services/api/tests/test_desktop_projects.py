@@ -36,6 +36,84 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()["id"]
 
+    def test_project_names_and_chat_membership_are_scoped_to_workspace(self):
+        chat = self.create("Plan")
+        coding = self.projects + "?workspace=coding"
+        project = self.client.post(coding, json={"name": "Plan"}).json()
+        self.assertNotEqual(project["id"], chat)
+        self.assertEqual(self.client.post(coding, json={"name": "PLAN"}).status_code, 409)
+        self.assertEqual(self.client.get(coding).json()["projects"], [project])
+        for suffix in ("", "?workspace=chat"):
+            self.assertEqual(self.client.get(self.projects + suffix).json()["projects"], [{"id": chat, "name": "Plan"}])
+        invalid = self.projects + "?workspace=unknown"
+        self.assertEqual(self.client.get(invalid).status_code, 422)
+        self.assertEqual(self.client.post(invalid, json={"name": "Invalid"}).status_code, 422)
+
+        foreign = {"projectId": project["id"]}
+        self.assertEqual(self.client.put(self.turn, json={**self.message, **foreign}).status_code, 404)
+        self.assertEqual(self.client.get(self.chats).json()["chats"], [])
+        self.client.put(self.turn, json={**self.message, "projectId": chat})
+        self.assertEqual(self.client.patch(self.chat, json=foreign).status_code, 404)
+        self.assertEqual(self.client.get(self.chats).json()["chats"][0]["projectId"], chat)
+
+    def test_chat_project_changes_cannot_reassign_a_coding_conversation(self):
+        chat_project = self.create("Chat")
+        coding = self.client.post(self.projects + "?workspace=coding", json={"name": "Code"}).json()
+        chat_id = str(uuid4())
+        with self.db:
+            self.db.execute(
+                """INSERT INTO conversations(title, desktop_id, desktop_workspace, project_id)
+                   VALUES ('Task', ?, 'coding', ?)""", (chat_id, coding["id"]),
+            )
+        for destination in (chat_project, None):
+            result = self.client.patch(f"{self.chats}/{chat_id}", json={"projectId": destination})
+            self.assertEqual(result.status_code, 404)
+        row = self.db.execute("SELECT project_id FROM conversations WHERE desktop_id = ?", (chat_id,)).fetchone()
+        self.assertEqual(row["project_id"], coding["id"])
+
+    def test_project_contents_require_the_owning_workspace(self):
+        upload = {"attachments": [{"name": "plan.txt", "mime": "text/plain", "data": "YWJj"}]}
+        draft = {"title": "Plan", "content": "Private"}
+        for owner, other in (("chat", "coding"), ("coding", "chat")):
+            scope = {"workspace": owner}
+            project = self.client.post(self.projects, params=scope, json={"name": "Plans"}).json()
+            url = f"{self.projects}/{project['id']}"
+            context, documents = url + "/context", url + "/documents"
+            files = context + "/files"
+            self.client.patch(context, params=scope, json={"instructions": "Private"})
+            saved = self.client.post(files, params=scope, json=upload).json()
+            self.assertEqual(saved["instructions"], "Private")
+            file = f"{files}/{saved['files'][0]['id']}"
+            doc = self.client.post(documents, params=scope, json=draft).json()
+            path = f"{documents}/{doc['id']}"
+            foreign = {"workspace": other}
+            for method, target, body in (
+                ("PATCH", url, {"name": "Changed"}),
+                ("GET", context, None), ("PATCH", context, {"instructions": "Changed"}),
+                ("POST", files, upload), ("GET", file, None), ("DELETE", file, None),
+                ("GET", documents, None), ("POST", documents, draft), ("GET", path, None),
+                ("DELETE", url, None),
+            ):
+                with self.subTest(owner=owner, method=method, target=target, body=body):
+                    response = self.client.request(method, target, params=foreign, json=body)
+                    self.assertEqual(response.status_code, 404)
+            for version in (1, 2):
+                changes = {**draft, "version": version}
+                self.assertEqual(self.client.patch(path, params=foreign, json=changes).status_code, 404)
+                self.assertEqual(self.client.delete(path, params={**foreign, "version": version}).status_code, 404)
+
+            self.assertEqual(self.client.get(self.projects, params=scope).json()["projects"], [project])
+            self.assertEqual(self.client.get(context, params=scope).json(), saved)
+            self.assertEqual(self.client.get(file, params=scope).json()["data"], "YWJj")
+            self.assertEqual(self.client.get(path, params=scope).json(), doc)
+            self.assertEqual(len(self.client.get(documents, params=scope).json()["documents"]), 1)
+            self.assertEqual(self.client.patch(url, params=scope, json={"name": "New"}).json()["name"], "New")
+            self.assertEqual(self.client.delete(file, params=scope).json()["files"], [])
+            updated = self.client.patch(path, params=scope, json={**draft, "version": 1})
+            self.assertEqual(updated.json()["version"], 2)
+            self.assertEqual(self.client.delete(path, params={**scope, "version": 2}).status_code, 200)
+            self.assertEqual(self.client.delete(url, params=scope).status_code, 200)
+
     def test_migrate_existing_project_then_save_and_clear_instructions(self):
         project = self.create("Existing")
         self.client.put(self.turn, json={**self.message, "projectId": project})
