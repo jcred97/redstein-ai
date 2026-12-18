@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [P2.10, long ChatGPT histories](#p2--chatgpt-conversations).** Ask Redstein now titles ChatGPT conversations locally.
+**Next up · [P2.11, ChatGPT model availability and usage limits](#p2--chatgpt-conversations).** Ask Redstein preserves your draft when a ChatGPT conversation exceeds the context limit.
 
 ## Development focus
 
@@ -31,6 +31,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.7.1 | ChatGPT, OpenAI API and Ollama use one [Redstein identity](engineering/architecture.md#shared-assistant-identity). |
 | P2.8 | [ChatGPT follow-ups](setup.md#verify-chatgpt-follow-ups) use completed exchanges from the active chat and check the linked account before sending. |
 | P2.9 | [Local ChatGPT titles](setup.md#verify-local-chatgpt-titles) appear in the heading and Recents while the reply streams. |
+| P2.10 | [ChatGPT conversation limits](setup.md#chatgpt-conversation-limits) protect drafts and saved history when a request is too large. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 | A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. See the [migration verification results](engineering/architecture.md#migration-verification). |
 
@@ -90,8 +91,8 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 | P2.7.1 · Complete | Share the assistant name and core behavior across chat providers. | Check that each chat request includes the same identity, its own connection and the selected model. |
 | P2.8 · Complete | Include the active chat’s saved exchanges in follow-ups. Require explicit account linking for older ChatGPT chats. | [Check recall after reopening](setup.md#verify-chatgpt-follow-ups), isolation in a new chat and blocked sends with a different account. |
 | P2.9 · Complete | Save a local title from the first completed ChatGPT exchange. | Send the first message and verify the sidebar title persists without a second AI request. |
-| **P2.10 · Next** | Handle long histories. | Test the context limit. Show a clear error if the history cannot fit without a key-based summary. |
-| P2.11 | Handle unavailable models and exhausted allowances. | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
+| P2.10 · Complete | Check the full ChatGPT history before sending. | Verify the local limit, provider errors and draft recovery without truncating history or using the API key. |
+| **P2.11 · Next** | Handle unavailable models and exhausted allowances. | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
 | P2.12 | Default new chats to ChatGPT when authorized and no explicit preference exists. | Chat with the key disconnected. Preserve existing chats and explicit API choices. |
 
 ### P3 · Codex chat

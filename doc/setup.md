@@ -98,6 +98,14 @@ To check **ChatGPT** streaming, use an account with plan access. Each prompt con
 
 Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projects, Canvas and exports.
 
+### ChatGPT conversation limits
+
+Redstein allows 64,000 characters for the current message and all completed exchanges in the active ChatGPT chat. Each message uses 16 characters of that allowance in addition to its text. A first message can contain up to 63,984 characters. Redstein checks this locally before sending. The selected model can also reject a request that passes this check.
+
+If you see a length warning, your draft stays in the composer and saved messages remain intact. Shorten your message and resend it. If the saved history alone leaves no room, start a new chat and include the details you want to carry over. Redstein never silently drops messages or uses your API key to summarize a ChatGPT chat.
+
+From `apps/desktop`, run `npm.cmd test -- tests/ipc.test.js tests/chatgpt-response.test.js tests/chatgpt-stream.test.tsx` to verify boundaries and draft recovery with simulated responses.
+
 ### Verify local ChatGPT titles
 
 From `apps/desktop`, run `npm.cmd test -- tests/chatgpt-stream.test.tsx` to check titles with simulated replies. This uses no plan allowance.

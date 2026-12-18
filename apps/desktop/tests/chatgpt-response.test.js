@@ -54,6 +54,9 @@ test.each([
   ['data: [DONE]\n\n', 'incomplete'],
   ['data: invalid\n\n', 'failed'],
   [event({ type: 'response.incomplete' }), 'incomplete'],
+  [event({ type: 'response.failed', response: { error: { code: 'context_length_exceeded' } } }), 'context-limit'],
+  [event({ type: 'error', code: 'context_length_exceeded' }), 'context-limit'],
+  [event({ type: 'error', error: { code: 'context_length_exceeded' } }), 'context-limit'],
   [event({ type: 'response.failed', response: { error: { code: 'subscription_sharing_usage_limit_exceeded' } } }), 'usage-limit'],
   [event({ type: 'error', code: 'subscription_sharing_usage_unavailable' }), 'unavailable'],
   [event({ type: 'error', message: 'private failure' }) + completed, 'failed'],
@@ -67,6 +70,7 @@ test.each([
   [401, 'private', 'unauthorized'],
   [429, 'subscription_sharing_usage_limit_exceeded', 'usage-limit'],
   [403, 'subscription_sharing_usage_unavailable', 'unavailable'],
+  [400, 'context_length_exceeded', 'context-limit'],
   [400, 'private', 'failed'],
   [503, 'private', 'unavailable'],
 ])('sanitizes HTTP %i errors without retrying', async (status, code, error) => {

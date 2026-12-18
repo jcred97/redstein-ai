@@ -34,7 +34,7 @@ Use this file as the operating guide for coding sessions. Follow
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
    is complete. The next provider milestone is
-   [P2.10, long ChatGPT histories](doc/plan.md#p2--chatgpt-conversations).
+   [P2.11, ChatGPT model availability and usage limits](doc/plan.md#p2--chatgpt-conversations).
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -86,6 +86,8 @@ Use this file as the operating guide for coding sessions. Follow
   Preserve the stored connection on reopen and keep automatic API title
   requests off for ChatGPT. P2.9 previews and saves a local title from the
   first completed exchange. Keep the desktop and backend formatting in sync.
+  P2.10 checks the full ChatGPT conversation in Electron before sending.
+  Keep the draft and all saved turns intact when a request is too large.
   Keep OpenAI API chat on FastAPI and its existing storage path.
   Never fall back to the API key from ChatGPT.
 - Reuse [Redstein’s shared identity](shared/redstein-identity.txt) for chat

@@ -192,6 +192,67 @@ test('ChatGPT rejects stale, incomplete, unbound and cross-account history befor
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
 })
 
+test('ChatGPT limits a trimmed first prompt to 63,984 Unicode code points and allows a shorter retry', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const input = { chatId: chat, accountKey: projectId, model }
+  const prompt = '🌏'.repeat(63_984)
+  expect(await bridge.askChatGPT(turn, { ...input, prompt: prompt + 'x' })).toEqual({
+    error: 'Shorten your message to 63,984 characters or fewer.',
+  })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  chatGPTSignIn.requestText.mockResolvedValueOnce({ text: 'OK' })
+  expect(await bridge.askChatGPT(turn, { ...input, prompt: ' ' + prompt + '\n' })).toEqual({ reply: 'OK' })
+  expect(chatGPTSignIn.requestText.mock.calls[0][0].prompt).toBe(prompt)
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('ChatGPT counts all saved messages and sends the full history only when the follow-up fits', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const input = { chatId: chat, accountKey: projectId, previousTurnId: fileId, model, prompt: 'Next' }
+  const reply = '🌏'.repeat(64_000 - 5 * 16 - 3 - input.prompt.length)
+  apiRequest.mockResolvedValue({ data: {
+    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId,
+    exchanges: [{ id: turn, question: 'Q', reply }, { id: fileId, question: 'X', reply: 'Y' }],
+  } })
+  expect(await bridge.askChatGPT(documentId, { ...input, prompt: 'Next?' })).toEqual({
+    error: 'This message and the conversation are too long. Shorten your message or start a new chat.',
+  })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  chatGPTSignIn.requestText.mockResolvedValueOnce({ text: 'OK' })
+  expect(await bridge.askChatGPT(documentId, input)).toEqual({ reply: 'OK' })
+  expect(chatGPTSignIn.requestText.mock.calls[0][1].history).toEqual([
+    { role: 'user', content: 'Q' }, { role: 'assistant', content: reply },
+    { role: 'user', content: 'X' }, { role: 'assistant', content: 'Y' },
+  ])
+  expect(apiRequest.mock.calls.map(([route]) => route)).toEqual([`desktop/chats/${chat}`, `desktop/chats/${chat}`])
+})
+
+test('ChatGPT checks ownership before reporting that even a one-character follow-up cannot fit', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const input = { chatId: chat, accountKey: projectId, previousTurnId: turn, model, prompt: '?' }
+  apiRequest.mockResolvedValue({ data: {
+    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId,
+    exchanges: [{ id: turn, question: 'Q', reply: 'A'.repeat(64_000 - 3 * 16 - 1) }],
+  } })
+  expect(await bridge.askChatGPT(documentId, { ...input, accountKey: fileId })).toEqual({
+    error: 'Could not verify the conversation for this account. Reopen the chat and try again.',
+  })
+  expect(await bridge.askChatGPT(documentId, input)).toEqual({
+    error: 'This conversation is too long to continue. Start a new chat to keep going.',
+  })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('ChatGPT reports the model context limit without retrying or falling back to an API key', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  chatGPTSignIn.requestText.mockResolvedValueOnce({ error: 'context-limit' })
+  expect(await bridge.askChatGPT(turn, { chatId: chat, accountKey: projectId, model, prompt: 'Hello' })).toEqual({
+    error: 'This model cannot fit the full conversation. Shorten your message or start a new chat.',
+  })
+  expect(chatGPTSignIn.requestText).toHaveBeenCalledTimes(1)
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
 test('only the signed-in account can link a legacy ChatGPT chat from the main frame', async () => {
   const { bridge, event, chatGPTSignIn, apiRequest } = setupBridge()
   const bind = bridge.desktopChats.bindChatGPT

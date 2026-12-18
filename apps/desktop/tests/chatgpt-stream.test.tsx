@@ -354,6 +354,36 @@ test('skipping the animation after ChatGPT completion shows the whole reply with
   expectIsolated(desktop, 1)
 })
 
+test('a ChatGPT context error restores the exact follow-up draft and lets a shorter retry use the saved history', async () => {
+  const desktop = await reopenChat('account-a')
+  const { user, planRequests, bridge, emitPlan } = desktop
+  const draft = '  Explain this\nin more detail.  '
+  const error = 'This message and the conversation are too long. Shorten your message or start a new chat.'
+  fireEvent.change(composer(), { target: { value: draft } })
+  await user.click(send())
+  act(() => emitPlan(0, 'Partial'))
+  expect(await screen.findByText('Partial')).toBeVisible()
+  await act(async () => planRequests[0].resolve({ error }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
+  expect(composer()).toHaveValue(draft)
+  expect(await reply()).toHaveTextContent('Original')
+  expect(screen.queryByText('Partial')).toBeNull()
+  expect(planRequests).toHaveLength(1)
+  expectIsolated(desktop)
+
+  await user.clear(composer())
+  expect(screen.queryByRole('alert')).toBeNull()
+  await user.type(composer(), 'Why?{Enter}')
+  expect(bridge.askChatGPT).toHaveBeenLastCalledWith(planRequests[1].id, expect.objectContaining({
+    chatId: 'saved', previousTurnId: 'initial', accountKey: 'account-a', prompt: 'Why?',
+  }))
+  await act(async () => planRequests[1].resolve({ reply: 'Short answer' }))
+  await idle()
+  expect(screen.getByText('Short answer')).toBeVisible()
+  expect(planRequests).toHaveLength(2)
+  expectIsolated(desktop, 1)
+})
+
 test('interrupted ChatGPT text is removed and a manual retry ignores late deltas', async () => {
   const desktop = await openChatGPT()
   const { user, planRequests, emitPlan } = desktop

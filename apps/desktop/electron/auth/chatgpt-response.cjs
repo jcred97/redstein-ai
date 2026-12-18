@@ -4,6 +4,7 @@ const { join } = require('node:path')
 const identityPath = join(__dirname, '../../../../shared/redstein-identity.txt')
 
 function failure(code, status) {
+  if (code === 'context_length_exceeded') return { error: 'context-limit' }
   if (code === 'subscription_sharing_usage_limit_exceeded') return { error: 'usage-limit' }
   if (code === 'subscription_sharing_usage_unavailable') return { error: 'unavailable' }
   if (status === 401 || status === 403) return { error: 'unauthorized' }

@@ -1,5 +1,31 @@
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 
+const CONTEXT_CHARACTERS = 64_000
+const MESSAGE_OVERHEAD = 16
+
+function countCodePoints(text, limit) {
+  let count = 0
+  for (const point of text) {
+    count++
+    if (count > limit) break
+  }
+  return count
+}
+
+function chatGPTContextError(prompt, history = []) {
+  const promptLimit = CONTEXT_CHARACTERS - MESSAGE_OVERHEAD
+  let remaining = promptLimit
+  for (const { content } of history) {
+    remaining -= MESSAGE_OVERHEAD
+    remaining -= countCodePoints(content, remaining)
+    if (remaining < 1) return 'This conversation is too long to continue. Start a new chat to keep going.'
+  }
+
+  const length = countCodePoints(prompt, promptLimit)
+  if (length > promptLimit) return `Shorten your message to ${promptLimit.toLocaleString('en-US')} characters or fewer.`
+  if (length > remaining) return 'This message and the conversation are too long. Shorten your message or start a new chat.'
+}
+
 function attachmentPayload(files) {
   if (files === undefined) return undefined
   if (!Array.isArray(files) || files.length > 4) return null
@@ -305,7 +331,10 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         history = chatGPTHistory(chat, accountKey, previousTurnId, requestId)
         if (!history) return { error: 'Could not verify the conversation for this account. Reopen the chat and try again.' }
       }
-      const result = await chatGPTSignIn.requestText({ accountKey, model, effort, prompt: prompt.trim() }, {
+      const message = prompt.trim()
+      const contextError = chatGPTContextError(message, history)
+      if (contextError) return { error: contextError }
+      const result = await chatGPTSignIn.requestText({ accountKey, model, effort, prompt: message }, {
         history,
         signal: controller.signal,
         onDelta(delta) {
@@ -313,6 +342,9 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         }
       })
       if (!current()) return interrupted
+      if (result.error === 'context-limit') {
+        return { error: 'This model cannot fit the full conversation. Shorten your message or start a new chat.' }
+      }
       if (result.error === 'unauthorized') return { error: 'Check your ChatGPT sign-in and plan access.' }
       if (result.error === 'usage-limit') return { error: 'ChatGPT usage limit reached.' }
       if (result.error === 'timeout') return { error: 'ChatGPT timed out. Try again.' }
