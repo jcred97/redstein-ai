@@ -47,6 +47,12 @@ Select **Finance → Overview**, choose a month and open a category to compare t
 
 In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) runs on the device. **Scan with OpenAI** sends the receipt image to OpenAI and may incur charges.
 
+### Installed Ollama models
+
+With Ollama running on this PC, open **JR → Settings → AI connections → Local**. Compare the installed model names with `ollama list`. Electron reads Ollama’s local `GET /api/tags` endpoint without downloading a model or sending a prompt.
+
+Redstein groups models by name. Names containing hints such as `uncensored` or `abliterated` appear under **Uncensored**. Other models appear under **Standard**. These labels do not verify model behavior. The **Local** and **Uncensored** tabs in the chat picker still show disabled examples.
+
 ### Sign in with ChatGPT
 
 1. Open **JR → Settings → AI connections → OpenAI** and select **Sign in**.

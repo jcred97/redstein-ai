@@ -43,6 +43,48 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   return { bridge, event, webContents, apiRequest, shell, chatGPTSignIn }
 }
 
+test('Ollama lists only installed models from the fixed local endpoint for the main frame', async () => {
+  const { bridge, event, apiRequest } = setupBridge()
+  const hf = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
+  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ models: [
+    { name: 'qwen:latest', size: 20_000_000_000, digest: 'private',
+      details: { parameter_size: '35B', quantization_level: 'Q4_K_M', family: 'qwen' } },
+    { name: hf, size: 32 },
+    { name: 'custom:ABLITERATED', size: 12 },
+    { name: 'embed:latest', size: 8 },
+    { name: 'remote:cloud', size: 0 },
+    { name: 'remote:20b-cloud', size: 1 },
+    { name: 'alias:latest', remote_host: 'https://example.org', size: 2 },
+  ] })).mockResolvedValueOnce(Response.json({ models: [] }))
+  vi.stubGlobal('fetch', fetch)
+  expect(await bridge.listOllamaModels('https://example.org')).toEqual({ models: [
+    { name: 'qwen:latest', size: 20_000_000_000, parameterSize: '35B', quantization: 'Q4_K_M', category: 'standard' },
+    { name: hf, size: 32, category: 'uncensored' },
+    { name: 'custom:ABLITERATED', size: 12, category: 'uncensored' },
+    { name: 'embed:latest', size: 8, category: 'standard' },
+  ] })
+  expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:11434/api/tags', {
+    method: 'GET', redirect: 'error', signal: expect.any(AbortSignal),
+  })
+  expect(await bridge.listOllamaModels()).toEqual({ models: [] })
+  event.senderFrame = {}
+  expect(await bridge.listOllamaModels()).toHaveProperty('error')
+  expect(fetch).toHaveBeenCalledTimes(2)
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('Ollama reports unavailable and malformed catalogs without leaking response details', async () => {
+  const { bridge } = setupBridge()
+  vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('private'))
+    .mockResolvedValueOnce(new Response('private', { status: 500 }))
+    .mockResolvedValueOnce(new Response('private'))
+    .mockResolvedValueOnce(Response.json({ models: [{ name: 'private', size: -1 }] })))
+  expect(await bridge.listOllamaModels()).toEqual({ error: 'Could not reach Ollama. Start Ollama and try again.' })
+  for (let i = 0; i < 3; i++) {
+    expect(await bridge.listOllamaModels()).toEqual({ error: 'Could not read installed Ollama models. Try again.' })
+  }
+})
+
 test('Manage usage opens only the fixed ChatGPT usage page from the main frame', async () => {
   const { bridge, event, shell, apiRequest, chatGPTSignIn } = setupBridge()
   expect(await bridge.openChatGPTUsage('https://example.org')).toBe(true)

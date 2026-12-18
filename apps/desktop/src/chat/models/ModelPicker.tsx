@@ -137,7 +137,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
             </button>
           )}
         </div>
-        <ProviderStrip includeLocal selected={provider} onSelect={next => {
+        <ProviderStrip variant="models" selected={provider} onSelect={next => {
           if (next === provider) return
           setProvider(next)
           setConnection(currentConnection)

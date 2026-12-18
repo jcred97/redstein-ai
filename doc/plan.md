@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [L1.2, local Qwen benchmark](#build-order).** Benchmark Qwen before [P3.1, local Codex CLI detection](#p3--codex-chat).
+**Next up · [L1.4, installed Ollama models in the chat picker](#build-order).** Local chat comes before [P3.1, local Codex CLI detection](#p3--codex-chat).
 
 ## Development focus
 
@@ -18,6 +18,8 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
 | Provider selector | Animated OpenAI, Anthropic and Google tabs. Only OpenAI is connected to live models. Anthropic and Google show preview lists. |
 | L1.1 | The [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) adds **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
+| L1.2 | Benchmarked Qwen on the local PC. |
+| L1.3 | [Settings → AI connections → Local](setup.md#installed-ollama-models) lists installed Ollama models under **Standard** and **Uncensored**. |
 | P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. |
 | P1.7 | Settings checks for expired sessions and automatically tries to renew them. See [refresh and restart verification](engineering/architecture.md#chatgpt-session-refresh-verification). |
 | P1.8 | [Disconnect ChatGPT on this PC](setup.md#disconnect-chatgpt) while keeping saved chats and the OpenAI API key. See [disconnect verification](engineering/architecture.md#local-disconnect-verification). |
@@ -48,7 +50,8 @@ Review each step before starting the next. P1–P4 identify provider work within
 |---|---|---|
 | [P1 · ChatGPT connection](#p1--chatgpt-connection) · Complete | Sign in, check plan permission, refresh expired sessions and disconnect locally. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · Complete | Chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
-| **L1.2 · Qwen benchmark** · Next | Evaluate Qwen on the local PC. | Record response speed and quality on repeatable prompts. |
+| **L1.4 · Local model picker** · Next | Show installed Ollama models in the **Local** and **Uncensored** chat tabs. | Compare both lists with the groups in Settings and verify that browsing preserves the draft. |
+| **L1.5 · Local chat** | Stream Ollama replies and save completed exchanges locally. | Reopen a local chat and verify a follow-up uses its saved context. |
 | [P3 · Codex chat](#p3--codex-chat) | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |

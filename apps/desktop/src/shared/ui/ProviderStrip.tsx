@@ -1,10 +1,10 @@
 import './ProviderStrip.css'
 
-const providers = ['OpenAI', 'Anthropic', 'Google'] as const
-const modelProviders = [...providers, 'Local', 'Uncensored'] as const
+const providers = ['OpenAI', 'Anthropic', 'Google', 'Local'] as const
+const modelProviders = [...providers, 'Uncensored'] as const
 export type Provider = typeof modelProviders[number]
 
-function ProviderIcon({ provider }: { provider: Provider }) {
+export function ProviderIcon({ provider }: { provider: Provider }) {
   return (
     <svg className="provider-icon" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
       {provider === 'OpenAI' && (
@@ -31,17 +31,19 @@ function ProviderIcon({ provider }: { provider: Provider }) {
 }
 
 type ProviderStripProps = {
-  includeLocal?: boolean
+  variant: 'connections' | 'models'
   selected: Provider
   onSelect: (provider: Provider) => void
 }
 
-export function ProviderStrip({ selected, onSelect, includeLocal = false }: ProviderStripProps) {
+export function ProviderStrip({ selected, onSelect, variant }: ProviderStripProps) {
+  const tabs = variant === 'models' ? modelProviders : providers
   return (
     <div className="provider-strip" role="group" aria-label="AI providers">
-      {(includeLocal ? modelProviders : providers).map(provider => (
+      {tabs.map(provider => (
         <button key={provider} type="button" className="provider-tab"
-          aria-label={provider === 'OpenAI' ? provider : `${provider} (preview)`}
+          aria-label={provider === 'OpenAI' || (provider === 'Local' && variant === 'connections')
+            ? provider : `${provider} (preview)`}
           aria-pressed={selected === provider} onClick={() => onSelect(provider)}>
           <ProviderIcon provider={provider} />
           <span className="provider-name"><span>{provider}</span></span>

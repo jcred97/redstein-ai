@@ -1,4 +1,12 @@
 export type ModelList = { models: string[]; reasoning_efforts: Record<string, string[]> }
+export type OllamaModel = {
+  name: string
+  size: number
+  parameterSize?: string
+  quantization?: string
+  category: 'standard' | 'uncensored'
+}
+
 export type ChatGPTModel = {
   slug: string
   displayName: string
@@ -13,6 +21,7 @@ export type ChatGPTModelPreference = {
 }
 
 export interface ModelBridge {
+  listOllamaModels(): Promise<{ models: OllamaModel[] } | { error: string }>
   chatGPTModelPreference: {
     read(): Promise<ChatGPTModelPreference | { error: string }>
     save(accountKey: string, model: string, effort?: string): Promise<{ ok: true } | { error: string }>

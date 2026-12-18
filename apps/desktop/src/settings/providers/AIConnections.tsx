@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import { ChatGPTConnectionCard } from './ChatGPTConnectionCard'
+import { OllamaConnectionCard } from './OllamaConnectionCard'
 import { OpenAIAPICard } from './OpenAIAPICard'
 import './AIConnections.css'
 
@@ -9,8 +10,8 @@ export function AIConnections() {
 
   return (
     <div className="ai-connections">
-      <ProviderStrip selected={provider} onSelect={setProvider} />
-      {provider === 'OpenAI' ? (
+      <ProviderStrip variant="connections" selected={provider} onSelect={setProvider} />
+      {provider === 'Local' ? <OllamaConnectionCard /> : provider === 'OpenAI' ? (
         <>
           <div className="provider-card connection-rows">
             <ChatGPTConnectionCard />
