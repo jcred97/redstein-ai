@@ -1,4 +1,5 @@
 import { act, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { ChatGPTConnectionCard } from '../src/settings/providers/ChatGPTConnectionCard'
 import { CodexCliRow } from '../src/settings/providers/CodexCliRow'
@@ -90,6 +91,7 @@ test('OpenAI settings can recheck the Codex CLI version while signed out', async
   const { user, signIn } = await openSignIn()
   const row = within(screen.getByRole('region', { name: 'Codex CLI' }))
   expect(await row.findByText('Not found')).toBeVisible()
+  expect(row.queryByRole('button', { name: 'Test connection' })).not.toBeInTheDocument()
   await user.click(row.getByRole('button', { name: 'Check again' }))
   expect(await row.findByText('Version 0.179.0-alpha.5.1')).toBeVisible()
   expect(row.getByRole('status')).toHaveTextContent('Installed')
@@ -107,6 +109,56 @@ test.each([
   expect(screen.getByRole('status')).toHaveTextContent('Checking…')
   expect(screen.getByRole('button', { name: 'Check again' })).toBeDisabled()
   expect(await screen.findByText(label)).toBeVisible()
+})
+
+test('Codex connection test runs only on request and allows retry while signed out', async () => {
+  vi.stubGlobal('detectCodexCli', async () => ({ status: 'available', version: '0.179.0' }))
+  let finish!: () => void
+  const check = vi.fn<Window['testCodexConnection']>()
+    .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ status: 'timeout' }) }))
+    .mockResolvedValueOnce({ status: 'success' })
+  vi.stubGlobal('testCodexConnection', check)
+  const { user, signIn, bridge } = await openSignIn()
+  const row = within(screen.getByRole('region', { name: 'Codex CLI' }))
+  const button = row.getByRole('button', { name: 'Test connection' })
+  const recheck = row.getByRole('button', { name: 'Check again' })
+  expect(check).not.toHaveBeenCalled()
+  await user.click(button)
+  expect(button).toBeDisabled()
+  expect(recheck).toBeDisabled()
+  expect(row.getByText(/Connecting to the local Codex/)).toBeVisible()
+  await act(async () => finish())
+  expect(row.getByRole('alert')).toHaveTextContent('too long')
+  await user.click(button)
+  expect(await row.findByText(/Connection successful/)).toHaveTextContent('has stopped')
+  expect(row.queryByRole('alert')).not.toBeInTheDocument()
+  await user.click(recheck)
+  expect(row.queryByText(/Connection successful/)).not.toBeInTheDocument()
+  expect(check.mock.calls).toEqual([[], []])
+  expect(signIn.start).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['missing', 'not found'],
+  ['invalid', 'unexpected response'],
+  ['busy', 'already running'],
+  ['failed', 'Could not start'],
+  ['rejected', 'Could not start'],
+])('Codex connection test explains %s without exposing diagnostics', async (status, message) => {
+  vi.stubGlobal('detectCodexCli', async () => ({ status: 'available', version: '0.179.0' }))
+  vi.stubGlobal('testCodexConnection', async () => {
+    if (status === 'rejected') throw new Error('private')
+    return { status }
+  })
+  const user = userEvent.setup()
+  render(<CodexCliRow />)
+  const button = await screen.findByRole('button', { name: 'Test connection' })
+  await user.click(button)
+  expect(await screen.findByRole('alert')).toHaveTextContent(message)
+  expect(screen.queryByText(/private/)).not.toBeInTheDocument()
+  expect(button).toBeEnabled()
 })
 
 test('switching settings sections focuses the heading and discards an unsaved replacement key', async () => {

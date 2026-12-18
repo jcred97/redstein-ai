@@ -177,7 +177,7 @@ Users can already discuss code they paste into Ask Redstein. Coding conversation
 
 #### Codex engine
 
-The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main process. P3.1 implements only executable selection and version detection.
+The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main process. Settings offers separate controls for CLI detection and the local connection test.
 
 | Milestone | Engine responsibility |
 |---|---|
@@ -185,7 +185,9 @@ The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main p
 | P3.2 | Launch the App Server and initialize the connection using the same executable selection. |
 | P3.3–P3.10 | Use the existing ChatGPT session, handle protocol requests and events, cancel turns and manage shutdown and recovery. |
 
-[Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. P3.2 will reuse the same selection for App Server startup. React receives the status and version through preload and cannot choose an executable or supply command arguments.
+[Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when the bundle is absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. React cannot choose the executable or arguments.
+
+The [P3.2 connection test](../../apps/desktop/electron/codex/app-server.cjs) uses the same selection. On request it runs `app-server --stdio` in a temporary working directory with an isolated Codex home and a limited environment. It sends `initialize`, checks the matching response, sends `initialized` and closes standard input. Success requires a clean exit. On failure, timeout or app shutdown, Electron terminates the child and cleans up the profile. Only the status reaches Settings. See the [App Server protocol](https://developers.openai.com/codex/app-server/).
 
 For detection, [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs) validate the caller and delegate to the engine. Expose the result through [preload](../../apps/desktop/electron/preload.cjs) and the [provider bridge types](../../apps/desktop/src/bridge/providers.ts) to [Settings](../../apps/desktop/src/settings/providers/).
 

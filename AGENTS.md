@@ -33,10 +33,10 @@ Use this file as the operating guide for coding sessions. Follow
 
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
-   is complete. [P3.1.1, Windows Codex bundle](doc/plan.md#p3--codex-chat)
-   is ready for review. Keep
-   a pinned CLI with Redstein for Windows. Only development builds may use
-   a separate installation. Review the bundle before P3.2 starts the App Server.
+   is complete. [P3.2, local Codex App Server initialization](doc/plan.md#p3--codex-chat)
+   is ready for review. Keep the pinned Windows CLI bundled with Redstein.
+   Only development builds may use a separate installation. Keep the connection
+   test isolated and user-initiated. Review it before P3.3 adds account access.
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -62,9 +62,9 @@ Use this file as the operating guide for coding sessions. Follow
   preload API, Electron caller checks and FastAPI storage responsibilities.
 - Keep chat sessions keyed by chat ID and Canvas panels keyed by project ID.
   Preserve drafts, background replies and unsaved edits across navigation.
-- Starting in P3.1, keep the [Codex engine](doc/engineering/architecture.md#codex-engine)
-  in `apps/desktop/electron/codex/`. Start with executable selection and version
-  detection. Add App Server management in P3.2. Keep caller validation in IPC.
+- Keep the [Codex engine](doc/engineering/architecture.md#codex-engine)
+  in `apps/desktop/electron/codex/`. Reuse executable selection for version
+  detection and App Server startup. Keep caller validation in IPC.
 - Keep [coding inside Ask Redstein](doc/engineering/architecture.md#coding-in-ask-redstein).
   Reuse the chat UI and sessions. Avoid a separate coding workspace or chat
   implementation. Keep P3 text-only. In P4, use `apps/desktop/src/coding/` for

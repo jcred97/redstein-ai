@@ -38,15 +38,43 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   }
   registerChatHandlers({ ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn })
   const detectCodexCli = vi.fn()
-  registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli })
+  const testCodexConnection = vi.fn()
+  registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection })
 
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn, detectCodexCli }
+  return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn, detectCodexCli, testCodexConnection }
 }
+
+test('only the main frame can test one local Codex connection without renderer arguments', async () => {
+  const { bridge, event, webContents, testCodexConnection, apiRequest, chatGPTSignIn } = setupBridge()
+  event.senderFrame = {}
+  expect(await bridge.testCodexConnection()).toEqual({ status: 'failed' })
+  expect(testCodexConnection).not.toHaveBeenCalled()
+
+  event.senderFrame = webContents.mainFrame
+  testCodexConnection.mockResolvedValueOnce({ status: 'success', path: 'private', userAgent: 'private' })
+  const first = bridge.testCodexConnection('other.exe', ['--listen', 'ws://example.invalid'])
+  expect(await bridge.testCodexConnection()).toEqual({ status: 'busy' })
+  expect(await first).toEqual({ status: 'success' })
+  expect(testCodexConnection.mock.calls).toEqual([[]])
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.account).not.toHaveBeenCalled()
+})
+
+test('Codex connection failures hide private details and allow a fresh check', async () => {
+  const { bridge, testCodexConnection } = setupBridge()
+  testCodexConnection.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce({ status: 'private' })
+  expect(await bridge.testCodexConnection()).toEqual({ status: 'failed' })
+  expect(await bridge.testCodexConnection()).toEqual({ status: 'failed' })
+  for (const status of ['missing', 'timeout', 'invalid', 'failed', 'busy', 'success']) {
+    testCodexConnection.mockResolvedValueOnce({ status, stderr: 'private' })
+    expect(await bridge.testCodexConnection()).toEqual({ status })
+  }
+})
 
 test('Codex detection accepts no renderer options and shares only the current main-frame check', async () => {
   const { bridge, event, detectCodexCli, apiRequest, chatGPTSignIn } = setupBridge()

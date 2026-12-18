@@ -24,7 +24,9 @@ function validReceiptImage(image) {
     /^[A-Za-z0-9+/]+={0,2}$/.test(payload)
 }
 
-function registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli }) {
+function registerProviderHandlers({
+  ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection,
+}) {
   async function providerRequest(options) {
     const result = await apiRequest('providers/openai', options)
     return result.error ? result : { suffix: result.data.key_suffix }
@@ -122,6 +124,21 @@ function registerProviderHandlers({ ipcMain, window, shell, apiRequest, chatGPTS
       pendingDetection = undefined
     })
     return pendingDetection
+  })
+
+  let testingCodex = false
+  ipcMain.handle('codex-connection-test', async event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
+    if (testingCodex) return { status: 'busy' }
+    testingCodex = true
+    try {
+      const { status } = await testCodexConnection()
+      return ['success', 'missing', 'timeout', 'invalid', 'busy'].includes(status) ? { status } : { status: 'failed' }
+    } catch {
+      return { status: 'failed' }
+    } finally {
+      testingCodex = false
+    }
   })
 
   ipcMain.handle('ollama-models', event => {

@@ -67,13 +67,21 @@ npm.cmd run package:win
 
 This [packaging step](../apps/desktop/scripts/package-windows.mjs) runs the renderer build and CLI staging, then writes a new `build/Redstein-win-x64-*` folder. Keep the entire folder together. The unsigned preview includes Electron, the desktop app, the verified CLI, shared identity and Python backend source. It excludes your local database, environment files and virtual environment. For backend features, repeat the [Python setup](#setup) from inside the generated folder before launching `Redstein.exe`. The package has its own SQLite data folder. It uses the existing Windows Redstein profile for sign-in. Close other Redstein instances first.
 
-Use the usual `npm.cmd start` preview to keep working with your existing development database. Both previews should show **Installed** and **Version 0.179.0**. Detection alone needs no account or Python setup. The App Server remains off during this milestone.
+Use the usual `npm.cmd start` preview to keep working with your existing development database. Both previews should show **Installed** and **Version 0.179.0**. Detection and the local App Server test need no account or Python setup.
 
 For each Windows release with Codex, follow these checks.
 
 1. Update the version, sources and SHA-256 pins in [codex-release.mjs](../apps/desktop/scripts/codex-release.mjs) against the official release. Review the companion files and third-party licenses before changing the pin.
 2. Package the executable and required supporting files outside Electron's `app.asar`. Include the release's `LICENSE`, `NOTICE` and applicable third-party notices. See the [Codex repository](https://github.com/openai/codex) and [Apache 2.0 redistribution terms](https://www.apache.org/licenses/LICENSE-2.0).
 3. Verify the pinned version on Windows with and without another CLI on `PATH`. In a test copy missing `resources/codex/bin/codex.exe`, expect **Not found** even with that other CLI installed.
+
+### Test the local Codex App Server
+
+Restart Redstein after updating Electron. Go to **Settings → AI connections → OpenAI**. Under **Codex CLI**, wait for **Installed**, then select **Test connection**. If the CLI is missing, follow the [bundle steps](#windows-codex-cli-bundle) and select **Check again** to refresh the version.
+
+Expect **Connection successful. The local Codex App Server has stopped.** This confirms that Redstein and the CLI can exchange initialization messages. It does not check ChatGPT authorization or model access. The test uses a temporary profile, sends no prompt and starts no coding task.
+
+Both buttons are disabled during the check. If startup fails or the server takes more than ten seconds, check the CLI version and retry. The test never resends a request automatically.
 
 ### Finance with sample data
 

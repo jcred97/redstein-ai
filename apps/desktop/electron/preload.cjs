@@ -36,6 +36,7 @@ contextBridge.exposeInMainWorld('chatGPTModelPreference', {
   save: (accountKey, model, effort) => ipcRenderer.invoke('chatgpt-model-preference-save', accountKey, model, effort)
 })
 contextBridge.exposeInMainWorld('detectCodexCli', () => ipcRenderer.invoke('codex-cli-detect'))
+contextBridge.exposeInMainWorld('testCodexConnection', () => ipcRenderer.invoke('codex-connection-test'))
 contextBridge.exposeInMainWorld('listOllamaModels', () => ipcRenderer.invoke('ollama-models'))
 contextBridge.exposeInMainWorld('listChatGPTModels', refresh => ipcRenderer.invoke('chatgpt-models', refresh === true))
 contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invoke('openai-models', refresh === true))

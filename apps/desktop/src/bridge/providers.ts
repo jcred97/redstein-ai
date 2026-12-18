@@ -8,8 +8,13 @@ export type CodexCliStatus =
   | { status: 'available'; version: string }
   | { status: 'missing' | 'timeout' | 'unreadable' | 'unavailable' }
 
+export type CodexConnectionResult = {
+  status: 'success' | 'missing' | 'timeout' | 'failed' | 'invalid' | 'busy'
+}
+
 export interface ProviderBridge {
   detectCodexCli(): Promise<CodexCliStatus>
+  testCodexConnection(): Promise<CodexConnectionResult>
   openChatGPTUsage(): Promise<boolean>
   chatGPTSignIn: {
     account(): Promise<SavedAccount>

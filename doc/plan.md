@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Ready for review · [P3.1.1, Windows Codex bundle](#p3--codex-chat).** Verify the bundled CLI version in **Settings → AI connections → OpenAI**. Review the package before starting the Codex App Server in P3.2.
+**Ready for review · [P3.2, Codex App Server](#p3--codex-chat).** [Test the local connection](setup.md#test-the-local-codex-app-server) before moving on to ChatGPT authorization in P3.3.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -135,8 +135,8 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 | Step | Change | Review check |
 |---|---|---|
 | P3.1 · Complete | [Check the Codex CLI version](setup.md#verify-codex-cli-detection) through the provider bridge in **Settings → AI connections → OpenAI**. | Test bundled and development installations, a missing executable, a timeout and unreadable output. Start no server or task. |
-| **P3.1.1 · Ready for review** | [Bundle a verified, pinned Codex CLI](setup.md#windows-codex-cli-bundle) with Redstein for Windows x64, including required files and notices. | Verify the packaged version without a separate CLI. Confirm a different CLI on `PATH` cannot override or replace the bundle. |
-| P3.2 | Add App Server startup and initialization to the Codex engine. Reuse the executable selection from P3.1. | Verify a successful handshake and a readable startup failure. |
+| P3.1.1 · Complete | [Bundle a verified, pinned Codex CLI](setup.md#windows-codex-cli-bundle) with Redstein for Windows x64, including required files and notices. | Verify the packaged version without a separate CLI. Confirm a different CLI on `PATH` cannot override or replace the bundle. |
+| **P3.2 · Ready for review** | [Test the local App Server](setup.md#test-the-local-codex-app-server) on request using the detected CLI. Initialize over standard input and output, then stop the server. | Verify a successful handshake, readable startup failure, timeout and shutdown. Keep prompts and credentials out of the test. |
 | P3.3 | Use the authorized ChatGPT session for Codex. | Verify a disconnected account blocks the request even if an API key exists. |
 | P3.4 | Load the Codex model catalog. | Handle an empty list. A listed model still needs a successful request to confirm access. |
 | P3.5 | Add the [Chat and Codex mode selector](design/ask-redstein.md#planned-chatgpt-mode-picker) under the ChatGPT connection. | Switch modes in a new chat. Check the composer label, separate model preferences and shared Recents list. |

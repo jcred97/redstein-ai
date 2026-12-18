@@ -20,9 +20,9 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-**Ready for review · [P3.1.1, Windows Codex bundle](doc/plan.md#p3--codex-chat).** The [Windows x64 preview](doc/setup.md#windows-codex-cli-bundle) includes Codex CLI 0.179.0. Check the version in **Settings → AI connections → OpenAI**. Codex chat will come later and requires ChatGPT plan access.
+**Ready for review · [P3.2, Codex App Server](doc/plan.md#p3--codex-chat).** In **Settings → AI connections → OpenAI**, choose [Test connection](doc/setup.md#test-the-local-codex-app-server) under **Codex CLI**. This checks the bundled server locally and stops it without signing in or sending a prompt.
 
-The [Codex engine](doc/engineering/architecture.md#codex-engine) will run in Electron. Chat and Codex will share the Ask Redstein composer, conversation history and Recents list.
+The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Chat and Codex will share the Ask Redstein composer, conversation history and Recents list.
 
 See the [build order](doc/plan.md#build-order) and [ideas to revisit](doc/plan.md#ideas-to-revisit).
 

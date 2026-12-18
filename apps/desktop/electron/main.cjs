@@ -7,9 +7,16 @@ const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
 const { detectCodexCli } = require('./codex/detection.cjs')
+const { createCodexServerCheck } = require('./codex/app-server.cjs')
 const { checkChatGPT } = require('./auth/chatgpt-check.cjs')
 
 const localApi = createLocalApi()
+const codexOptions = {
+  isPackaged: app.isPackaged,
+  resourcesPath: app.isPackaged ? process.resourcesPath : path.join(__dirname, '../build/resources'),
+  version: app.getVersion()
+}
+const codexServer = createCodexServerCheck(codexOptions)
 const { startLocalApi, apiRequest } = createApiClient(localApi)
 const checkingChatGPT = !app.isPackaged && process.argv.includes('--check-chatgpt')
 
@@ -78,10 +85,8 @@ function openDesktop() {
   registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn })
   registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
-    detectCodexCli: () => detectCodexCli({
-      isPackaged: app.isPackaged,
-      resourcesPath: app.isPackaged ? process.resourcesPath : path.join(__dirname, '../build/resources')
-    })
+    detectCodexCli: () => detectCodexCli(codexOptions),
+    testCodexConnection: codexServer.test
   })
 
   window.once('ready-to-show', () => window.show())
@@ -105,7 +110,10 @@ if (process.send) {
 let stopping
 function stopBeforeQuit(event) {
   event.preventDefault()
-  stopping ??= localApi.stop().catch(error => console.error(error.message)).finally(() => {
+  stopping ??= Promise.all([
+    localApi.stop().catch(error => console.error(error.message)),
+    codexServer.stop()
+  ]).finally(() => {
     app.off('will-quit', stopBeforeQuit)
     app.quit()
   })
