@@ -10,44 +10,6 @@
   background: #18191c;
 }
 
-.plan-chat-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  width: var(--chat-column-width);
-  margin: 12px auto 0;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-  font-size: 14px;
-  color: var(--muted);
-}
-
-.plan-chat-footer > div {
-  display: flex;
-  align-items: center;
-  flex: 1 1 16rem;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  overflow-wrap: anywhere;
-}
-
-.plan-chat-footer strong { color: white; }
-.plan-chat-footer [role="alert"] { color: #ffaaaa; }
-
-.plan-chat-footer button {
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  color: inherit;
-  padding: 10px 16px;
-  font: inherit;
-  cursor: pointer;
-}
-
-.plan-chat-footer button:hover { color: white; border-color: var(--focus); }
-
 .conversation-header {
   display: flex;
   align-items: center;

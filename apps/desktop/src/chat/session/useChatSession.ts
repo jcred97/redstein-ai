@@ -25,6 +25,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
+  const lastSavedId = useRef(initialExchanges.at(-1)?.id)
   const [exchanges, setExchanges] = useState(initialExchanges)
   const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
   const incoming = useRef<IncomingReply | null>(null)
@@ -48,6 +49,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     try {
       await checkpoint.current
       const { questionAt, replyAt } = await saveTurn(turn)
+      if (turn.connection === 'chatgpt') lastSavedId.current = turn.id
       hasUnsavedReply.current = false
       if (questionAt || replyAt) setExchanges(previous => previous.map(item =>
         item.id === turn.id ? { ...item, questionAt: questionAt ?? item.questionAt, replyAt: replyAt ?? item.replyAt } : item
@@ -153,17 +155,18 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
 
   async function sendPlan(request: PlanRequest) {
     const prompt = question.trim()
-    if (!prompt || exchanges.length || incoming.current || historyBusy || unsavedTurn) return
+    if (!prompt || incoming.current || historyBusy || unsavedTurn) return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, true)
     incoming.current = reply
     setQuestion('')
-    const result = await window.askChatGPT(reply.id, { ...request, prompt })
+    const previousTurnId = lastSavedId.current
+    const result = await window.askChatGPT(reply.id, { ...request, prompt, chatId, previousTurnId })
       .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
     if (incoming.current !== reply) return
     if ('error' in result) {
       incoming.current = null
       setPending('')
-      setExchanges([])
+      setExchanges(previous => previous.filter(item => item.id !== reply.id))
       setQuestion(question)
       setError(result.error)
       return
@@ -171,7 +174,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
     finishReply(reply, result.reply)
     void saveReply({
       chatId, id: reply.id, question: prompt, reply: result.reply, completed: true,
-      connection: 'chatgpt', model: request.model, effort: request.effort,
+      connection: 'chatgpt', accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
     })
   }
 
@@ -248,7 +251,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
         showReply(reply.id, visible)
         updateActivity(reply.id, 'stopped')
       } else {
-        setExchanges([])
+        setExchanges(previous => previous.filter(item => item.id !== reply.id))
         setQuestion(reply.question)
       }
     } else {

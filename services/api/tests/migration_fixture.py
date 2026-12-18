@@ -1,4 +1,5 @@
 def remove_desktop_routing(db):
+    db.execute("ALTER TABLE conversations DROP COLUMN desktop_account_key")
     db.execute("ALTER TABLE conversations DROP COLUMN desktop_provider")
     db.execute("ALTER TABLE conversations DROP COLUMN desktop_connection")
     db.execute("ALTER TABLE conversations DROP COLUMN desktop_mode")

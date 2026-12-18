@@ -15,9 +15,15 @@ export type Exchange = MessageTimes & {
   activity?: ActivityEvent[]
 }
 
-export type ChatSaveOptions = { connection: 'openai-api' | 'chatgpt'; effort?: string }
+export type ChatSaveOptions = {
+  connection: 'openai-api' | 'chatgpt'
+  effort?: string
+  accountKey?: string
+  previousTurnId?: string
+}
 export type ChatMetadata = {
   provider?: 'openai'
+  accountKey?: string | null
   connection?: ChatSaveOptions['connection']
   mode?: 'chat'
 }
@@ -41,7 +47,14 @@ type TurnSaveResult = MessageTimes & ChatMetadata & {
 }
 
 export interface ChatBridge {
-  askChatGPT(requestId: string, input: { accountKey: string; model: string; effort?: string; prompt: string }): Result<{ reply: string }>
+  askChatGPT(requestId: string, input: {
+    chatId: string
+    previousTurnId?: string
+    accountKey: string
+    model: string
+    effort?: string
+    prompt: string
+  }): Result<{ reply: string }>
   askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined): Result<{ reply: string }>
   onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
   stopRedstein(requestId: string): Promise<void>
@@ -52,6 +65,7 @@ export interface ChatBridge {
     list(): Result<{ chats: ChatSummary[] }>
     update(chatId: string, changes: ChatChanges): Result<ChatSummary>
     load(chatId: string): Result<ChatMetadata & { exchanges: Exchange[] }>
+    bindChatGPT(chatId: string, accountKey: string, previousTurnId: string): Result<{ accountKey: string }>
     delete(chatId: string): Result<{ deleted: boolean }>
     save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[],
       projectId?: string, options?: ChatSaveOptions): Result<TurnSaveResult>

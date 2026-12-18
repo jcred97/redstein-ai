@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('desktopChats', {
   deleteDocument: (id, documentId, version) => ipcRenderer.invoke('desktop-document-delete', id, documentId, version),
   list: () => ipcRenderer.invoke('desktop-chats-list'),
   load: chatId => ipcRenderer.invoke('desktop-chat-load', chatId),
+  bindChatGPT: (chatId, accountKey, previousTurnId) =>
+    ipcRenderer.invoke('desktop-chat-bind-chatgpt', chatId, accountKey, previousTurnId),
   image: (chatId, turnId, position) => ipcRenderer.invoke('desktop-chat-image', chatId, turnId, position),
   update: (chatId, changes) => ipcRenderer.invoke('desktop-chat-update', chatId, changes),
   delete: chatId => ipcRenderer.invoke('desktop-chat-delete', chatId),

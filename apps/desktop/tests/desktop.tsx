@@ -5,7 +5,7 @@ import { App } from '../src/app/App'
 import type { ChatBridge, ChatSummary, Exchange, ReplyStatus } from '../src/bridge/chat'
 
 type Turn = Exchange & { model: string }
-type Chat = ChatSummary & { exchanges: Turn[] }
+type Chat = ChatSummary & { exchanges: Turn[]; accountKey?: string | null }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
 type Result = Awaited<ReturnType<Window['askRedstein']>>
 type Request = {
@@ -67,7 +67,7 @@ export function setupDesktop() {
         return branch
       }),
       list: vi.fn(async () => ({
-        chats: Array.from(chats.values(), ({ exchanges, ...summary }) => summary),
+        chats: Array.from(chats.values(), ({ exchanges, accountKey, ...summary }) => summary),
       })),
       update: vi.fn<Window['desktopChats']['update']>(async (id, changes) => {
         const chat = chats.get(id)
@@ -78,12 +78,20 @@ export function setupDesktop() {
       load: vi.fn(async (id: string) => {
         const chat = chats.get(id)
         if (!chat) return { error: 'Chat missing' }
-        const { provider, connection, mode, exchanges } = chat
-        return { provider, connection, mode, exchanges: structuredClone(exchanges) }
+        const { provider, connection, mode, exchanges, accountKey } = chat
+        return { provider, connection, mode, accountKey, exchanges: structuredClone(exchanges) }
+      }),
+      bindChatGPT: vi.fn<Window['desktopChats']['bindChatGPT']>(async (id, accountKey, previousTurnId) => {
+        const chat = chats.get(id)
+        if (chat?.connection !== 'chatgpt' || chat.accountKey || chat.exchanges.at(-1)?.id !== previousTurnId) {
+          return { error: 'Cannot bind this chat' }
+        }
+        chat.accountKey = accountKey
+        return { accountKey }
       }),
       save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files, projectId, options) => {
         const chat: Chat = chats.get(chatId) ?? {
-          id: chatId, title: question, projectId, exchanges: [],
+          id: chatId, title: question, projectId, exchanges: [], accountKey: options?.accountKey,
           provider: 'openai', connection: options?.connection ?? 'openai-api', mode: 'chat',
         }
         const turn = chat.exchanges.find(item => item.id === id)

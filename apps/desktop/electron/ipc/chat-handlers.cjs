@@ -200,6 +200,22 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       body: JSON.stringify({ question: question.trim(), model, attachments })
     })
   })
+  ipcMain.handle('desktop-chat-bind-chatgpt', async (event, chatId, accountKey, previousTurnId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)
+        || !isChatId(accountKey) || !isChatId(previousTurnId)) return { error: 'Invalid chat request.' }
+    try {
+      const preference = await chatGPTSignIn.modelPreference()
+      if (preference.accountKey !== accountKey) return { error: 'Check your ChatGPT account.' }
+      const result = await historyRequest(`/${chatId}/bind-chatgpt`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accountKey, previousTurnId })
+      })
+      if (result.accountKey === accountKey) return { accountKey }
+    } catch {
+      return { error: 'Check your ChatGPT sign-in and plan access.' }
+    }
+    return { error: 'Could not link this chat. Reopen it and try again.' }
+  })
   ipcMain.handle('desktop-turn-save', (event, chatId, turnId, question, reply, model, files, projectId, options) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
         || (projectId !== undefined && !isChatId(projectId))
@@ -215,8 +231,15 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       if (!['openai-api', 'chatgpt'].includes(connection) || (effort !== undefined && !isReasoningEffort(effort))) {
         return { error: 'Invalid chat settings.' }
       }
-      if (connection === 'chatgpt' && (!model || !question.trim() || !reply.trim() || attachments?.length)) {
-        return { error: 'Only completed ChatGPT text replies can be saved.' }
+      if (connection === 'chatgpt') {
+        const { accountKey, previousTurnId } = options
+        if (!isChatId(accountKey) || (previousTurnId !== undefined && !isChatId(previousTurnId))) {
+          return { error: 'Invalid ChatGPT conversation.' }
+        }
+        if (!model || !question.trim() || !reply.trim() || attachments?.length) {
+          return { error: 'Only completed ChatGPT text replies can be saved.' }
+        }
+        Object.assign(body, { accountKey, previousTurnId })
       }
       Object.assign(body, { provider: 'openai', connection, mode: 'chat', effort })
     }
@@ -243,20 +266,47 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     activeAsks.delete(requestId)
     ask?.controller.abort()
   })
+  function chatGPTHistory(chat, accountKey, previousTurnId, requestId) {
+    if (chat?.provider !== 'openai' || chat.connection !== 'chatgpt' || chat.mode !== 'chat'
+        || chat.accountKey !== accountKey || !Array.isArray(chat.exchanges)
+        || chat.exchanges.at(-1)?.id !== previousTurnId) return null
+    const history = []
+    const seen = new Set([requestId])
+    for (const turn of chat.exchanges) {
+      if (!isChatId(turn?.id) || seen.has(turn.id) || turn.attachments?.length
+          || typeof turn.question !== 'string' || !turn.question.trim()
+          || typeof turn.reply !== 'string' || !turn.reply.trim()) return null
+      seen.add(turn.id)
+      history.push({ role: 'user', content: turn.question }, { role: 'assistant', content: turn.reply })
+    }
+    return history
+  }
   ipcMain.handle('ask-chatgpt', async (event, requestId, input) => {
-    const { accountKey, model, effort, prompt } = input ?? {}
+    const { accountKey, model, effort, prompt, chatId, previousTurnId } = input ?? {}
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !isChatId(accountKey)
+        || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
         || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()
         || (effort !== undefined && !isReasoningEffort(effort))) {
       return { error: 'Invalid ChatGPT request.' }
     }
     if (activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
     const controller = new AbortController()
-    activeAsks.set(requestId, { controller })
+    for (const ask of activeAsks.values()) {
+      if (ask.chatId === chatId) return { error: 'A reply is already in progress in this chat.' }
+    }
+    activeAsks.set(requestId, { controller, chatId })
     const current = () => activeAsks.get(requestId)?.controller === controller
     const interrupted = { error: 'ChatGPT did not finish the reply. Try again.' }
     try {
+      let history
+      if (previousTurnId) {
+        const chat = await historyRequest(`/${chatId}`, { signal: controller.signal })
+        if (!current()) return interrupted
+        history = chatGPTHistory(chat, accountKey, previousTurnId, requestId)
+        if (!history) return { error: 'Could not verify the conversation for this account. Reopen the chat and try again.' }
+      }
       const result = await chatGPTSignIn.requestText({ accountKey, model, effort, prompt: prompt.trim() }, {
+        history,
         signal: controller.signal,
         onDelta(delta) {
           if (current() && typeof delta === 'string') window.webContents.send('redstein-update', requestId, { delta })

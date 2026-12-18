@@ -9,6 +9,8 @@ import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelect
 import './ChatComposer.css'
 
 type ChatComposerProps = PlanPickerProps & {
+  planTurn?: boolean
+  onBindAccount?: () => void
   ProjectContextBar: ComponentType<{
     project: Project
     disabled: boolean
@@ -47,7 +49,7 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
-  planModel, planAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
+  planTurn, onBindAccount, planModel, planAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -156,6 +158,9 @@ export function ChatComposer({
       ) : hasDraft && !model && !selection.loading && (
         <small role="status">{selection.error || 'Select an available model to send your message.'}</small>
       )}
+      {onBindAccount && (
+        <button type="button" className="bind-account" onClick={onBindAccount}>Continue with this account</button>
+      )}
       {onRetrySave && (
         <button type="button" disabled={historyBusy} onClick={onRetrySave}>Retry saving reply</button>
       )}
@@ -177,12 +182,12 @@ export function ChatComposer({
             </button>
           </div>
         )}
-        <ModelPicker selection={selection} model={model} disabled={pending} onChoose={onModelChange}
+        <ModelPicker selection={selection} model={model} disabled={pending || !!planTurn} onChoose={onModelChange}
           planModel={planModel} planAccountKey={planAccountKey} planNotice={planNotice}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
         <span className="composer-connection" role="group" aria-label="Chat connection">{plan ? 'ChatGPT' : 'OpenAI API'}</span>
         {(planModel || model) && effort && efforts.includes(effort) && (
-          <IntelligencePicker choices={efforts} effort={effort} disabled={pending} onChoose={onEffortChange} />
+          <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
         )}
         {pending ? (
           <button type="button" aria-label={stopLabel} title={stopLabel} disabled={historyBusy && !canSkipAnimation} onClick={onStop}>

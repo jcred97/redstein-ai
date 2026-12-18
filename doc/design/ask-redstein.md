@@ -49,9 +49,13 @@ Search by name or model ID. Search filters the loaded list locally. **Refresh** 
 
 In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). The connection label changes when you select a model. Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection.
 
-**ChatGPT** streams one text reply per new chat. You can switch chats and come back while it finishes. If the stream fails, Redstein restores your draft and shows an error. Redstein automatically saves the question and completed reply together. If saving fails, choose **Retry saving reply** to save locally without sending another request. Choose **New chat** to ask another question. Each request starts without previous conversation context. Attachments, branching and regeneration are unavailable for ChatGPT.
+**ChatGPT** supports text follow-ups. Continue in the same chat or reopen it from **Recents**. Each message includes that chat’s saved questions and completed replies. Choose **New chat** for a fresh conversation. Attachments, branching and regeneration are unavailable for ChatGPT.
 
-To send the draft using your API key, explicitly choose a model under **OpenAI API**. Saved conversations reopen with their original connection and last recorded model. Start a new chat to select ChatGPT.
+You can switch chats while a reply streams. If the stream fails, Redstein restores your draft and keeps earlier messages. Redstein saves the question and completed reply together. If saving fails, choose **Retry saving reply** before continuing. This retries the local save without sending another prompt.
+
+You can read saved chats offline. To continue, sign in with the linked ChatGPT account and plan access. For older chats that have no account link, check the account shown before choosing **Continue with this account**. Linking saves the association locally. Your next message shares the saved history with that account.
+
+Choose **OpenAI API** in a new chat to use your API key. Saved conversations reopen with their original connection and last recorded model. Start a new chat to change connections.
 
 Press **Enter** to choose a single available match, or use the up and down arrows to focus an option and **Enter** to select it.
 
@@ -59,7 +63,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### Planned ChatGPT mode picker
 
-**P2.7** keeps the current picker. Completed ChatGPT conversations appear alongside API chats in **Recents**. You can read them offline or after disconnecting. They remain read-only until P2.8 adds follow-ups.
+**P2.8** keeps the current model picker. Completed ChatGPT conversations appear alongside API chats in **Recents**.
 
 **P3.5** adds a **Mode** row when you choose **OpenAI → ChatGPT** in a new chat. Choose **Chat** for direct replies or **Codex** for coding conversations, then pick a model. Each mode remembers its own model selection. The composer shows **ChatGPT · Chat** or **ChatGPT · Codex** beside the model.
 
@@ -81,7 +85,7 @@ Send a message and expand **Working…** to see elapsed time and the steps repor
 
 **Worked for** measures the time from sending the message until the full response arrives. The text can finish appearing afterward. Expand the row to see when each step started. If the response has arrived and the text is still appearing, **Skip animation** reveals the rest immediately.
 
-For ChatGPT, select **Stop response** before any text appears to restore your draft. Once text appears, stopping keeps the visible portion marked **Stopped** until you exit Redstein. Other chats continue streaming.
+For ChatGPT, select **Stop response** before any text appears to restore your draft. Once text appears, stopping keeps the visible portion marked **Stopped** until you exit Redstein. Later messages skip the stopped question and partial reply. Other chats continue streaming.
 
 ## Step 8.1.6.1 · Animation preferences
 

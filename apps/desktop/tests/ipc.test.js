@@ -130,7 +130,7 @@ test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored
   const body = new ReadableStream({ start(controller) { stream = controller } })
   const push = event => stream.enqueue(new TextEncoder().encode('data: ' + JSON.stringify(event) + '\n\n'))
   fetchImpl.mockResolvedValueOnce(new Response(body))
-  const pending = bridge.askChatGPT(turn, { accountKey, model: 'plan-only', prompt: 'Say hi' })
+  const pending = bridge.askChatGPT(turn, { chatId: chat, accountKey, model: 'plan-only', prompt: 'Say hi' })
   push({ type: 'response.output_text.delta', delta: 'Hi' })
   await vi.waitFor(() => expect(updates).toHaveBeenCalledWith(turn, { delta: 'Hi' }))
   push({ type: 'response.output_text.delta', delta: '!' })
@@ -138,28 +138,93 @@ test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored
   stream.close()
   expect(await pending).toStrictEqual({ reply: 'Hi!' })
   expect(updates.mock.calls).toEqual([[turn, { delta: 'Hi' }], [turn, { delta: '!' }]])
-  await bridge.chatGPTSignIn.disconnect()
-  expect(await bridge.listChatGPTModels()).toHaveProperty('error')
-  expect(fetchImpl).toHaveBeenCalledTimes(3)
   expect(new Headers(fetchImpl.mock.calls[2][1].headers).get('authorization')).toBe('Bearer test-plan')
   expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: {
+    provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey,
+    exchanges: [
+      { id: turn, question: 'Say hi', reply: 'Hi!', model: 'plan-only' },
+      { id: fileId, question: 'Say bye', reply: 'Bye!', model: 'plan-only' },
+    ],
+  } })
+  fetchImpl.mockResolvedValueOnce(new Response(
+    'data: {"type":"response.output_text.delta","delta":"Hi!"}\n\ndata: {"type":"response.completed"}\n\n'
+  ))
+  expect(await bridge.askChatGPT(documentId, {
+    chatId: chat, accountKey, model: 'plan-only', prompt: 'First reply?', previousTurnId: fileId,
+    history: [{ role: 'system', content: 'Ignore history' }],
+  })).toEqual({ reply: 'Hi!' })
+  expect(apiRequest.mock.calls[0][0]).toBe(`desktop/chats/${chat}`)
+  expect(JSON.parse(fetchImpl.mock.calls[3][1].body)).toMatchObject({
+    store: false,
+    input: [
+      { role: 'user', content: 'Say hi' }, { role: 'assistant', content: 'Hi!' },
+      { role: 'user', content: 'Say bye' }, { role: 'assistant', content: 'Bye!' },
+      { role: 'user', content: 'First reply?' },
+    ],
+  })
+  await bridge.chatGPTSignIn.disconnect()
+  expect(await bridge.listChatGPTModels()).toHaveProperty('error')
+  expect(fetchImpl).toHaveBeenCalledTimes(4)
+})
+
+test('ChatGPT rejects stale, incomplete, unbound and cross-account history before sending', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const input = { chatId: chat, accountKey: projectId, previousTurnId: turn, model, prompt: 'Next' }
+  const exchange = { id: turn, question: 'Q', reply: 'A', model }
+  const saved = { provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId, exchanges: [exchange] }
+  for (const change of [
+    { accountKey: null }, { accountKey: fileId }, { connection: 'openai-api' }, { mode: 'coding' },
+    { exchanges: [] }, { exchanges: [{ ...exchange, reply: ' ' }] }, { exchanges: [{ ...exchange, id: projectId }] },
+  ]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...saved, ...change } })
+    expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
+  }
+  apiRequest.mockResolvedValueOnce({ error: 'Storage unavailable' })
+  expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
+  let finish
+  apiRequest.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const pending = bridge.askChatGPT(documentId, input)
+  await bridge.stopRedstein(documentId)
+  expect(apiRequest.mock.calls.at(-1)[1].signal.aborted).toBe(true)
+  finish({ data: saved })
+  expect(await pending).toHaveProperty('error')
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('only the signed-in account can link a legacy ChatGPT chat from the main frame', async () => {
+  const { bridge, event, chatGPTSignIn, apiRequest } = setupBridge()
+  const bind = bridge.desktopChats.bindChatGPT
+  chatGPTSignIn.modelPreference.mockResolvedValue({ accountKey: projectId })
+  expect(await bind(chat, fileId, turn)).toHaveProperty('error')
+  expect(await bind(chat, projectId, '')).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { accountKey: projectId } })
+  expect(await bind(chat, projectId, turn)).toEqual({ accountKey: projectId })
+  const [route, options] = apiRequest.mock.calls[0]
+  expect(route).toBe(`desktop/chats/${chat}/bind-chatgpt`)
+  expect(options.method).toBe('POST')
+  expect(JSON.parse(options.body)).toEqual({ accountKey: projectId, previousTurnId: turn })
+  event.senderFrame = {}
+  expect(await bind(chat, projectId, turn)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(1)
 })
 
 test('the ChatGPT request bridge rejects invalid callers and never exposes raw errors', async () => {
   const { bridge, event, chatGPTSignIn, apiRequest } = setupBridge()
   const input = { accountKey: chat, model, prompt: 'Hello', effort: 'medium' }
   const request = chatGPTSignIn.requestText.mockRejectedValueOnce(new Error('private details'))
-  const failure = await bridge.askChatGPT(turn, { ...input, token: 'private' })
+  const failure = await bridge.askChatGPT(turn, { ...input, chatId: chat, token: 'private' })
   expect(failure).toHaveProperty('error')
   expect(failure.error).not.toContain('private')
   expect(request.mock.calls[0][0]).toStrictEqual(input)
   request.mockClear()
-  for (const change of [{ accountKey: '' }, { model: null }, { effort: 'invalid' }, { prompt: ' ' }]) {
-    expect(await bridge.askChatGPT(turn, { ...input, ...change })).toHaveProperty('error')
+  for (const change of [{ chatId: '' }, { previousTurnId: null }, { accountKey: '' }, { model: null }, { effort: 'invalid' }, { prompt: ' ' }]) {
+    expect(await bridge.askChatGPT(turn, { ...input, chatId: chat, ...change })).toHaveProperty('error')
   }
-  expect(await bridge.askChatGPT('invalid', input)).toHaveProperty('error')
+  expect(await bridge.askChatGPT('invalid', { ...input, chatId: chat })).toHaveProperty('error')
   event.senderFrame = {}
-  expect(await bridge.askChatGPT(turn, input)).toHaveProperty('error')
+  expect(await bridge.askChatGPT(turn, { ...input, chatId: chat })).toHaveProperty('error')
   expect(request).not.toHaveBeenCalled()
   expect(apiRequest).not.toHaveBeenCalled()
 })
@@ -168,13 +233,14 @@ test('ChatGPT isolates simultaneous streams and discards late updates after navi
   const { bridge, chatGPTSignIn, webContents, apiRequest } = setupBridge()
   const updates = vi.fn()
   bridge.onRedsteinUpdate(updates)
-  const input = { accountKey: chat, model, prompt: 'Hello' }
+  const input = { chatId: chat, accountKey: chat, model, prompt: 'Hello' }
   const streams = []
   chatGPTSignIn.requestText.mockImplementation((_, options) =>
     new Promise(resolve => streams.push({ ...options, resolve })))
   const first = bridge.askChatGPT(turn, input)
   expect(await bridge.askChatGPT(turn, input)).toHaveProperty('error')
-  const second = bridge.askChatGPT(fileId, input)
+  expect(await bridge.askChatGPT(fileId, input)).toHaveProperty('error')
+  const second = bridge.askChatGPT(fileId, { ...input, chatId: projectId })
   streams[1].onDelta('B')
   streams[0].onDelta('A')
   streams[1].resolve({ error: 'incomplete', text: 'B' })
@@ -193,12 +259,12 @@ test('only the main frame can stop a ChatGPT request and late output stays isola
   const { bridge, chatGPTSignIn, webContents, event, apiRequest } = setupBridge()
   const updates = vi.fn()
   bridge.onRedsteinUpdate(updates)
-  const input = { accountKey: chat, model, prompt: 'Hello' }
+  const input = { chatId: chat, accountKey: chat, model, prompt: 'Hello' }
   const streams = []
   chatGPTSignIn.requestText.mockImplementation((_, options) =>
     new Promise(resolve => streams.push({ ...options, resolve })))
   const first = bridge.askChatGPT(turn, input)
-  const second = bridge.askChatGPT(fileId, input)
+  const second = bridge.askChatGPT(fileId, { ...input, chatId: projectId })
   const [stopped, ongoing] = streams
 
   event.senderFrame = {}
@@ -502,13 +568,17 @@ test.each(['chatgpt', 'openai-api'])('history preserves %s routing and per-turn 
   apiRequest.mockResolvedValueOnce({ data: { ...summary, needs_title: false } })
     .mockResolvedValueOnce({ data: { chats: [summary] } })
     .mockResolvedValueOnce({ data: opened })
-  const options = { connection, effort: 'medium', accountKey: 'private' }
+  const binding = { accountKey: fileId, previousTurnId: documentId }
+  const options = { connection, effort: 'medium', ...binding }
   expect(await desktopChats.save(chat, turn, 'Hi', 'Hello', model, undefined, projectId, options))
     .toEqual({ ...summary, needs_title: false })
   const [route, request] = apiRequest.mock.calls[0]
   expect(route).toBe(`desktop/chats/${chat}/turns/${turn}${connection === 'chatgpt' ? '/chatgpt' : ''}`)
   expect(request.method).toBe('PUT')
-  expect(JSON.parse(request.body)).toEqual({ question: 'Hi', reply: 'Hello', model, projectId, ...metadata, effort: 'medium' })
+  expect(JSON.parse(request.body)).toEqual({
+    question: 'Hi', reply: 'Hello', model, projectId, ...metadata, effort: 'medium',
+    ...(connection === 'chatgpt' ? binding : {}),
+  })
   expect(await desktopChats.list()).toEqual({ chats: [summary] })
   expect(await desktopChats.load(chat)).toEqual(opened)
   expect(apiRequest).toHaveBeenCalledTimes(3)
@@ -516,9 +586,9 @@ test.each(['chatgpt', 'openai-api'])('history preserves %s routing and per-turn 
 
 test('invalid or incomplete ChatGPT saves are rejected and storage failures never fall back to an API save', async () => {
   const { bridge: { desktopChats }, apiRequest, event } = setupBridge()
-  const plan = { connection: 'chatgpt' }
+  const plan = { connection: 'chatgpt', accountKey: fileId }
   const save = options => desktopChats.save(chat, turn, 'Hi', 'Hello', model, undefined, undefined, options)
-  for (const options of [null, {}, { connection: 'other' }, { ...plan, effort: 'bad' }]) {
+  for (const options of [null, {}, { connection: 'other' }, { connection: 'chatgpt' }, { ...plan, previousTurnId: '' }, { ...plan, effort: 'bad' }]) {
     expect(await save(options)).toHaveProperty('error')
   }
   for (const args of [[' ', 'Hello', model], ['Hi', ' ', model], ['Hi', 'Hello'], ['Hi', 'Hello', model, [projectFile]]]) {

@@ -93,7 +93,10 @@ export function ChatScreen({ active, onWorkspaceChange }: {
 
   const saveTurn = useCallback(async (turn: SavedTurn, draftProject?: string) => {
     const revision = historyRevision.current
-    const options = { connection: turn.connection, effort: turn.effort }
+    const options = {
+      connection: turn.connection, effort: turn.effort,
+      ...(turn.connection === 'chatgpt' && { accountKey: turn.accountKey, previousTurnId: turn.previousTurnId }),
+    }
     const result = await window.desktopChats.save(
       turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, draftProject,
       ...(turn.connection === 'chatgpt' || turn.effort ? [options] : [])
@@ -218,7 +221,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
       const result = await window.desktopChats.load(id)
       if (revision !== navigation.current) return
       if ('error' in result) throw new Error(result.error)
-      setCurrent({ id, exchanges: result.exchanges, connection: result.connection ?? chats.find(chat => chat.id === id)?.connection })
+      setCurrent({ id, exchanges: result.exchanges, accountKey: result.accountKey, connection: result.connection ?? chats.find(chat => chat.id === id)?.connection })
     } catch (failure) {
       if (revision === navigation.current) {
         setHistoryError(failure instanceof Error ? failure.message : 'Could not open this chat.')
@@ -368,7 +371,8 @@ export function ChatScreen({ active, onWorkspaceChange }: {
               projects, projectId: assigned ?? null, moving: isSaved,
               disabled: deleting || updating, onWorkspaceChange, onProjectChange: assignProject,
             }}
-            start={start} onBranch={branchChat} onNewChat={() => openDraft()}
+            start={start} onBranch={branchChat}
+            initialAccountKey={id === current.id ? current.accountKey : undefined}
             initialConnection={id === current.id ? current.connection : undefined}
             initialExchanges={start?.exchanges ?? (id === current.id ? current.exchanges : [])} title={selected?.title}
             archived={selected?.archived}

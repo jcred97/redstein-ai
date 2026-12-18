@@ -139,14 +139,17 @@ def load_chat(chat_id: UUID):
     with get_connection() as connection:
         connection.execute("BEGIN")
         chat = connection.execute(
-            f"SELECT id, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            f"SELECT id, desktop_account_key, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
         if chat is None:
             raise ChatNotFound("This chat could not be found.")
-        return {
+        result = {
             "provider": chat["provider"], "connection": chat["connection"], "mode": chat["mode"],
             "exchanges": _exchanges(connection, chat["id"]),
         }
+        if chat["connection"] == "chatgpt":
+            result["accountKey"] = chat["desktop_account_key"]
+        return result
 
 
 def open_chat(chat_id: UUID):
@@ -279,16 +282,45 @@ def _saved_turn(connection, identifiers):
     return result
 
 
+def _check_previous_turn(connection, conversation_id: int, previous_turn_id: UUID | None):
+    last = connection.execute(
+        "SELECT desktop_turn_id FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1",
+        (conversation_id,),
+    ).fetchone()
+    expected = str(previous_turn_id) if previous_turn_id else None
+    if (last["desktop_turn_id"] if last else None) != expected:
+        raise TurnConflict("The ChatGPT conversation changed. Reopen it before continuing.")
+
+
+def bind_chatgpt(chat_id: UUID, account_key: UUID, previous_turn_id: UUID):
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        chat = connection.execute(
+            """SELECT id, desktop_account_key FROM conversations WHERE desktop_id = ?
+               AND desktop_provider = 'openai' AND desktop_connection = 'chatgpt' AND desktop_mode = 'chat'""",
+            (str(chat_id),),
+        ).fetchone()
+        if chat is None:
+            raise ChatNotFound("This ChatGPT conversation could not be found.")
+        if chat["desktop_account_key"] not in (None, str(account_key)):
+            raise TurnConflict("This conversation belongs to a different ChatGPT account.")
+        _check_previous_turn(connection, chat["id"], previous_turn_id)
+        connection.execute("UPDATE conversations SET desktop_account_key = ? WHERE id = ?", (str(account_key), chat["id"]))
+
+
 def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: str | None,
               attachments: list[dict] | None = None, project_id: UUID | None = None, *,
-              provider="openai", chat_connection="openai-api", mode="chat", effort: str | None = None):
+              provider="openai", chat_connection="openai-api", mode="chat", effort: str | None = None,
+              account_key: UUID | None = None, previous_turn_id: UUID | None = None):
     plan = chat_connection == "chatgpt"
+    if plan != (account_key is not None):
+        raise TurnConflict("Only ChatGPT conversations require an account key.")
     if plan and (not reply.strip() or not model or not model.strip() or attachments):
         raise TurnConflict("ChatGPT requires a completed text reply and a model without attachments.")
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
-            f"SELECT id, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            f"SELECT id, desktop_account_key, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
         if chat is None:
             deleted = connection.execute(
@@ -299,12 +331,15 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             title = _short_title(question)
             chat = connection.execute(
                 """INSERT INTO conversations(desktop_id, title, title_pending, project_id,
-                                             desktop_provider, desktop_connection, desktop_mode)
-                   VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-                (str(chat_id), title, not plan, require_project(connection, project_id), provider, chat_connection, mode),
+                                             desktop_provider, desktop_connection, desktop_mode, desktop_account_key)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                (str(chat_id), title, not plan, require_project(connection, project_id), provider, chat_connection, mode,
+                 str(account_key) if plan else None),
             ).fetchone()
         elif (chat["provider"], chat["connection"], chat["mode"]) != (provider, chat_connection, mode):
             raise TurnConflict("The connection does not match the saved chat.")
+        elif plan and chat["desktop_account_key"] != str(account_key):
+            raise TurnConflict("This chat is not linked to the selected ChatGPT account.")
 
         identifiers = (chat["id"], str(turn_id))
         saved = {row["role"]: row for row in connection.execute(
@@ -312,6 +347,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             identifiers,
         )}
         user = saved.get("user")
+        if plan and not user:
+            _check_previous_turn(connection, chat["id"], previous_turn_id)
         if user and user["content"] != question:
             raise TurnConflict("This turn already contains a different question.")
         if saved and attachments is not None and _files(connection, identifiers) != attachments:

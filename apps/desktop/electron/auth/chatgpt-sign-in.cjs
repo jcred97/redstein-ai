@@ -145,7 +145,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     return operation
   }
 
-  async function requestText(input, { signal: callerSignal, onDelta } = {}) {
+  async function requestText(input, { signal: callerSignal, onDelta, history } = {}) {
     const { accountKey, model, effort, prompt } = input ?? {}
     if (typeof prompt !== 'string' || !prompt.trim() || typeof model !== 'string' || !model.trim() ||
         typeof accountKey !== 'string' || !accountKey) return { error: 'invalid-request' }
@@ -165,7 +165,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       if (signal.aborted || pendingDisconnect || !owner || owner !== session || owner.expiresAt <= Date.now()) {
         return { error: 'unauthorized' }
       }
-      const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, prompt }, fetchImpl, signal, onDelta)
+      const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, prompt, history }, fetchImpl, signal, onDelta)
       if (owner !== session || pendingDisconnect || signal.aborted) {
         return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
       }

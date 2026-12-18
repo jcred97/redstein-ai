@@ -34,7 +34,7 @@ Use this file as the operating guide for coding sessions. Follow
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
    is complete. The next provider milestone is
-   [P2.8, ChatGPT follow-ups](doc/plan.md#p2--chatgpt-conversations).
+   [P2.9, local ChatGPT titles](doc/plan.md#p2--chatgpt-conversations).
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
@@ -78,10 +78,13 @@ Use this file as the operating guide for coding sessions. Follow
   and remembers ChatGPT model choices per account. P2.3.1 saves intelligence
   levels per account and model when the catalog reports support. P2.4 adds an
   [isolated live check](doc/setup.md#live-chatgpt-connection-check) that consumes
-  plan allowance. P2.5 streams one ChatGPT reply per new chat.
+  plan allowance. P2.5 streams ChatGPT text replies.
   P2.6 keeps stopped partial replies in memory. P2.7 saves completed ChatGPT
-  exchanges in the shared SQLite database. Preserve the stored connection
-  on reopen and keep automatic API title requests off for ChatGPT.
+  exchanges in the shared SQLite database. P2.8 uses the active chat's saved
+  exchanges for follow-ups. Verify the linked account and latest saved turn
+  before sending history. Require explicit linking for older ChatGPT chats.
+  Preserve the stored connection on reopen and keep automatic API title
+  requests off for ChatGPT.
   Keep OpenAI API chat on FastAPI and its existing storage path.
   Never fall back to the API key from ChatGPT.
 - Reuse [Redstein’s shared identity](shared/redstein-identity.txt) for chat

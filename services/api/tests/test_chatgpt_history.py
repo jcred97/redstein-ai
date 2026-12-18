@@ -38,7 +38,7 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.turn = f"{self.chat}/turns/{self.turn_id}"
         self.plan = self.turn + "/chatgpt"
         self.body = {"model": "gpt-6.2-sol", "question": "Plan", "reply": "Reply"}
-        self.message = {**self.body, "effort": "medium", "connection": "chatgpt"}
+        self.message = {**self.body, "effort": "medium", "connection": "chatgpt", "accountKey": str(uuid4())}
 
     def test_shared_history_survives_migration_and_restart(self):
         legacy = f"{self.chats}/{uuid4()}"
@@ -50,21 +50,65 @@ class ChatGPTHistoryTests(unittest.TestCase):
         project = self.client.post("/api/desktop/projects", json={"name": "Test"}).json()["id"]
         message = {**self.message, "projectId": project}
         saved = self.client.put(self.plan, json=message).json()
+        self.assertNotIn("accountKey", saved)
         self.assertFalse(saved["needs_title"])
         self.assertEqual(saved["connection"], "chatgpt")
         self.assertEqual(saved["projectId"], project)
         self.assertEqual(self.client.put(self.plan, json=message).json(), saved)
         session.init_db()
         summaries = self.client.get(self.chats).json()["chats"]
+        self.assertTrue(all("accountKey" not in chat for chat in summaries))
         self.assertCountEqual([chat["connection"] for chat in summaries], ["chatgpt", "openai-api"])
         self.assertEqual(self.client.patch(self.chat, json={"pinned": True}).json()["connection"], "chatgpt")
         for path, connection in [(self.chat, "chatgpt"), (legacy, "openai-api")]:
             loaded = self.client.get(path).json()
+            if connection == "chatgpt":
+                self.assertEqual(loaded["accountKey"], message["accountKey"])
+            else:
+                self.assertNotIn("accountKey", loaded)
             self.assertEqual((loaded["provider"], loaded["connection"], loaded["mode"]), ("openai", connection, "chat"))
             turn, = loaded["exchanges"]
             self.assertEqual(turn["model"], self.body["model"])
             self.assertEqual(turn["reply"], self.body["reply"])
             self.assertEqual(turn.get("effort"), "medium" if connection == "chatgpt" else None)
+
+    def test_follow_up_requires_matching_account_and_latest_turn(self):
+        second = f"{self.chat}/turns/{uuid4()}/chatgpt"
+        follow_up = {**self.message, "question": "Continue", "previousTurnId": self.turn_id}
+        self.assertEqual(self.client.put(second, json=follow_up).status_code, 409)
+        self.assertEqual(self.client.get(self.chat).status_code, 404)
+        self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 200)
+        self.assertEqual(self.client.put(second, json=self.message).status_code, 409)
+        wrong_account = {**follow_up, "accountKey": str(uuid4())}
+        self.assertEqual(self.client.put(second, json=wrong_account).status_code, 409)
+        self.assertEqual(self.client.put(second, json=follow_up).status_code, 200)
+        self.assertEqual(self.client.put(second, json=follow_up).status_code, 200)
+        self.assertEqual(self.client.put(second, json=wrong_account).status_code, 409)
+        third = f"{self.chat}/turns/{uuid4()}/chatgpt"
+        self.assertEqual(self.client.put(third, json=follow_up).status_code, 409)
+        turns = self.client.get(self.chat).json()["exchanges"]
+        self.assertEqual([turn["question"] for turn in turns], ["Plan", "Continue"])
+
+    def test_version_nine_chat_requires_explicit_one_time_binding(self):
+        self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 200)
+        with session.get_connection() as db:
+            db.execute("ALTER TABLE conversations DROP COLUMN desktop_account_key")
+            db.execute("PRAGMA user_version = 9")
+        session.init_db()
+        self.assertIsNone(self.client.get(self.chat).json()["accountKey"])
+        second = f"{self.chat}/turns/{uuid4()}/chatgpt"
+        bind = self.chat + "/bind-chatgpt"
+        binding = {"accountKey": self.message["accountKey"], "previousTurnId": self.turn_id}
+        follow_up = {**self.message, **binding, "question": "Continue"}
+        self.assertEqual(self.client.put(second, json=follow_up).status_code, 409)
+        self.assertEqual(self.client.post(bind, json={**binding, "previousTurnId": str(uuid4())}).status_code, 409)
+        self.assertIsNone(self.client.get(self.chat).json()["accountKey"])
+        self.assertEqual(self.client.post(bind, json=binding).json(), {"accountKey": binding["accountKey"]})
+        self.assertEqual(self.client.post(bind, json=binding).status_code, 200)
+        self.assertEqual(self.client.post(bind, json={**binding, "accountKey": str(uuid4())}).status_code, 409)
+        session.init_db()
+        self.assertEqual(self.client.get(self.chat).json()["accountKey"], binding["accountKey"])
+        self.assertEqual(self.client.put(second, json=follow_up).status_code, 200)
 
     def test_plan_turn_cannot_use_key_routes_or_change_connection(self):
         self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 200)
@@ -84,6 +128,8 @@ class ChatGPTHistoryTests(unittest.TestCase):
     def test_invalid_plan_writes_leave_no_chat(self):
         self.assertEqual(self.client.put(self.turn, json=self.message).status_code, 400)
         self.assertEqual(self.client.put(self.plan, json=self.body).status_code, 400)
+        self.assertEqual(self.client.put(self.plan, json={**self.body, "connection": "chatgpt"}).status_code, 400)
+        self.assertEqual(self.client.put(self.plan, json={**self.message, "accountKey": "bad"}).status_code, 422)
         for change in [{"model": ""}, {"reply": "  "}, {"mode": "codex"}, {"provider": "unknown"},
                        {"effort": "bogus"}, {"attachments": [{"name": "a.txt", "mime": "text/plain", "data": "YQ=="}]}]:
             result = self.client.put(self.plan, json={**self.message, **change})
@@ -99,6 +145,8 @@ class ChatGPTHistoryTests(unittest.TestCase):
 
     def test_branch_final_save_records_effort_after_checkpoint(self):
         self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 200)
+        binding = {"accountKey": self.message["accountKey"], "previousTurnId": self.turn_id}
+        self.assertEqual(self.client.post(self.chat + "/bind-chatgpt", json=binding).status_code, 404)
         self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 409)
         branch = self.client.post(self.turn + "/branch", json={"question": "Plan", "model": self.body["model"]}).json()
         path = f"{self.chats}/{branch['id']}"

@@ -34,13 +34,14 @@ async function* responseEvents(body) {
   }
 }
 
-async function fetchChatGPTResponse(accessToken, { model, effort, prompt }, fetchImpl, signal, onDelta) {
+async function fetchChatGPTResponse(accessToken, { model, effort, prompt, history = [] }, fetchImpl, signal, onDelta) {
   try {
     const identity = (await readFile(identityPath, 'utf8')).trim()
     if (!identity) return { error: 'failed' }
     const details = JSON.stringify({ connection: 'OpenAI via ChatGPT', model })
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
-    const request = { model, instructions, input: [{ role: 'user', content: prompt }], store: false, stream: true }
+    const input = [...history, { role: 'user', content: prompt }]
+    const request = { model, instructions, input, store: false, stream: true }
     if (effort) request.reasoning = { effort }
     signal.throwIfAborted()
     const response = await fetchImpl('https://api.openai.com/v1/responses', {

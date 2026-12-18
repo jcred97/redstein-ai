@@ -29,6 +29,18 @@
   color: var(--muted);
 }
 
+.bind-account {
+  justify-self: start;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: inherit;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.bind-account:hover { border-color: var(--focus); }
+
 .chat-composer:focus-within {
   border-color: #73747b;
 }

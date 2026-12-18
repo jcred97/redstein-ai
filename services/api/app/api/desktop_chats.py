@@ -31,11 +31,18 @@ class DesktopTurn(FileRequest):
     provider: Literal["openai"] = "openai"
     connection: Literal["openai-api", "chatgpt"] = "openai-api"
     mode: Literal["chat"] = "chat"
+    account_key: UUID | None = Field(default=None, alias="accountKey")
+    previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
     effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
     project_id: UUID | None = Field(default=None, alias="projectId")
     question: str
     reply: str
     model: str | None = None
+
+
+class ChatGPTBinding(BaseModel):
+    account_key: UUID = Field(alias="accountKey")
+    previous_turn_id: UUID = Field(alias="previousTurnId")
 
 
 class TitleRequest(BaseModel):
@@ -113,17 +120,28 @@ def question_to_save(text: str, reply: str = "") -> str:
     return question
 
 
+@router.post("/{chat_id}/bind-chatgpt")
+def bind_chatgpt(chat_id: UUID, binding: ChatGPTBinding):
+    try:
+        conversations.bind_chatgpt(chat_id, binding.account_key, binding.previous_turn_id)
+        return {"accountKey": str(binding.account_key)}
+    except conversations.ChatNotFound as error:
+        raise HTTPException(404, str(error)) from None
+    except conversations.TurnConflict as error:
+        raise HTTPException(409, str(error)) from None
+
+
 @router.put("/{chat_id}/turns/{turn_id}")
 def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
-    if turn.connection != "openai-api":
+    if turn.connection != "openai-api" or turn.account_key or turn.previous_turn_id:
         raise HTTPException(400, "Use the ChatGPT save route for ChatGPT replies.")
     return _save_turn(chat_id, turn_id, turn)
 
 
 @router.put("/{chat_id}/turns/{turn_id}/chatgpt")
 def save_chatgpt_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
-    if turn.connection != "chatgpt":
-        raise HTTPException(400, "Choose the ChatGPT connection.")
+    if turn.connection != "chatgpt" or turn.account_key is None:
+        raise HTTPException(400, "Choose a ChatGPT account.")
     return _save_turn(chat_id, turn_id, turn)
 
 
@@ -133,6 +151,7 @@ def _save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn):
         return conversations.save_turn(
             chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id,
             provider=turn.provider, chat_connection=turn.connection, mode=turn.mode, effort=turn.effort,
+            account_key=turn.account_key, previous_turn_id=turn.previous_turn_id,
         )
     except ContextLimitExceeded as error:
         raise HTTPException(400, str(error)) from None

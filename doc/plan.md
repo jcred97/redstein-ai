@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [P2.8, ChatGPT follow-ups](#p2--chatgpt-conversations).** Ask Redstein saves one completed ChatGPT exchange per new chat in the same database as API conversations.
+**Next up · [P2.9, local ChatGPT titles](#p2--chatgpt-conversations).** Ask Redstein can continue a saved ChatGPT conversation with the linked account.
 
 ## Development focus
 
@@ -27,8 +27,9 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.4 | The [live ChatGPT check](setup.md#live-chatgpt-connection-check) verified a complete text reply using plan access without starting FastAPI or saving a chat. |
 | P2.5 | [ChatGPT replies](setup.md#ask-redstein) stream in Ask Redstein. A failed request restores the draft. |
 | P2.6 | [Stop response](design/ask-redstein.md#step-816--reply-activity) keeps visible ChatGPT text or restores the draft if no text has appeared. |
-| P2.7 | Completed ChatGPT exchanges share [local history](engineering/architecture.md#conversation-metadata) with API chats and reopen read-only, even offline. |
+| P2.7 | Completed ChatGPT exchanges share [local history](engineering/architecture.md#conversation-metadata) with API chats and remain readable, even offline. |
 | P2.7.1 | ChatGPT, OpenAI API and Ollama use one [Redstein identity](engineering/architecture.md#shared-assistant-identity). |
+| P2.8 | [ChatGPT follow-ups](setup.md#verify-chatgpt-follow-ups) use completed exchanges from the active chat and check the linked account before sending. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 | A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. See the [migration verification results](engineering/architecture.md#migration-verification). |
 
@@ -86,8 +87,8 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 | P2.6 · Complete | Stop a ChatGPT reply. | Cancel mid-reply and verify later chunks are ignored. |
 | P2.7 · Complete | Save completed ChatGPT turns in the [shared conversation tables](engineering/architecture.md#conversation-metadata). Keep the existing picker. | Restart and reopen a ChatGPT chat and a legacy API chat using the same model. Verify their connections stay distinct and ChatGPT makes no automatic title request. |
 | P2.7.1 · Complete | Share the assistant name and core behavior across chat providers. | Check that each chat request includes the same identity, its own connection and the selected model. |
-| **P2.8 · Next** | Include the active conversation in follow-ups. | Recall a detail after reopening. A separate chat cannot recall it. |
-| P2.9 | Use a local title for plan chats. | Send the first message and verify the sidebar title persists without a second AI request. |
+| P2.8 · Complete | Include the active chat’s saved exchanges in follow-ups. Require explicit account linking for older ChatGPT chats. | [Check recall after reopening](setup.md#verify-chatgpt-follow-ups), isolation in a new chat and blocked sends with a different account. |
+| **P2.9 · Next** | Use a local title for plan chats. | Send the first message and verify the sidebar title persists without a second AI request. |
 | P2.10 | Handle long histories. | Test the context limit. Show a clear error if the history cannot fit without a key-based summary. |
 | P2.11 | Handle unavailable models and exhausted allowances. | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
 | P2.12 | Default new chats to ChatGPT when authorized and no explicit preference exists. | Chat with the key disconnected. Preserve existing chats and explicit API choices. |

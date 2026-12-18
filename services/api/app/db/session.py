@@ -133,6 +133,9 @@ def init_db():
                           desktop_mode = 'chat' WHERE desktop_id IS NOT NULL"""
             )
             connection.execute("PRAGMA user_version = 9")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 10:
+            connection.execute("ALTER TABLE conversations ADD COLUMN desktop_account_key TEXT")
+            connection.execute("PRAGMA user_version = 10")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_attachments (

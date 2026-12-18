@@ -7,7 +7,7 @@ import { useChatGPTModels } from './useChatGPTModels'
 import './ModelPicker.css'
 
 const connections = ['OpenAI API', 'ChatGPT'] as const
-export const planChatNotice = 'One message per chat. Completed replies are saved locally.'
+export const planChatNotice = 'Completed replies are saved locally.'
 
 const previewModels = {
   Anthropic: ['Claude Sonnet', 'Claude Opus', 'Claude Haiku'],

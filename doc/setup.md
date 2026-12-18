@@ -92,11 +92,21 @@ To check **ChatGPT** streaming, use an account with plan access. Each prompt con
 2. Enter a text prompt such as “Describe thirty common trees, one paragraph each.” Send it and watch the reply appear incrementally.
 3. While text is streaming, select **Stop response**. Switch chats and return. Confirm the visible text stays unchanged and the status reads **Stopped**. To check draft recovery in a new chat, stop before the first text appears.
 4. Choose **New chat**, send a short question and let the reply finish saving. If saving fails, use **Retry saving reply** to retry the local write without resending the prompt.
-5. Restart Redstein. Reopen the completed exchange in **Recents** and verify the ChatGPT connection, model and reply. The stopped partial reply should be gone. Saved ChatGPT exchanges are read-only and remain available offline. Older API chats keep their **OpenAI API** connection.
+5. Restart Redstein. Reopen the completed exchange in **Recents** and verify the ChatGPT connection, model and reply. The stopped partial reply should be gone. Saved ChatGPT exchanges remain available offline. Older API chats keep their **OpenAI API** connection.
 
-**What leaves the device.** ChatGPT sends only the current text prompt and model settings to OpenAI. It never falls back to your API key. OpenAI API chats send your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
+**What leaves the device.** When you send a ChatGPT follow-up, Redstein sends OpenAI the new prompt, model settings and all completed exchanges saved in the active chat. Stopped or failed attempts and other chats stay out of the request. It never falls back to your API key. OpenAI API chats send your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
 
 Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projects, Canvas and exports.
+
+### Verify ChatGPT follow-ups
+
+This optional check sends three real prompts using ChatGPT plan allowance. Use a made-up test code and avoid personal details.
+
+1. Start a new **ChatGPT** chat. Choose a unique test code and send “Our test code is [your code]. Please acknowledge.” Wait for saving to finish.
+2. Restart Redstein, reopen the chat in **Recents** and ask “What is our test code? If I haven't given one, say unknown.” Verify the reply contains your code.
+3. Choose **New chat** with the same ChatGPT model. Repeat the question from step 2 without including the code. Verify this chat cannot recall it. Reopen the first chat and check that both completed exchanges are still there.
+
+To check account protection with a second test account, reopen the first chat while signed in to that account. The transcript should remain readable and sending should be blocked. Switch back to the original account and reopen the chat to continue. If testing an older unlinked chat, verify that sending stays blocked until you confirm the account. Only link a chat whose history you intend to share on the next send.
 
 ### Live ChatGPT connection check
 
@@ -155,7 +165,7 @@ Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides
 
 Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. The encrypted file `chatgpt-session.enc` holds the verified account, registration, tokens, granted permissions and expiry. The separate encrypted file `chatgpt-model-preferences.enc` remembers model choices and per-model intelligence levels by account. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI. Other apps running as your Windows user may be able to decrypt these files.
 
-Keep the profile private and out of Git. A SQLite backup includes saved ChatGPT conversations and their connection labels. ChatGPT credentials and model preferences stay in the Windows profile. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
+Keep the profile private and out of Git. A SQLite backup includes saved ChatGPT conversations, their connection labels and opaque account identifiers. ChatGPT credentials and model preferences stay in the Windows profile. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
 
 **Upgrading from Redstein Desk.** Close all Redstein windows and let the app exit. Back up the old profile privately. If only `%APPDATA%\redstein-desk` exists, rename that entire folder to `Redstein` before first launch. Keep `Local State`, the installation ID and the encrypted session together. If both folders exist, preserve both and avoid merging or overwriting them. After restarting, check Settings and your saved preferences. Earlier releases with session-only sign-in require a fresh sign-in.
 

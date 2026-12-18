@@ -55,7 +55,7 @@ The [chat binding hook](../../apps/desktop/src/chat/models/useChatBinding.ts) in
 
 An explicit ChatGPT selection sets `chat.connection` in local storage. Choosing an API model in a new chat clears that marker. The last sent API model and per-model effort remain in their existing API preference keys. Electron stores ChatGPT model selections and optional per-model efforts separately in `chatgpt-model-preferences.enc`, keyed by the verified issuer and subject. The renderer receives an opaque account key. Electron checks that key, the active session and the catalog before saving a choice. An effort must be listed for the selected model. Older records without efforts still load.
 
-Returning to a ChatGPT draft revalidates the account and available models. If the account changes or permission is missing, the draft stays blocked until the user restores access or selects another model. Saved ChatGPT exchanges open read-only from local history even when disconnected.
+Returning to a ChatGPT draft revalidates the account and available models. If the account changes or permission is missing, the draft stays blocked until the user restores access or selects another model. Saved ChatGPT exchanges remain readable offline. Continuing requires the linked account and plan access. Older ChatGPT chats require explicit confirmation before [linking an account](backend.md#what-happens-when-you-send-a-desktop-message).
 
 ### Conversation metadata
 
@@ -65,13 +65,14 @@ P2.7 uses the existing [SQLite database](backend.md#sqlite-ownership-and-migrati
 |---|---|---|
 | Conversation | Provider | Identifies the service, such as `openai`. |
 | Conversation | Connection | Records the authorization path, such as `openai-api` or `chatgpt`. |
+| Conversation | Account | `desktop_account_key` stores the opaque UUID from the local ChatGPT preferences. It guards follow-up requests. Anyone with access to the local database can still read the text. |
 | Conversation | Mode | Records how Redstein runs the conversation. P2.7 uses `chat`. P3 adds `codex` under `openai` → `chatgpt`. |
 | Turn | Model | Preserve the model ID used for that exchange in `messages.desktop_model`. |
 | Turn | Intelligence | Record the selected reasoning effort in `messages.desktop_effort` when available. Leave unknown values unset. |
 
-Treat legacy desktop chats as OpenAI → OpenAI API → Chat. Reopen each chat using its stored settings, even if another connection offers the same model ID. Reject writes that change the conversation’s connection or mode. Keep credentials and tokens out of conversation records.
+Treat desktop chats created before schema version 9 as OpenAI → OpenAI API → Chat. Reopen each chat using its stored settings, even if another connection offers the same model ID. Reject writes that change the conversation’s connection or mode. Keep credentials and tokens out of conversation records.
 
-FastAPI saves the question and completed ChatGPT reply together. A manual retry uses the same turn ID without another inference request. Stopped partials and failed streams stay out of persistent history. ChatGPT saves never trigger API-key title generation. P2.8 adds follow-up context and P2.9 handles local titles.
+FastAPI saves the question and completed ChatGPT reply together. A manual retry uses the same turn ID without another inference request. Stopped partials and failed streams stay out of persistent history. ChatGPT saves never trigger API-key title generation.
 
 ### Isolated ChatGPT text request
 
@@ -104,7 +105,9 @@ Keep personal details and saved memories out of the shared text. Each client add
 
 ## How a message travels
 
-**ChatGPT** supports one text exchange per new chat. The main process validates the caller and routes the prompt through the [ChatGPT request](#isolated-chatgpt-text-request). The session displays text updates for its own request ID and keeps the exchange in memory across navigation. A failed stream restores the draft and clears the provisional reply. Only a completed exchange goes to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.
+**ChatGPT** accepts a chat ID, the latest saved turn ID for follow-ups, and the current prompt and model settings. The [main process](../../apps/desktop/electron/ipc/chat-handlers.cjs) validates the caller and permits one active ChatGPT request per chat. For follow-ups it fetches the saved chat from FastAPI and checks the provider, connection, mode, account key and latest turn ID. It rejects incomplete or duplicate turns and attachments. It sends the saved user and assistant messages in order, followed by the new question, through the [ChatGPT request](#isolated-chatgpt-text-request).
+
+The session displays text updates for its own request ID. A failed stream restores the draft and removes only the provisional exchange. A stopped partial stays visible in memory and is excluded from subsequent requests. Only completed exchanges go to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.
 
 **Stop response** clears the active request in the renderer before calling `window.stopRedstein(requestId)`. Electron removes that request and aborts its stream. Late updates and completion are ignored. The session restores the draft if no text is visible, otherwise it keeps only the visible text marked **Stopped**. After completion, **Skip animation** reveals the full reply locally.
 

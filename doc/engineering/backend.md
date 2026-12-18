@@ -19,6 +19,10 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 
 **ChatGPT** streams through Electron. Once the reply completes, Electron sends both messages to `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}/chatgpt`. The dedicated route prevents an older backend from treating a ChatGPT turn as an API turn. The repository saves both messages in one transaction and uses a short title from the question with automatic title generation disabled.
 
+The first completed turn links the chat to the opaque UUID in `accountKey`. For a follow-up, Electron reads the chat from `GET /api/desktop/chats/{chat_id}` and includes the latest saved turn ID as `previousTurnId` on the next save. SQLite checks the account and latest turn under the same write lock as the insert. A stale append or account mismatch returns HTTP 409. Retrying the same completed turn with the same account and content does not add a duplicate.
+
+Older ChatGPT chats load with `accountKey: null`. After user confirmation, Electron calls `POST /api/desktop/chats/{chat_id}/bind-chatgpt` with `accountKey` and `previousTurnId`. Binding checks the last turn and cannot replace an existing account. Chat lists and API chats omit the key.
+
 **OpenAI API** follows these steps.
 
 1. **Check and save the question.** Electron calls `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}`. The [conversation repository](../../services/api/app/db/conversation_repository.py) checks that the new question fits with the required history before storing text and file bytes separately. A branch checks only the messages before the selected turn. If the check fails, the API returns HTTP 400 and leaves the chat unchanged.
@@ -32,7 +36,7 @@ Deleting a chat removes its messages, attachment copies and summaries. SQLite re
 
 ## SQLite ownership and migrations
 
-[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **9**.
+[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **10**.
 
 | Version | Changes |
 |---|---|
@@ -42,6 +46,7 @@ Deleting a chat removes its messages, attachment copies and summaries. SQLite re
 | 7 | `desktop_documents` with project ID, title, Markdown content, update time and version. |
 | 8 | `messages.desktop_context_checked` records which questions were checked against filtered history before saving. Older rows default to zero and use the original history for the budget check. |
 | 9 | Adds `desktop_provider`, `desktop_connection` and `desktop_mode` to `conversations` and optional `desktop_effort` to `messages`. Existing desktop chats become `openai` / `openai-api` / `chat`. Browser conversations retain their existing behavior. |
+| 10 | Adds nullable `conversations.desktop_account_key`. Existing chats remain unlinked. Only ChatGPT chats use this local account identifier. |
 
 Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries` and `deleted_desktop_chats` exist. These tables are created independently of the numbered migrations.
 
