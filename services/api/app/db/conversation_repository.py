@@ -315,6 +315,18 @@ def chat_route(chat_id: UUID):
         return {"exists": saved is not None, "localOnly": bool(deleted) or is_local_only(connection, chat_id)}
 
 
+def _check_local_history(connection, conversation_id: int):
+    unsupported = connection.execute(
+        """SELECT 1 FROM messages q WHERE q.conversation_id = ? AND q.role = 'user' AND (
+             EXISTS (SELECT 1 FROM desktop_attachments WHERE message_id = q.id)
+             OR NOT EXISTS (SELECT 1 FROM messages r WHERE r.conversation_id = q.conversation_id
+                AND r.desktop_turn_id = q.desktop_turn_id AND r.role = 'assistant' AND trim(r.content) != '')
+           ) LIMIT 1""", (conversation_id,)
+    ).fetchone()
+    if unsupported:
+        raise TurnConflict("Local models require completed text exchanges without attachments.")
+
+
 def _mark_local_only(connection, chat_id: UUID):
     connection.execute("INSERT OR IGNORE INTO desktop_local_only(chat_id) VALUES (?)", (str(chat_id),))
     connection.execute("UPDATE conversations SET title_pending = 0 WHERE desktop_id = ?", (str(chat_id),))
@@ -331,15 +343,7 @@ def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID |
         ).fetchone()
         if chat:
             _check_previous_turn(connection, chat["id"], previous_turn_id)
-            unsupported = connection.execute(
-                """SELECT 1 FROM messages q WHERE q.conversation_id = ? AND q.role = 'user' AND (
-                     EXISTS (SELECT 1 FROM desktop_attachments WHERE message_id = q.id)
-                     OR NOT EXISTS (SELECT 1 FROM messages r WHERE r.conversation_id = q.conversation_id
-                        AND r.desktop_turn_id = q.desktop_turn_id AND r.role = 'assistant' AND trim(r.content) != '')
-                   ) LIMIT 1""", (chat["id"],)
-            ).fetchone()
-            if unsupported:
-                raise TurnConflict("Local models require completed text exchanges without attachments.")
+            _check_local_history(connection, chat["id"])
             if chat["desktop_connection"] == "chatgpt" and not chat["desktop_account_key"]:
                 raise TurnConflict("Link the ChatGPT account before continuing.")
             if account_key and chat["desktop_account_key"] != str(account_key):
@@ -385,8 +389,6 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         connection.execute("BEGIN IMMEDIATE")
         if not local and is_local_only(connection, chat_id):
             raise TurnConflict("This conversation is local only.")
-        if chat_connection == "ollama-uncensored":
-            _mark_local_only(connection, chat_id)
         chat = connection.execute(
             f"SELECT id, desktop_account_key, {ROUTING_COLUMNS} FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
@@ -427,6 +429,10 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("This turn belongs to a different connection.")
         if not user and (completed_only or switching or previous_turn_id):
             _check_previous_turn(connection, chat["id"], previous_turn_id)
+        if switching and local:
+            _check_local_history(connection, chat["id"])
+        if chat_connection == "ollama-uncensored":
+            _mark_local_only(connection, chat_id)
         if switching:
             connection.execute(
                 """UPDATE conversations SET desktop_provider = ?, desktop_connection = ?, title_pending = 0,

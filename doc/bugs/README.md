@@ -60,20 +60,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 **Expected** · Both references point to one numbered note using the first definition, consistent with the rendered reply.
 
-### BUG-026
-
-**Medium · A direct Ollama save can lock a chat containing attachments to local models.**
-
-**Reproduce** · Use the temporary database and FastAPI client in [ChatGPTHistoryTests](../../services/api/tests/test_chatgpt_history.py). Save an OpenAI API turn with a small text attachment. Set `previousTurnId` to that turn’s ID for both requests below. All paths are relative to `/api/desktop/chats/{chat_id}`.
-
-1. Send `PUT /local-only`.
-2. Send `PUT /turns/{new_turn_id}/ollama` with a text question and reply, connection `ollama-uncensored` and model `qwen-uncensored`.
-3. Check `GET /route` and reload the chat.
-
-**Observed** · The explicit lock rejected the attachment history with HTTP 409. The direct save returned HTTP 200 and set `localOnly` to `true`, blocking further OpenAI turns. The [desktop send path](../../apps/desktop/electron/ipc/chat-handlers.cjs) checks for attachments before contacting Ollama. This reproduction used the backend directly.
-
-**Expected** · The [conversation repository](../../services/api/app/db/conversation_repository.py) applies the same history check to both requests. Both return HTTP 409, the chat stays on the OpenAI API with `localOnly` set to `false`, and the original turn and attachment remain unchanged.
-
 ### BUG-027
 
 **Low · Finance group controls share a React key on the Categories tab.**
@@ -247,6 +233,14 @@ Verified on 2026-12-17 with [message action tests](../../apps/desktop/tests/mess
 The [API client](../../apps/desktop/electron/ipc/api-client.cjs) now waits for JSON parsing to succeed before returning data. Malformed JSON and interrupted reads produce recoverable errors. A failed HTTP request still shows the server’s error detail when available.
 
 Three [IPC regression cases](../../apps/desktop/tests/ipc.test.js) failed before the fix and passed afterward with mocked HTTP 200 responses. Truncated and interrupted history reads returned errors. A truncated save acknowledgement also returned an error, and retrying the same turn with a readable acknowledgement succeeded.
+
+### BUG-026
+
+**A direct Ollama save could switch a chat with attachments or unanswered questions to a local model.** The explicit local-only lock rejected these histories, but a direct save returned HTTP 200. An Uncensored save also permanently blocked cloud models for that chat.
+
+The [conversation repository](../../services/api/app/db/conversation_repository.py) now checks the saved history before switching to either Ollama connection. The explicit lock uses the same check. A rejected switch leaves the original conversation and local-only flag intact.
+
+All four [regression cases](../../services/api/tests/test_chatgpt_history.py) failed before the fix and passed afterward. Each paired a text attachment or unanswered question with a standard or Uncensored model in a temporary database. Both the explicit lock and direct save returned HTTP 409. Reloading the chat and checking its route after each attempt confirmed that the history, connection and local-only flag were unchanged.
 
 ## Maintaining this register
 

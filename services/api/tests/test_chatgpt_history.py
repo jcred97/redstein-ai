@@ -142,6 +142,28 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/ask", json=request).status_code, 409)
         self.assertEqual(len(ask.active_history(ask.AskRequest(**request, account_key=api["accountKey"]), api["question"])), 6)
 
+    def test_ollama_rejects_unsupported_history_without_changing_the_chat(self):
+        histories = {
+            "attachment": {"attachments": [{"name": "a.txt", "mime": "text/plain", "data": "YQ=="}]},
+            "unanswered": {"reply": ""},
+        }
+        for history, changes in histories.items():
+            for connection, model in [("ollama", "qwen"), ("ollama-uncensored", "qwen-uncensored")]:
+                with self.subTest(history=history, connection=connection):
+                    chat = f"{self.chats}/{uuid4()}"
+                    turn_id = str(uuid4())
+                    first = self.client.put(f"{chat}/turns/{turn_id}", json={**self.body, **changes})
+                    self.assertEqual(first.status_code, 200)
+                    original = self.client.get(chat).json()
+                    self.assertEqual(original["connection"], "openai-api")
+                    previous = {"previousTurnId": turn_id}
+                    follow_up = {**previous, "connection": connection, "model": model,
+                                 "question": "Continue", "reply": "Done"}
+                    for path, body in [("/local-only", previous), (f"/turns/{uuid4()}/ollama", follow_up)]:
+                        self.assertEqual(self.client.put(chat + path, json=body).status_code, 409)
+                        self.assertEqual(self.client.get(chat).json(), original)
+                        self.assertEqual(self.client.get(chat + "/route").json(), {"exists": True, "localOnly": False})
+
     def test_lock_blocks_cloud_routes_even_if_last_saved_turn_used_api(self):
         lock = self.chat + "/local-only"
         body = {"previousTurnId": self.turn_id}

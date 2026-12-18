@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [Ollama history validation](bugs/README.md#bug-026)** in [chat reliability](#chat-reliability). [P3.1, local Codex CLI detection](#p3--codex-chat), remains the next provider milestone.
+**Next up · [Preserve draft settings during Retry](bugs/README.md#bug-020)** in [chat reliability](#chat-reliability). [P3.1, local Codex CLI detection](#p3--codex-chat), remains the next provider milestone.
 
 ## Development focus
 
@@ -13,7 +13,7 @@ Proposed order before P3.1. Fix and verify one issue at a time.
 | Order | Issue | Regression check |
 |---|---|---|
 | 1 · Fixed | [BUG-022 · Unreadable API responses](bugs/README.md#bug-022) | Simulate truncated JSON and an interrupted response body. Keep the current history and unsaved reply warning until a valid save acknowledgement arrives. |
-| 2 | [BUG-026 · Ollama history validation](bugs/README.md#bug-026) | Reject both a direct Ollama save and an explicit local-only lock when history includes attachments or unanswered turns. Verify the original connection, history and local-only flag are unchanged. |
+| 2 · Fixed | [BUG-026 · Ollama history validation](bugs/README.md#bug-026) | Reject both a direct Ollama save and an explicit local-only lock when history includes attachments or unanswered turns. Verify the original connection, history and local-only flag are unchanged. |
 | 3 | [BUG-020 · Retry and separate drafts](bugs/README.md#bug-020) | Retry an earlier question, switch chats and return. Send the draft with its original model and intelligence level. |
 | 4 | [BUG-021 · Project creation during startup](bugs/README.md#bug-021) | Delay the initial project list, create a project and release the list. Verify both projects and the existing chat’s Canvas controls. |
 
