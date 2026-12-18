@@ -151,6 +151,12 @@ def init_db():
             connection.execute("PRAGMA user_version = 11")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
+            """CREATE TABLE IF NOT EXISTS desktop_codex_threads (
+                message_id INTEGER PRIMARY KEY REFERENCES messages(id),
+                thread_id TEXT NOT NULL UNIQUE
+            )"""
+        )
+        connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_attachments (
                 message_id INTEGER NOT NULL REFERENCES messages(id),
                 position INTEGER NOT NULL,

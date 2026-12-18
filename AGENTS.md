@@ -33,16 +33,16 @@ Use this file as the operating guide for coding sessions. Follow
 
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
-   is complete. [P3.8, stop a Codex reply](doc/plan.md#p3--codex-chat)
+   is complete. [P3.9, saved Codex conversations](doc/plan.md#p3--codex-chat)
    is ready for review. Keep the pinned Windows CLI bundled with Redstein.
    Only unauthenticated development checks may use a separate CLI. Keep the
    tests and catalog lookup isolated and user-initiated. A catalog entry does
-   not prove model access. Review P3.8 before adding P3.9 thread storage.
+   not prove model access. Review P3.9 before adding P3.10 recovery.
    On Stop, keep the visible partial reply or restore the draft if no text
    appeared. Wait for cleanup before allowing another send in that chat.
    Keep streamed text scoped to its request and reconcile the final reply once.
-   Send only the current message in an isolated, tool-free thread. Keep
-   Codex replies in memory until P3.9 adds saved thread associations.
+   Restore only completed exchanges for the verified chat, account and model.
+   Keep each Codex turn isolated and associate its thread ID in SQLite.
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.

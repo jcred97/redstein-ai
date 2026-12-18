@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Ready for review · [P3.8, stop a Codex reply](#p3--codex-chat).** [Check cancellation and a fresh turn](setup.md#stop-a-codex-reply) before adding saved thread associations in P3.9.
+**Ready for review · [P3.9, saved Codex conversations](#p3--codex-chat).** [Verify two independent conversations after restart](setup.md#resume-a-codex-conversation) before P3.10 shutdown and recovery.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -142,8 +142,8 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 | P3.5 · Complete | Add the [Chat and Codex mode selector](design/ask-redstein.md#chatgpt-mode-picker) under the ChatGPT connection. | Switch modes in a new chat. Check the composer label, separate model preferences and shared Recents list. |
 | P3.6 · Complete | [Complete a text-only Codex turn](setup.md#send-a-codex-message). | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
 | P3.7 · Complete | Translate Codex response events into streaming text for the shared transcript. | Switch chats during a reply. Verify the reply stays with its original chat, text appears in order, the final text appears once and the other draft stays intact. |
-| **P3.8 · Ready for review** | [Cancel an active turn](setup.md#stop-a-codex-reply). | Stop before and after text appears. Start another turn and check for stale output. |
-| P3.9 | Associate each saved Codex conversation in the shared database with its Codex thread. | Reopen two conversations and verify each resumes its own context. |
+| P3.8 · Complete | [Cancel an active turn](setup.md#stop-a-codex-reply). | Stop before and after text appears. Start another turn and check for stale output. |
+| **P3.9 · Ready for review** | [Save Codex conversations](setup.md#resume-a-codex-conversation) and associate each completed turn with its isolated thread. | Reopen two conversations and verify each resumes its own context. |
 | P3.10 | Handle shutdown, disconnect and recovery. | Exit Redstein and verify its child process stops. Recover from an unexpected exit without resending a prompt. |
 
 **After P3** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.

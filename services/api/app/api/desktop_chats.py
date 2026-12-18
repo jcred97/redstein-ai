@@ -28,7 +28,8 @@ class FileRequest(BaseModel):
 
 
 class TurnData(FileRequest):
-    mode: Literal["chat"] = "chat"
+    codex_thread_id: UUID | None = Field(default=None, alias="codexThreadId")
+    previous_codex_thread_id: UUID | None = Field(default=None, alias="previousCodexThreadId")
     account_key: UUID | None = Field(default=None, alias="accountKey")
     previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
     effort: Literal["none", "minimal", "low", "medium", "high", "xhigh", "max"] | None = None
@@ -39,11 +40,13 @@ class TurnData(FileRequest):
 
 
 class DesktopTurn(TurnData):
+    mode: Literal["chat", "codex"] = "chat"
     provider: Literal["openai"] = "openai"
     connection: Literal["openai-api", "chatgpt"] = "openai-api"
 
 
 class OllamaTurn(TurnData):
+    mode: Literal["chat"] = "chat"
     provider: Literal["ollama"] = "ollama"
     connection: Literal["ollama", "ollama-uncensored"]
     model: str
@@ -189,6 +192,7 @@ def _save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn | OllamaTurn):
             chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id,
             provider=turn.provider, chat_connection=turn.connection, mode=turn.mode, effort=turn.effort,
             account_key=turn.account_key, previous_turn_id=turn.previous_turn_id,
+            codex_thread_id=turn.codex_thread_id, previous_codex_thread_id=turn.previous_codex_thread_id,
         )
     except ContextLimitExceeded as error:
         raise HTTPException(400, str(error)) from None

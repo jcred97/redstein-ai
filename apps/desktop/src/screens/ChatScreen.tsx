@@ -102,6 +102,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     const revision = historyRevision.current
     const options = {
       connection: turn.connection,
+      ...(turn.mode && { mode: turn.mode }),
       ...(turn.effort && { effort: turn.effort }),
       ...(turn.previousTurnId && { previousTurnId: turn.previousTurnId }),
       ...(turn.accountKey && { accountKey: turn.accountKey }),
@@ -230,7 +231,11 @@ export function ChatScreen({ active, onWorkspaceChange }: {
       const result = await window.desktopChats.load(id)
       if (revision !== navigation.current) return
       if ('error' in result) throw new Error(result.error)
-      setCurrent({ id, exchanges: result.exchanges, localOnly: result.localOnly, accountKey: result.accountKey, connection: result.connection ?? chats.find(chat => chat.id === id)?.connection })
+      const summary = chats.find(chat => chat.id === id)
+      setCurrent({
+        id, exchanges: result.exchanges, localOnly: result.localOnly, accountKey: result.accountKey,
+        connection: result.connection ?? summary?.connection, mode: result.mode ?? summary?.mode,
+      })
     } catch (failure) {
       if (revision === navigation.current) {
         setHistoryError(failure instanceof Error ? failure.message : 'Could not open this chat.')
@@ -384,6 +389,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
             initialLocalOnly={id === current.id && current.localOnly}
             initialAccountKey={id === current.id ? current.accountKey : undefined}
             initialConnection={id === current.id ? current.connection : undefined}
+            initialMode={id === current.id ? current.mode : undefined}
             initialExchanges={start?.exchanges ?? (id === current.id ? current.exchanges : [])} title={selected?.title}
             archived={selected?.archived}
             actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)

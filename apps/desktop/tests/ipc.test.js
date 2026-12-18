@@ -81,7 +81,7 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
   const plan = { accessToken: 'synthetic', signal: new AbortController().signal }
   const withCodexAccess = vi.fn(run => run(plan))
   const { bridge, sendCodexTurn, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
-  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', private: true })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', threadId: projectId, private: true })
   const result = bridge.sendCodexMessage(documentId, { ...codexInput, instructions: 'override', token: 'fake', cwd: 'private' })
   expect(await bridge.listCodexModels()).toEqual({ status: 'busy' })
   expect(await result).toStrictEqual({ status: 'success', text: 'Answer' })
@@ -97,6 +97,64 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
   sendCodexTurn.mockRejectedValueOnce(new Error('private'))
   expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'failed' })
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+const savedCodex = {
+  provider: 'openai', connection: 'chatgpt', mode: 'codex', model, accountKey: turn,
+  localOnly: false, codexThreadId: projectId,
+  exchanges: [{ id: fileId, connection: 'chatgpt', model, question: 'First', reply: 'Answer' }],
+}
+
+test('Codex restores only verified exchanges and keeps thread IDs in the main process through save retry', async () => {
+  const api = vi.fn().mockResolvedValue({ data: savedCodex })
+  const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
+  const { bridge, sendCodexTurn } = setupBridge(api, { withCodexAccess })
+  const loaded = await bridge.desktopChats.load(chat)
+  expect(loaded).not.toHaveProperty('codexThreadId')
+  expect(loaded.mode).toBe('codex')
+  const threadId = '01934c01-4140-7000-8000-000000000001'
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Second', threadId })
+  const input = { ...codexInput, previousTurnId: fileId, history: ['private'], threadId: chat }
+  expect(await bridge.sendCodexMessage(documentId, input)).toStrictEqual({ status: 'success', text: 'Second' })
+  expect(api).toHaveBeenLastCalledWith(`desktop/chats/${chat}`, { signal: expect.any(AbortSignal) })
+  expect(sendCodexTurn.mock.calls[0][1]).toMatchObject({
+    threadId: projectId, history: [{ role: 'user', content: 'First' }, { role: 'assistant', content: 'Answer' }],
+  })
+  const options = { connection: 'chatgpt', mode: 'codex', accountKey: turn, previousTurnId: fileId, codexThreadId: chat }
+  const save = reply => bridge.desktopChats.save(chat, documentId, input.prompt, reply, model, [], undefined, options)
+  expect(await save('Changed')).toHaveProperty('error')
+  expect(api).toHaveBeenCalledTimes(2)
+  api.mockResolvedValueOnce({ error: 'offline' }).mockResolvedValueOnce({ data: { mode: 'codex' } })
+  expect(await save('Second')).toEqual({ error: 'offline' })
+  expect(await save('Second')).toEqual({ mode: 'codex' })
+  expect(api.mock.lastCall[0]).toBe(`desktop/chats/${chat}/turns/${documentId}/chatgpt`)
+  expect(JSON.parse(api.mock.lastCall[1].body)).toMatchObject({
+    ...options, codexThreadId: threadId, previousCodexThreadId: projectId, question: input.prompt, reply: 'Second',
+  })
+  expect(sendCodexTurn).toHaveBeenCalledOnce()
+})
+
+test('Codex refuses mismatched, oversized and incomplete history before inference', async () => {
+  const api = vi.fn()
+  const withCodexAccess = vi.fn()
+  const { bridge, sendCodexTurn } = setupBridge(api, { withCodexAccess })
+  const input = { ...codexInput, previousTurnId: fileId }
+  const original = savedCodex.exchanges[0]
+  for (const change of [
+    { localOnly: true }, { mode: 'chat' }, { connection: 'ollama' }, { model: 'other' },
+    { codexThreadId: 'invalid' }, { exchanges: [] }, { exchanges: [original, original] },
+    { exchanges: [{ ...original, id: turn }] }, { exchanges: [{ ...original, reply: '' }] },
+    { exchanges: [{ ...original, attachments: [{}] }] },
+  ]) {
+    api.mockResolvedValueOnce({ data: { ...savedCodex, ...change } })
+    expect(await bridge.sendCodexMessage(documentId, input)).toEqual({ status: 'conflict' })
+  }
+  api.mockResolvedValueOnce({ data: { ...savedCodex, accountKey: chat } })
+  expect(await bridge.sendCodexMessage(documentId, input)).toEqual({ status: 'unauthorized' })
+  api.mockResolvedValueOnce({ data: { ...savedCodex, exchanges: [{ ...original, reply: 'a'.repeat(64000) }] } })
+  expect(await bridge.sendCodexMessage(documentId, input)).toEqual({ status: 'context-limit' })
+  expect(withCodexAccess).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
 })
 
 test('Codex sends only ordered text to the active request and releases the shared chat lock', async () => {
@@ -116,7 +174,7 @@ test('Codex sends only ordered text to the active request and releases the share
   expect(updates.mock.calls).toEqual([[documentId, { delta: 'One' }], [documentId, { delta: ' two' }]])
   expect(await bridge.askChatGPT(documentId, { ...codexInput, chatId: fileId })).toHaveProperty('error')
   expect(await bridge.desktopChats.lockLocal(chat)).toHaveProperty('error')
-  finish({ status: 'success', text: 'One two' })
+  finish({ status: 'success', text: 'One two', threadId: projectId })
   expect(await pending).toEqual({ status: 'success', text: 'One two' })
   onDelta('late')
   sendCodexTurn.mockImplementationOnce(async (_, input) => {
@@ -160,7 +218,7 @@ test('Stop waits for Codex cleanup and isolates the next message from late outpu
   sendCodexTurn.mockImplementationOnce(async (_, next) => {
     onDelta('still late')
     next.onDelta('fresh')
-    return { status: 'success', text: 'fresh' }
+    return { status: 'success', text: 'fresh', threadId: projectId }
   })
   expect(await bridge.sendCodexMessage(fileId, codexInput)).toEqual({ status: 'success', text: 'fresh' })
   expect(await first).toEqual({ status: 'failed' })

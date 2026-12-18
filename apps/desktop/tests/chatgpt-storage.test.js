@@ -189,13 +189,19 @@ test('Codex turns require a current catalog and matching account and discard rep
   const signIn = launch()
   const { accountKey } = await signIn.modelPreference(undefined, 'codex')
   const turn = { accountKey, model: 'code' }
-  const run = vi.fn().mockResolvedValue({ status: 'success', text: 'Answer', private: true })
+  const run = vi.fn().mockResolvedValue({ status: 'success', text: 'Answer', threadId: 'thread', private: true })
   expect(await signIn.withCodexAccess(run, { turn })).toEqual({ status: 'invalid' })
   await signIn.withCodexAccess(async () => ({ status: 'success', models: [{ model: 'code' }] }), { includeModels: true })
   expect(await signIn.withCodexAccess(run, { turn: { ...turn, accountKey: 'other' } })).toEqual({ status: 'unauthorized' })
   expect(await signIn.withCodexAccess(run, { turn: { ...turn, model: 'other' } })).toEqual({ status: 'invalid' })
   expect(run).not.toHaveBeenCalled()
-  expect(await signIn.withCodexAccess(run, { turn })).toStrictEqual({ status: 'success', text: 'Answer' })
+  const answer = { status: 'success', text: 'Answer', threadId: 'thread' }
+  expect(await signIn.withCodexAccess(run, { turn })).toStrictEqual(answer)
+  const reopened = launch()
+  const loadModels = vi.fn(async () => ({ status: 'success', models: [{ model: 'code' }] }))
+  expect(await reopened.withCodexAccess(run, { turn, loadModels })).toStrictEqual(answer)
+  expect(await reopened.withCodexAccess(run, { turn, loadModels })).toStrictEqual(answer)
+  expect(loadModels).toHaveBeenCalledOnce()
   const late = await signIn.withCodexAccess(async ({ signal }) => {
     await signIn.disconnect()
     expect(signal.aborted).toBe(true)

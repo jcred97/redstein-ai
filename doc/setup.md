@@ -114,9 +114,17 @@ This live check uses ChatGPT plan allowance. Use a test profile without an OpenA
 1. [Choose Codex](#choose-chat-or-codex) in a new chat and select a model. Enter “Explain recursion in five steps with a short Python example” and press **Send** or **Enter**.
 2. Watch the answer appear in order. While it streams, open another chat and type a draft. Check that the Codex answer stays in its original chat. Return through **Recents** and verify the completed answer appears once. Switch back and confirm the other draft is intact.
 3. If the request fails, check that the partial answer disappears and the draft returns. Redstein never retries through your API key.
-4. Check that attachments are disabled. Codex receives only the current message, without earlier turns, project files or command tools. Each send starts a fresh temporary thread. To change modes after a successful reply, start a new chat.
+4. Check that attachments are disabled. Codex receives the current message and completed exchanges from this chat. Project files and commands remain unavailable. To change modes after a successful reply, start a new chat.
 
-Codex exchanges disappear when Redstein closes. P3.9 will add saved conversation context.
+### Resume a Codex conversation
+
+Restart Redstein and any separately running FastAPI server to load the SQLite changes. The following live checks use ChatGPT plan allowance.
+
+1. Start two separate Codex chats. In one, ask Codex to remember the word “blue” for this chat. In the other, use “green”. Wait for both replies to finish saving.
+2. Restart Redstein. Reopen each conversation from **Recents** and check that **ChatGPT · Codex** and its original model are selected.
+3. Ask “What word did I give you?” in each chat. Check that each answer uses only that conversation’s word.
+
+Completed messages are stored in the shared local SQLite database. Sending a follow-up shares the saved exchanges from that chat with Codex. Stopped partial replies stay in memory and are excluded from future requests. If a save fails, retry saving without resending the question. A different signed-in account cannot continue the chat. If the conversation exceeds the 64,000-character limit, the draft stays intact and you can start a new chat.
 
 ### Stop a Codex reply
 

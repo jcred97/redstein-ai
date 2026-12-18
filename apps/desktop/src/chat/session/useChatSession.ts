@@ -28,11 +28,13 @@ async function askPlan(id: string, request: PlanRequest, input: {
     timeout: 'Codex timed out before completing the reply.',
     invalid: 'Could not complete this Codex request. Try a new chat.',
     blocked: 'Codex can only answer in text. File access and commands are disabled.',
+    'context-limit': 'This conversation is too long for Codex. Start a new chat to continue.',
+    conflict: 'This Codex chat has changed. Reopen it before sending another message.',
     failed: 'Codex could not complete the reply. Try again.',
   }
   try {
     const result = await window.sendCodexMessage(id, {
-      chatId: input.chatId, prompt: input.prompt, model: request.model, accountKey: request.accountKey,
+      ...input, accountKey: request.accountKey,
     })
     return result.status === 'success' ? { reply: result.text } : { error: errors[result.status] }
   } catch {
@@ -246,8 +248,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       return
     }
     finishReply(reply, result.reply)
-    if (request.connection === 'chatgpt' && request.mode === 'codex') return
     void saveReply({
+      ...(request.connection === 'chatgpt' && request.mode === 'codex' && { mode: request.mode }),
       chatId, id: reply.id, question: prompt, reply: result.reply, completed: true,
       connection: target, accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
     })

@@ -43,6 +43,7 @@ type ChatSessionProps = {
   active: boolean
   initialExchanges: Exchange[]
   initialConnection?: ChatMetadata['connection']
+  initialMode?: ChatMetadata['mode']
   title?: string
   actions: ReactNode
   archived?: boolean
@@ -52,7 +53,7 @@ type ChatSessionProps = {
 }
 
 export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
-  historyError, saveTurn, updateSession, selection, start, onBranch, initialLocalOnly, initialAccountKey, initialConnection, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
+  historyError, saveTurn, updateSession, selection, start, onBranch, initialLocalOnly, initialAccountKey, initialConnection, initialMode, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
@@ -65,7 +66,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   } = useChatSession({ chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey })
   const isNewChat = exchanges.length === 0
   const { request, planRequest, planTurn, onPlanFailure, ...binding } = useChatBinding(
-    active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly
+    active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode
   )
   const last = exchanges.at(-1)
   const stopped = last?.activity?.at(-1)?.stage === 'stopped'
@@ -78,8 +79,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     : exchanges[0]?.question
   const provisionalTitle = useMemo(() => planTurn && firstQuestion
     ? chatGPTTitle(firstQuestion) : firstQuestion, [planTurn, firstQuestion])
-  const temporaryCodex = binding.planMode === 'codex' && !isNewChat
-  const keepDraft = Boolean(temporaryCodex || exchanges.some(item => item.activity?.at(-1)?.stage === 'stopped') || keepDraftProject || question || attachments.length || error || edit || branchError)
+  const keepDraft = Boolean(exchanges.some(item => item.activity?.at(-1)?.stage === 'stopped') || keepDraftProject || question || attachments.length || error || edit || branchError)
   const draftName = question.trim() || attachments[0]?.name
   const draftTitle = !active && !firstQuestion && draftName
     ? `Draft · ${draftName.slice(0, 60)}`

@@ -19,6 +19,7 @@ export type Exchange = MessageTimes & {
 export type OllamaConnection = 'ollama' | 'ollama-uncensored'
 
 export type ChatSaveOptions = {
+  mode?: 'codex'
   connection: 'openai-api' | 'chatgpt' | OllamaConnection
   effort?: string
   accountKey?: string
@@ -29,7 +30,7 @@ export type ChatMetadata = {
   provider?: 'openai' | 'ollama'
   accountKey?: string | null
   connection?: ChatSaveOptions['connection']
-  mode?: 'chat'
+  mode?: 'chat' | 'codex'
 }
 export type ChatSummary = ChatMetadata & {
   id: string

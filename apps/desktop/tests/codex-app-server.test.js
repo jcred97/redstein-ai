@@ -107,11 +107,11 @@ const thread = {
   sandbox: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never',
 }
 
-async function startTurn(overrides = {}, server = fixture({ verify: async () => true })) {
+async function startTurn(overrides = {}, server = fixture({ verify: async () => true }), saved = {}) {
   const { engine, child, started, messages, launch } = server
   const controller = new AbortController()
   const onDelta = vi.fn()
-  const pending = engine.sendTurn(planAccess(controller), { ...turnInput, onDelta })
+  const pending = engine.sendTurn(planAccess(controller), { ...turnInput, ...saved, onDelta })
   await started
   expect(messages[0].params.capabilities).toEqual({ experimentalApi: true })
   const args = launch.mock.lastCall[1]
@@ -149,6 +149,52 @@ test.each([
 const turnStart = { id: 4, result: { turn: { id: 'a' } } }
 const ids = { threadId: 't1', turnId: 'a' }
 
+const saved = {
+  threadId: 'prior',
+  history: [{ role: 'user', content: 'old question' }, { role: 'assistant', content: 'old answer' }],
+}
+
+test('restores only saved messages in a fresh isolated thread before sending the follow-up', async () => {
+  const { pending, messages, child, send } = await startTurn({}, undefined, saved)
+  expect(messages.at(-1)).toEqual({ id: 4, method: 'thread/inject_items', params: {
+    threadId: 't1', items: [
+      { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'old question' }] },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'old answer' }] },
+    ],
+  } })
+  expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
+  send({ id: 4, result: {} })
+  expect(messages.at(-1)).toEqual({ id: 5, method: 'turn/start', params: {
+    threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [],
+  } })
+  send({ ...turnStart, id: 5 })
+  send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'reply' } } })
+  send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', text: 'reply', threadId: 't1' })
+})
+
+test.each([
+  { ...saved, threadId: 't1' }, { history: saved.history }, { threadId: 'prior' },
+  { ...saved, history: [] }, { ...saved, history: saved.history.slice(0, 1) },
+  { ...saved, history: [saved.history[0], { role: 'developer', content: 'unsafe' }] },
+])('rejects invalid saved context before exposing any messages %#', async context => {
+  const { pending, messages } = await startTurn({}, undefined, context)
+  expect(await pending).toStrictEqual({ status: 'invalid' })
+  expect(messages.at(-1).method).toBe('thread/start')
+})
+
+test.each([
+  [{ id: 4, error: { code: -1 } }, 'failed'],
+  [{ id: 4, result: null }, 'invalid'],
+  [{ id: 5, result: {} }, 'invalid'],
+])('does not start inference when restoring context fails %#', async (message, status) => {
+  const { pending, send, messages } = await startTurn({}, undefined, saved)
+  send(message)
+  expect(await pending).toStrictEqual({ status })
+  expect(messages.at(-1).method).toBe('thread/inject_items')
+})
+
 test('stopping a streaming turn discards queued text, cleans up and permits a fresh isolated turn', async () => {
   const server = fixture({ verify: async () => true })
   const first = await startTurn({}, server)
@@ -174,7 +220,7 @@ test('stopping a streaming turn discards queued text, cleans up and permits a fr
   second.send({ method: 'item/completed', params: { ...ids, item: { ...item, text: 'fresh' } } })
   second.send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
   second.child.emit('close', 0)
-  expect(await second.pending).toEqual({ status: 'success', text: 'fresh' })
+  expect(await second.pending).toEqual({ status: 'success', text: 'fresh', threadId: 't1' })
   expect(first.onDelta.mock.calls).toEqual([['visible']])
   expect(second.onDelta.mock.calls).toEqual([['fresh']])
 })
@@ -209,7 +255,7 @@ test.each([null, 'final_answer'])('streams only the matching answer before compl
   send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
   expect(child.stdin.writableEnded).toBe(true)
   child.emit('close', 0)
-  expect(await pending).toStrictEqual({ status: 'success', text: 'answer' })
+  expect(await pending).toStrictEqual({ status: 'success', text: 'answer', threadId: 't1' })
   expect(onDelta.mock.calls).toEqual([['an'], ['sw']])
 })
 
@@ -219,7 +265,7 @@ test('a completed message without streamed text still supplies the answer', asyn
   send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'complete' } } })
   send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
   child.emit('close', 0)
-  expect(await pending).toStrictEqual({ status: 'success', text: 'complete' })
+  expect(await pending).toStrictEqual({ status: 'success', text: 'complete', threadId: 't1' })
   expect(onDelta).not.toHaveBeenCalled()
 })
 

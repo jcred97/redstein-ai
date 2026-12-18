@@ -1,6 +1,7 @@
 const { readFile } = require('node:fs/promises')
 const { join } = require('node:path')
 const { listOllamaModels } = require('./ollama.cjs')
+const { codexContext, validThreadId } = require('./codex-history.cjs')
 const { displayChatGPTModel, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 
 const receiptFields = new Set(['title', 'merchant', 'amount', 'date', 'time', 'paymentMethod', 'bank'])
@@ -151,25 +152,41 @@ function registerProviderHandlers({
     return pendingDetection
   })
 
-  async function requestCodexTurn({ input, signal, onDelta }) {
-    const { chatId, accountKey, model, prompt } = input ?? {}
+  async function requestCodexTurn({ requestId, input, signal, onDelta }) {
+    const { chatId, accountKey, model, prompt, previousTurnId } = input ?? {}
     if (!validKey(chatId) || !validKey(accountKey) || !validModel(model) ||
+        (previousTurnId !== undefined && !validKey(previousTurnId)) ||
         typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) return { status: 'invalid' }
-    const route = await apiRequest(`desktop/chats/${chatId}/route`, { signal })
-    if (route.error || route.data?.exists !== false || route.data.localOnly !== false) return { status: 'blocked' }
+    const path = `desktop/chats/${chatId}`
+    const route = await apiRequest(previousTurnId ? path : path + '/route', { signal })
+    let context
+    if (previousTurnId) {
+      context = codexContext(route.data, input, requestId)
+      if (context.status) return context
+    } else if (route.error || route.data?.exists !== false || route.data.localOnly !== false) {
+      return { status: 'blocked' }
+    }
     const identity = (await readFile(join(__dirname, '../../../../shared/redstein-identity.txt'), 'utf8')).trim()
     if (!identity) return { status: 'failed' }
     const details = JSON.stringify({ connection: 'Codex via ChatGPT', model })
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
     signal.throwIfAborted()
-    return chatGPTSignIn.withCodexAccess(plan => {
+    const access = { turn: { accountKey, model } }
+    if (context) access.loadModels = plan => listCodexModels({
+      ...plan, signal: AbortSignal.any([signal, plan.signal]),
+    })
+    const result = await chatGPTSignIn.withCodexAccess(plan => {
       signal.throwIfAborted()
       const combined = AbortSignal.any([signal, plan.signal])
       return sendCodexTurn({ ...plan, signal: combined }, {
-        model, prompt, instructions,
+        model, prompt, instructions, ...context,
         onDelta: delta => { if (!combined.aborted) onDelta(delta) },
       })
-    }, { turn: { accountKey, model } })
+    }, access)
+    if (result.status !== 'success') return result
+    if (!validThreadId(result.threadId) || result.threadId === context?.threadId ||
+        typeof result.text !== 'string' || !result.text.trim()) return { status: 'invalid' }
+    return { status: 'success', text: result.text, threadId: result.threadId, previousThreadId: context?.threadId }
   }
 
   let codexBusy = false
@@ -185,9 +202,8 @@ function registerProviderHandlers({
       else result = await chatGPTSignIn.withCodexAccess(listCodexModels, { includeModels: true })
       const { status, models } = result
       if (operation === 'turn') {
-        if (status === 'blocked') return { status }
-        if (status === 'success') return typeof result.text === 'string' && result.text.trim()
-          ? { status, text: result.text } : { status: 'invalid' }
+        if (['blocked', 'context-limit', 'conflict'].includes(status)) return { status }
+        if (status === 'success') return result
       }
       if (operation === 'catalog' && status === 'success') {
         if (!Array.isArray(models) || !models.every(item =>
@@ -364,7 +380,7 @@ function registerProviderHandlers({
     return changeProvider({ method: 'DELETE' })
   })
 
-  return (event, input, signal, onDelta) => runCodex(event, 'turn', { input, signal, onDelta })
+  return (event, requestId, input, signal, onDelta) => runCodex(event, 'turn', { requestId, input, signal, onDelta })
 }
 
 module.exports = { registerProviderHandlers }

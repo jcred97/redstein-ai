@@ -59,6 +59,7 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
       if (!account || 'status' in account || !account.planAccess) return apiChoice('')
     }
     if (choice.mode === 'codex') {
+      if (!choice.model || !choice.accountKey) return { ...blocked, notice: 'This chat has no saved Codex model or account. Start a new chat.' }
       const saved = await window.codexModelPreference.read()
       if ('error' in saved) return blocked
       if (saved.accountKey !== choice.accountKey) {
@@ -102,7 +103,7 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
 
 export function useChatBinding(active: boolean, selection: ChatModelSelection, exchanges: Exchange[],
   chatId: string, hasDraft: boolean, initialAccountKey?: string | null, branch?: ApiChoice,
-  connection?: ChatMetadata['connection'], localOnly = false) {
+  connection?: ChatMetadata['connection'], localOnly = false, initialMode?: ChatMetadata['mode']) {
   const isNew = !localOnly && exchanges.length === 0
   const [boundAccount, setBoundAccount] = useState<string>()
   const [selectedChoice, setChoice] = useState<Choice>(() => {
@@ -114,7 +115,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
       const last = exchanges.at(-1)
       const slug = last?.model
       return {
-        connection, checking: true, accountKey: initialAccountKey ?? undefined, unbound: !initialAccountKey,
+        connection, mode: initialMode, checking: true, accountKey: initialAccountKey ?? undefined, unbound: !initialAccountKey,
         model: slug ? { slug, displayName: modelName(slug) } : undefined, effort: last?.effort ?? undefined,
       }
     }

@@ -40,6 +40,74 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.body = {"model": "gpt-6.2-sol", "question": "Plan", "reply": "Reply"}
         self.message = {**self.body, "effort": "medium", "connection": "chatgpt", "accountKey": str(uuid4())}
 
+    def test_codex_reopens_independent_threads_and_rotates_their_ids_on_save(self):
+        project = self.client.post("/api/desktop/projects", json={"name": "Work"}).json()["id"]
+        chats = {}
+        for color in ("blue", "green"):
+            chat, turn_id = f"{self.chats}/{uuid4()}", str(uuid4())
+            first = {**self.body, "connection": "chatgpt", "mode": "codex", "projectId": project,
+                     "accountKey": self.message["accountKey"], "codexThreadId": str(uuid4()),
+                     "question": f"Remember  {color}"}
+            route = f"{chat}/turns/{turn_id}/chatgpt"
+            saved = self.client.put(route, json=first).json()
+            self.assertEqual(saved["title"], f"Remember {color}")
+            self.assertFalse(saved["needs_title"])
+            self.assertEqual(saved["projectId"], project)
+            self.assertNotIn("codexThreadId", saved)
+            self.assertEqual(self.client.put(route, json=first).json(), saved)
+            chats[chat] = (color, turn_id, first)
+        session.init_db()
+        for summary in self.client.get(self.chats).json()["chats"]:
+            self.assertEqual((summary["mode"], summary["model"]), ("codex", self.body["model"]))
+            self.assertNotIn("codexThreadId", summary)
+            self.assertNotIn("accountKey", summary)
+        for chat, (color, turn_id, first) in chats.items():
+            loaded = self.client.get(chat).json()
+            self.assertEqual(loaded["codexThreadId"], first["codexThreadId"])
+            self.assertEqual(loaded["accountKey"], first["accountKey"])
+            self.assertEqual(loaded["model"], first["model"])
+            self.assertEqual(loaded["mode"], "codex")
+            self.assertFalse(loaded["localOnly"])
+            self.assertEqual(self.client.patch(chat, json={"pinned": True}).json()["model"], first["model"])
+            second = {**first, "previousTurnId": turn_id, "previousCodexThreadId": loaded["codexThreadId"],
+                      "codexThreadId": str(uuid4()), "question": "Which color?", "reply": color}
+            route = f"{chat}/turns/{uuid4()}/chatgpt"
+            self.assertEqual(self.client.put(route, json=second).status_code, 200)
+            self.assertEqual(self.client.put(route, json=second).status_code, 200)
+            session.init_db()
+            result = self.client.get(chat).json()
+            self.assertEqual(result["codexThreadId"], second["codexThreadId"])
+            self.assertEqual([item["reply"] for item in result["exchanges"]], ["Reply", color])
+            self.assertEqual(self.client.delete(chat).status_code, 200)
+            self.assertEqual(self.client.put(route, json=second).status_code, 410)
+        with session.get_connection() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM desktop_codex_threads").fetchone()[0], 0)
+
+    def test_codex_rejects_mismatched_history_and_other_routes(self):
+        first = {**self.body, "connection": "chatgpt", "mode": "codex",
+                 "accountKey": self.message["accountKey"], "codexThreadId": str(uuid4())}
+        for change in [{"codexThreadId": None}, {"reply": ""}, {"mode": "chat"}, {"effort": "low"},
+                       {"previousCodexThreadId": str(uuid4())}, {"previousTurnId": str(uuid4())}]:
+            self.assertEqual(self.client.put(self.plan, json={**first, **change}).status_code, 409)
+        self.assertEqual(self.client.put(self.plan, json=first).status_code, 200)
+        other = f"{self.chats}/{uuid4()}/turns/{uuid4()}/chatgpt"
+        self.assertEqual(self.client.put(other, json=first).status_code, 409)
+        self.assertEqual(self.client.put(self.plan, json={**first, "codexThreadId": str(uuid4())}).status_code, 409)
+        second = {**first, "previousTurnId": self.turn_id, "previousCodexThreadId": first["codexThreadId"],
+                  "codexThreadId": str(uuid4())}
+        path = f"{self.chat}/turns/{uuid4()}"
+        for change in [{"accountKey": str(uuid4())}, {"previousTurnId": str(uuid4())}, {"previousTurnId": None},
+                       {"previousCodexThreadId": str(uuid4())}, {"previousCodexThreadId": None},
+                       {"codexThreadId": first["codexThreadId"]}, {"model": "different"}]:
+            self.assertEqual(self.client.put(path + "/chatgpt", json={**second, **change}).status_code, 409)
+        previous = {"previousTurnId": self.turn_id}
+        self.assertEqual(self.client.put(self.chat + "/local-only", json=previous).status_code, 409)
+        self.assertEqual(self.client.put(path + "/chatgpt", json={**self.message, **previous}).status_code, 409)
+        self.assertEqual(self.client.put(path + "/ollama", json={**self.body, **previous, "connection": "ollama"}).status_code, 409)
+        self.assertEqual(self.client.put(path, json={**self.body, **previous}).status_code, 409)
+        self.assertEqual(len(self.client.get(self.chats).json()["chats"]), 1)
+        self.assertEqual(len(self.client.get(self.chat).json()["exchanges"]), 1)
+
     def test_ollama_history_survives_restart_and_requires_latest_turn(self):
         route = self.turn + "/ollama"
         project = self.client.post("/api/desktop/projects", json={"name": "Local"}).json()["id"]

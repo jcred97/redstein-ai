@@ -50,7 +50,7 @@ test('a blocked Codex request restores the draft without fallback and allows swi
   expect(saveCodex).toHaveBeenCalledWith(accountKey, 'shared')
   expect(saveChat).not.toHaveBeenCalled()
   expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT · Codex')
-  expect(screen.getByText(/Codex receives only your current message/)).toBeVisible()
+  expect(screen.getByText(/Codex uses this chat’s saved messages/)).toBeVisible()
   expect(trigger).toHaveAccessibleName('Select model, current model Coding model')
   expect(screen.queryByRole('button', { name: /Intelligence level/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
@@ -84,7 +84,7 @@ test('a blocked Codex request restores the draft without fallback and allows swi
   }))
 })
 
-test('Codex streams in order to its temporary chat and displays the completed answer once', async () => {
+test('Codex saves its background reply once and resumes from the latest saved turn', async () => {
   const { user, draft, menu, bridge, emitUpdate } = await openChatGPT()
   let finish!: () => void
   const send = vi.fn().mockImplementationOnce(() => new Promise(resolve => {
@@ -114,20 +114,25 @@ test('Codex streams in order to its temporary chat and displays the completed an
   act(() => emitUpdate(requestId, 'Late text'))
   expect(other).toHaveValue('Other draft')
   expect(screen.queryByText('Coding answer')).toBeNull()
+  expect(bridge.desktopChats.save).toHaveBeenCalledExactlyOnceWith(
+    input.chatId, requestId, input.prompt, 'Coding answer', input.model, undefined, undefined,
+    { connection: 'chatgpt', mode: 'codex', accountKey },
+  )
   await user.click(await screen.findByRole('button', { name: /Keep this draft/ }))
   expect(await screen.findByText('Coding answer')).toBeVisible()
-  expect(screen.getByRole('button', { name: /current model Coding model/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: /current model/ })).toBeDisabled()
   await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Another question{Enter}')
   expect(await screen.findByText('Another answer')).toBeVisible()
   expect(screen.getAllByText('Coding answer')).toHaveLength(1)
   expect(send.mock.calls[1][0]).not.toBe(requestId)
   expect(send).toHaveBeenLastCalledWith(expect.any(String), {
-    chatId: input.chatId, accountKey, model: 'shared', prompt: 'Another question',
+    chatId: input.chatId, accountKey, model: 'shared', prompt: 'Another question', previousTurnId: requestId,
   })
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   expect(bridge.askOllama).not.toHaveBeenCalled()
-  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+  expect(bridge.desktopChats.generateTitle).not.toHaveBeenCalled()
 })
 
 async function startCodex() {
@@ -162,7 +167,8 @@ test('stopping Codex before any text restores the draft and waits for cleanup be
   await act(async () => finish[1]('Fresh answer'))
   expect(await screen.findByText('Fresh answer')).toBeVisible()
   expect(screen.queryByText(/Late text|Late answer|Stopped/)).toBeNull()
-  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save.mock.calls[0][1]).toBe(send.mock.calls[1][0])
 })
 
 test('stopping Codex keeps only the visible partial reply in memory', async () => {
@@ -183,7 +189,54 @@ test('stopping Codex keeps only the visible partial reply in memory', async () =
   expect(await screen.findByText('Next answer')).toBeVisible()
   expect(screen.getAllByText('Visible')).toHaveLength(1)
   expect(screen.queryByText(/buffered| late/)).toBeNull()
-  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save.mock.calls[0][3]).toBe('Next answer')
+  expect(bridge.desktopChats.save.mock.calls[0][7]?.previousTurnId).toBeUndefined()
+})
+
+test('retrying a Codex save keeps the same completed turn without resending', async () => {
+  const { user, bridge, send, finish } = await startCodex()
+  const save = bridge.desktopChats.save
+  save.mockResolvedValueOnce({ error: 'Storage unavailable' })
+  await act(async () => finish[0]('Saved on retry'))
+  await user.click(await screen.findByRole('button', { name: 'Retry saving reply' }))
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+  expect(save.mock.calls[1]).toEqual(save.mock.calls[0])
+  expect(send).toHaveBeenCalledOnce()
+})
+
+test('reopening two Codex chats keeps each model and prior turn separate, even after restart', async () => {
+  const { chats, user, remount, bridge, list } = setupModes()
+  for (const id of ['alpha', 'beta', 'other']) {
+    chats.set(id, {
+      id, title: 'Saved ' + id, mode: 'codex', connection: 'chatgpt', accountKey: id === 'other' ? 'account-b' : accountKey,
+      exchanges: [{ id: id + '-turn', model: id, question: 'First question', reply: 'First ' + id, connection: 'chatgpt' }],
+    })
+  }
+  const send = vi.fn().mockResolvedValue({ status: 'success', text: 'New reply' })
+  vi.stubGlobal('sendCodexMessage', send)
+  remount()
+  for (const id of ['alpha', 'beta']) {
+    await user.click(await screen.findByRole('button', { name: 'Saved ' + id }))
+    expect(await screen.findByText('First ' + id)).toBeVisible()
+    expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT · Codex')
+    expect(screen.getByRole('button', { name: 'Select model, current model ' + id })).toBeDisabled()
+    await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Continue{Enter}')
+    expect(await screen.findByText('New reply')).toBeVisible()
+    expect(send).toHaveBeenLastCalledWith(expect.any(String), {
+      chatId: id, accountKey, model: id, previousTurnId: id + '-turn', prompt: 'Continue',
+    })
+    expect(bridge.desktopChats.save.mock.lastCall?.[7]).toEqual({
+      connection: 'chatgpt', mode: 'codex', accountKey, previousTurnId: id + '-turn',
+    })
+  }
+  await user.click(await screen.findByRole('button', { name: 'Saved other' }))
+  expect(await screen.findByText(/This chat uses another ChatGPT account/)).toBeVisible()
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Keep{Enter}')
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep')
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(list).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
 })
 
 test('skipping a completed Codex animation reveals the full reply without cancelling', async () => {

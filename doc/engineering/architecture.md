@@ -191,7 +191,8 @@ The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main p
 | P3.6 | Run one ephemeral, tool-free turn and return the completed text. |
 | P3.7 | Forward matching answer text to the shared transcript as it arrives. |
 | P3.8 | Stop the active turn, discard queued text and release the chat after cleanup. |
-| P3.9–P3.10 | Associate saved threads and handle recovery. |
+| P3.9 | Restore verified exchanges in a fresh isolated thread and record its ID with the completed turn. |
+| P3.10 | Handle shutdown, disconnect and recovery. |
 
 [Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when the bundle is absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. React cannot choose the executable or arguments.
 
@@ -211,7 +212,9 @@ The engine checks the thread, turn and answer item IDs before forwarding `item/a
 
 [Stop response](../setup.md#stop-a-codex-reply) detaches the incoming reply in React immediately. It keeps visible text in memory as **Stopped** or restores the draft if no text was visible. Electron aborts the matching request through `stop-redstein`. Each turn owns a separate App Server process, so the engine terminates that child and ignores queued output. Electron waits for the process to close and the temporary profile cleanup to finish before confirming the stop. The next turn uses a fresh request ID.
 
-[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) and the existing [chat sessions](../../apps/desktop/src/chat/session/) keep temporary replies and drafts by chat ID. Each send starts a fresh thread. P3.9 will add saved thread associations in FastAPI.
+[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) and the shared [chat sessions](../../apps/desktop/src/chat/session/) use the ChatGPT save path with `mode: "codex"`. Electron retains the completed result until the save succeeds so a retry can reuse the same thread ID. The renderer receives text and display metadata. FastAPI records the new ID in `desktop_codex_threads` alongside the user message in the same transaction. Follow-ups must match the account, model, previous turn and previous thread. Deleting the chat removes its associations.
+
+The bundled CLI requires a fresh ephemeral thread for explicit tool isolation. On a follow-up, [Electron](../../apps/desktop/electron/ipc/codex-history.cjs) checks the saved chat and latest turn, then reconstructs the ordered user and assistant messages from SQLite. The engine uses `thread/inject_items` after verifying isolation and before `turn/start`. It stops if restoration fails. Each successful turn gets a new thread ID. No CLI profile survives between turns. The 64,000 UTF-16 code unit limit covers the prompt and restored text together.
 
 #### Project tools
 

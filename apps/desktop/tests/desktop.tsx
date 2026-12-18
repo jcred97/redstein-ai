@@ -100,7 +100,7 @@ export function setupDesktop() {
         const chat: Chat = chats.get(chatId) ?? {
           id: chatId, title: question, projectId, exchanges: [], accountKey: options?.accountKey,
           provider: options?.connection.startsWith('ollama') ? 'ollama' : 'openai',
-          connection: options?.connection ?? 'openai-api', mode: 'chat',
+          connection: options?.connection ?? 'openai-api', mode: options?.mode ?? 'chat',
         }
         chat.connection = options?.connection ?? 'openai-api'
         chat.provider = chat.connection.startsWith('ollama') ? 'ollama' : 'openai'

@@ -62,6 +62,7 @@ function attachmentPayload(files) {
 }
 
 function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, runCodexTurn }) {
+  const completedCodex = new Map()
   ipcMain.handle('open-chat-source', async (event, href) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
     try {
@@ -173,11 +174,14 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid history request.' }
     return historyRequest('')
   })
-  ipcMain.handle('desktop-chat-load', (event, chatId) => {
+  ipcMain.handle('desktop-chat-load', async (event, chatId) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
       return { error: 'Invalid chat.' }
     }
-    return historyRequest(`/${chatId}`)
+    const result = await historyRequest(`/${chatId}`)
+    if (!result?.codexThreadId) return result
+    const { codexThreadId, ...chat } = result
+    return chat
   })
   ipcMain.handle('desktop-chat-image', async (event, chatId, turnId, position) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
@@ -218,11 +222,13 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       body: JSON.stringify(patch)
     })
   })
-  ipcMain.handle('desktop-chat-delete', (event, chatId) => {
+  ipcMain.handle('desktop-chat-delete', async (event, chatId) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
       return { error: 'Invalid chat.' }
     }
-    return historyRequest(`/${chatId}`, { method: 'DELETE' })
+    const result = await historyRequest(`/${chatId}`, { method: 'DELETE' })
+    if (!result?.error) completedCodex.delete(chatId)
+    return result
   })
   ipcMain.handle('desktop-chat-title', (event, chatId, turnId) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)) {
@@ -278,6 +284,25 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     const attachments = attachmentPayload(files)
     if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     const body = { question, reply, model, attachments, projectId }
+    const completed = completedCodex.get(chatId)
+    if (options?.mode === 'codex' || completed?.turnId === turnId) {
+      if (!completed || completed.turnId !== turnId || completed.question !== question ||
+          completed.reply !== reply || completed.model !== model || completed.accountKey !== options?.accountKey ||
+          completed.previousTurnId !== options?.previousTurnId || options?.connection !== 'chatgpt' ||
+          options.mode !== 'codex' || attachments?.length || options.effort !== undefined) {
+        return { error: 'Could not verify this completed Codex reply.' }
+      }
+      const result = await historyRequest(`/${chatId}/turns/${turnId}/chatgpt`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...body, provider: 'openai', connection: 'chatgpt', mode: 'codex',
+          accountKey: completed.accountKey, previousTurnId: completed.previousTurnId,
+          codexThreadId: completed.threadId, previousCodexThreadId: completed.previousThreadId,
+        })
+      })
+      if (result && !result.error && completedCodex.get(chatId) === completed) completedCodex.delete(chatId)
+      return result
+    }
     if (options !== undefined) {
       const { connection, effort } = options ?? {}
       if (isOllamaConnection(connection)) {
@@ -346,6 +371,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
   function stopAllAsks() {
     for (const { controller } of activeAsks.values()) controller.abort()
     activeAsks.clear()
+    completedCodex.clear()
   }
   window.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) stopAllAsks()
@@ -399,9 +425,16 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       }
     }
     try {
-      ask.codexTurn = runCodexTurn(event, input, controller.signal, onDelta)
+      ask.codexTurn = runCodexTurn(event, requestId, input, controller.signal, onDelta)
       const result = await ask.codexTurn
-      return controller.signal.aborted ? { status: 'failed' } : result
+      if (controller.signal.aborted) return { status: 'failed' }
+      if (result.status !== 'success') return result
+      completedCodex.set(chatId, {
+        turnId: requestId, question: input.prompt, reply: result.text, model: input.model,
+        accountKey: input.accountKey, previousTurnId: input.previousTurnId,
+        threadId: result.threadId, previousThreadId: result.previousThreadId,
+      })
+      return { status: 'success', text: result.text }
     } finally {
       if (activeAsks.get(requestId) === ask) activeAsks.delete(requestId)
     }

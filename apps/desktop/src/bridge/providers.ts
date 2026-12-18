@@ -22,11 +22,11 @@ export type CodexCatalogResult =
 
 export type CodexTurnResult =
   | { status: 'success'; text: string }
-  | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' }
+  | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' | 'context-limit' | 'conflict' }
 
 export interface ProviderBridge {
   sendCodexMessage(requestId: string, input: {
-    chatId: string; accountKey: string; model: string; prompt: string
+    chatId: string; accountKey: string; model: string; prompt: string; previousTurnId?: string
   }): Promise<CodexTurnResult>
   detectCodexCli(): Promise<CodexCliStatus>
   testCodexConnection(): Promise<CodexConnectionResult>

@@ -22,6 +22,10 @@ class TurnConflict(Exception):
 ROUTING_COLUMNS = """desktop_provider AS provider, desktop_connection AS connection, desktop_mode AS mode,
                      desktop_id IN (SELECT chat_id FROM desktop_local_only) AS localOnly"""
 SUMMARY_COLUMNS = f"""desktop_id AS id, title, pinned, archived, project_id AS projectId, {ROUTING_COLUMNS},
+                     CASE WHEN desktop_mode = 'codex' THEN (
+                         SELECT desktop_model FROM messages WHERE conversation_id = conversations.id
+                         AND role = 'user' ORDER BY id DESC LIMIT 1
+                     ) END AS model,
                      strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) AS updatedAt"""
 
 
@@ -153,6 +157,12 @@ def load_chat(chat_id: UUID):
         }
         if chat["connection"] == "chatgpt" or chat["desktop_account_key"]:
             result["accountKey"] = chat["desktop_account_key"]
+        if chat["mode"] == "codex":
+            latest = _codex_turn(connection, chat["id"])
+            if latest is None or not latest["thread_id"]:
+                raise ChatNotFound("The Codex thread could not be found.")
+            result["codexThreadId"] = latest["thread_id"]
+            result["model"] = latest["desktop_model"]
         return result
 
 
@@ -260,6 +270,13 @@ def delete_chat(chat_id: UUID):
         connection.execute("BEGIN IMMEDIATE")
         connection.execute("INSERT OR IGNORE INTO deleted_desktop_chats(chat_id) VALUES (?)", (str(chat_id),))
         connection.execute(
+            """DELETE FROM desktop_codex_threads WHERE message_id IN (
+                   SELECT m.id FROM messages m JOIN conversations c ON m.conversation_id = c.id
+                   WHERE c.desktop_id = ?
+               )""",
+            (str(chat_id),),
+        )
+        connection.execute(
             """DELETE FROM desktop_attachments WHERE message_id IN (
                 SELECT m.id FROM messages m JOIN conversations c ON c.id = m.conversation_id
                 WHERE c.desktop_id = ?)""",
@@ -276,6 +293,7 @@ def delete_chat(chat_id: UUID):
 def _saved_turn(connection, identifiers):
     row = connection.execute(
         f"""SELECT c.title, c.title_pending, c.project_id AS projectId, {ROUTING_COLUMNS},
+                  CASE WHEN c.desktop_mode = 'codex' THEN q.desktop_model END AS model,
                   strftime('%Y-%m-%dT%H:%M:%fZ', c.updated_at) AS updatedAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', q.created_at) AS questionAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', r.created_at) AS replyAt
@@ -339,9 +357,11 @@ def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID |
         if connection.execute("SELECT 1 FROM deleted_desktop_chats WHERE chat_id = ?", (str(chat_id),)).fetchone():
             raise ChatDeleted("This chat has been deleted.")
         chat = connection.execute(
-            "SELECT id, desktop_account_key, desktop_connection FROM conversations WHERE desktop_id = ?", (str(chat_id),)
+            "SELECT id, desktop_account_key, desktop_connection, desktop_mode FROM conversations WHERE desktop_id = ?", (str(chat_id),)
         ).fetchone()
         if chat:
+            if chat["desktop_mode"] == "codex":
+                raise TurnConflict("Start a new chat to use a local model.")
             _check_previous_turn(connection, chat["id"], previous_turn_id)
             _check_local_history(connection, chat["id"])
             if chat["desktop_connection"] == "chatgpt" and not chat["desktop_account_key"]:
@@ -370,11 +390,43 @@ def bind_chatgpt(chat_id: UUID, account_key: UUID, previous_turn_id: UUID):
         connection.execute("UPDATE conversations SET desktop_account_key = ? WHERE id = ?", (str(account_key), chat["id"]))
 
 
+def _codex_turn(connection, conversation_id, before_id=None):
+    return connection.execute(
+        """SELECT m.desktop_turn_id, m.desktop_model, t.thread_id FROM messages m
+           LEFT JOIN desktop_codex_threads t ON t.message_id = m.id
+           WHERE m.conversation_id = ? AND m.role = 'user' AND (? IS NULL OR m.id < ?)
+           ORDER BY m.id DESC LIMIT 1""",
+        (conversation_id, before_id, before_id),
+    ).fetchone()
+
+
+def _check_codex_turn(connection, conversation_id, message_id, model, thread_id, previous_turn_id, previous_thread_id):
+    previous = _codex_turn(connection, conversation_id, before_id=message_id)
+    if previous:
+        if (previous["desktop_turn_id"] != str(previous_turn_id) or
+                previous["thread_id"] != str(previous_thread_id) or previous["desktop_model"] != model):
+            raise TurnConflict("The Codex conversation changed. Reopen it before continuing.")
+    elif previous_turn_id or previous_thread_id:
+        raise TurnConflict("The first Codex message cannot resume another thread.")
+    owner = connection.execute(
+        "SELECT message_id FROM desktop_codex_threads WHERE thread_id = ?", (str(thread_id),)
+    ).fetchone()
+    if (owner["message_id"] if owner else None) != message_id:
+        raise TurnConflict("The Codex thread does not match this turn.")
+
+
 def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: str | None,
               attachments: list[dict] | None = None, project_id: UUID | None = None, *,
               provider="openai", chat_connection="openai-api", mode="chat", effort: str | None = None,
-              account_key: UUID | None = None, previous_turn_id: UUID | None = None):
+              account_key: UUID | None = None, previous_turn_id: UUID | None = None,
+              codex_thread_id: UUID | None = None, previous_codex_thread_id: UUID | None = None):
     plan = chat_connection == "chatgpt"
+    codex = mode == "codex"
+    if codex:
+        if not plan or provider != "openai" or not codex_thread_id or effort is not None:
+            raise TurnConflict("Codex requires a ChatGPT connection and a thread ID.")
+    elif codex_thread_id or previous_codex_thread_id:
+        raise TurnConflict("Only Codex chats can include a thread ID.")
     local = chat_connection in ("ollama", "ollama-uncensored")
     completed_only = plan or local
     if plan and not account_key:
@@ -421,13 +473,16 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
 
         identifiers = (chat["id"], str(turn_id))
         saved = {row["role"]: row for row in connection.execute(
-            "SELECT role, content, desktop_model, desktop_effort, turn_connection FROM messages WHERE conversation_id = ? AND desktop_turn_id = ?",
+            "SELECT id, role, content, desktop_model, desktop_effort, turn_connection FROM messages WHERE conversation_id = ? AND desktop_turn_id = ?",
             identifiers,
         )}
         user = saved.get("user")
         if user and (switching or user["turn_connection"] not in (None, chat_connection)):
             raise TurnConflict("This turn belongs to a different connection.")
-        if not user and (completed_only or switching or previous_turn_id):
+        if codex:
+            _check_codex_turn(connection, chat["id"], user["id"] if user else None, model,
+                              codex_thread_id, previous_turn_id, previous_codex_thread_id)
+        elif not user and (completed_only or switching or previous_turn_id):
             _check_previous_turn(connection, chat["id"], previous_turn_id)
         if switching and local:
             _check_local_history(connection, chat["id"])
@@ -466,6 +521,11 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                    VALUES (?, ?, 'user', ?, ?, ?, ?, ?)""",
                 (*identifiers, question, model, not reply, effort, chat_connection),
             ).lastrowid
+            if codex:
+                connection.execute(
+                    "INSERT INTO desktop_codex_threads(message_id, thread_id) VALUES (?, ?)",
+                    (message_id, str(codex_thread_id)),
+                )
             if attachments:
                 _store_files(connection, message_id, attachments)
         if reply:

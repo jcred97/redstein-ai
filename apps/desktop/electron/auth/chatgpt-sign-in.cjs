@@ -85,7 +85,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     codexModels = undefined
   }
 
-  async function withCodexAccess(run, { includeModels = false, turn } = {}) {
+  async function withCodexAccess(run, { includeModels = false, turn, loadModels } = {}) {
     const unauthorized = { status: 'unauthorized' }
     const current = await account()
     if (current?.status === 'storage-error') return { status: 'failed' }
@@ -106,10 +106,15 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       if (turn) {
         const preference = await modelPreference(undefined, 'codex')
         if (stale() || preference.accountKey !== turn.accountKey) return unauthorized
+        if (!codexModels && loadModels) {
+          const result = await withCodexAccess(loadModels, { includeModels: true })
+          if (stale()) return unauthorized
+          if (result.status !== 'success') return { status: result.status }
+        }
         if (!codexModels?.has(turn.model)) return { status: 'invalid' }
-        const { status, text } = await run(plan)
+        const { status, text, threadId } = await run(plan)
         if (stale()) return unauthorized
-        return status === 'success' ? { status, text } : { status }
+        return status === 'success' ? { status, text, threadId } : { status }
       }
       if (includeModels) codexModels = undefined
       const { status, models } = await run(plan)

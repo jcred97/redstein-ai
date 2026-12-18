@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-**Ready for review · [P3.8, stop a Codex reply](doc/plan.md#p3--codex-chat).** Choose **OpenAI → ChatGPT → Codex** in a new chat and [stop a response](doc/setup.md#stop-a-codex-reply) while it streams. Redstein keeps the text you saw or restores your draft if the answer had yet to appear. Codex exchanges stay in memory until you close Redstein.
+**Ready for review · [P3.9, saved Codex conversations](doc/plan.md#p3--codex-chat).** Choose **OpenAI → ChatGPT → Codex** in a new chat. Completed exchanges are saved locally. [Reopen a conversation](doc/setup.md#resume-a-codex-conversation) through **Recents** to continue with its saved context, account and model.
 
 The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Both modes share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
 

@@ -28,26 +28,54 @@ function isolatedThread(result, model, provider) {
     result.approvalPolicy === 'never'
 }
 
+function savedItems(history) {
+  if (!Array.isArray(history) || !history.length || history.length % 2) return null
+  const items = []
+  for (const [index, entry] of history.entries()) {
+    const user = index % 2 === 0
+    const role = user ? 'user' : 'assistant'
+    if (entry?.role !== role || typeof entry.content !== 'string' || !entry.content.trim()) return null
+    items.push({ type: 'message', role, content: [{ type: user ? 'input_text' : 'output_text', text: entry.content }] })
+  }
+  return items
+}
+
 function createTextTurn(input, provider) {
+  let expectedId = 3
   let threadId
   let turnId
   let answerId
   let text
 
+  function startTurn() {
+    return { request: { id: ++expectedId, method: 'turn/start', params: {
+      threadId, input: [{ type: 'text', text: input.prompt }], environments: [],
+    } } }
+  }
+
   function handle(message) {
     const { id, method, result, params } = message
     if (method !== undefined && id !== undefined) return { status: 'blocked' }
     if (method === undefined) {
-      if (id === 3 && !threadId) {
-        if (message.error) return { status: 'failed' }
+      if (id !== expectedId || turnId) return { status: 'invalid' }
+      if (message.error) return { status: 'failed' }
+      if (id === 3) {
         if (!isolatedThread(result, input.model, provider)) return { status: 'blocked' }
         threadId = result.thread.id
-        return { request: { id: 4, method: 'turn/start', params: {
-          threadId, input: [{ type: 'text', text: input.prompt }], environments: [],
-        } } }
+        if (input.history !== undefined || input.threadId !== undefined) {
+          const items = savedItems(input.history)
+          if (!items || typeof input.threadId !== 'string' || !input.threadId.trim() ||
+              input.threadId === threadId) return { status: 'invalid' }
+          return { request: { id: ++expectedId, method: 'thread/inject_items', params: { threadId, items } } }
+        }
+        return startTurn()
       }
-      if (id !== 4 || !threadId || turnId) return { status: 'invalid' }
-      if (message.error) return { status: 'failed' }
+      if (id === 4 && input.history) {
+        if (!result || typeof result !== 'object' || Array.isArray(result) || Object.keys(result).length) {
+          return { status: 'invalid' }
+        }
+        return startTurn()
+      }
       turnId = result?.turn?.id
       if (typeof turnId !== 'string' || !turnId.trim()) return { status: 'invalid' }
       return
@@ -82,7 +110,7 @@ function createTextTurn(input, provider) {
     if (method === 'turn/completed') {
       if (!turnId || params?.threadId !== threadId || params.turn?.id !== turnId) return { status: 'invalid' }
       if (params.turn.status !== 'completed' || params.turn.error) return { status: 'failed' }
-      return text ? { status: 'success', text } : { status: 'invalid' }
+      return text ? { status: 'success', text, threadId } : { status: 'invalid' }
     }
     if (method === 'error' && !params?.willRetry) return { status: 'failed' }
   }

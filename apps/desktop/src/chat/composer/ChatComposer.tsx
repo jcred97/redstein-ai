@@ -102,7 +102,7 @@ export function ChatComposer({
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
   const planMessage = planNotice || (attachments.length ? `Remove attachments to send with ${connectionLabel}.`
-    : codex ? 'Codex receives only your current message. Replies stay here until you close Redstein.'
+    : codex ? 'Codex uses this chat’s saved messages. Text only.'
     : localChoice && !localChoice.model ? 'Select an installed model to continue.' : undefined)
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
