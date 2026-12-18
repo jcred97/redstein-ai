@@ -195,7 +195,7 @@ test.each([
   expect(messages.at(-1).method).toBe('thread/inject_items')
 })
 
-test('stopping a streaming turn discards queued text, cleans up and permits a fresh isolated turn', async () => {
+test.each(['stop', 'exit', 'pipe error'])('stream %s discards queued text and permits a fresh turn without replay', async reason => {
   const server = fixture({ verify: async () => true })
   const first = await startTurn({}, server)
   const home = server.launch.mock.lastCall[2].cwd
@@ -204,10 +204,16 @@ test('stopping a streaming turn discards queued text, cleans up and permits a fr
   const delta = text => ({ method: 'item/agentMessage/delta', params: { ...ids, itemId: item.id, delta: text } })
   first.send(turnStart)
   first.send(started)
-  first.onDelta.mockImplementationOnce(() => first.controller.abort())
+  first.onDelta.mockImplementationOnce(() => {
+    if (reason === 'stop') first.controller.abort()
+    else if (reason === 'exit') first.child.emit('close', 1)
+    else first.child.stdout.emit('error', new Error('private'))
+  })
   first.child.stdout.write([delta('visible'), delta('queued')].map(message => JSON.stringify(message) + '\n').join(''))
-  expect(await first.pending).toEqual({ status: 'failed' })
-  expect(first.child.kill).toHaveBeenCalledOnce()
+  expect(await first.pending).toStrictEqual({ status: reason === 'stop' ? 'failed' : 'interrupted' })
+  expect(first.child.kill).toHaveBeenCalledTimes(reason === 'exit' ? 0 : 1)
+  expect(server.launch).toHaveBeenCalledOnce()
+  expect(first.messages.filter(message => message.method === 'turn/start')).toHaveLength(1)
   expect(existsSync(home)).toBe(false)
 
   const next = fakeServer()
@@ -223,6 +229,36 @@ test('stopping a streaming turn discards queued text, cleans up and permits a fr
   expect(await second.pending).toEqual({ status: 'success', text: 'fresh', threadId: 't1' })
   expect(first.onDelta.mock.calls).toEqual([['visible']])
   expect(second.onDelta.mock.calls).toEqual([['fresh']])
+})
+
+test('an unclean exit after completion discards the answer and thread ID', async () => {
+  const { pending, child, send } = await startTurn()
+  send(turnStart)
+  send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'private' } } })
+  send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+  child.emit('close', 1)
+  expect(await pending).toStrictEqual({ status: 'interrupted' })
+})
+
+test('shutdown waits for a running turn to close and cleans its profile before returning', async () => {
+  const server = fixture({ verify: async () => true })
+  const { child, pending, send, onDelta } = await startTurn({}, server)
+  const home = server.launch.mock.lastCall[2].cwd
+  send(turnStart)
+  send({ method: 'item/started', params: { ...ids, item: { id: 'm1', type: 'agentMessage' } } })
+  child.kill.mockReturnValue(true)
+  const stopping = server.engine.stop()
+  const again = server.engine.stop()
+  expect(child.kill).toHaveBeenCalledOnce()
+  expect(existsSync(home)).toBe(true)
+  send({ method: 'item/agentMessage/delta', params: { ...ids, itemId: 'm1', delta: 'late' } })
+  child.emit('close', null)
+  await Promise.all([stopping, again])
+  expect(await pending).toStrictEqual({ status: 'failed' })
+  expect(onDelta).not.toHaveBeenCalled()
+  expect(existsSync(home)).toBe(false)
+  expect(await server.engine.sendTurn(planAccess(), turnInput)).toStrictEqual({ status: 'failed' })
+  expect(server.launch).toHaveBeenCalledOnce()
 })
 
 test.each([null, 'final_answer'])('streams only the matching answer before completion (%s)', async phase => {

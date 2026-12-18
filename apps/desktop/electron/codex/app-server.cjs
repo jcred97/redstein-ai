@@ -47,6 +47,8 @@ function exchange(child, version, signal, timeoutMs, operation, turn) {
     let payload
     const timeout = setTimeout(() => fail('timeout'), timeoutMs)
     const abort = () => fail('failed')
+    const exitStatus = turn ? 'interrupted' : 'failed'
+    const onError = () => fail(exitStatus)
 
     function requestPage(cursor) {
       expectedId++
@@ -62,12 +64,13 @@ function exchange(child, version, signal, timeoutMs, operation, turn) {
     child.once('close', code => {
       clearTimeout(timeout)
       signal.removeEventListener('abort', abort)
-      if (!status || (status === 'success' && code !== 0)) status = 'failed'
+      if (!status || (status === 'success' && code !== 0)) status = exitStatus
       resolve(status === 'success' ? { status, ...payload } : { status })
     })
-    child.on('error', abort)
-    child.stdin.on('error', abort)
-    child.stdout.on('error', abort)
+    child.on('error', onError)
+    child.stdin.on('error', onError)
+    child.stdout.on('error', onError)
+    if (signal.aborted) return abort()
     signal.addEventListener('abort', abort, { once: true })
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', chunk => {

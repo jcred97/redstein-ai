@@ -86,7 +86,9 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
   expect(await bridge.listCodexModels()).toEqual({ status: 'busy' })
   expect(await result).toStrictEqual({ status: 'success', text: 'Answer' })
   expect(routeRequest).toHaveBeenCalledExactlyOnceWith(`desktop/chats/${chat}/route`, { signal: expect.any(AbortSignal) })
-  expect(withCodexAccess).toHaveBeenCalledWith(expect.any(Function), { turn: { accountKey: turn, model } })
+  expect(withCodexAccess).toHaveBeenCalledWith(expect.any(Function), {
+    turn: { accountKey: turn, model }, loadModels: expect.any(Function),
+  })
   expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith({ ...plan, signal: expect.any(AbortSignal) }, {
     onDelta: expect.any(Function),
     model, prompt: codexInput.prompt,
@@ -237,6 +239,75 @@ test('stopping while ChatGPT checks the account prevents the Codex launch', asyn
   await stopping
   expect(await pending).toEqual({ status: 'failed' })
   expect(sendCodexTurn).not.toHaveBeenCalled()
+})
+
+test('a manual first send after reconnection can refresh the cleared Codex catalog', async () => {
+  const plan = { signal: new AbortController().signal }
+  const withCodexAccess = vi.fn(async (run, access) => {
+    const catalog = await access.loadModels(plan)
+    return catalog.models.some(item => item.model === access.turn.model) ? run(plan) : { status: 'invalid' }
+  })
+  const { bridge, sendCodexTurn, listCodexModels } = setupBridge(vi.fn(), { withCodexAccess })
+  listCodexModels.mockResolvedValue({ status: 'success', models: [{ model }] })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Fresh', threadId: projectId })
+  expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'success', text: 'Fresh' })
+  expect(listCodexModels).toHaveBeenCalledOnce()
+  expect(sendCodexTurn).toHaveBeenCalledOnce()
+})
+
+test('disconnect during a route lookup prevents a late Codex launch', async () => {
+  const withCodexAccess = vi.fn()
+  const disconnect = vi.fn(async () => ({ status: 'disconnected' }))
+  const { bridge, routeRequest, sendCodexTurn } = setupBridge(vi.fn(), { withCodexAccess, disconnect })
+  const route = Promise.withResolvers()
+  routeRequest.mockReturnValueOnce(route.promise)
+  const pending = bridge.sendCodexMessage(documentId, codexInput)
+  const disconnected = bridge.chatGPTSignIn.disconnect()
+  expect(routeRequest.mock.calls[0][1].signal.aborted).toBe(true)
+  route.resolve({ data: { exists: false, localOnly: false } })
+  expect(await disconnected).toStrictEqual({ status: 'disconnected' })
+  expect(await pending).toStrictEqual({ status: 'unauthorized' })
+  expect(withCodexAccess).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+})
+
+test('disconnect waits for Codex cleanup and ignores stale output and completion', async () => {
+  const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
+  const disconnect = vi.fn(async () => ({ status: 'disconnected' }))
+  const { bridge, sendCodexTurn, apiRequest } = setupBridge(vi.fn(), { withCodexAccess, disconnect })
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  const child = Promise.withResolvers()
+  sendCodexTurn.mockReturnValueOnce(child.promise)
+  const pending = bridge.sendCodexMessage(documentId, codexInput)
+  await vi.waitFor(() => expect(sendCodexTurn).toHaveBeenCalledOnce())
+  const [{ signal }, { onDelta }] = sendCodexTurn.mock.calls[0]
+  onDelta('partial')
+  const finished = vi.fn()
+  const disconnected = bridge.chatGPTSignIn.disconnect().then(finished)
+  expect(signal.aborted).toBe(true)
+  onDelta('late')
+  expect(await bridge.testCodexConnection()).toEqual({ status: 'busy' })
+  expect(finished).not.toHaveBeenCalled()
+  child.resolve({ status: 'success', threadId: fileId, text: 'late' })
+  await disconnected
+  expect(finished).toHaveBeenCalledWith({ status: 'disconnected' })
+  expect(await pending).toStrictEqual({ status: 'unauthorized' })
+  expect(updates.mock.calls).toEqual([[documentId, { delta: 'partial' }]])
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('Codex interruption exposes only a status and releases the chat for manual recovery', async () => {
+  const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
+  const { bridge, sendCodexTurn, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'interrupted', text: 'partial', stderr: 'private' })
+  expect(await bridge.sendCodexMessage(documentId, codexInput)).toStrictEqual({ status: 'interrupted' })
+  expect(sendCodexTurn).toHaveBeenCalledOnce()
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Fresh', threadId: projectId })
+  expect(await bridge.sendCodexMessage(fileId, { ...codexInput, prompt: 'Edited' }))
+    .toStrictEqual({ status: 'success', text: 'Fresh' })
+  expect(sendCodexTurn.mock.calls.map(([, input]) => input.prompt)).toEqual([codexInput.prompt, 'Edited'])
+  expect(apiRequest).not.toHaveBeenCalled()
 })
 
 test('a replaced renderer receives no further Codex updates', async () => {

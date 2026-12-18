@@ -1,10 +1,10 @@
 # Redstein desktop plan
 
-**Ready for review · [P3.9, saved Codex conversations](#p3--codex-chat).** [Verify two independent conversations after restart](setup.md#resume-a-codex-conversation) before P3.10 shutdown and recovery.
+**Ready for review · [P3.10, Codex shutdown and recovery](#p3--codex-chat).** [Verify recovery after an interruption](setup.md#recover-an-interrupted-codex-reply) before starting Canvas export at 8.1.13.2.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
-**Later** · Finish text-only Codex chat in Ask Redstein, then complete the [Canvas and file milestones](#build-order) before adding [repository tools in P4](#p4--local-repositories-and-coding-agents).
+**Later** · Complete the [Canvas and file milestones](#build-order) before adding [repository tools in P4](#p4--local-repositories-and-coding-agents).
 
 ## Development focus
 
@@ -72,7 +72,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · Complete | Chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
 | **L1.5.1 · Local chat switching** · Complete | Keep history across model changes and enforce the local-only restriction on send. | Stop an Uncensored reply, reopen the chat and check that only local models are available. |
 | [Chat reliability](#chat-reliability) · Complete | Protect saved replies, conversation routing, drafts and project access. | Run the regression checks above. |
-| [P3 · Codex chat](#p3--codex-chat) · Next | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
+| [P3 · Codex chat](#p3--codex-chat) · Ready for review | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
@@ -143,8 +143,8 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 | P3.6 · Complete | [Complete a text-only Codex turn](setup.md#send-a-codex-message). | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
 | P3.7 · Complete | Translate Codex response events into streaming text for the shared transcript. | Switch chats during a reply. Verify the reply stays with its original chat, text appears in order, the final text appears once and the other draft stays intact. |
 | P3.8 · Complete | [Cancel an active turn](setup.md#stop-a-codex-reply). | Stop before and after text appears. Start another turn and check for stale output. |
-| **P3.9 · Ready for review** | [Save Codex conversations](setup.md#resume-a-codex-conversation) and associate each completed turn with its isolated thread. | Reopen two conversations and verify each resumes its own context. |
-| P3.10 | Handle shutdown, disconnect and recovery. | Exit Redstein and verify its child process stops. Recover from an unexpected exit without resending a prompt. |
+| P3.9 · Complete | [Save Codex conversations](setup.md#resume-a-codex-conversation) and associate each completed turn with its isolated thread. | Reopen two conversations and verify each resumes its own context. |
+| **P3.10 · Ready for review** | [Handle shutdown, disconnect and recovery](setup.md#recover-an-interrupted-codex-reply). | Exit Redstein and verify its child process stops. Disconnect during a turn and check that incomplete output disappears. Recover from an unexpected exit without automatically resending a prompt. |
 
 **After P3** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.
 

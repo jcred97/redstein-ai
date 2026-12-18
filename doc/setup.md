@@ -136,6 +136,16 @@ These live checks use ChatGPT plan allowance.
 
 If the answer has already arrived and the text is still animating, the button changes to **Skip animation**. Selecting it reveals the full reply.
 
+### Recover an interrupted Codex reply
+
+If the Codex App Server exits unexpectedly while Redstein is open, the incomplete reply disappears and your question returns to the composer. Review or edit it before pressing **Send**. Redstein starts a fresh server and restores the last saved exchanges from that chat. A manual send can use additional ChatGPT plan allowance.
+
+Disconnecting ChatGPT during a turn also discards incomplete output. Sign back in with the original account to continue the saved conversation. Your saved chats and API key stay on this PC. Redstein never switches to the API key or resends an interrupted question automatically.
+
+Closing Redstein stops its Codex App Server. After restarting, check **Recents** for completed exchanges. Draft recovery applies while the app stays open.
+
+For a local regression check, run `npm.cmd test -- tests/codex-app-server.test.js tests/codex-mode.test.tsx tests/ipc.test.js --maxWorkers=4` in `apps/desktop`. The tests simulate a dropped connection, a process exit and a manual retry without using a live account.
+
 ### Finance with sample data
 
 Select **Finance → Overview**, choose a month and open a category to compare the total with its expenses. The [Finance guide](guides/finance.md) covers sample groups, budgets, recurring expenses, billing and file imports. [Most changes last only for this session](#local-data).

@@ -17,6 +17,7 @@ const codexOptions = {
   version: app.getVersion()
 }
 const codexServer = createCodexServerCheck(codexOptions)
+let detection
 const { startLocalApi, apiRequest } = createApiClient(localApi)
 const checkingChatGPT = !app.isPackaged && process.argv.includes('--check-chatgpt')
 
@@ -85,7 +86,11 @@ function openDesktop() {
   const chatGPTSignIn = desktopSignIn()
   const runCodexTurn = registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
-    detectCodexCli: () => detectCodexCli(codexOptions),
+    detectCodexCli: () => {
+      if (stopping) return { status: 'unavailable' }
+      detection = detectCodexCli(codexOptions)
+      return detection
+    },
     testCodexConnection: codexServer.test,
     testCodexPlan: codexServer.testPlan,
     listCodexModels: codexServer.listModels,
@@ -116,7 +121,8 @@ function stopBeforeQuit(event) {
   event.preventDefault()
   stopping ??= Promise.all([
     localApi.stop().catch(error => console.error(error.message)),
-    codexServer.stop()
+    codexServer.stop(),
+    detection
   ]).finally(() => {
     app.off('will-quit', stopBeforeQuit)
     app.quit()

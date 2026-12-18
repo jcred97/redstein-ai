@@ -171,10 +171,10 @@ function registerProviderHandlers({
     const details = JSON.stringify({ connection: 'Codex via ChatGPT', model })
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
     signal.throwIfAborted()
-    const access = { turn: { accountKey, model } }
-    if (context) access.loadModels = plan => listCodexModels({
-      ...plan, signal: AbortSignal.any([signal, plan.signal]),
-    })
+    const access = {
+      turn: { accountKey, model },
+      loadModels: plan => listCodexModels({ ...plan, signal: AbortSignal.any([signal, plan.signal]) }),
+    }
     const result = await chatGPTSignIn.withCodexAccess(plan => {
       signal.throwIfAborted()
       const combined = AbortSignal.any([signal, plan.signal])
@@ -189,20 +189,25 @@ function registerProviderHandlers({
     return { status: 'success', text: result.text, threadId: result.threadId, previousThreadId: context?.threadId }
   }
 
-  let codexBusy = false
+  let activeCodex
   async function runCodex(event, operation, input) {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
-    if (codexBusy) return { status: 'busy' }
-    codexBusy = true
+    if (activeCodex) return { status: 'busy' }
+    const controller = new AbortController()
+    const { promise, resolve } = Promise.withResolvers()
+    activeCodex = { operation, controller, done: promise }
     try {
       let result
       if (operation === 'local') result = await testCodexConnection()
       else if (operation === 'plan') result = await chatGPTSignIn.withCodexAccess(testCodexPlan)
-      else if (operation === 'turn') result = await requestCodexTurn(input)
+      else if (operation === 'turn') result = await requestCodexTurn({
+        ...input, signal: AbortSignal.any([input.signal, controller.signal]),
+      })
       else result = await chatGPTSignIn.withCodexAccess(listCodexModels, { includeModels: true })
+      if (controller.signal.aborted) return { status: 'unauthorized' }
       const { status, models } = result
       if (operation === 'turn') {
-        if (['blocked', 'context-limit', 'conflict'].includes(status)) return { status }
+        if (['blocked', 'context-limit', 'conflict', 'interrupted'].includes(status)) return { status }
         if (status === 'success') return result
       }
       if (operation === 'catalog' && status === 'success') {
@@ -214,9 +219,10 @@ function registerProviderHandlers({
       if (operation !== 'local' && (status === 'unauthorized' || status === 'unverified')) return { status }
       return ['success', 'missing', 'timeout', 'invalid', 'busy'].includes(status) ? { status } : { status: 'failed' }
     } catch {
-      return { status: 'failed' }
+      return { status: controller.signal.aborted ? 'unauthorized' : 'failed' }
     } finally {
-      codexBusy = false
+      activeCodex = undefined
+      resolve()
     }
   }
   ipcMain.handle('codex-connection-test', event => runCodex(event, 'local'))
@@ -260,7 +266,9 @@ function registerProviderHandlers({
   ipcMain.handle('chatgpt-sign-in-disconnect', async event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'error' }
     try {
-      const { status } = await chatGPTSignIn.disconnect()
+      const pending = activeCodex?.operation === 'local' ? undefined : activeCodex
+      pending?.controller.abort()
+      const [{ status }] = await Promise.all([chatGPTSignIn.disconnect(), pending?.done])
       return { status: status === 'disconnected' || status === 'storage-error' ? status : 'error' }
     } catch {
       return { status: 'error' }

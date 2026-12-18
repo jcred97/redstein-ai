@@ -26,6 +26,7 @@ async function askPlan(id: string, request: PlanRequest, input: {
     missing: 'Codex CLI was not found. Check AI connections.',
     busy: 'Codex is busy. Try again shortly.',
     timeout: 'Codex timed out before completing the reply.',
+    interrupted: 'Codex stopped unexpectedly. Your draft is ready to edit or send again.',
     invalid: 'Could not complete this Codex request. Try a new chat.',
     blocked: 'Codex can only answer in text. File access and commands are disabled.',
     'context-limit': 'This conversation is too long for Codex. Start a new chat to continue.',
