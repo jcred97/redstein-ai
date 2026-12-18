@@ -35,7 +35,7 @@ Available [intelligence levels](../setup.md#how-redstein-chooses-intelligence-le
 
 ## Step 8.1.3 · Composer toolbar
 
-Choose the model and, when available, the intelligence level at the lower left. The arrow on the right brightens when the message is ready to send. For OpenAI API replies, select the square that replaces it to stop generation.
+Choose the model and, when available, the intelligence level at the lower left. The arrow on the right brightens when the message is ready to send. Select the square that replaces it to stop the reply.
 
 ## Step 8.1.3.1 · Reply formatting
 
@@ -49,7 +49,7 @@ Search by name or model ID. Search filters the loaded list locally. **Refresh** 
 
 In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). The connection label changes when you select a model. Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection.
 
-**ChatGPT** streams one text reply per new chat. You can switch chats and come back while it finishes. If the stream fails, Redstein restores your draft and shows an error. The exchange stays in memory until you exit Redstein. Choose **New chat** to ask another question. Each request starts without previous conversation context. Stop, attachments, branching and regeneration are unavailable for ChatGPT.
+**ChatGPT** streams one text reply per new chat. You can switch chats and come back while it finishes. If the stream fails, Redstein restores your draft and shows an error. The exchange stays in memory until you exit Redstein. Choose **New chat** to ask another question. Each request starts without previous conversation context. Attachments, branching and regeneration are unavailable for ChatGPT.
 
 To send the draft using your API key, explicitly choose a model under **OpenAI API**. Saved conversations stay on OpenAI API and reopen with their last recorded model. Start a new chat to select ChatGPT.
 
@@ -67,7 +67,9 @@ Your messages appear on the right and replies stream on the left. You can [switc
 
 Send a message and expand **Working…** to see elapsed time and the steps reported for this request. The dots stay still when reduced motion is enabled. Web search and conversation compaction appear only when reported. **Writing reply…** appears when text starts streaming.
 
-**Worked for** measures the time from sending the message until the full response arrives. The text can finish appearing afterward. Expand the row to see when each step started. The timeline disappears if you stop the reply, the request fails or you reopen the chat from disk.
+**Worked for** measures the time from sending the message until the full response arrives. The text can finish appearing afterward. Expand the row to see when each step started. If the response has arrived and the text is still appearing, **Skip animation** reveals the rest immediately.
+
+For ChatGPT, select **Stop response** before any text appears to restore your draft. Once text appears, stopping keeps the visible portion marked **Stopped** until you exit Redstein. Other chats continue streaming.
 
 ## Step 8.1.6.1 · Animation preferences
 
@@ -87,7 +89,7 @@ Both actions create a separate local conversation labeled **Branch ·** in Recen
 
 If you switch chats or workspaces while Redstein creates a branch, the reply starts in the background. Open the branch in **Recents** to follow the reply or retry a failed request.
 
-**Retry** appears on the latest unanswered question after a failure or stop. It reuses that turn with the same model. Choosing a different model starts a separate chat. For a partial reply, use **Regenerate reply** to keep the partial answer in the original chat.
+For OpenAI API chats, **Retry** appears on the latest unanswered question after a failure or stop. It reuses that turn with the same model. Choosing a different model starts a separate chat. For a partial reply, use **Regenerate reply** to keep the partial answer in the original chat.
 
 If Redstein restores a saved question to the composer after a failed reply, pressing **Enter** or choosing **Send message** with the text unchanged works like **Retry**. Changing the text in the composer or adding a file sends a new message in the original chat.
 

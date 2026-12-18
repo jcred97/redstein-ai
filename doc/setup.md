@@ -86,11 +86,12 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 
 Select an **OpenAI API** model and press **Enter** to send a question or **Shift+Enter** for a new line. Reopen the chat from **Recents**. If a reply fails to save, **Retry saving reply** stores it locally without resending the question.
 
-To check **ChatGPT** streaming, use an account with plan access. This sends one real prompt and consumes plan allowance.
+To check **ChatGPT** streaming, use an account with plan access. Each prompt consumes plan allowance.
 
 1. Start a new chat, select a ChatGPT model and choose a level if offered. Confirm the connection label reads **ChatGPT**.
-2. Enter a text prompt such as “List ten common trees, one per line.” Send it and watch the reply appear incrementally. Switch chats and return to verify the reply stays with the original chat.
-3. Choose **New chat** for another question. Restart Redstein and check that your model and level remain available while the temporary exchange is gone. Existing saved chats stay on **OpenAI API**.
+2. Enter a text prompt such as “Describe thirty common trees, one paragraph each.” Send it and watch the reply appear incrementally.
+3. While text is streaming, select **Stop response**. Switch chats and return. Confirm the visible text stays unchanged and the status reads **Stopped**. To check draft recovery in a new chat, stop before the first text appears.
+4. Choose **New chat** for another question. Restart Redstein and check that your model and level remain available while the temporary exchange is gone. Existing saved chats stay on **OpenAI API**.
 
 **What leaves the device.** ChatGPT sends only the current text prompt and model settings to OpenAI. It never falls back to your API key. OpenAI API chats send your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
 

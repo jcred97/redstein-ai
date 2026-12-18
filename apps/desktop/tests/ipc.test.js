@@ -189,6 +189,39 @@ test('ChatGPT isolates simultaneous streams and discards late updates after navi
   expect(apiRequest).not.toHaveBeenCalled()
 })
 
+test('only the main frame can stop a ChatGPT request and late output stays isolated', async () => {
+  const { bridge, chatGPTSignIn, webContents, event, apiRequest } = setupBridge()
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  const input = { accountKey: chat, model, prompt: 'Hello' }
+  const streams = []
+  chatGPTSignIn.requestText.mockImplementation((_, options) =>
+    new Promise(resolve => streams.push({ ...options, resolve })))
+  const first = bridge.askChatGPT(turn, input)
+  const second = bridge.askChatGPT(fileId, input)
+  const [stopped, ongoing] = streams
+
+  event.senderFrame = {}
+  await bridge.stopRedstein(turn)
+  expect(stopped.signal.aborted).toBe(false)
+  stopped.onDelta('Partial')
+  stopped.signal.addEventListener('abort', () => stopped.onDelta('during abort'))
+  event.senderFrame = webContents.mainFrame
+  await bridge.stopRedstein(turn)
+  expect(stopped.signal.aborted).toBe(true)
+  stopped.onDelta('late')
+  stopped.resolve({ text: 'Partial and late' })
+  expect(await first).toHaveProperty('error')
+
+  expect(ongoing.signal.aborted).toBe(false)
+  ongoing.onDelta('Other reply')
+  ongoing.resolve({ text: 'Other reply' })
+  expect(await second).toEqual({ reply: 'Other reply' })
+  expect(updates.mock.calls).toEqual([[turn, { delta: 'Partial' }], [fileId, { delta: 'Other reply' }]])
+  expect(chatGPTSignIn.requestText).toHaveBeenCalledTimes(2)
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
 test('ChatGPT models expose only display fields and safe failures to the main frame', async () => {
   const { bridge, chatGPTSignIn, event, apiRequest } = setupBridge()
   const model = {

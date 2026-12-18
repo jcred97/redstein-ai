@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [P2.6, stopping ChatGPT replies](#p2--chatgpt-conversations).** Ask Redstein streams one temporary text reply per new chat with ChatGPT plan access.
+**Next up · [P2.7, saving ChatGPT conversations](#p2--chatgpt-conversations).** Ask Redstein streams one temporary text reply per new chat with ChatGPT plan access.
 
 ## Development focus
 
@@ -25,7 +25,8 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.3 | The composer labels each chat’s connection and keeps API requests separate from [ChatGPT model preferences](engineering/architecture.md#model-preferences-and-chat-binding). |
 | P2.3.1 | [Intelligence levels](setup.md#how-redstein-chooses-intelligence-levels) are saved per ChatGPT model and account. |
 | P2.4 | The [live ChatGPT check](setup.md#live-chatgpt-connection-check) verified a complete text reply using plan access without starting FastAPI or saving a chat. |
-| P2.5 | [ChatGPT replies](setup.md#ask-redstein) stream in Ask Redstein. An interrupted request restores the draft. |
+| P2.5 | [ChatGPT replies](setup.md#ask-redstein) stream in Ask Redstein. A failed request restores the draft. |
+| P2.6 | [Stop response](design/ask-redstein.md#step-816--reply-activity) keeps visible ChatGPT text or restores the draft if no text has appeared. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 | A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. See the [migration verification results](engineering/architecture.md#migration-verification). |
 
@@ -80,8 +81,8 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 | P2.3.1 · Complete | Reuse the intelligence picker for ChatGPT models with supported levels. | Refresh and restart. Check that preferences stay separate by account, model and connection. |
 | P2.4 · Complete | Send one isolated text prompt with plan authorization. | Consume the stream through completion with the API key disconnected. Save no chat yet. |
 | P2.5 · Complete | Display streamed text in the chat. | See incremental output. An interrupted stream never appears complete. |
-| **P2.6 · Next** | Wire up Stop. | Cancel mid-reply and verify later chunks are ignored. |
-| P2.7 | Save completed turns and their connection locally. | Reopen a new chat and a legacy API chat. Keep automatic title requests off for plan chats. |
+| P2.6 · Complete | Stop a ChatGPT reply. | Cancel mid-reply and verify later chunks are ignored. |
+| **P2.7 · Next** | Save completed turns and their connection locally. | Reopen a new chat and a legacy API chat. Keep automatic title requests off for plan chats. |
 | P2.8 | Include the active conversation in follow-ups. | Recall a detail after reopening. A separate chat cannot recall it. |
 | P2.9 | Use a local title for plan chats. | Send the first message and verify the sidebar title persists without a second AI request. |
 | P2.10 | Handle long histories. | Test the context limit. Show a clear error if the history cannot fit without a key-based summary. |

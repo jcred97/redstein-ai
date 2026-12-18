@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. Temporary ChatGPT exchanges disappear when you close the app. Next is [P2.6, stopping ChatGPT replies](doc/plan.md#p2--chatgpt-conversations).
+In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). The composer shows the connection, and Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. You can [stop a ChatGPT reply](doc/design/ask-redstein.md#step-816--reply-activity) and keep the visible text. Temporary ChatGPT exchanges disappear when you close the app. Next is [P2.7, saving ChatGPT conversations](doc/plan.md#p2--chatgpt-conversations).
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 

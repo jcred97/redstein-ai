@@ -79,7 +79,9 @@ The checks used synthetic history and simulated backend responses. The history r
 
 ## How a message travels
 
-**ChatGPT** supports one text exchange per new chat. The main process validates the caller and routes the prompt through the [ChatGPT request](#isolated-chatgpt-text-request). The session displays text updates for its own request ID and keeps the exchange in memory across navigation. A failed or interrupted stream restores the draft and clears the provisional reply. This path skips FastAPI, checkpoints, chat saves, titles and API key fallback.
+**ChatGPT** supports one text exchange per new chat. The main process validates the caller and routes the prompt through the [ChatGPT request](#isolated-chatgpt-text-request). The session displays text updates for its own request ID and keeps the exchange in memory across navigation. A failed stream restores the draft and clears the provisional reply. This path skips FastAPI, checkpoints, chat saves, titles and API key fallback.
+
+**Stop response** clears the active request in the renderer before calling `window.stopRedstein(requestId)`. Electron removes that request and aborts its stream. Late updates and completion are ignored. The session restores the draft if no text is visible, otherwise it keeps only the visible text marked **Stopped**. After completion, **Skip animation** reveals the full reply locally.
 
 **OpenAI API** uses the saved conversation flow below.
 

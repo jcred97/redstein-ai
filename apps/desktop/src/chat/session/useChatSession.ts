@@ -128,7 +128,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
 
   function beginReply(requestId: string, submitted: string, model: string, temporary: boolean, saved?: Exchange) {
     retryTurn.current = null
-    const reply: IncomingReply = { id: requestId, chatId, question: submitted, model, text: '', shown: 0, complete: false, temporary }
+    const reply: IncomingReply = {
+      id: requestId, chatId, question: temporary ? question : submitted, model,
+      text: '', shown: 0, complete: false, temporary,
+    }
     setPending(requestId)
     const exchange: Exchange = {
       id: requestId, question: submitted, reply: '', model,
@@ -223,21 +226,32 @@ export function useChatSession({ chatId, initialExchanges, saveTurn }: ChatSessi
 
   async function stop() {
     const reply = incoming.current
-    if (!reply || ((reply.temporary || historyBusy) && !reply.complete)) return
+    if (!reply || (historyBusy && !reply.complete)) return
     incoming.current = null
     setPending('')
     if (reply.complete) {
       showReply(reply.id, reply.text)
       return
     }
-    updateActivity(reply.id, null)
+    if (reply.temporary) {
+      const visible = exchanges.find(item => item.id === reply.id)?.reply
+      if (visible?.trim()) {
+        showReply(reply.id, visible)
+        updateActivity(reply.id, 'stopped')
+      } else {
+        setExchanges([])
+        setQuestion(reply.question)
+      }
+    } else {
+      updateActivity(reply.id, null)
+    }
     setHistoryBusy(true)
     try {
       await window.stopRedstein(reply.id)
     } catch {
       setError('The cancellation could not be confirmed.')
     } finally {
-      if (reply.shown) {
+      if (!reply.temporary && reply.shown) {
         await saveReply(visibleTurn(reply))
       } else {
         setHistoryBusy(false)

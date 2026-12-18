@@ -184,7 +184,7 @@ export function ChatComposer({
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending} onChoose={onEffortChange} />
         )}
-        {pending && (!plan || canSkipAnimation) ? (
+        {pending ? (
           <button type="button" aria-label={stopLabel} title={stopLabel} disabled={historyBusy && !canSkipAnimation} onClick={onStop}>
             <span className="stop-icon" aria-hidden="true" />
           </button>

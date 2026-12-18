@@ -185,7 +185,8 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
       />
       {temporary && !pending ? (
         <footer className="temporary-chat">
-          <span role="status">This temporary chat closes when you exit Redstein.</span>
+          {error ? <span role="alert">{error}</span> :
+            <span role="status">This temporary chat closes when you exit Redstein.</span>}
           <button type="button" onClick={onNewChat}>Start new chat</button>
         </footer>
       ) : <ChatComposer

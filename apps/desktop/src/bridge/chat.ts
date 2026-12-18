@@ -3,7 +3,7 @@ import type { CanvasBridge } from './canvas'
 import type { ProjectBridge, ProjectContextBridge } from './projects'
 
 export type ReplyStatus = 'thinking' | 'compacting' | 'searching'
-export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received'; at: number }
+export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received' | 'stopped'; at: number }
 export type MessageTimes = { questionAt?: string; replyAt?: string }
 export type Exchange = MessageTimes & {
   id: string
