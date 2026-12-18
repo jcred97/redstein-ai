@@ -55,7 +55,7 @@ The [model picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) keeps the
 
 The [chat binding hook](../../apps/desktop/src/chat/models/useChatBinding.ts) initializes each session from its branch request, saved conversation metadata or new-chat preference. A draft retains its own connection and model. The API request includes the selected model and effort. ChatGPT requests include the selected account key, model and optional effort. The connection determines the request path even when the catalogs share a model ID.
 
-Selecting a model in a new chat records the explicit connection in `chat.connection`. If that preference is absent, an existing `openai.chatModel` preserves the API choice from earlier versions. With neither preference, the hook checks ChatGPT plan access before enabling Send. For an authorized account it restores the saved model or, when none is saved, uses the first visible model in catalog order. Automatic selection leaves the explicit connection preference unset. If the saved model is unavailable, the user can refresh the list. After an explicit ChatGPT choice, switching to an account without a saved model requires a manual selection.
+Selecting a send-capable model in a new chat records the explicit connection in `chat.connection`. If that preference is absent, an existing `openai.chatModel` preserves the API choice from earlier versions. With neither preference, the hook checks ChatGPT plan access before enabling Send. For an authorized account it restores the saved model or, when none is saved, uses the first visible model in catalog order. Automatic selection leaves the explicit connection preference unset. If the saved model is unavailable, the user can refresh the list. After an explicit ChatGPT choice, switching to an account without a saved model requires a manual selection.
 
 The last sent API model and per-model effort remain in their existing API preference keys. Electron stores ChatGPT model selections and optional per-model efforts separately in `chatgpt-model-preferences.enc`, keyed by the verified issuer and subject. The renderer receives an opaque account key. Electron checks that key, the active session and the catalog before saving a choice. An effort must be listed for the selected model. Older records without efforts still load.
 
@@ -173,7 +173,9 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ### Coding in Ask Redstein
 
-Users can already discuss code they paste into Ask Redstein. Coding conversations use the same composer, transcript, streaming, history and per-chat session as other conversations. [P3](../plan.md#p3--codex-chat) will add Codex as a [mode under ChatGPT](../design/ask-redstein.md#planned-chatgpt-mode-picker). Chat uses the Responses API and Codex uses the local Codex App Server. Both modes share the signed-in account. Only Codex conversations need a Codex thread association.
+In a new chat, users can choose [Chat or Codex under ChatGPT](../design/ask-redstein.md#chatgpt-mode-picker). Both modes share the composer, signed-in account and per-chat session. Chat uses the Responses API. Codex will send text through the local App Server in P3.6.
+
+`useCodexModels` loads the catalog on demand and ignores late results after a switch. Electron checks the account and catalog before saving `codexModel` separately in encrypted account preferences. Selecting a Codex model affects the current draft and leaves the default connection unchanged. The composer blocks submission in Codex mode, including keyboard submission.
 
 #### Codex engine
 
@@ -185,7 +187,8 @@ The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main p
 | P3.2 | Launch the App Server and initialize the connection using the same executable selection. |
 | P3.3 | Require a current ChatGPT plan session and a verified bundled CLI. Confirm the provider configuration locally. |
 | P3.4 | Load visible models through the verified ChatGPT plan provider and show the count in Settings. |
-| P3.5–P3.10 | Add mode selection, handle conversation events, cancel turns and manage shutdown and recovery. |
+| P3.5 | Validate and save the account's Codex model choice for the shared picker. |
+| P3.6–P3.10 | Send text, handle conversation events, cancel turns and manage shutdown and recovery. |
 
 [Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when the bundle is absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. React cannot choose the executable or arguments.
 

@@ -112,6 +112,29 @@ function registerProviderHandlers({
     }
   })
 
+  ipcMain.handle('codex-model-preference-read', async event => {
+    const unavailable = { error: 'Could not read Codex model preference.' }
+    if (event.senderFrame !== window.webContents.mainFrame) return unavailable
+    try {
+      const { accountKey, model } = await chatGPTSignIn.modelPreference(undefined, 'codex')
+      if (!validKey(accountKey) || (model !== null && !validModel(model))) return unavailable
+      return { accountKey, model }
+    } catch {
+      return unavailable
+    }
+  })
+
+  ipcMain.handle('codex-model-preference-save', async (event, accountKey, model) => {
+    const unavailable = { error: 'Could not save Codex model preference.' }
+    if (event.senderFrame !== window.webContents.mainFrame || !validKey(accountKey) || !validModel(model)) return unavailable
+    try {
+      await chatGPTSignIn.modelPreference({ accountKey, model }, 'codex')
+      return { ok: true }
+    } catch {
+      return unavailable
+    }
+  })
+
   let pendingDetection
   ipcMain.handle('codex-cli-detect', async event => {
     const unavailable = { status: 'unavailable' }

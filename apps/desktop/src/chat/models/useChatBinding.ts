@@ -12,6 +12,7 @@ export type PlanRequest = LocalChoice | { connection?: 'chatgpt'; accountKey: st
 type Choice = ApiChoice | PlanChoice | LocalChoice
 type PlanChoice = {
   connection: 'chatgpt'
+  mode?: 'chat' | 'codex'
   automatic?: boolean
   accountKey?: string
   model?: ChatGPTModel
@@ -56,6 +57,14 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
     if (choice.automatic && !choice.accountKey) {
       const account = await window.chatGPTSignIn.account()
       if (!account || 'status' in account || !account.planAccess) return apiChoice('')
+    }
+    if (choice.mode === 'codex') {
+      const saved = await window.codexModelPreference.read()
+      if ('error' in saved) return blocked
+      if (saved.accountKey !== choice.accountKey) {
+        return { ...blocked, notice: 'This draft uses another ChatGPT account. Sign back in or select a model.' }
+      }
+      return { ...choice, checking: false, notice: undefined }
     }
     const saved = await window.chatGPTModelPreference.read()
     if ('error' in saved) return blocked
@@ -148,12 +157,25 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
 
   const localChoice = choice.connection === 'ollama' || choice.connection === 'ollama-uncensored' ? choice : undefined
   const plan = choice.connection === 'chatgpt' ? choice : undefined
+  const codex = plan?.mode === 'codex'
   const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
   const linkedAccountKey = !isNew && !plan?.unbound ? initialAccountKey ?? boundAccount ?? plan?.accountKey : undefined
   const savedConnection = connection ?? (exchanges.some(turn => !turn.connection) ? 'openai-api' : undefined)
   const apiAllowed = !localOnly && savedConnection !== 'chatgpt'
   const planReady = !plan || isNew || (!!linkedAccountKey && !plan.checking && !!(planModel || plan.recovery))
   const canSwitch = !localOnly && savedConnection !== 'openai-api' && planReady
+  const canChooseCodex = isNew && !branch && !savedConnection
+
+  async function chooseCodex(model: ChatGPTModel, accountKey: string) {
+    if (!canChooseCodex) return
+    const next: PlanChoice = { connection: 'chatgpt', mode: 'codex', accountKey, model }
+    setChoice(next)
+    const result = await window.codexModelPreference.save(accountKey, model.slug).catch(() => null)
+    if (result && 'ok' in result) return
+    setChoice(current => current === next
+      ? { ...next, notice: 'Could not save your Codex model. Select a model to try again.' }
+      : current)
+  }
 
   async function choosePlan(model: ChatGPTModel, accountKey: string, effort?: string) {
     if (!canSwitch || (linkedAccountKey && accountKey !== linkedAccountKey)) return
@@ -189,7 +211,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const effort = selected && levels.includes(selected) ? selected : levels.includes('medium') ? 'medium' : levels[0]
   const request: ApiChoice | undefined = model ? { connection: 'openai-api', model, effort } : undefined
   const selectedEffort = plan ? planEffort(plan) : request?.effort
-  const planRequest: PlanRequest | undefined = localChoice?.model ? localChoice : !plan?.unbound && planModel && plan?.accountKey
+  const planRequest: PlanRequest | undefined = localChoice?.model ? localChoice : !codex && !plan?.unbound && planModel && plan?.accountKey
     ? { accountKey: plan.accountKey, model: planModel.slug, effort: selectedEffort } : undefined
 
   async function bindAccount() {
@@ -230,7 +252,9 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     } : undefined,
     effort: selectedEffort,
     planModel: isNew ? planModel : plan?.model,
-    planAccountKey: planRequest?.accountKey,
+    planMode: plan?.mode ?? 'chat' as const,
+    onCodexModelChange: canChooseCodex ? chooseCodex : undefined,
+    planAccountKey: codex ? plan?.accountKey : planRequest?.accountKey,
     linkedAccountKey,
     onBindAccount: plan?.consent && !plan.checking ? bindAccount : undefined,
     checkingConnection: !!plan?.automatic && !!plan.checking && !plan.accountKey,
@@ -238,7 +262,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     planNotice: plan?.checking ? undefined : plan?.notice ?? plan?.consent ?? plan?.effortError,
     onPlanModelChange: canSwitch ? choosePlan : undefined,
     onPlanCatalogChange(updated?: ChatGPTModel, error?: string) {
-      if (plan && planModel) setChoice(updated ? { ...plan, model: updated }
+      if (!codex && plan && planModel) setChoice(updated ? { ...plan, model: updated }
         : { ...plan, notice: error || unavailable, recovery: error ? 'Retry' : 'Refresh models' })
     },
     onModelChange(value: string) {

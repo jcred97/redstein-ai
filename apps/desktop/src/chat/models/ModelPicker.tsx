@@ -6,6 +6,7 @@ import { ProviderIcon, ProviderStrip, type Provider } from '../../shared/ui/Prov
 import type { LocalChoice } from './useChatBinding'
 import type { ChatModelSelection } from './useChatModel'
 import { useChatGPTModels } from './useChatGPTModels'
+import { useCodexModels } from './useCodexModels'
 import { ollamaModelLabels, ollamaModelName } from './ollamaModelLabels'
 import './ModelPicker.css'
 
@@ -45,6 +46,8 @@ export type PlanPickerProps = {
   planAccountKey?: string
   linkedAccountKey?: string
   isChatGPT: boolean
+  planMode?: 'chat' | 'codex'
+  onCodexModelChange?: (model: ChatGPTModel, accountKey: string) => void
   onPlanModelChange?: (model: ChatGPTModel, accountKey: string, effort?: string) => void
   onPlanCatalogChange?: (model?: ChatGPTModel, error?: string) => void
 }
@@ -57,7 +60,7 @@ type ModelPickerProps = PlanPickerProps & {
 }
 
 export function ModelPicker({ selection, model, onChoose, disabled, planModel, isChatGPT, localOnly, apiAllowed, localChoice, onLocalModelChange,
-  planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange }: ModelPickerProps) {
+  planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange, planMode = 'chat', onCodexModelChange }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -68,38 +71,46 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'OpenAI API'
   const localProvider = localChoice?.connection === 'ollama-uncensored' ? 'Uncensored' : 'Local'
   const [connection, setConnection] = useState<typeof connections[number]>()
+  const [previewMode, setPreviewMode] = useState<PlanPickerProps['planMode']>()
   const preview = provider === 'Anthropic' || provider === 'Google'
   const local = provider === 'Local' || provider === 'Uncensored'
   const browsingPlan = provider === 'OpenAI' && connection === 'ChatGPT'
   const cloudLocked = provider === 'OpenAI' && !!localOnly
   const blockedApi = provider === 'OpenAI' && connection === 'OpenAI API' && !apiAllowed
   const blockedPlan = browsingPlan && currentConnection !== 'ChatGPT' && !onPlanModelChange
-  const chatGPT = useChatGPTModels(browsingPlan && !localOnly, !!onPlanModelChange, linkedAccountKey)
-  const catalog = local ? ollama : browsingPlan ? chatGPT : selection
+  const showMode = browsingPlan && !localOnly && !!onCodexModelChange
+  const mode = showMode ? previewMode ?? planMode : 'chat'
+  const browsingCodex = mode === 'codex'
+  const chatGPT = useChatGPTModels(browsingPlan && !browsingCodex && !localOnly, !!onPlanModelChange, linkedAccountKey)
+  const codex = useCodexModels(browsingCodex)
+  const planCatalog = browsingCodex ? codex : chatGPT
+  const catalog = local ? ollama : browsingPlan ? planCatalog : selection
   const blocked = blockedApi || cloudLocked
   const { error, loading } = blocked ? { error: '', loading: false } : catalog
   const label = localChoice?.model ? ollamaModelName(localChoice.model)
     : planModel?.displayName ?? (model ? modelName(model) : 'Select model')
-  const selected = local ? localChoice?.model : browsingPlan ? planModel?.slug : model
-  const readOnly = preview || blocked || (local && !onLocalModelChange) || (browsingPlan && (!onPlanModelChange || !chatGPT.preference))
+  const selectedPlan = mode === planMode ? planModel?.slug : undefined
+  const selected = local ? localChoice?.model : browsingPlan ? selectedPlan : model
+  const readOnly = preview || blocked || (local && !onLocalModelChange) ||
+    (browsingPlan && (!planCatalog.preference || (!browsingCodex && !onPlanModelChange)))
   const disabledModel = (slug: string) => readOnly || (local && /embed/i.test(slug))
   const filter = query.trim().toLowerCase()
   const names = preview ? previewModels[provider] : apiAllowed ? selection.list?.models : undefined
   const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
   const models: (ChatGPTModel & { detail?: string })[] | null | undefined = local
     ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === category))
-    : browsingPlan ? chatGPT.models : names?.map(slug => ({ slug, displayName: modelName(slug) }))
+    : browsingPlan ? planCatalog.models : names?.map(slug => ({ slug, displayName: modelName(slug) }))
   const matches = models?.filter(({ slug, displayName }) =>
     slug.toLowerCase().includes(filter) || displayName.toLowerCase().includes(filter))
 
   useEffect(() => {
-    if (!browsingPlan || !planModel) return
+    if (!browsingPlan || browsingCodex || planMode === 'codex' || !planModel) return
     if (chatGPT.error) return onPlanCatalogChange?.(undefined, chatGPT.error)
     if (!chatGPT.preference || !chatGPT.models) return
     const updated = chatGPT.preference.accountKey === planAccountKey
       ? chatGPT.models.find(item => item.slug === planModel.slug) : undefined
     if (updated !== planModel) onPlanCatalogChange?.(updated)
-  }, [browsingPlan, planModel, planAccountKey, chatGPT.error, chatGPT.preference, chatGPT.models, onPlanCatalogChange])
+  }, [browsingPlan, browsingCodex, planMode, planModel, planAccountKey, chatGPT.error, chatGPT.preference, chatGPT.models, onPlanCatalogChange])
 
   function switchConnection(next: typeof connections[number]) {
     if (connection === next) return
@@ -110,7 +121,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
 
   function refreshModels() {
     if (local) ollama.refresh()
-    else if (browsingPlan) chatGPT.refresh()
+    else if (browsingPlan) planCatalog.refresh()
     else if (apiAllowed) void selection.loadModels(true)
   }
 
@@ -118,11 +129,15 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
     if (disabledModel(value.slug) || disabled) return
     if (local) {
       onLocalModelChange?.({ connection: provider === 'Local' ? 'ollama' : 'ollama-uncensored', model: value.slug })
+    } else if (browsingCodex) {
+      if (!codex.preference || !onCodexModelChange) return
+      onCodexModelChange(value, codex.preference.accountKey)
     } else if (browsingPlan) {
       if (!chatGPT.preference || !onPlanModelChange) return
       onPlanModelChange(value, chatGPT.preference.accountKey, chatGPT.preference.efforts?.[value.slug])
     } else onChoose(value.slug)
     setConnection(undefined)
+    setPreviewMode(undefined)
     setLocalRequested(false)
     setQuery('')
     menu.current?.hidePopover()
@@ -132,6 +147,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
     <div className="model-picker">
       <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled}
         onClick={() => {
+          setPreviewMode(undefined)
           if (!connection && localChoice) {
             setProvider(localProvider)
             setLocalRequested(true)
@@ -149,6 +165,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           if (event.newState === 'open') search.current?.focus()
           else {
             setQuery('')
+            setPreviewMode(undefined)
             setProvider('OpenAI')
             setLocalRequested(false)
             setConnection(undefined)
@@ -171,11 +188,33 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           setQuery('')
         }} />
         {provider === 'OpenAI' && (
-          <div className="model-connections" role="group" aria-label="OpenAI connection">
-            {connections.map(name => (
-              <button key={name} type="button" aria-pressed={connection === name}
-                onClick={() => switchConnection(name)}>{name}</button>
-            ))}
+          <div className={onCodexModelChange ? 'model-switches' : undefined}>
+            {onCodexModelChange && <span>Connection</span>}
+            <div className="model-connections" role="group" aria-label="OpenAI connection">
+              {connections.map(name => (
+                <button key={name} type="button" aria-pressed={connection === name}
+                  onClick={() => switchConnection(name)}>{name}</button>
+              ))}
+            </div>
+            {showMode && (
+              <>
+                <span>Mode</span>
+                <div className="model-connections" role="group" aria-label="Mode">
+                  {(['chat', 'codex'] as const).map(value => (
+                    <button key={value} type="button" aria-pressed={mode === value} onClick={() => {
+                      if (value === mode) return
+                      setPreviewMode(value)
+                      setQuery('')
+                    }}>
+                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
+                        <path d={value === 'chat' ? 'M6 2h4a5 5 0 0 1 0 10H7l-4 2 1-2.5A5 5 0 0 1 6 2Z' : 'm5 4-4 4 4 4m6-8 4 4-4 4M9.5 2l-3 12'} />
+                      </svg>
+                      {value === 'chat' ? 'Chat' : 'Codex'}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         )}
         <div className="model-search">
@@ -192,7 +231,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
             search.current?.focus()
           }}>×</button>}
         </div>
-        {!blocked && <div className="model-options" key={provider === 'OpenAI' ? connection : provider}>
+        {!blocked && <div className="model-options" key={browsingPlan ? mode : provider}>
           {!preview && loading && !models && <p role="status" className="model-loading">Loading models…</p>}
           {!preview && error && <p role="alert">{error}</p>}
           {models?.length === 0 && <p role="status">{local ? `No ${category} models installed.` : 'No compatible models available.'}</p>}
@@ -204,7 +243,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
                 aria-pressed={unavailable ? undefined : selected === item.slug} onClick={() => choose(item)}>
                 <span>{item.displayName}{item.detail && <small aria-hidden="true">{item.detail}</small>}</span>
                 {selected === item.slug ? <span aria-hidden="true">✓</span> :
-                  browsingPlan && chatGPT.preference?.model === item.slug && <small aria-hidden="true">Saved</small>}
+                  browsingPlan && planCatalog.preference?.model === item.slug && <small aria-hidden="true">Saved</small>}
               </button>
             )
           })}

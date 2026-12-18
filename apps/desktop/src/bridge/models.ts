@@ -21,6 +21,10 @@ export type ChatGPTModelPreference = {
 }
 
 export interface ModelBridge {
+  codexModelPreference: {
+    read(): Promise<{ accountKey: string; model: string | null } | { error: string }>
+    save(accountKey: string, model: string): Promise<{ ok: true } | { error: string }>
+  }
   listOllamaModels(): Promise<{ models: OllamaModel[] } | { error: string }>
   chatGPTModelPreference: {
     read(): Promise<ChatGPTModelPreference | { error: string }>

@@ -20,9 +20,9 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-**Ready for review · [P3.4, Codex model catalog](doc/plan.md#p3--codex-chat).** In **Settings → AI connections → OpenAI**, select [Load models](doc/setup.md#load-the-codex-model-catalog) under **Codex CLI**. The count shows models listed by the server. A listed model still needs a successful turn to confirm access.
+**Ready for review · [P3.5, Chat and Codex mode picker](doc/plan.md#p3--codex-chat).** In a new chat, [choose Chat or Codex](doc/setup.md#choose-chat-or-codex) under **OpenAI → ChatGPT**, then select a model. Codex sending is disabled until P3.6.
 
-The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Chat and Codex will share the Ask Redstein composer, conversation history and Recents list.
+The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Both modes share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
 
 See the [build order](doc/plan.md#build-order) and [ideas to revisit](doc/plan.md#ideas-to-revisit).
 
@@ -39,5 +39,5 @@ For [local text chat](doc/setup.md#installed-ollama-models), choose an installed
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 
 - **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
-- **Planning** · [Desktop plan](doc/plan.md) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [P3 Chat and Codex picker](doc/design/ask-redstein.md#planned-chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
+- **Planning** · [Desktop plan](doc/plan.md) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [P3 Chat and Codex picker](doc/design/ask-redstein.md#chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
 - **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)

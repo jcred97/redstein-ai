@@ -35,6 +35,10 @@ contextBridge.exposeInMainWorld('chatGPTModelPreference', {
   read: () => ipcRenderer.invoke('chatgpt-model-preference-read'),
   save: (accountKey, model, effort) => ipcRenderer.invoke('chatgpt-model-preference-save', accountKey, model, effort)
 })
+contextBridge.exposeInMainWorld('codexModelPreference', {
+  read: () => ipcRenderer.invoke('codex-model-preference-read'),
+  save: (accountKey, model) => ipcRenderer.invoke('codex-model-preference-save', accountKey, model)
+})
 contextBridge.exposeInMainWorld('detectCodexCli', () => ipcRenderer.invoke('codex-cli-detect'))
 contextBridge.exposeInMainWorld('testCodexConnection', () => ipcRenderer.invoke('codex-connection-test'))
 contextBridge.exposeInMainWorld('testCodexPlan', () => ipcRenderer.invoke('codex-plan-test'))

@@ -394,6 +394,30 @@ test.each([
   expect(apiRequest).not.toHaveBeenCalled()
 })
 
+test('Codex preferences validate the main frame and keep the mode fixed outside the renderer', async () => {
+  const { bridge, event, chatGPTSignIn, apiRequest, listCodexModels } = setupBridge()
+  const preferences = bridge.codexModelPreference
+  const record = { accountKey: chat, model }
+  const request = chatGPTSignIn.modelPreference.mockResolvedValue({ ...record, efforts: {}, subject: 'private' })
+  expect(await preferences.read('ignored')).toStrictEqual(record)
+  expect(request).toHaveBeenCalledWith(undefined, 'codex')
+  expect(await preferences.save(chat, model, 'chat')).toStrictEqual({ ok: true })
+  expect(request).toHaveBeenLastCalledWith(record, 'codex')
+  request.mockRejectedValueOnce(new Error('private'))
+  expect(await preferences.save(chat, model)).toStrictEqual({ error: 'Could not save Codex model preference.' })
+  request.mockResolvedValueOnce({ accountKey: 'private', model })
+  expect(await preferences.read()).toStrictEqual({ error: 'Could not read Codex model preference.' })
+  request.mockClear()
+  expect(await preferences.save('invalid', model)).toHaveProperty('error')
+  expect(await preferences.save(chat, ' ')).toHaveProperty('error')
+  event.senderFrame = {}
+  expect(await preferences.read()).toHaveProperty('error')
+  expect(await preferences.save(chat, model)).toHaveProperty('error')
+  expect(request).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(listCodexModels).not.toHaveBeenCalled()
+})
+
 test('ChatGPT preferences expose only the opaque key, model and intelligence levels to the main frame', async () => {
   const { bridge, event, chatGPTSignIn, apiRequest } = setupBridge()
   const preferences = bridge.chatGPTModelPreference

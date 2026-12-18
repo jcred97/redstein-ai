@@ -184,6 +184,46 @@ test('disconnect aborts an active text stream and discards late completion', asy
   expect(await pending).toStrictEqual({ error: expect.any(String) })
 })
 
+test('Codex shares the encrypted account key but keeps separate selections from Chat and its efforts', async () => {
+  const { launch, storage, fetchImpl, directory } = await setupExpiredProfile()
+  const signIn = launch()
+  const original = await signIn.modelPreference(undefined, 'codex')
+  expect(original).toStrictEqual({ accountKey: expect.any(String), model: null })
+  const { accountKey } = original
+  const session = await storage.load()
+  const choice = { accountKey, model: 'code' }
+  await expect(signIn.modelPreference(choice, 'codex')).rejects.toThrow()
+  const list = async () => ({ status: 'success', models: [{ id: 'codex-id', model: 'code', displayName: 'Code' }] })
+  await signIn.withCodexAccess(list, { includeModels: true })
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [
+    { ...planModels.models[0], supported_reasoning_levels: [{ effort: 'high' }] },
+  ] }))
+  await signIn.listModels()
+  await expect(signIn.modelPreference({ accountKey, model: 'first' }, 'codex')).rejects.toThrow()
+  await expect(signIn.modelPreference(choice)).rejects.toThrow()
+  await Promise.all([
+    signIn.modelPreference({ accountKey, model: 'first', effort: 'high' }),
+    signIn.modelPreference(choice, 'codex'),
+  ])
+  const restored = launch()
+  expect(await restored.modelPreference()).toStrictEqual({ accountKey, model: 'first', efforts: { first: 'high' } })
+  expect(await restored.modelPreference(undefined, 'codex')).toStrictEqual(choice)
+  expect(readFileSync(join(directory, 'chatgpt-model-preferences.enc'), 'utf8')).toMatch(/^encrypted-\d+$/)
+  await signIn.withCodexAccess(async () => ({ status: 'success', models: [] }), { includeModels: true })
+  await expect(signIn.modelPreference(choice, 'codex')).rejects.toThrow()
+  await signIn.disconnect()
+  await expect(signIn.modelPreference(undefined, 'codex')).rejects.toThrow()
+  await storage.save({ ...session, subject: 'another-account' })
+  const other = launch()
+  const second = await other.modelPreference(undefined, 'codex')
+  expect(second.accountKey).not.toBe(accountKey)
+  expect(second.model).toBeNull()
+  await other.withCodexAccess(list, { includeModels: true })
+  await expect(other.modelPreference(choice, 'codex')).rejects.toThrow()
+  await storage.save(session)
+  expect(await launch().modelPreference(undefined, 'codex')).toStrictEqual(choice)
+})
+
 test('saved intelligence levels are validated per model and restored only for their account', async () => {
   const { launch, storage, fetchImpl } = await setupExpiredProfile()
   const signIn = launch()

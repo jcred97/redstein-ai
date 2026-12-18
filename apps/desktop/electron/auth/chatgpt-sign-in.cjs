@@ -54,6 +54,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let pendingRefresh
   let pendingDisconnect
   let catalog
+  let codexModels
   let sessionRequests = new AbortController()
   let preferenceQueue = Promise.resolve()
   let storageError = false
@@ -81,6 +82,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     sessionRequests = new AbortController()
     catalog?.controller.abort()
     catalog = undefined
+    codexModels = undefined
   }
 
   async function withCodexAccess(run, { includeModels = false } = {}) {
@@ -100,9 +102,15 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       return signal.aborted || pendingDisconnect || storageError || owner !== session || owner.expiresAt <= Date.now()
     }
     try {
+      if (includeModels) codexModels = undefined
       const { status, models } = await run({ accessToken: owner.accessToken, signal })
       if (stale()) return unauthorized
-      return includeModels && status === 'success' ? { status, models } : { status }
+      if (!includeModels || status !== 'success') return { status }
+      if (!Array.isArray(models) || !models.every(item => typeof item?.model === 'string' && item.model.trim())) {
+        return { status: 'invalid' }
+      }
+      codexModels = new Set(models.map(item => item.model))
+      return { status, models }
     } catch {
       return stale() ? unauthorized : { status: 'failed' }
     } finally {
@@ -133,14 +141,15 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     return request.result
   }
 
-  async function modelPreference(change) {
+  async function modelPreference(change, mode = 'chat') {
     const current = await account()
     if (!current?.planAccess || !session || pendingDisconnect) throw new Error('Plan unavailable')
     const owner = session
-    const source = catalog
+    const codex = mode === 'codex'
+    const source = codex ? codexModels : catalog
     function checkCurrent() {
       if (session !== owner || pendingDisconnect || storageError || owner.expiresAt <= Date.now() ||
-          (change && source !== catalog)) throw new Error('ChatGPT connection changed')
+          (change && source !== (codex ? codexModels : catalog))) throw new Error('ChatGPT connection changed')
     }
 
     const operation = preferenceQueue.then(async () => {
@@ -148,8 +157,11 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       const records = await storage.preferences.load() ?? {}
       const id = JSON.stringify([owner.issuer, owner.subject])
       const entry = records[id] ?? { accountKey: randomUUID(), model: null }
-      if (change) {
-        if (change.accountKey !== entry.accountKey || !source) throw new Error('Invalid model preference')
+      if (change && (change.accountKey !== entry.accountKey || !source)) throw new Error('Invalid model preference')
+      if (change && codex) {
+        if (!source.has(change.model)) throw new Error('Unavailable Codex model')
+        entry.codexModel = change.model
+      } else if (change) {
         const { models } = await source.result
         const model = models?.find(item => item.slug === change.model)
         if (!model) throw new Error('Unavailable model')
@@ -165,6 +177,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
         await storage.preferences.save(records, undefined, checkCurrent)
       }
       checkCurrent()
+      if (codex) return { accountKey: entry.accountKey, model: entry.codexModel ?? null }
       const preference = { accountKey: entry.accountKey, model: entry.model }
       if (entry.efforts) preference.efforts = entry.efforts
       return preference

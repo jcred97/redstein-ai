@@ -99,6 +99,14 @@ Redstein starts the local App Server, checks the ChatGPT provider settings, read
 
 An empty catalog has its own message. If loading fails, select **Load models** again to retry. The server operation times out after 30 seconds. Disconnecting ChatGPT clears the count and prevents another lookup even with a saved API key.
 
+### Choose Chat or Codex
+
+1. Sign in to ChatGPT with plan access and check that Redstein detects the bundled Codex CLI in **Settings → AI connections → OpenAI**.
+2. Start a new chat and type a draft. Open the model picker and choose **OpenAI → ChatGPT → Codex**. This loads the catalog without sending the draft.
+3. Select a model to apply the mode. Check that **ChatGPT · Codex** appears beside the model and your draft stays intact. Send and Enter cannot submit a Codex message until P3.6.
+4. Choose **Chat** and select a Chat model to resume normal chat. Reopen each mode to check its saved model. Both modes use the same Recents list.
+5. Choose **OpenAI API** to check that the mode row disappears. Open a saved chat to verify it keeps its original connection.
+
 ### Finance with sample data
 
 Select **Finance → Overview**, choose a month and open a category to compare the total with its expenses. The [Finance guide](guides/finance.md) covers sample groups, budgets, recurring expenses, billing and file imports. [Most changes last only for this session](#local-data).

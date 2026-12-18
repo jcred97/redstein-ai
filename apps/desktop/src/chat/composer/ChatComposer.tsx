@@ -55,7 +55,7 @@ export function ChatComposer({
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
   checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
-  isChatGPT, localChoice, localOnly, apiAllowed, onLocalModelChange,
+  isChatGPT, planMode, onCodexModelChange, localChoice, localOnly, apiAllowed, onLocalModelChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -64,12 +64,14 @@ export function ChatComposer({
   const editing = !!onCancelEdit
   const plan = !!localChoice || isChatGPT
   const connectionLabel = localChoice ? 'Ollama' : plan ? 'ChatGPT' : 'OpenAI API'
+  const codex = isChatGPT && planMode === 'codex'
+  const composerLabel = isChatGPT ? `ChatGPT · ${codex ? 'Codex' : 'Chat'}` : connectionLabel
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
   const hasDraft = Boolean(question.trim())
   const textReady = localChoice ? !!localChoice.model : !!planModel && !!planAccountKey
-  const ready = plan ? textReady && !attachments.length && !editing : !!model
+  const ready = plan ? !codex && textReady && !attachments.length && !editing : !!model
   const canSend = ready && hasDraft && !reading && !pending && !historyBusy && !onRetrySave
   const generation = useRef(0)
   useEffect(() => {
@@ -99,7 +101,8 @@ export function ChatComposer({
   const fileNotice = !plan && attachments.length
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
-  const planMessage = planNotice || (attachments.length ? `Remove attachments to send with ${connectionLabel}.`
+  const planMessage = planNotice || (codex ? 'Codex messages aren’t available yet. Choose Chat to send your draft.'
+    : attachments.length ? `Remove attachments to send with ${connectionLabel}.`
     : localChoice && !localChoice.model ? 'Select an installed model to continue.' : undefined)
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
@@ -179,9 +182,10 @@ export function ChatComposer({
           disabled={pending || modelLocked} linkedAccountKey={linkedAccountKey}
           localOnly={localOnly} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
           planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}
+          planMode={planMode} onCodexModelChange={onCodexModelChange}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
         <span className="composer-connection" role="group" aria-label="Chat connection">
-          {checkingConnection ? 'Checking connection…' : connectionLabel}
+          {checkingConnection ? 'Checking connection…' : composerLabel}
         </span>
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
