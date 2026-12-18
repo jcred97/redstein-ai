@@ -47,7 +47,9 @@ With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats sta
 
 New and existing chats share the **Select model** heading and provider tabs. Under **OpenAI**, a new chat lets you browse both **OpenAI API** and **ChatGPT** models. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
 
-**Local** and **Uncensored** appear only in the model picker. Both tabs show disabled example models marked **Preview only**. Browsing them keeps your draft and active connection unchanged and never downloads or runs a model.
+**Local** shows the **Standard** group from [installed Ollama models](../setup.md#installed-ollama-models). **Uncensored** shows the matching group from Settings. Both lists are read-only and include embedding models. Browsing keeps your draft and active connection unchanged and never downloads or runs a model.
+
+The picker shortens model names but keeps **Uncensored** or **Abliterated** visible when the tag contains that word. Hover over a model or open **Settings → AI connections → Local** to see its full tag. You can search by the short name or the full tag.
 
 In a linked ChatGPT chat, opening **OpenAI API** shows a reminder to start a new chat without loading the API model list. In an existing API chat, you can browse ChatGPT models, but selecting one requires a new chat.
 

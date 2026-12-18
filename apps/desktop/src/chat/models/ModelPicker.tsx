@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { ChatGPTModel } from '../../bridge/models'
+import { useOllamaModels } from '../../shared/hooks/useOllamaModels'
 import { modelName } from '../../shared/modelName'
 import { ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import type { ChatModelSelection } from './useChatModel'
 import { useChatGPTModels } from './useChatGPTModels'
+import { ollamaModelLabels } from './ollamaModelLabels'
 import './ModelPicker.css'
 
 const connections = ['OpenAI API', 'ChatGPT'] as const
@@ -11,13 +13,6 @@ const connections = ['OpenAI API', 'ChatGPT'] as const
 const previewModels = {
   Anthropic: ['Claude Sonnet', 'Claude Opus', 'Claude Haiku'],
   Google: ['Gemini Flash', 'Gemini Pro'],
-  Local: ['Llama 3.1', 'Qwen3.6 35B A3B'],
-  Uncensored: [
-    'Qwen3.6 35B A3B Uncensored',
-    'DeepSeek V4.1 Flash Abliterated',
-    'Kimi K3.1 Pro Abliterated',
-    'GLM 5.3 Flash Uncensored',
-  ],
 }
 
 const effortLabels: Record<string, string> = {
@@ -63,20 +58,27 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [provider, setProvider] = useState<Provider>('OpenAI')
+  const [localRequested, setLocalRequested] = useState(false)
+  const ollama = useOllamaModels(localRequested)
   const currentConnection = planModel || planNotice ? 'ChatGPT' : 'OpenAI API'
   const [connection, setConnection] = useState<typeof connections[number]>()
-  const preview = provider !== 'OpenAI'
-  const browsingPlan = !preview && connection === 'ChatGPT'
-  const blockedApi = !preview && connection === 'OpenAI API' && !!linkedAccountKey
+  const preview = provider === 'Anthropic' || provider === 'Google'
+  const local = provider === 'Local' || provider === 'Uncensored'
+  const browsingPlan = provider === 'OpenAI' && connection === 'ChatGPT'
+  const blockedApi = provider === 'OpenAI' && connection === 'OpenAI API' && !!linkedAccountKey
   const blockedPlan = browsingPlan && currentConnection !== 'ChatGPT' && !onPlanModelChange
   const chatGPT = useChatGPTModels(browsingPlan, !!onPlanModelChange, linkedAccountKey)
-  const { error, loading } = blockedApi ? { error: '', loading: false } : browsingPlan ? chatGPT : selection
+  const catalog = local ? ollama : browsingPlan ? chatGPT : selection
+  const { error, loading } = blockedApi ? { error: '', loading: false } : catalog
   const label = planModel?.displayName ?? (model ? modelName(model) : 'Select model')
   const selected = browsingPlan ? planModel?.slug : model
-  const readOnly = preview || blockedApi || (browsingPlan && (!onPlanModelChange || !chatGPT.preference))
+  const readOnly = provider !== 'OpenAI' || blockedApi || (browsingPlan && (!onPlanModelChange || !chatGPT.preference))
   const filter = query.trim().toLowerCase()
   const names = preview ? previewModels[provider] : linkedAccountKey ? undefined : selection.list?.models
-  const models = browsingPlan ? chatGPT.models : names?.map(slug => ({ slug, displayName: modelName(slug) }))
+  const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
+  const models: (ChatGPTModel & { detail?: string })[] | null | undefined = local
+    ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === category))
+    : browsingPlan ? chatGPT.models : names?.map(slug => ({ slug, displayName: modelName(slug) }))
   const matches = models?.filter(({ slug, displayName }) =>
     slug.toLowerCase().includes(filter) || displayName.toLowerCase().includes(filter))
 
@@ -97,7 +99,8 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
   }
 
   function refreshModels() {
-    if (browsingPlan) chatGPT.refresh()
+    if (local) ollama.refresh()
+    else if (browsingPlan) chatGPT.refresh()
     else if (!linkedAccountKey) void selection.loadModels(true)
   }
 
@@ -126,6 +129,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
           else {
             setQuery('')
             setProvider('OpenAI')
+            setLocalRequested(false)
             setConnection(undefined)
           }
         }}>
@@ -139,11 +143,12 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
         </div>
         <ProviderStrip variant="models" selected={provider} onSelect={next => {
           if (next === provider) return
+          if (next === 'Local' || next === 'Uncensored') setLocalRequested(true)
           setProvider(next)
           setConnection(currentConnection)
           setQuery('')
         }} />
-        {!preview && (
+        {provider === 'OpenAI' && (
           <div className="model-connections" role="group" aria-label="OpenAI connection">
             {connections.map(name => (
               <button key={name} type="button" aria-pressed={connection === name}
@@ -165,13 +170,15 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
             search.current?.focus()
           }}>×</button>}
         </div>
-        {!blockedApi && <div className="model-options" key={preview ? provider : connection}>
+        {!blockedApi && <div className="model-options" key={provider === 'OpenAI' ? connection : provider}>
           {!preview && loading && !models && <p role="status" className="model-loading">Loading models…</p>}
           {!preview && error && <p role="alert">{error}</p>}
-          {models?.length === 0 && <p role="status">No compatible models available.</p>}
+          {models?.length === 0 && <p role="status">{local ? `No ${category} models installed.` : 'No compatible models available.'}</p>}
           {!!models?.length && !matches?.length && <p role="status">No matching models</p>}
           {matches?.map(item => readOnly ? (
-            <button key={item.slug} type="button" disabled>{item.displayName}</button>
+            <button key={item.slug} type="button" disabled title={local ? item.slug : undefined}>
+              <span>{item.displayName}{item.detail && <small aria-hidden="true">{item.detail}</small>}</span>
+            </button>
           ) : (
             <button key={item.slug} type="button" aria-pressed={selected === item.slug} onClick={() => choose(item)}>
               <span>{item.displayName}</span>
@@ -180,6 +187,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, p
             </button>
           ))}
         </div>}
+        {local && !!models?.length && <p className="plan-chat-note">Installed in Ollama. Local chat isn’t available yet.</p>}
         {(blockedApi || blockedPlan) && (
           <p className="plan-chat-note" role="status">
             <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" aria-hidden="true">

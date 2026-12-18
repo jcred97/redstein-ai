@@ -540,40 +540,96 @@ test('switching provider previews replaces the list and clears search without fe
   expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
 })
 
-test('Local and Uncensored previews keep separate search results and cannot replace the active model', async () => {
+test('Local and Uncensored share one installed catalog per opening and keep the active model and draft', async () => {
   const { discover, save } = setupChatGPT()
-  const { user, trigger, menu, bridge } = await openPicker('Keep this draft')
+  const standard = 'qwen3:8b'
+  const embedding = 'nomic-embed-text:latest'
+  const uncensored = 'example/qwen3-abliterated:8b'
+  const variant = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
+  const variantLabel = 'Qwen 3.6 35B A3B Uncensored'
+  const list = vi.fn<Window['listOllamaModels']>().mockResolvedValueOnce({ models: [
+    { name: standard, size: 5_200_000_000, category: 'standard' },
+    { name: embedding, size: 274_000_000, category: 'standard' },
+    { name: uncensored, size: 5_100_000_000, category: 'uncensored' },
+    { name: variant, size: 22_000_000_000, category: 'uncensored', parameterSize: '35B', quantization: 'Q4_K_M' },
+  ] }).mockResolvedValueOnce({ models: [] })
+  vi.stubGlobal('listOllamaModels', list)
+  const { user, trigger, picker, menu, bridge } = await openPicker('Keep this draft')
   const providers = within(menu.getByRole('group', { name: 'AI providers' }))
   const search = menu.getByRole('searchbox', { name: 'Search models' })
-  const llama = 'Llama 3.1'
-  const qwen = 'Qwen3.6 35B A3B Uncensored'
-  const kimi = 'Kimi K3.1 Pro Abliterated'
   bridge.listOpenAIModels.mockClear()
+  expect(list).not.toHaveBeenCalled()
 
-  await user.click(providers.getByRole('button', { name: 'Local (preview)' }))
-  expect(menu.getByRole('button', { name: 'Qwen3.6 35B A3B' })).toBeDisabled()
-  expect(menu.queryByRole('button', { name: /Uncensored$|Abliterated$/ })).toBeNull()
-  await user.type(search, 'llama{Enter}')
-  expect(menu.getByRole('button', { name: llama })).toBeDisabled()
+  await user.click(providers.getByRole('button', { name: 'Local' }))
+  expect(await menu.findByRole('button', { name: 'Qwen 3' })).toHaveAttribute('title', standard)
+  const embed = menu.getByRole('button', { name: 'Nomic Embed Text' })
+  expect(embed).toBeDisabled()
+  expect(embed).toHaveAttribute('title', embedding)
+  expect(menu.queryByRole('button', { name: 'Qwen 3 Abliterated' })).toBeNull()
+  await user.type(search, 'qwen3:8b{Enter}')
+  expect(menu.getByRole('button', { name: 'Qwen 3' })).toBeDisabled()
+  expect(menu.queryByRole('button', { name: 'Nomic Embed Text' })).toBeNull()
   expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Sol')
 
-  await user.click(providers.getByRole('button', { name: 'Uncensored (preview)' }))
+  await user.click(providers.getByRole('button', { name: 'Uncensored' }))
   expect(search).toHaveValue('')
-  expect(menu.queryByRole('button', { name: llama })).toBeNull()
-  expect(menu.getByRole('button', { name: qwen })).toBeDisabled()
-  expect(menu.getByRole('button', { name: kimi })).toBeDisabled()
-  expect(menu.getByRole('button', { name: 'DeepSeek V4.1 Flash Abliterated' })).toBeDisabled()
-  expect(menu.getByRole('button', { name: 'GLM 5.3 Flash Uncensored' })).toBeDisabled()
-  await user.type(search, 'kimi{Enter}')
-  expect(menu.queryByRole('button', { name: qwen })).toBeNull()
-  expect(menu.getByRole('button', { name: kimi })).toBeDisabled()
+  expect(menu.queryByRole('button', { name: 'Qwen 3' })).toBeNull()
+  expect(menu.queryByRole('button', { name: 'Nomic Embed Text' })).toBeNull()
+  fireEvent.change(search, { target: { value: variant } })
+  const row = menu.getByRole('button', { name: variantLabel })
+  expect(row).toBeDisabled()
+  expect(row).toHaveAttribute('title', variant)
+  expect(within(row).getByText('Aggressive · Q4_K_M')).toBeVisible()
+  expect(menu.queryByRole('button', { name: 'Qwen 3 Abliterated' })).toBeNull()
+  await user.clear(search)
+  await user.type(search, 'example/qwen3{Enter}')
+  const abliterated = menu.getByRole('button', { name: 'Qwen 3 Abliterated' })
+  expect(abliterated).toBeDisabled()
+  expect(abliterated).toHaveAttribute('title', uncensored)
+  expect(menu.queryByRole('button', { name: variantLabel })).toBeNull()
+  expect(list).toHaveBeenCalledTimes(1)
   expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Sol')
+  await user.click(trigger)
+  fireEvent(picker, Object.assign(new Event('toggle'), { oldState: 'open', newState: 'closed' }))
+  await user.click(trigger)
+  expect(menu.getByRole('button', { name: 'OpenAI API', pressed: true })).toBeVisible()
+  expect(menu.getByRole('button', { name: 'GPT-6.2 Sol', pressed: true })).toBeEnabled()
+  await user.click(providers.getByRole('button', { name: 'Uncensored' }))
+  expect(await menu.findByText('No uncensored models installed.')).toBeVisible()
+  expect(list).toHaveBeenCalledTimes(2)
   expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep this draft')
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
   expect(discover).not.toHaveBeenCalled()
   expect(save).not.toHaveBeenCalled()
+})
+
+test('Local retries a failed Ollama lookup and refreshes both categories on demand', async () => {
+  const error = 'Could not reach Ollama. Start Ollama and try again.'
+  const name = 'llama3.1:8b'
+  const list = vi.fn<Window['listOllamaModels']>()
+    .mockResolvedValueOnce({ error })
+    .mockResolvedValueOnce({ models: [] })
+    .mockResolvedValueOnce({ models: [{ name, size: 4_900_000_000, category: 'standard' }] })
+  vi.stubGlobal('listOllamaModels', list)
+  const { user, menu } = await openPicker()
+  await user.click(menu.getByRole('button', { name: 'Uncensored' }))
+  expect(await menu.findByText(error)).toBeVisible()
+  expect(list).toHaveBeenCalledTimes(1)
+  await user.click(menu.getByRole('button', { name: 'Retry' }))
+  expect(await menu.findByText('No uncensored models installed.')).toBeVisible()
+  expect(menu.queryByText(error)).toBeNull()
+  await user.click(menu.getByRole('button', { name: 'Local' }))
+  expect(menu.getByText('No standard models installed.')).toBeVisible()
+  expect(list).toHaveBeenCalledTimes(2)
+  await user.click(menu.getByRole('button', { name: 'Uncensored' }))
+  await user.click(menu.getByRole('button', { name: 'Refresh' }))
+  await user.click(menu.getByRole('button', { name: 'Local' }))
+  const llama = await menu.findByRole('button', { name: 'Llama 3.1' })
+  expect(llama).toBeDisabled()
+  expect(llama).toHaveAttribute('title', name)
+  expect(list).toHaveBeenCalledTimes(3)
 })
 
 test('Enter on a preview keeps the draft and the picker reopens on the real model', async () => {

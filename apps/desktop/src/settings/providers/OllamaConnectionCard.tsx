@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import type { OllamaModel } from '../../bridge/models'
+import { useOllamaModels } from '../../shared/hooks/useOllamaModels'
 import { ProviderIcon } from '../../shared/ui/ProviderStrip'
 
 function diskSize(bytes: number) {
@@ -31,25 +31,7 @@ function ModelGroup({ title, models }: { title: 'Standard' | 'Uncensored'; model
 }
 
 export function OllamaConnectionCard() {
-  const [result, setResult] = useState<Awaited<ReturnType<Window['listOllamaModels']>>>()
-  const [refresh, setRefresh] = useState(0)
-
-  useEffect(() => {
-    let active = true
-    async function checkModels() {
-      try {
-        const response = await window.listOllamaModels()
-        if (active) setResult(response)
-      } catch {
-        if (active) setResult({ error: 'Could not check Ollama. Try again.' })
-      }
-    }
-    void checkModels()
-    return () => { active = false }
-  }, [refresh])
-
-  const models = result && 'models' in result ? result.models : undefined
-  const error = result && 'error' in result ? result.error : undefined
+  const { models, error, loading, refresh } = useOllamaModels(true)
   return (
     <>
       <div className="provider-card connection-rows">
@@ -59,14 +41,11 @@ export function OllamaConnectionCard() {
               <h2 id="ollama-title">Ollama</h2>
               {models && <p>{models.length} {models.length === 1 ? 'model' : 'models'} on this PC</p>}
             </div>
-            <span className="provider-status" role="status" data-state={!result ? 'connecting' : error ? 'offline' : 'connected'}>
-              {!result ? 'Checking…' : error ? 'Unavailable' : 'Connected'}
+            <span className="provider-status" role="status" data-state={loading ? 'connecting' : error ? 'offline' : 'connected'}>
+              {loading ? 'Checking…' : error ? 'Unavailable' : 'Connected'}
             </span>
             <div className="provider-actions">
-              <button type="button" disabled={!result} onClick={() => {
-                setResult(undefined)
-                setRefresh(value => value + 1)
-              }}>{error ? 'Retry' : 'Refresh'}</button>
+              <button type="button" disabled={loading} onClick={refresh}>{error ? 'Retry' : 'Refresh'}</button>
             </div>
           </div>
           {error && <p role="alert">{error}</p>}

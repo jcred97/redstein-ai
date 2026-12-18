@@ -42,8 +42,7 @@ export function ProviderStrip({ selected, onSelect, variant }: ProviderStripProp
     <div className="provider-strip" role="group" aria-label="AI providers">
       {tabs.map(provider => (
         <button key={provider} type="button" className="provider-tab"
-          aria-label={provider === 'OpenAI' || (provider === 'Local' && variant === 'connections')
-            ? provider : `${provider} (preview)`}
+          aria-label={provider === 'Anthropic' || provider === 'Google' ? `${provider} (preview)` : provider}
           aria-pressed={selected === provider} onClick={() => onSelect(provider)}>
           <ProviderIcon provider={provider} />
           <span className="provider-name"><span>{provider}</span></span>

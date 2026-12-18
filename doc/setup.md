@@ -51,7 +51,9 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 With Ollama running on this PC, open **JR → Settings → AI connections → Local**. Compare the installed model names with `ollama list`. Electron reads Ollama’s local `GET /api/tags` endpoint without downloading a model or sending a prompt.
 
-Redstein groups models by name. Names containing hints such as `uncensored` or `abliterated` appear under **Uncensored**. Other models appear under **Standard**. These labels do not verify model behavior. The **Local** and **Uncensored** tabs in the chat picker still show disabled examples.
+Redstein groups models by name. Names containing hints such as `uncensored` or `abliterated` appear under **Uncensored**. Other models appear under **Standard**. These labels do not verify model behavior.
+
+In Ask Redstein, open **Select model**. Compare **Local** with the **Standard** group in Settings and **Uncensored** with its namesake. Search for a full tag from `ollama list` and choose **Refresh**. The inventory includes embedding models. You can browse the lists, but you cannot select a local model or send it a prompt yet.
 
 ### Sign in with ChatGPT
 

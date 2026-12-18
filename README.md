@@ -28,7 +28,7 @@ Redstein saves completed replies quietly. [Warnings and recovery actions](doc/de
 
 [New chats default to ChatGPT](doc/setup.md#default-chatgpt-selection) when you have plan access and no previous connection choice or saved API model. You can [switch ChatGPT models mid-conversation](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) while keeping the saved history and linked account.
 
-Open [Settings → AI connections → Local](doc/setup.md#installed-ollama-models) to see installed Ollama models without downloading or running them. The chat picker still shows disabled examples under **Local** and **Uncensored**. [L1.4](doc/plan.md#build-order) will bring installed models to the picker.
+Browse [installed Ollama models](doc/setup.md#installed-ollama-models) in **Settings → AI connections → Local** or search and refresh the **Local** and **Uncensored** tabs in the chat picker. These lists are read-only. [L1.5, local chat](doc/plan.md#build-order), comes next.
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 
