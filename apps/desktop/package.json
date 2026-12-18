@@ -47,6 +47,7 @@
     "electron": "42.11.18",
     "fflate": "0.8.3",
     "jsdom": "^27.4.0",
+    "resedit": "3.1.1",
     "typescript": "5.9.3",
     "vite": "7.3.7",
     "vitest": "^4.1.12"

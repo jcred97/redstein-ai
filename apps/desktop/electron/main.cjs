@@ -62,6 +62,7 @@ function openDesktop() {
     width: 1100,
     height: 760,
     ...(process.platform === 'win32' && {
+      icon: path.join(__dirname, 'redstein.ico'),
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#242529', symbolColor: '#f4f2f2', height: 48 }
     }),

@@ -1,6 +1,7 @@
 import { cp, lstat, mkdir, mkdtemp, readFile, rename, writeFile } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
 import electron from 'electron'
+import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit'
 import { checkBundle } from './codex-release.mjs'
 
 const desktop = JSON.parse(await readFile('package.json', 'utf8'))
@@ -12,7 +13,19 @@ await cp(dirname(electron), output, {
   recursive: true,
   filter: file => basename(file) !== 'default_app.asar',
 })
-await rename(join(output, 'electron.exe'), join(output, 'Redstein.exe'))
+const executable = join(output, 'Redstein.exe')
+await rename(join(output, 'electron.exe'), executable)
+const exe = NtExecutable.from(await readFile(executable))
+const resourcesTable = NtExecutableResource.from(exe)
+const [group] = Resource.IconGroupEntry.fromEntries(resourcesTable.entries)
+if (!group) throw new Error('Electron executable is missing its icon group')
+const icon = Data.IconFile.from(await readFile('electron/redstein.ico'))
+Resource.IconGroupEntry.replaceIconsForResource(
+  resourcesTable.entries, group.id, group.lang, icon.icons.map(frame => frame.data)
+)
+resourcesTable.outputResource(exe)
+await writeFile(executable, new Uint8Array(exe.generate()))
+
 await mkdir(app, { recursive: true })
 const { name, productName, main, version } = desktop
 await writeFile(join(app, 'package.json'), JSON.stringify({ name, productName, main, version }))

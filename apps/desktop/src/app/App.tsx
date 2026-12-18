@@ -15,7 +15,7 @@ export function App() {
   return (
     <>
       <header className="title-bar">
-        <span className="monogram" aria-hidden="true">R</span>
+        <img src="./redstein.svg" width="28" height="28" alt="" />
         <span className="wordmark">Redstein</span>
         {screen === 'chat' && (
           <button type="button" className="sidebar-toggle" title={toggleLabel}
