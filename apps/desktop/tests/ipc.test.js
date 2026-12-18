@@ -40,8 +40,9 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   const detectCodexCli = vi.fn()
   const testCodexConnection = vi.fn()
   const testCodexPlan = vi.fn()
+  const listCodexModels = vi.fn()
   registerProviderHandlers({
-    ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan,
+    ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels,
   })
 
   const bridge = {}
@@ -50,19 +51,52 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
   return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn,
-    detectCodexCli, testCodexConnection, testCodexPlan }
+    detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels }
 }
 
 test('Codex rejects a disconnected account even with a saved API key and renderer-supplied credentials', async () => {
   const api = vi.fn().mockResolvedValue({ data: { key_suffix: '1234' } })
   const signIn = createChatGPTSignIn({ storage: { load: async () => null } })
-  const { bridge, testCodexPlan, testCodexConnection } = setupBridge(api, signIn)
+  const { bridge, testCodexPlan, testCodexConnection, listCodexModels } = setupBridge(api, signIn)
   expect(await bridge.openAISettings.status()).toEqual({ suffix: '1234' })
   api.mockClear()
   expect(await bridge.testCodexPlan('renderer-token')).toEqual({ status: 'unauthorized' })
+  expect(await bridge.listCodexModels('renderer-token')).toEqual({ status: 'unauthorized' })
+  expect(listCodexModels).not.toHaveBeenCalled()
   expect(testCodexPlan).not.toHaveBeenCalled()
   expect(testCodexConnection).not.toHaveBeenCalled()
   expect(api).not.toHaveBeenCalled()
+})
+
+test('Codex catalog requires the main frame and passes only model display fields', async () => {
+  const entry = { id: 'first', model: 'sample', displayName: 'Sample' }
+  const withCodexAccess = vi.fn().mockResolvedValueOnce({
+    status: 'success', models: [{ ...entry, extra: 'private' }], accessToken: 'private',
+  }).mockResolvedValueOnce({ status: 'success', models: [] })
+  const { bridge, event, webContents, listCodexModels, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
+  event.senderFrame = {}
+  expect(await bridge.listCodexModels()).toEqual({ status: 'failed' })
+  expect(withCodexAccess).not.toHaveBeenCalled()
+  event.senderFrame = webContents.mainFrame
+  const catalog = bridge.listCodexModels('renderer-token')
+  expect(await bridge.testCodexPlan()).toEqual({ status: 'busy' })
+  expect(await catalog).toStrictEqual({ status: 'success', models: [entry] })
+  expect(withCodexAccess).toHaveBeenCalledExactlyOnceWith(listCodexModels, { includeModels: true })
+  expect(await bridge.listCodexModels()).toStrictEqual({ status: 'success', models: [] })
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('Codex catalog hides malformed responses and failed results', async () => {
+  const withCodexAccess = vi.fn()
+  const { bridge } = setupBridge(vi.fn(), { withCodexAccess })
+  for (const models of [null, [null], [{ id: 'id', model: 'sample', displayName: {} }]]) {
+    withCodexAccess.mockResolvedValueOnce({ status: 'success', models })
+    expect(await bridge.listCodexModels()).toEqual({ status: 'invalid' })
+  }
+  withCodexAccess.mockResolvedValueOnce({ status: 'unverified', models: ['private'] })
+  expect(await bridge.listCodexModels()).toEqual({ status: 'unverified' })
+  withCodexAccess.mockRejectedValueOnce(new Error('private'))
+  expect(await bridge.listCodexModels()).toEqual({ status: 'failed' })
 })
 
 test('Codex plan checks share the local test lock and return only allowed statuses to the main frame', async () => {

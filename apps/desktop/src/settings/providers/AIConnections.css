@@ -104,6 +104,9 @@
 }
 
 .provider-row-main button { width: 100%; padding-inline: 8px; }
+.codex-catalog { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 4px; }
+.codex-catalog .retry-models { width: auto; padding: 0; }
+.codex-catalog .retry-models:disabled { opacity: .55; cursor: not-allowed; }
 .provider-actions [aria-expanded="true"] svg { transform: rotate(180deg); }
 .provider-actions button:hover:enabled { background: #48494e; }
 .provider-actions .provider-save { background: #b92334; }

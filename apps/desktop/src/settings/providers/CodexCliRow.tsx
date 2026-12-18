@@ -34,11 +34,45 @@ function connectionMessage({ mode, status }: ConnectionCheck) {
   return connectionMessages[status]
 }
 
-export function CodexCliRow() {
+type Catalog = { status: 'loading' } | { status: 'success'; count: number }
+  | { status: Exclude<CodexPlanResult['status'], 'success'> }
+
+function catalogMessage(catalog: Catalog) {
+  switch (catalog.status) {
+    case 'loading': return 'Loading Codex models…'
+    case 'success':
+      if (!catalog.count) return 'The Codex catalog is empty.'
+      return `${catalog.count} ${catalog.count === 1 ? 'model' : 'models'} listed. Model access is unverified.`
+    case 'unauthorized': return 'Sign in to ChatGPT with plan access to load models.'
+    case 'unverified': return 'Loading models requires the verified Codex CLI bundled with Redstein.'
+    case 'failed': return 'Could not load Codex models. Try again.'
+    default: return connectionMessages[catalog.status]
+  }
+}
+
+export function CodexCliRow({ catalogRevision = 0 }: { catalogRevision?: number }) {
   const [result, setResult] = useState<CodexCliStatus>()
   const [retry, setRetry] = useState(0)
   const [connection, setConnection] = useState<ConnectionCheck>()
-  const testing = connection?.status === 'testing'
+  const [catalog, setCatalog] = useState<Catalog>()
+  const testing = connection?.status === 'testing' || catalog?.status === 'loading'
+
+  useEffect(() => { setCatalog(undefined) }, [catalogRevision])
+
+  async function loadModels() {
+    const request = { status: 'loading' } as const
+    setCatalog(request)
+    setConnection(undefined)
+    try {
+      const result = await window.listCodexModels()
+      const next: Catalog = result.status === 'success'
+        ? { status: 'success', count: result.models.length }
+        : { status: result.status }
+      setCatalog(current => current === request ? next : current)
+    } catch {
+      setCatalog(current => current === request ? { status: 'failed' } : current)
+    }
+  }
 
   async function testConnection(mode: ConnectionCheck['mode']) {
     setConnection({ mode, status: 'testing' })
@@ -72,10 +106,22 @@ export function CodexCliRow() {
           <h2 id="codex-cli-title">Codex CLI</h2>
           <p>{installed ? `Version ${result.version}` : 'Checks the local version without starting a task.'}</p>
           {installed && (
-            <p id="codex-test-description">
-              Both tests start and stop the local Codex App Server without sending a prompt.
-              Only Test with ChatGPT uses your signed-in session.
-            </p>
+            <>
+              <p id="codex-test-description">
+                Both tests start and stop the local server without sending a prompt.
+                Test with ChatGPT and Load models use your ChatGPT session.
+              </p>
+              <div className="codex-catalog">
+                <button type="button" className="retry-models" disabled={testing} onClick={loadModels}>
+                  Load models
+                </button>
+                {catalog && (
+                  <span role={catalog.status === 'success' || catalog.status === 'loading' ? 'status' : 'alert'}>
+                    {catalogMessage(catalog)}
+                  </span>
+                )}
+              </div>
+            </>
           )}
         </div>
         <span className="provider-status" role="status" data-state={installed ? 'connected' : result ? 'disconnected' : 'connecting'}>
@@ -84,6 +130,7 @@ export function CodexCliRow() {
         <div className="provider-actions">
           <button type="button" disabled={!result || testing} onClick={() => {
             setConnection(undefined)
+            setCatalog(undefined)
             setResult(undefined)
             setRetry(value => value + 1)
           }}>Check again</button>

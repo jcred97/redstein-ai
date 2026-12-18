@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Ready for review · [P3.3, ChatGPT authorization for Codex](#p3--codex-chat).** [Test Codex with ChatGPT](setup.md#test-codex-with-chatgpt) before loading the Codex catalog in P3.4.
+**Ready for review · [P3.4, Codex model catalog](#p3--codex-chat).** [Load the Codex model catalog](setup.md#load-the-codex-model-catalog) in Settings before adding the P3.5 mode selector.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -137,8 +137,8 @@ Keep [coding conversations in Ask Redstein](engineering/architecture.md#coding-i
 | P3.1 · Complete | [Check the Codex CLI version](setup.md#verify-codex-cli-detection) through the provider bridge in **Settings → AI connections → OpenAI**. | Test bundled and development installations, a missing executable, a timeout and unreadable output. Start no server or task. |
 | P3.1.1 · Complete | [Bundle a verified, pinned Codex CLI](setup.md#windows-codex-cli-bundle) with Redstein for Windows x64, including required files and notices. | Verify the packaged version without a separate CLI. Confirm a different CLI on `PATH` cannot override or replace the bundle. |
 | P3.2 · Complete | [Test the local App Server](setup.md#test-the-local-codex-app-server) on request using the detected CLI. Initialize over standard input and output, then stop the server. | Verify a successful handshake, readable startup failure, timeout and shutdown. Keep prompts and credentials out of the test. |
-| **P3.3 · Ready for review** | [Test the ChatGPT plan configuration](setup.md#test-codex-with-chatgpt) with the verified bundle and the current authorized session. | Check provider settings locally. Block a disconnected account even with a saved API key. Cancel on session loss and send no prompt. |
-| P3.4 | Load the Codex model catalog. | Handle an empty list. A listed model still needs a successful request to confirm access. |
+| P3.3 · Complete | [Test the ChatGPT plan configuration](setup.md#test-codex-with-chatgpt) with the verified bundle and the current authorized session. | Check provider settings locally. Block a disconnected account even with a saved API key. Cancel on session loss and send no prompt. |
+| **P3.4 · Ready for review** | [Load the Codex catalog](setup.md#load-the-codex-model-catalog) on request and show the visible model count in Settings. | Check empty and paginated results, errors, retry and disconnect. A listed model still needs a successful request to confirm access. |
 | P3.5 | Add the [Chat and Codex mode selector](design/ask-redstein.md#planned-chatgpt-mode-picker) under the ChatGPT connection. | Switch modes in a new chat. Check the composer label, separate model preferences and shared Recents list. |
 | P3.6 | Complete a text-only Codex turn. | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
 | P3.7 | Translate Codex response events into streaming text for the shared transcript. | Switch chats during a reply. Verify the reply stays with its original chat, text appears in order, the final text appears once and the other draft stays intact. |

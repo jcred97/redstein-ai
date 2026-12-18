@@ -20,7 +20,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-**Ready for review · [P3.3, ChatGPT authorization for Codex](doc/plan.md#p3--codex-chat).** In **Settings → AI connections → OpenAI**, choose [Test with ChatGPT](doc/setup.md#test-codex-with-chatgpt) under **Codex CLI** to check the local server configuration with your authorized session. This sends no prompt and does not verify model access.
+**Ready for review · [P3.4, Codex model catalog](doc/plan.md#p3--codex-chat).** In **Settings → AI connections → OpenAI**, select [Load models](doc/setup.md#load-the-codex-model-catalog) under **Codex CLI**. The count shows models listed by the server. A listed model still needs a successful turn to confirm access.
 
 The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Chat and Codex will share the Ask Redstein composer, conversation history and Recents list.
 

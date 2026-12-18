@@ -184,7 +184,8 @@ The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main p
 | P3.1 | Select the executable and check its version with a timeout. Return a display status and version. |
 | P3.2 | Launch the App Server and initialize the connection using the same executable selection. |
 | P3.3 | Require a current ChatGPT plan session and a verified bundled CLI. Confirm the provider configuration locally. |
-| P3.4–P3.10 | Load the catalog, handle protocol requests and events, cancel turns and manage shutdown and recovery. |
+| P3.4 | Load visible models through the verified ChatGPT plan provider and show the count in Settings. |
+| P3.5–P3.10 | Add mode selection, handle conversation events, cancel turns and manage shutdown and recovery. |
 
 [Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when the bundle is absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. React cannot choose the executable or arguments.
 
@@ -193,6 +194,8 @@ The [P3.2 connection test](../../apps/desktop/electron/codex/app-server.cjs) use
 For [Test with ChatGPT](../setup.md#test-codex-with-chatgpt), the [sign-in module](../../apps/desktop/electron/auth/chatgpt-sign-in.cjs) restores or refreshes the session and requires direct plan permission. The engine checks the bundled executable's SHA-256 pin before supplying the current access token through the child's `ACCESS_TOKEN` environment variable. It never uses the development CLI on `PATH` for this test. Disconnect, expiry or replacement invalidates the check. Refresh tokens and ID tokens stay in Electron.
 
 Following the [OpenAI App Server integration guide](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server), the engine selects the ChatGPT plan Responses provider. After initialization it calls `config/read` to check the active provider, endpoint, token source and transport before closing standard input. The renderer receives only the result status. This test performs no inference and never falls back to FastAPI or a saved API key.
+
+For [Load models](../setup.md#load-the-codex-model-catalog), the same authorized server starts on request. After checking the configuration, Electron calls [`model/list`](https://developers.openai.com/codex/app-server/) with hidden models excluded. The [catalog reader](../../apps/desktop/electron/codex/models.cjs) follows cursors, keeps the first visible occurrence of each ID and rejects malformed pages or cursor loops. The engine returns the complete list only after a clean exit. A changed session invalidates the result. The bridge exposes only `id`, `model` and `displayName` for each entry. Settings keeps just the count and clears it on loss of plan access.
 
 For detection, [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs) validate the caller and delegate to the engine. Expose the result through [preload](../../apps/desktop/electron/preload.cjs) and the [provider bridge types](../../apps/desktop/src/bridge/providers.ts) to [Settings](../../apps/desktop/src/settings/providers/).
 

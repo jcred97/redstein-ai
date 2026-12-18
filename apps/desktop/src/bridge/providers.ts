@@ -16,10 +16,15 @@ export type CodexPlanResult = {
   status: CodexConnectionResult['status'] | 'unauthorized' | 'unverified'
 }
 
+export type CodexCatalogResult =
+  | { status: 'success'; models: { id: string; model: string; displayName: string }[] }
+  | { status: Exclude<CodexPlanResult['status'], 'success'> }
+
 export interface ProviderBridge {
   detectCodexCli(): Promise<CodexCliStatus>
   testCodexConnection(): Promise<CodexConnectionResult>
   testCodexPlan(): Promise<CodexPlanResult>
+  listCodexModels(): Promise<CodexCatalogResult>
   openChatGPTUsage(): Promise<boolean>
   chatGPTSignIn: {
     account(): Promise<SavedAccount>

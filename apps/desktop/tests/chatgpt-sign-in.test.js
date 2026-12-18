@@ -391,6 +391,19 @@ test('Codex gets only the refreshed access token and a cancellation signal in th
   expect(fetchImpl).toHaveBeenCalledTimes(1)
 })
 
+test('Codex returns models only on explicit catalog requests for the current session', async () => {
+  const { signIn } = await setupExpiredSignIn()
+  const models = [{ id: 'id', model: 'sample', displayName: 'Sample' }]
+  const run = async () => ({ status: 'success', models, extra: 'private' })
+  expect(await signIn.withCodexAccess(run)).toStrictEqual({ status: 'success' })
+  expect(await signIn.withCodexAccess(run, { includeModels: true })).toStrictEqual({ status: 'success', models })
+  const stale = await signIn.withCodexAccess(async () => {
+    await signIn.disconnect()
+    return run()
+  }, { includeModels: true })
+  expect(stale).toStrictEqual({ status: 'unauthorized' })
+})
+
 test('Codex never starts without an authorized plan, including after a scope downgrade', async () => {
   const { launch, storage, saved, fetchImpl } = await setupExpiredSignIn()
   storage.load.mockResolvedValueOnce(null)

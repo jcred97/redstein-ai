@@ -83,7 +83,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     catalog = undefined
   }
 
-  async function withCodexAccess(run) {
+  async function withCodexAccess(run, { includeModels = false } = {}) {
     const unauthorized = { status: 'unauthorized' }
     const current = await account()
     if (current?.status === 'storage-error') return { status: 'failed' }
@@ -100,8 +100,9 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       return signal.aborted || pendingDisconnect || storageError || owner !== session || owner.expiresAt <= Date.now()
     }
     try {
-      const { status } = await run({ accessToken: owner.accessToken, signal })
-      return stale() ? unauthorized : { status }
+      const { status, models } = await run({ accessToken: owner.accessToken, signal })
+      if (stale()) return unauthorized
+      return includeModels && status === 'success' ? { status, models } : { status }
     } catch {
       return stale() ? unauthorized : { status: 'failed' }
     } finally {

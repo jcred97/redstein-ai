@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { ChatGPTConnectionCard } from '../src/settings/providers/ChatGPTConnectionCard'
@@ -93,6 +93,7 @@ test('OpenAI settings can recheck the Codex CLI version while signed out', async
   expect(await row.findByText('Not found')).toBeVisible()
   expect(row.queryByRole('button', { name: 'Test connection' })).not.toBeInTheDocument()
   expect(row.queryByRole('button', { name: 'Test with ChatGPT' })).not.toBeInTheDocument()
+  expect(row.queryByRole('button', { name: 'Load models' })).not.toBeInTheDocument()
   await user.click(row.getByRole('button', { name: 'Check again' }))
   expect(await row.findByText('Version 0.179.0-alpha.5.1')).toBeVisible()
   expect(row.getByRole('status')).toHaveTextContent('Installed')
@@ -140,6 +141,71 @@ test('Codex connection test runs only on request and allows retry while signed o
   expect(signIn.start).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('disconnecting ChatGPT clears the loaded Codex count even with a saved API key', async () => {
+  vi.stubGlobal('detectCodexCli', async () => ({ status: 'available', version: '0.179.0' }))
+  const models = [{ id: 'sample', model: 'sample', displayName: 'Sample' }]
+  vi.stubGlobal('listCodexModels', async () => ({ status: 'success', models }))
+  const { user, signIn, button, chatGPT, api } = await openSignIn()
+  signIn.start.mockResolvedValueOnce({ status: 'signed-in', account: { planAccess: true, name: null, email: null } })
+  signIn.disconnect.mockResolvedValueOnce({ status: 'disconnected' })
+  await user.click(button)
+  await user.click(screen.getByRole('button', { name: 'Load models' }))
+  expect(await screen.findByText(/1 model listed/)).toBeVisible()
+  await user.click(chatGPT.getByRole('button', { name: 'Disconnect ChatGPT' }))
+  await waitFor(() => expect(screen.queryByText(/1 model listed/)).not.toBeInTheDocument())
+  expect(api.getByText('••••1234')).toBeVisible()
+})
+
+test('Codex loads only on request, reports an empty catalog and lets the user retry', async () => {
+  vi.stubGlobal('detectCodexCli', async () => ({ status: 'available', version: '0.179.0' }))
+  const model = { id: 'one', model: 'one', displayName: 'First' }
+  const load = vi.fn<Window['listCodexModels']>()
+    .mockResolvedValueOnce({ status: 'unauthorized' })
+    .mockRejectedValueOnce(new Error('private'))
+    .mockResolvedValueOnce({ status: 'success', models: [] })
+    .mockResolvedValueOnce({ status: 'success', models: [model] })
+  vi.stubGlobal('listCodexModels', load)
+  const user = userEvent.setup()
+  const { rerender } = render(<CodexCliRow />)
+  const button = await screen.findByRole('button', { name: 'Load models' })
+  expect(load).not.toHaveBeenCalled()
+  await user.click(button)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Sign in to ChatGPT with plan access')
+  await user.click(button)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Could not load Codex models')
+  expect(screen.queryByText(/private/)).not.toBeInTheDocument()
+  await user.click(button)
+  expect(await screen.findByText('The Codex catalog is empty.')).toBeVisible()
+  await user.click(button)
+  expect(await screen.findByText('1 model listed. Model access is unverified.')).toBeVisible()
+  rerender(<CodexCliRow catalogRevision={1} />)
+  expect(screen.queryByText(/model listed/)).not.toBeInTheDocument()
+  expect(load).toHaveBeenCalledTimes(4)
+})
+
+test('loading disables competing Codex actions and ignores a previous session’s late result', async () => {
+  vi.stubGlobal('detectCodexCli', async () => ({ status: 'available', version: '0.179.0' }))
+  const models = ['one', 'two'].map(id => ({ id, model: id, displayName: id }))
+  let finish!: () => void
+  const load = vi.fn<Window['listCodexModels']>()
+    .mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ status: 'success', models: [] }) }))
+    .mockResolvedValueOnce({ status: 'success', models })
+  vi.stubGlobal('listCodexModels', load)
+  const user = userEvent.setup()
+  const { rerender } = render(<CodexCliRow />)
+  const button = await screen.findByRole('button', { name: 'Load models' })
+  await user.click(button)
+  expect(screen.getByText(/Loading Codex models/)).toBeVisible()
+  for (const action of screen.getAllByRole('button')) expect(action).toBeDisabled()
+  rerender(<CodexCliRow catalogRevision={1} />)
+  await user.click(button)
+  await act(async () => finish())
+  expect(screen.getByText(/2 models listed/)).toBeVisible()
+  expect(screen.queryByText(/catalog is empty/)).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Check again' }))
+  expect(screen.queryByText(/2 models listed/)).not.toBeInTheDocument()
 })
 
 test('Codex plan check explains the sign-in requirement even with an API key saved', async () => {

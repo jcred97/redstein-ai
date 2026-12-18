@@ -93,6 +93,59 @@ test('the plan check uses only the child environment and reads back the configur
   expect(await pending).toStrictEqual({ status: 'success' })
 })
 
+async function startCatalog() {
+  const { engine, child, started, messages } = fixture({ verify: async () => true })
+  const pending = engine.listModels(planAccess())
+  await started
+  child.stdout.write(reply)
+  const provider = { name: 'ChatGPT plan', env_key: 'ACCESS_TOKEN', wire_api: 'responses',
+    base_url: 'https://api.openai.com/v1', requires_openai_auth: false, supports_websockets: false }
+  const config = { model_provider: 'openai_chatgpt_plan', model_providers: { openai_chatgpt_plan: provider } }
+  child.stdout.write(JSON.stringify({ id: 2, result: { config } }) + '\n')
+  expect(messages.at(-1)).toEqual({ id: 3, method: 'model/list', params: { limit: 100, includeHidden: false } })
+  function send(id, result) {
+    child.stdout.write(JSON.stringify({ id, result }) + '\n')
+  }
+  return { pending, child, messages, send }
+}
+
+test('the Codex catalog preserves page order, skips hidden and duplicate entries and drops private fields', async () => {
+  const { pending, child, messages, send } = await startCatalog()
+  const first = { id: 'a', model: 'alpha', displayName: 'Alpha' }
+  const second = { id: 'b', model: 'beta', displayName: 'Beta' }
+  send(3, { data: [{ ...first, hidden: false, extra: 'private' }, { ...second, hidden: true }], nextCursor: 'next' })
+  expect(messages.at(-1)).toEqual({ id: 4, method: 'model/list', params: { limit: 100, includeHidden: false, cursor: 'next' } })
+  send(4, { data: [first, second], nextCursor: null })
+  expect(child.stdin.writableEnded).toBe(true)
+  expect(messages.map(item => item.method)).toEqual(['initialize', 'initialized', 'config/read', 'model/list', 'model/list'])
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', models: [first, second] })
+})
+
+test('empty catalog is a valid response and requires no turn', async () => {
+  const { pending, child, send } = await startCatalog()
+  send(3, { data: [], nextCursor: null })
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', models: [] })
+})
+
+test.each([{ data: null }, { data: [{}] }, { data: [], nextCursor: 'loop' }, { data: [], nextCursor: 1 }])(
+  'invalid or repeated catalog page %# never returns partial data', async page => {
+    const { pending, child, send } = await startCatalog()
+    send(3, { data: [{ id: 'a', model: 'alpha', displayName: 'Alpha' }], nextCursor: 'loop' })
+    send(4, page)
+    expect(await pending).toEqual({ status: 'invalid' })
+    expect(child.kill).toHaveBeenCalledOnce()
+  },
+)
+
+test('catalog requests require a verified CLI and a live session', async () => {
+  const { engine, launch } = fixture()
+  expect(await engine.listModels()).toEqual({ status: 'unauthorized' })
+  expect(await engine.listModels(planAccess())).toEqual({ status: 'unverified' })
+  expect(launch).not.toHaveBeenCalled()
+})
+
 test('rejects a different active provider and stops the child', async () => {
   const { engine, child, started } = fixture({ verify: async () => true })
   const pending = engine.testPlan(planAccess())

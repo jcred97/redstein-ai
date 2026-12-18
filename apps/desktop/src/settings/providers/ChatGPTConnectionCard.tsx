@@ -14,7 +14,7 @@ const signInMessages: Record<SignInFailure, string> = {
   unavailable: 'Windows credential protection is unavailable. Redstein cannot save your sign-in. Try again later.',
 }
 
-export function ChatGPTConnectionCard() {
+export function ChatGPTConnectionCard({ onSessionChange }: { onSessionChange?: () => void }) {
   const [saved, setSaved] = useState<SavedAccount>(null)
   const account = saved && 'planAccess' in saved ? saved : null
   const signedIn = account !== null
@@ -24,6 +24,14 @@ export function ChatGPTConnectionCard() {
   const [pending, setPending] = useState<'start' | 'cancel' | null>(null)
   const [message, setMessage] = useState('')
   const attempt = useRef<symbol | null>(null)
+  const previousAccess = useRef<boolean | undefined>(undefined)
+
+  useEffect(() => {
+    if (loading) return
+    const granted = account?.planAccess === true
+    if (previousAccess.current !== undefined && previousAccess.current !== granted) onSessionChange?.()
+    previousAccess.current = granted
+  }, [loading, account?.planAccess, onSessionChange])
 
   useEffect(() => {
     if (disconnecting || (!loading && !signedIn)) return

@@ -3,6 +3,7 @@ const { mkdtemp, rm } = require('node:fs/promises')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { findCodexExecutable, findBundledCodex, matchesPinnedCli } = require('./executable.cjs')
+const { createModelCatalog, modelListParams } = require('./models.cjs')
 
 const providerName = 'openai_chatgpt_plan'
 const planProvider = {
@@ -36,13 +37,20 @@ function isolatedEnvironment(home) {
   }
 }
 
-function initialize(child, version, signal, timeoutMs, checkPlan) {
+function exchange(child, version, signal, timeoutMs, operation) {
   return new Promise(resolve => {
     let buffer = ''
     let status
     let expectedId = 1
+    const catalog = operation === 'models' ? createModelCatalog() : null
+    let models
     const timeout = setTimeout(() => fail('timeout'), timeoutMs)
     const abort = () => fail('failed')
+
+    function requestPage(cursor) {
+      expectedId++
+      child.stdin.write(JSON.stringify({ id: expectedId, method: 'model/list', params: modelListParams(cursor) }) + '\n')
+    }
 
     function fail(reason) {
       if (status && status !== 'success') return
@@ -54,7 +62,7 @@ function initialize(child, version, signal, timeoutMs, checkPlan) {
       clearTimeout(timeout)
       signal.removeEventListener('abort', abort)
       if (!status || (status === 'success' && code !== 0)) status = 'failed'
-      resolve({ status })
+      resolve(status === 'success' && catalog ? { status, models } : { status })
     })
     child.on('error', abort)
     child.stdin.on('error', abort)
@@ -64,7 +72,7 @@ function initialize(child, version, signal, timeoutMs, checkPlan) {
     child.stdout.on('data', chunk => {
       if (status) return
       buffer += chunk
-      if (buffer.length > 65536) return fail('invalid')
+      if (buffer.length > (catalog ? 512 * 1024 : 65536)) return fail('invalid')
       const lines = buffer.split('\n')
       buffer = lines.pop()
       for (const line of lines) {
@@ -82,13 +90,25 @@ function initialize(child, version, signal, timeoutMs, checkPlan) {
           const agent = message.result?.userAgent
           if (typeof agent !== 'string' || !agent.trim()) return fail('invalid')
           child.stdin.write(JSON.stringify({ method: 'initialized', params: {} }) + '\n')
-          if (checkPlan) {
+          if (operation !== 'local') {
             expectedId = 2
             child.stdin.write(JSON.stringify({ id: 2, method: 'config/read', params: { includeLayers: false } }) + '\n')
             continue
           }
-        } else if (!usesChatGPTPlan(message.result?.config)) {
-          return fail('invalid')
+        } else if (expectedId === 2) {
+          if (!usesChatGPTPlan(message.result?.config)) return fail('invalid')
+          if (catalog) {
+            requestPage()
+            continue
+          }
+        } else {
+          const page = catalog.readPage(message.result)
+          if (!page) return fail('invalid')
+          if (page.cursor) {
+            requestPage(page.cursor)
+            continue
+          }
+          models = page.models
         }
         status = 'success'
         child.stdin.end()
@@ -102,11 +122,11 @@ function initialize(child, version, signal, timeoutMs, checkPlan) {
   })
 }
 
-function createCodexServerCheck(options, { launch = spawn, timeoutMs = 10000, verify = matchesPinnedCli } = {}) {
+function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = matchesPinnedCli } = {}) {
   const lifetime = new AbortController()
   let pending
 
-  async function check(plan) {
+  async function check(operation, plan) {
     const signal = plan ? AbortSignal.any([lifetime.signal, plan.signal]) : lifetime.signal
     const executable = plan ? await findBundledCodex(options.resourcesPath) : await findCodexExecutable(options)
     if (plan && (!executable || !await verify(executable))) return { status: 'unverified' }
@@ -124,27 +144,27 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs = 10000, ve
         cwd: home, env, windowsHide: true,
         stdio: ['pipe', 'pipe', 'ignore'],
       })
-      return await initialize(child, options.version, signal, timeoutMs, Boolean(plan))
+      const deadline = timeoutMs ?? (operation === 'models' ? 30000 : 10000)
+      return await exchange(child, options.version, signal, deadline, operation)
     } finally {
       await rm(home, { recursive: true, force: true, maxRetries: 3 })
     }
   }
 
-  function run(plan) {
+  function run(operation, plan) {
+    if (operation !== 'local' && (!plan?.accessToken?.trim() || !plan.signal || plan.signal.aborted)) {
+      return Promise.resolve({ status: 'unauthorized' })
+    }
     if (lifetime.signal.aborted) return Promise.resolve({ status: 'failed' })
     if (pending) return Promise.resolve({ status: 'busy' })
-    pending = check(plan).catch(() => ({ status: 'failed' })).finally(() => { pending = undefined })
+    pending = check(operation, plan).catch(() => ({ status: 'failed' })).finally(() => { pending = undefined })
     return pending
   }
 
   return {
-    test: () => run(),
-    testPlan(plan) {
-      if (!plan?.accessToken?.trim() || !plan.signal || plan.signal.aborted) {
-        return Promise.resolve({ status: 'unauthorized' })
-      }
-      return run(plan)
-    },
+    test: () => run('local'),
+    testPlan: plan => run('plan', plan),
+    listModels: plan => run('models', plan),
     async stop() {
       lifetime.abort()
       await pending

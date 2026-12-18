@@ -91,6 +91,14 @@ Redstein refreshes an expired session when possible, starts the server with the 
 
 Without plan access, expect a sign-in message even if the API key is saved. Disconnecting during the test stops the authorized check. A failed bundle verification blocks startup with credentials. Run `npm.cmd run bundle:codex` from `apps/desktop` to restore the development bundle.
 
+### Load the Codex model catalog
+
+Restart Redstein, open **Settings → AI connections → OpenAI** and select **Load models** under **Codex CLI**. This requires the [verified bundle](#windows-codex-cli-bundle) and a signed-in ChatGPT account with plan access. You can load the catalog without running either connection test first.
+
+Redstein starts the local App Server, checks the ChatGPT provider settings, reads the visible models and stops the server. The count can differ from the ChatGPT model count because Codex can return a bundled catalog. Listing sends no prompt. Only a successful turn can confirm access to a model.
+
+An empty catalog has its own message. If loading fails, select **Load models** again to retry. The server operation times out after 30 seconds. Disconnecting ChatGPT clears the count and prevents another lookup even with a saved API key.
+
 ### Finance with sample data
 
 Select **Finance → Overview**, choose a month and open a category to compare the total with its expenses. The [Finance guide](guides/finance.md) covers sample groups, budgets, recurring expenses, billing and file imports. [Most changes last only for this session](#local-data).

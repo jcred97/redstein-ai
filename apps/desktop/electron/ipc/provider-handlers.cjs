@@ -25,7 +25,7 @@ function validReceiptImage(image) {
 }
 
 function registerProviderHandlers({
-  ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan,
+  ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels,
 }) {
   async function providerRequest(options) {
     const result = await apiRequest('providers/openai', options)
@@ -126,25 +126,34 @@ function registerProviderHandlers({
     return pendingDetection
   })
 
-  let testingCodex = false
-  async function checkCodex(event, usePlan) {
+  let codexBusy = false
+  async function runCodex(event, operation) {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
-    if (testingCodex) return { status: 'busy' }
-    testingCodex = true
+    if (codexBusy) return { status: 'busy' }
+    codexBusy = true
     try {
-      const { status } = usePlan
-        ? await chatGPTSignIn.withCodexAccess(testCodexPlan)
-        : await testCodexConnection()
-      if (usePlan && (status === 'unauthorized' || status === 'unverified')) return { status }
+      let result
+      if (operation === 'local') result = await testCodexConnection()
+      else if (operation === 'plan') result = await chatGPTSignIn.withCodexAccess(testCodexPlan)
+      else result = await chatGPTSignIn.withCodexAccess(listCodexModels, { includeModels: true })
+      const { status, models } = result
+      if (operation === 'catalog' && status === 'success') {
+        if (!Array.isArray(models) || !models.every(item =>
+          [item?.id, item?.model, item?.displayName].every(value => typeof value === 'string' && value.trim())
+        )) return { status: 'invalid' }
+        return { status, models: models.map(({ id, model, displayName }) => ({ id, model, displayName })) }
+      }
+      if (operation !== 'local' && (status === 'unauthorized' || status === 'unverified')) return { status }
       return ['success', 'missing', 'timeout', 'invalid', 'busy'].includes(status) ? { status } : { status: 'failed' }
     } catch {
       return { status: 'failed' }
     } finally {
-      testingCodex = false
+      codexBusy = false
     }
   }
-  ipcMain.handle('codex-connection-test', event => checkCodex(event, false))
-  ipcMain.handle('codex-plan-test', event => checkCodex(event, true))
+  ipcMain.handle('codex-connection-test', event => runCodex(event, 'local'))
+  ipcMain.handle('codex-plan-test', event => runCodex(event, 'plan'))
+  ipcMain.handle('codex-models', event => runCodex(event, 'catalog'))
 
   ipcMain.handle('ollama-models', event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }

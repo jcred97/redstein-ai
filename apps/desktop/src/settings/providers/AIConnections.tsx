@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import { ChatGPTConnectionCard } from './ChatGPTConnectionCard'
 import { CodexCliRow } from './CodexCliRow'
@@ -8,6 +8,8 @@ import './AIConnections.css'
 
 export function AIConnections() {
   const [provider, setProvider] = useState<Provider>('OpenAI')
+  const [catalogRevision, setCatalogRevision] = useState(0)
+  const resetCatalog = useCallback(() => setCatalogRevision(value => value + 1), [])
 
   return (
     <div className="ai-connections">
@@ -15,9 +17,9 @@ export function AIConnections() {
       {provider === 'Local' ? <OllamaConnectionCard /> : provider === 'OpenAI' ? (
         <>
           <div className="provider-card connection-rows">
-            <ChatGPTConnectionCard />
+            <ChatGPTConnectionCard onSessionChange={resetCatalog} />
             <OpenAIAPICard />
-            <CodexCliRow />
+            <CodexCliRow catalogRevision={catalogRevision} />
           </div>
           <p className="connection-note">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">

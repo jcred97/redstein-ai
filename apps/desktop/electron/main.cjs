@@ -87,7 +87,8 @@ function openDesktop() {
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
     detectCodexCli: () => detectCodexCli(codexOptions),
     testCodexConnection: codexServer.test,
-    testCodexPlan: codexServer.testPlan
+    testCodexPlan: codexServer.testPlan,
+    listCodexModels: codexServer.listModels
   })
 
   window.once('ready-to-show', () => window.show())
