@@ -212,7 +212,7 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         selected = connection.execute(
-            """SELECT m.id, m.conversation_id, c.project_id FROM messages m
+            """SELECT m.id, m.conversation_id, c.project_id, c.desktop_workspace FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
                WHERE c.desktop_id = ? AND m.desktop_turn_id = ? AND m.role = 'user'
                  AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'
@@ -224,10 +224,11 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str, attachm
         plan_history(_context_history(connection, selected["conversation_id"], selected["id"]), question)
         branch, updated_at = connection.execute(
             """INSERT INTO conversations(desktop_id, title, title_pending, updated_at, project_id,
-                                         desktop_provider, desktop_connection, desktop_mode)
-               VALUES (?, ?, 0, ?, ?, 'openai', 'openai-api', 'chat')
+                                         desktop_provider, desktop_connection, desktop_mode, desktop_workspace)
+               VALUES (?, ?, 0, ?, ?, 'openai', 'openai-api', 'chat', ?)
                RETURNING id, strftime('%Y-%m-%dT%H:%M:%fZ', updated_at)""",
-            (branch_id, title, datetime.now(timezone.utc).isoformat(), selected["project_id"]),
+            (branch_id, title, datetime.now(timezone.utc).isoformat(), selected["project_id"],
+             selected["desktop_workspace"]),
         ).fetchone()
         connection.execute(
             """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at,
@@ -463,8 +464,9 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             title = _short_title(question, whole_words=completed_only)
             chat = connection.execute(
                 """INSERT INTO conversations(desktop_id, title, title_pending, project_id,
-                                             desktop_provider, desktop_connection, desktop_mode, desktop_account_key)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                                             desktop_provider, desktop_connection, desktop_mode, desktop_account_key,
+                                             desktop_workspace)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'chat') RETURNING id""",
                 (str(chat_id), title, not completed_only, require_project(connection, project_id), provider, chat_connection, mode,
                  str(account_key) if plan else None),
             ).fetchone()

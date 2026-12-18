@@ -149,6 +149,32 @@ def init_db():
                    SELECT desktop_id FROM conversations WHERE desktop_connection = 'ollama-uncensored'"""
             )
             connection.execute("PRAGMA user_version = 11")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 12:
+            connection.execute(
+                """ALTER TABLE conversations ADD COLUMN desktop_workspace TEXT
+                   CHECK (desktop_workspace IS NULL OR
+                          (desktop_id IS NOT NULL AND desktop_workspace IN ('chat', 'coding')))"""
+            )
+            connection.execute(
+                "UPDATE conversations SET desktop_workspace = 'chat' WHERE desktop_id IS NOT NULL"
+            )
+            connection.execute(
+                """CREATE TABLE desktop_projects_v12 (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    name TEXT NOT NULL,
+                    name_key TEXT NOT NULL,
+                    instructions TEXT NOT NULL DEFAULT '',
+                    workspace TEXT NOT NULL DEFAULT 'chat' CHECK (workspace IN ('chat', 'coding')),
+                    UNIQUE (workspace, name_key)
+                )"""
+            )
+            connection.execute(
+                """INSERT INTO desktop_projects_v12 (id, name, name_key, instructions)
+                   SELECT id, name, name_key, instructions FROM desktop_projects"""
+            )
+            connection.execute("DROP TABLE desktop_projects")
+            connection.execute("ALTER TABLE desktop_projects_v12 RENAME TO desktop_projects")
+            connection.execute("PRAGMA user_version = 12")
         connection.execute("CREATE TABLE IF NOT EXISTS deleted_desktop_chats (chat_id TEXT PRIMARY KEY)")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_codex_threads (

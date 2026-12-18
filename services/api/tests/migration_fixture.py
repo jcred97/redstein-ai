@@ -1,4 +1,23 @@
+def remove_workspaces(db):
+    db.execute("ALTER TABLE conversations DROP COLUMN desktop_workspace")
+    db.execute(
+        """CREATE TABLE desktop_projects_v11 (
+            id TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            name_key TEXT UNIQUE NOT NULL,
+            instructions TEXT NOT NULL DEFAULT ''
+        )"""
+    )
+    db.execute(
+        """INSERT INTO desktop_projects_v11 (id, name, name_key, instructions)
+           SELECT id, name, name_key, instructions FROM desktop_projects"""
+    )
+    db.execute("DROP TABLE desktop_projects")
+    db.execute("ALTER TABLE desktop_projects_v11 RENAME TO desktop_projects")
+
+
 def remove_turn_routing(db):
+    remove_workspaces(db)
     db.execute("ALTER TABLE messages DROP COLUMN turn_connection")
     db.execute("DROP TABLE desktop_local_only")
 

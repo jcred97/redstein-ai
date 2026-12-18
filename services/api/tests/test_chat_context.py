@@ -204,6 +204,11 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         branch_id = UUID(branch["id"])
         new_turn = UUID(branch["exchanges"][-1]["id"])
         self.assertNotEqual(branch_id, chat)
+        workspaces = self.db.execute(
+            "SELECT desktop_workspace FROM conversations WHERE desktop_id IN (?, ?)",
+            (str(chat), str(branch_id)),
+        )
+        self.assertEqual([row[0] for row in workspaces], ["chat", "chat"])
         self.assertNotEqual(new_turn, selected)
         self.assertEqual(branch["title"], "Branch · New question")
         self.assertEqual(branch["updatedAt"], conversation_repository.list_chats()[0]["updatedAt"])
