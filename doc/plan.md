@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next up · [P3.1, local Codex CLI detection](#p3--codex-chat).** New chats can now use ChatGPT by default while preserving existing connection choices.
+**Next up · [P3.1, local Codex CLI detection](#p3--codex-chat).** Phase 2 is complete. New chats respect existing connection choices, and [warnings and recovery actions](design/ask-redstein.md#warnings-and-recovery) appear below the message box.
 
 ## Development focus
 

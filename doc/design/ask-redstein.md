@@ -65,7 +65,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### Planned ChatGPT mode picker
 
-**P2.8** keeps the current model picker. Completed ChatGPT conversations appear alongside API chats in **Recents**.
+ChatGPT and OpenAI API conversations appear together in **Recents**. The current picker lets you choose a connection and model.
 
 **P3.5** adds a **Mode** row when you choose **OpenAI → ChatGPT** in a new chat. Choose **Chat** for direct replies or **Codex** for coding conversations, then pick a model. Each mode remembers its own model selection. The composer shows **ChatGPT · Chat** or **ChatGPT · Codex** beside the model.
 
@@ -80,6 +80,14 @@ The mockup illustrates the picker and composer label only. Model names are examp
 Press **Enter** to send. The conversation title replaces the heading and the composer moves below the conversation, keeping keyboard focus. The brief transition plays only on the first send when motion is enabled.
 
 Your messages appear on the right and replies stream on the left. You can [switch to Finance](#step-8112--workspace-and-project-selectors) while Redstein replies and return to the same chat.
+
+### Warnings and recovery
+
+In both ChatGPT and OpenAI API chats, warnings appear directly below the message box, above the workspace and project controls. On narrow screens the action can wrap onto the next line. Redstein saves completed replies locally without showing a success message.
+
+- If a reply is visible but failed to save, choose **Retry saving reply**. This retries the local write without sending the question again.
+- If a ChatGPT model is unavailable, choose **Refresh models**. If the list failed to load, choose **Retry**. Neither action sends your draft.
+- If ChatGPT reports a usage limit, choose **Manage usage** to open [ChatGPT usage settings](https://chatgpt.com/settings/usage) in your browser.
 
 ## Step 8.1.6 · Reply activity
 
@@ -101,7 +109,7 @@ The setting applies throughout the desktop app. **Disabled** keeps the dots and 
 
 Hover over a message or use **Tab** to see its saved date and time alongside the actions. Touchscreens show both directly. Times use your device’s local time zone. In **Recents**, hover over a chat title to see when it was last updated. **Copy message** copies your question. **Copy reply** preserves Markdown, including tables and code. Neither includes the timestamp.
 
-In OpenAI API chats, **Edit message** opens the question in the composer. **Cancel edit** or **Escape** restores your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
+In OpenAI API chats, **Edit message** opens the question in the composer. Select **Cancel edit** below the message box or press **Escape** to restore your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
 
 Both actions create a separate local conversation labeled **Branch ·** in Recents. It contains only the history before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
 

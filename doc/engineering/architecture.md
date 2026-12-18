@@ -113,6 +113,8 @@ After validating the saved turns, Electron checks a [local conversation budget](
 
 Electron translates HTTP and stream failures into safe messages. Only an explicit usage-limit code triggers **Manage usage** in chat. A generic HTTP 429 prompts a later retry. The main frame can request that Electron open a fixed ChatGPT usage URL without passing a destination or credentials. Model refresh updates the catalog without resending a prompt.
 
+[ChatComposer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) renders the message form, notice area and workspace controls in that order. Keep warnings and recovery buttons together outside the form so they follow the send controls in keyboard order. Successful saves leave the notice area empty unless another issue needs attention.
+
 The session displays text updates for its own request ID. A failed stream restores the draft and removes only the provisional exchange. A stopped partial stays visible in memory and is excluded from subsequent requests. Only completed exchanges go to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.
 
 **Stop response** clears the active request in the renderer before calling `window.stopRedstein(requestId)`. Electron removes that request and aborts its stream. Late updates and completion are ignored. The session restores the draft if no text is visible, otherwise it keeps only the visible text marked **Stopped**. After completion, **Skip animation** reveals the full reply locally.

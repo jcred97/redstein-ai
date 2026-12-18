@@ -84,7 +84,9 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 
 ### Ask Redstein
 
-Select an **OpenAI API** model and press **Enter** to send a question or **Shift+Enter** for a new line. Reopen the chat from **Recents**. If a reply fails to save, **Retry saving reply** stores it locally without resending the question.
+Check the connection shown beside the model. Press **Enter** to send a question or **Shift+Enter** for a new line. Completed replies save quietly. Reopen the chat from **Recents** to check the saved exchange.
+
+To check [warning placement](design/ask-redstein.md#warnings-and-recovery) without using plan allowance or an API key, run `npm.cmd test -- tests/chatgpt-stream.test.tsx tests/model-providers.test.tsx tests/replies.test.tsx` from `apps/desktop`. The tests simulate failures and check that warnings and recovery actions appear below the message box and before the workspace and project controls.
 
 To check **ChatGPT** streaming, use an account with plan access. Each prompt consumes plan allowance.
 
@@ -108,7 +110,7 @@ Checking the selection sends no prompt. To verify a reply, send a short test mes
 
 With plan access, go to **Settings → AI connections → OpenAI → ChatGPT** and select **Manage usage**. This opens [ChatGPT usage settings](https://chatgpt.com/settings/usage) in your browser. Check that the browser is signed in to the intended account. A limit can apply to an individual app. Redstein does not estimate your remaining allowance or reset time.
 
-If ChatGPT reports a usage limit, the composer also offers **Manage usage**. Temporary throttling or a failed usage check prompts you to try again later. If a model is unavailable, choose **Refresh models**. If the model list fails to load, choose **Retry**. A new chat can use another model. A saved chat keeps its model and account. Redstein restores your draft and waits for you to send it again.
+If ChatGPT reports a usage limit, **Manage usage** also appears below the message box. Temporary throttling or a failed usage check prompts you to try again later. If a model is unavailable, choose **Refresh models**. If the model list fails to load, choose **Retry**. A new chat can use another model. A saved chat keeps its model and account. Redstein restores your draft and waits for you to send it again.
 
 ### ChatGPT conversation limits
 
