@@ -20,7 +20,12 @@ export type CodexCatalogResult =
   | { status: 'success'; models: { id: string; model: string; displayName: string }[] }
   | { status: Exclude<CodexPlanResult['status'], 'success'> }
 
+export type CodexTurnResult =
+  | { status: 'success'; text: string }
+  | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' }
+
 export interface ProviderBridge {
+  sendCodexMessage(input: { chatId: string; accountKey: string; model: string; prompt: string }): Promise<CodexTurnResult>
   detectCodexCli(): Promise<CodexCliStatus>
   testCodexConnection(): Promise<CodexConnectionResult>
   testCodexPlan(): Promise<CodexPlanResult>

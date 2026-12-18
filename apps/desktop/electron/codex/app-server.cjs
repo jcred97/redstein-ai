@@ -4,6 +4,7 @@ const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { findCodexExecutable, findBundledCodex, matchesPinnedCli } = require('./executable.cjs')
 const { createModelCatalog, modelListParams } = require('./models.cjs')
+const { createTextTurn } = require('./turn.cjs')
 
 const providerName = 'openai_chatgpt_plan'
 const planProvider = {
@@ -37,13 +38,13 @@ function isolatedEnvironment(home) {
   }
 }
 
-function exchange(child, version, signal, timeoutMs, operation) {
+function exchange(child, version, signal, timeoutMs, operation, turn) {
   return new Promise(resolve => {
     let buffer = ''
     let status
     let expectedId = 1
     const catalog = operation === 'models' ? createModelCatalog() : null
-    let models
+    let payload
     const timeout = setTimeout(() => fail('timeout'), timeoutMs)
     const abort = () => fail('failed')
 
@@ -62,7 +63,7 @@ function exchange(child, version, signal, timeoutMs, operation) {
       clearTimeout(timeout)
       signal.removeEventListener('abort', abort)
       if (!status || (status === 'success' && code !== 0)) status = 'failed'
-      resolve(status === 'success' && catalog ? { status, models } : { status })
+      resolve(status === 'success' ? { status, ...payload } : { status })
     })
     child.on('error', abort)
     child.stdin.on('error', abort)
@@ -72,7 +73,7 @@ function exchange(child, version, signal, timeoutMs, operation) {
     child.stdout.on('data', chunk => {
       if (status) return
       buffer += chunk
-      if (buffer.length > (catalog ? 512 * 1024 : 65536)) return fail('invalid')
+      if (buffer.length > (catalog || turn ? 512 * 1024 : 65536)) return fail('invalid')
       const lines = buffer.split('\n')
       buffer = lines.pop()
       for (const line of lines) {
@@ -82,6 +83,20 @@ function exchange(child, version, signal, timeoutMs, operation) {
           message = JSON.parse(line)
         } catch {
           return fail('invalid')
+        }
+        if (turn && expectedId === 3) {
+          if (!message || typeof message !== 'object') return fail('invalid')
+          const outcome = turn.handle(message)
+          if (!outcome) continue
+          if (outcome.request) {
+            child.stdin.write(JSON.stringify(outcome.request) + '\n')
+            continue
+          }
+          if (outcome.status !== 'success') return fail(outcome.status)
+          payload = { text: outcome.text }
+          status = 'success'
+          child.stdin.end()
+          return
         }
         if (typeof message?.method === 'string' && message.id === undefined) continue
         if (message?.id !== expectedId || message.method !== undefined) return fail('invalid')
@@ -97,6 +112,11 @@ function exchange(child, version, signal, timeoutMs, operation) {
           }
         } else if (expectedId === 2) {
           if (!usesChatGPTPlan(message.result?.config)) return fail('invalid')
+          if (turn) {
+            expectedId = 3
+            child.stdin.write(JSON.stringify(turn.start) + '\n')
+            continue
+          }
           if (catalog) {
             requestPage()
             continue
@@ -108,7 +128,7 @@ function exchange(child, version, signal, timeoutMs, operation) {
             requestPage(page.cursor)
             continue
           }
-          models = page.models
+          payload = { models: page.models }
         }
         status = 'success'
         child.stdin.end()
@@ -117,7 +137,8 @@ function exchange(child, version, signal, timeoutMs, operation) {
     })
     child.stdin.write(JSON.stringify({
       id: 1, method: 'initialize',
-      params: { clientInfo: { name: 'Redstein', title: 'Redstein', version } },
+      params: { clientInfo: { name: 'Redstein', title: 'Redstein', version },
+        capabilities: turn ? { experimentalApi: true } : undefined },
     }) + '\n')
   })
 }
@@ -126,7 +147,7 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
   const lifetime = new AbortController()
   let pending
 
-  async function check(operation, plan) {
+  async function check(operation, plan, turn) {
     const signal = plan ? AbortSignal.any([lifetime.signal, plan.signal]) : lifetime.signal
     const executable = plan ? await findBundledCodex(options.resourcesPath) : await findCodexExecutable(options)
     if (plan && (!executable || !await verify(executable))) return { status: 'unverified' }
@@ -135,6 +156,7 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
     try {
       if (signal.aborted) return { status: 'failed' }
       const args = ['app-server', '--stdio']
+      if (turn) args.push('-c', 'analytics.enabled=false')
       const env = isolatedEnvironment(home)
       if (plan) {
         args.push(...planArguments())
@@ -144,20 +166,20 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
         cwd: home, env, windowsHide: true,
         stdio: ['pipe', 'pipe', 'ignore'],
       })
-      const deadline = timeoutMs ?? (operation === 'models' ? 30000 : 10000)
-      return await exchange(child, options.version, signal, deadline, operation)
+      const deadline = timeoutMs ?? (turn ? 120000 : operation === 'models' ? 30000 : 10000)
+      return await exchange(child, options.version, signal, deadline, operation, turn)
     } finally {
       await rm(home, { recursive: true, force: true, maxRetries: 3 })
     }
   }
 
-  function run(operation, plan) {
+  function run(operation, plan, turn) {
     if (operation !== 'local' && (!plan?.accessToken?.trim() || !plan.signal || plan.signal.aborted)) {
       return Promise.resolve({ status: 'unauthorized' })
     }
     if (lifetime.signal.aborted) return Promise.resolve({ status: 'failed' })
     if (pending) return Promise.resolve({ status: 'busy' })
-    pending = check(operation, plan).catch(() => ({ status: 'failed' })).finally(() => { pending = undefined })
+    pending = check(operation, plan, turn).catch(() => ({ status: 'failed' })).finally(() => { pending = undefined })
     return pending
   }
 
@@ -165,6 +187,7 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
     test: () => run('local'),
     testPlan: plan => run('plan', plan),
     listModels: plan => run('models', plan),
+    sendTurn: (plan, input) => run('turn', plan, createTextTurn(input, providerName)),
     async stop() {
       lifetime.abort()
       await pending

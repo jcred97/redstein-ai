@@ -8,7 +8,7 @@ const unavailable = 'This ChatGPT model is currently unavailable.'
 
 export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string }
 export type LocalChoice = { connection: OllamaConnection; model: string; effort?: undefined; accountKey?: undefined }
-export type PlanRequest = LocalChoice | { connection?: 'chatgpt'; accountKey: string; model: string; effort?: string }
+export type PlanRequest = LocalChoice | { connection: 'chatgpt'; mode?: 'chat' | 'codex'; accountKey: string; model: string; effort?: string }
 type Choice = ApiChoice | PlanChoice | LocalChoice
 type PlanChoice = {
   connection: 'chatgpt'
@@ -62,7 +62,8 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
       const saved = await window.codexModelPreference.read()
       if ('error' in saved) return blocked
       if (saved.accountKey !== choice.accountKey) {
-        return { ...blocked, notice: 'This draft uses another ChatGPT account. Sign back in or select a model.' }
+        return { ...blocked, notice: isNew ? 'This draft uses another ChatGPT account. Sign back in or select a model.'
+          : 'This chat uses another ChatGPT account. Sign back in to continue.' }
       }
       return { ...choice, checking: false, notice: undefined }
     }
@@ -161,8 +162,9 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
   const linkedAccountKey = !isNew && !plan?.unbound ? initialAccountKey ?? boundAccount ?? plan?.accountKey : undefined
   const savedConnection = connection ?? (exchanges.some(turn => !turn.connection) ? 'openai-api' : undefined)
-  const apiAllowed = !localOnly && savedConnection !== 'chatgpt'
-  const planReady = !plan || isNew || (!!linkedAccountKey && !plan.checking && !!(planModel || plan.recovery))
+  const lockedCodex = codex && !isNew
+  const apiAllowed = !localOnly && savedConnection !== 'chatgpt' && !lockedCodex
+  const planReady = !plan || isNew || (!lockedCodex && !!linkedAccountKey && !plan.checking && !!(planModel || plan.recovery))
   const canSwitch = !localOnly && savedConnection !== 'openai-api' && planReady
   const canChooseCodex = isNew && !branch && !savedConnection
 
@@ -211,8 +213,8 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const effort = selected && levels.includes(selected) ? selected : levels.includes('medium') ? 'medium' : levels[0]
   const request: ApiChoice | undefined = model ? { connection: 'openai-api', model, effort } : undefined
   const selectedEffort = plan ? planEffort(plan) : request?.effort
-  const planRequest: PlanRequest | undefined = localChoice?.model ? localChoice : !codex && !plan?.unbound && planModel && plan?.accountKey
-    ? { accountKey: plan.accountKey, model: planModel.slug, effort: selectedEffort } : undefined
+  const planRequest: PlanRequest | undefined = localChoice?.model ? localChoice : !plan?.unbound && planModel && plan?.accountKey
+    ? { connection: 'chatgpt', mode: plan.mode, accountKey: plan.accountKey, model: planModel.slug, effort: selectedEffort } : undefined
 
   async function bindAccount() {
     const lastId = exchanges.at(-1)?.id
@@ -254,7 +256,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     planModel: isNew ? planModel : plan?.model,
     planMode: plan?.mode ?? 'chat' as const,
     onCodexModelChange: canChooseCodex ? chooseCodex : undefined,
-    planAccountKey: codex ? plan?.accountKey : planRequest?.accountKey,
+    planAccountKey: planRequest?.accountKey,
     linkedAccountKey,
     onBindAccount: plan?.consent && !plan.checking ? bindAccount : undefined,
     checkingConnection: !!plan?.automatic && !!plan.checking && !plan.accountKey,

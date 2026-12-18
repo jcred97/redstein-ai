@@ -103,9 +103,19 @@ An empty catalog has its own message. If loading fails, select **Load models** a
 
 1. Sign in to ChatGPT with plan access and check that Redstein detects the bundled Codex CLI in **Settings → AI connections → OpenAI**.
 2. Start a new chat and type a draft. Open the model picker and choose **OpenAI → ChatGPT → Codex**. This loads the catalog without sending the draft.
-3. Select a model to apply the mode. Check that **ChatGPT · Codex** appears beside the model and your draft stays intact. Send and Enter cannot submit a Codex message until P3.6.
+3. Select a model to apply the mode. Check that **ChatGPT · Codex** appears beside the model and your draft stays intact.
 4. Choose **Chat** and select a Chat model to resume normal chat. Reopen each mode to check its saved model. Both modes use the same Recents list.
 5. Choose **OpenAI API** to check that the mode row disappears. Open a saved chat to verify it keeps its original connection.
+
+### Send a Codex message
+
+This live check uses ChatGPT plan allowance. Use a test profile without an OpenAI API key to verify the ChatGPT connection independently.
+
+1. [Choose Codex](#choose-chat-or-codex) in a new chat and select a model. Enter “Explain recursion in one sentence” and press **Send** or **Enter**.
+2. Wait for the completed text. You can open another chat while waiting and return through **Recents**. If the request fails, check that the draft returns. Redstein never retries through your API key.
+3. Check that attachments are disabled. Codex receives only the current message, without earlier turns, project files or command tools. Each send starts a fresh temporary thread. To change modes after a successful reply, start a new chat.
+
+Codex exchanges disappear when Redstein closes. Streaming, cancellation and saved conversation context are planned for P3.7 through P3.9.
 
 ### Finance with sample data
 

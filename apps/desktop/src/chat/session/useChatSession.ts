@@ -9,6 +9,37 @@ export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: st
 type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean; plan: boolean; accountKey?: string }
 const CHECKPOINT_INTERVAL_MS = 1500
 
+async function askPlan(id: string, request: PlanRequest, input: {
+  chatId: string; prompt: string; model: string; previousTurnId?: string
+}): ReturnType<Window['askChatGPT']> {
+  if (request.connection !== 'chatgpt') {
+    return window.askOllama(id, { ...input, connection: request.connection })
+      .catch(() => ({ error: 'Ollama could not complete the reply. Try again.' }))
+  }
+  if (request.mode !== 'codex') {
+    return window.askChatGPT(id, { ...input, accountKey: request.accountKey, effort: request.effort })
+      .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
+  }
+  const errors = {
+    unauthorized: 'Check your ChatGPT sign-in and plan access in AI connections.',
+    unverified: 'Codex requires the verified CLI bundled with Redstein.',
+    missing: 'Codex CLI was not found. Check AI connections.',
+    busy: 'Codex is busy. Try again shortly.',
+    timeout: 'Codex timed out before completing the reply.',
+    invalid: 'Could not complete this Codex request. Try a new chat.',
+    blocked: 'Codex can only answer in text. File access and commands are disabled.',
+    failed: 'Codex could not complete the reply. Try again.',
+  }
+  try {
+    const result = await window.sendCodexMessage({
+      chatId: input.chatId, prompt: input.prompt, model: request.model, accountKey: request.accountKey,
+    })
+    return result.status === 'success' ? { reply: result.text } : { error: errors[result.status] }
+  } catch {
+    return { error: errors.failed }
+  }
+}
+
 function visibleTurn(reply: IncomingReply): SavedTurn {
   const { id, chatId, question, model, text, shown } = reply
   return { id, chatId, question, model, reply: text.slice(0, shown), connection: 'openai-api', accountKey: reply.accountKey }
@@ -173,7 +204,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   async function sendPlan(request: PlanRequest, onFailure: (reason: ChatGPTFailureReason, notice: string) => void) {
     const prompt = question.trim()
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
-    const target = request.connection ?? 'chatgpt'
+    const target = request.connection
     if (localOnly && target === 'chatgpt') return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, target)
     incoming.current = reply
@@ -194,11 +225,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       setLocalOnly(true)
     }
     const input = { model: request.model, prompt, chatId, previousTurnId }
-    const result: Awaited<ReturnType<Window['askChatGPT']>> = request.connection && request.connection !== 'chatgpt'
-      ? await window.askOllama(reply.id, { ...input, connection: request.connection })
-        .catch(() => ({ error: 'Ollama could not complete the reply. Try again.' }))
-      : await window.askChatGPT(reply.id, { ...input, accountKey: request.accountKey, effort: request.effort })
-        .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
+    const result = await askPlan(reply.id, request, input)
     if (incoming.current !== reply) return
     if ('error' in result) {
       incoming.current = null
@@ -215,9 +242,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       return
     }
     finishReply(reply, result.reply)
+    if (request.connection === 'chatgpt' && request.mode === 'codex') return
     void saveReply({
       chatId, id: reply.id, question: prompt, reply: result.reply, completed: true,
-      connection: request.connection ?? 'chatgpt', accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
+      connection: target, accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
     })
   }
 

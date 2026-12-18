@@ -38,19 +38,22 @@ async function openChatGPT() {
   return { ...desktop, trigger, draft, menu }
 }
 
-test('a Codex draft cannot send through ChatGPT or the API and can switch back to Chat with its own effort', async () => {
+test('a blocked Codex request restores the draft without fallback and allows switching back to Chat', async () => {
   const { user, trigger, draft, menu, bridge, saveChat, saveCodex } = await openChatGPT()
+  const send = vi.fn().mockResolvedValue({ status: 'blocked' })
+  vi.stubGlobal('sendCodexMessage', send)
   await user.click(menu.getByRole('button', { name: 'Codex' }))
   await user.click(await menu.findByRole('button', { name: 'Coding model' }))
   expect(saveCodex).toHaveBeenCalledWith(accountKey, 'shared')
   expect(saveChat).not.toHaveBeenCalled()
   expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT · Codex')
-  expect(screen.getByText(/Codex messages aren’t available yet/)).toBeVisible()
+  expect(screen.getByText(/Codex receives only your current message/)).toBeVisible()
   expect(trigger).toHaveAccessibleName('Select model, current model Coding model')
   expect(screen.queryByRole('button', { name: /Intelligence level/ })).toBeNull()
-  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
   await user.type(draft, '{Enter}')
-  fireEvent.submit(draft.closest('form')!)
+  expect(await screen.findByText(/File access and commands are disabled/)).toBeVisible()
+  expect(send).toHaveBeenCalledOnce()
   expect(draft).toHaveValue('Keep this draft')
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
@@ -70,6 +73,41 @@ test('a Codex draft cannot send through ChatGPT or the API and can switch back t
   expect(bridge.askChatGPT).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
     model: 'shared', prompt: 'Keep this draft', effort: 'high',
   }))
+})
+
+test('a background Codex turn stays in its temporary chat and sends only the current prompt', async () => {
+  const { user, draft, menu, bridge } = await openChatGPT()
+  let finish!: () => void
+  const send = vi.fn().mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ status: 'success', text: 'Coding answer' })
+  })).mockResolvedValue({ status: 'success', text: 'Another answer' })
+  vi.stubGlobal('sendCodexMessage', send)
+  await user.click(menu.getByRole('button', { name: 'Codex' }))
+  await user.click(await menu.findByRole('button', { name: 'Coding model' }))
+  expect(screen.getByRole('button', { name: 'Attach files' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  fireEvent.submit(draft.closest('form')!)
+  expect(send).toHaveBeenCalledOnce()
+  expect(send).toHaveBeenCalledWith({ chatId: expect.any(String), accountKey, model: 'shared', prompt: 'Keep this draft' })
+  expect(screen.queryByRole('button', { name: 'Stop response' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  const other = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(other, 'Other draft')
+  await act(async () => finish())
+  expect(other).toHaveValue('Other draft')
+  expect(screen.queryByText('Coding answer')).toBeNull()
+  await user.click(await screen.findByRole('button', { name: /Keep this draft/ }))
+  expect(await screen.findByText('Coding answer')).toBeVisible()
+  expect(screen.getByRole('button', { name: /current model Coding model/ })).toBeDisabled()
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Another question{Enter}')
+  expect(await screen.findByText('Another answer')).toBeVisible()
+  expect(send).toHaveBeenLastCalledWith({
+    chatId: send.mock.calls[0][0].chatId, accountKey, model: 'shared', prompt: 'Another question',
+  })
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askOllama).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
 
 test('the saved Codex model is marked independently from the Chat model with the same slug', async () => {

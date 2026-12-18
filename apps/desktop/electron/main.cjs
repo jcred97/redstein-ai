@@ -89,7 +89,8 @@ function openDesktop() {
     detectCodexCli: () => detectCodexCli(codexOptions),
     testCodexConnection: codexServer.test,
     testCodexPlan: codexServer.testPlan,
-    listCodexModels: codexServer.listModels
+    listCodexModels: codexServer.listModels,
+    sendCodexTurn: codexServer.sendTurn
   })
 
   window.once('ready-to-show', () => window.show())

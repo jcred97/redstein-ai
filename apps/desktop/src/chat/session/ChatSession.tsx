@@ -78,7 +78,8 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     : exchanges[0]?.question
   const provisionalTitle = useMemo(() => planTurn && firstQuestion
     ? chatGPTTitle(firstQuestion) : firstQuestion, [planTurn, firstQuestion])
-  const keepDraft = Boolean(exchanges.some(item => item.activity?.at(-1)?.stage === 'stopped') || keepDraftProject || question || attachments.length || error || edit || branchError)
+  const temporaryCodex = binding.planMode === 'codex' && !isNewChat
+  const keepDraft = Boolean(temporaryCodex || exchanges.some(item => item.activity?.at(-1)?.stage === 'stopped') || keepDraftProject || question || attachments.length || error || edit || branchError)
   const draftName = question.trim() || attachments[0]?.name
   const draftTitle = !active && !firstQuestion && draftName
     ? `Draft · ${draftName.slice(0, 60)}`

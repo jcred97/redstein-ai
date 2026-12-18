@@ -1,3 +1,5 @@
+const { readFile } = require('node:fs/promises')
+const { join } = require('node:path')
 const { listOllamaModels } = require('./ollama.cjs')
 const { displayChatGPTModel, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 
@@ -25,7 +27,7 @@ function validReceiptImage(image) {
 }
 
 function registerProviderHandlers({
-  ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels,
+  ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn,
 }) {
   async function providerRequest(options) {
     const result = await apiRequest('providers/openai', options)
@@ -149,8 +151,23 @@ function registerProviderHandlers({
     return pendingDetection
   })
 
+  async function requestCodexTurn(input) {
+    const { chatId, accountKey, model, prompt } = input ?? {}
+    if (!validKey(chatId) || !validKey(accountKey) || !validModel(model) ||
+        typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) return { status: 'invalid' }
+    const route = await apiRequest(`desktop/chats/${chatId}/route`)
+    if (route.error || route.data?.exists !== false || route.data.localOnly !== false) return { status: 'blocked' }
+    const identity = (await readFile(join(__dirname, '../../../../shared/redstein-identity.txt'), 'utf8')).trim()
+    if (!identity) return { status: 'failed' }
+    const details = JSON.stringify({ connection: 'Codex via ChatGPT', model })
+    const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
+    return chatGPTSignIn.withCodexAccess(
+      plan => sendCodexTurn(plan, { model, prompt, instructions }), { turn: { accountKey, model } }
+    )
+  }
+
   let codexBusy = false
-  async function runCodex(event, operation) {
+  async function runCodex(event, operation, input) {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
     if (codexBusy) return { status: 'busy' }
     codexBusy = true
@@ -158,8 +175,14 @@ function registerProviderHandlers({
       let result
       if (operation === 'local') result = await testCodexConnection()
       else if (operation === 'plan') result = await chatGPTSignIn.withCodexAccess(testCodexPlan)
+      else if (operation === 'turn') result = await requestCodexTurn(input)
       else result = await chatGPTSignIn.withCodexAccess(listCodexModels, { includeModels: true })
       const { status, models } = result
+      if (operation === 'turn') {
+        if (status === 'blocked') return { status }
+        if (status === 'success') return typeof result.text === 'string' && result.text.trim()
+          ? { status, text: result.text } : { status: 'invalid' }
+      }
       if (operation === 'catalog' && status === 'success') {
         if (!Array.isArray(models) || !models.every(item =>
           [item?.id, item?.model, item?.displayName].every(value => typeof value === 'string' && value.trim())
@@ -177,6 +200,7 @@ function registerProviderHandlers({
   ipcMain.handle('codex-connection-test', event => runCodex(event, 'local'))
   ipcMain.handle('codex-plan-test', event => runCodex(event, 'plan'))
   ipcMain.handle('codex-models', event => runCodex(event, 'catalog'))
+  ipcMain.handle('codex-turn', (event, input) => runCodex(event, 'turn', input))
 
   ipcMain.handle('ollama-models', event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }

@@ -33,11 +33,13 @@ Use this file as the operating guide for coding sessions. Follow
 
 1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
    and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
-   is complete. [P3.5, Chat and Codex mode picker](doc/plan.md#p3--codex-chat)
+   is complete. [P3.6, text-only Codex turns](doc/plan.md#p3--codex-chat)
    is ready for review. Keep the pinned Windows CLI bundled with Redstein.
    Only unauthenticated development checks may use a separate CLI. Keep the
    tests and catalog lookup isolated and user-initiated. A catalog entry does
-   not prove model access. Review P3.5 before enabling P3.6 text turns.
+   not prove model access. Review P3.6 before adding P3.7 streaming.
+   Send only the current message in an isolated, tool-free thread. Keep
+   Codex replies in memory until P3.9 adds saved thread associations.
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.

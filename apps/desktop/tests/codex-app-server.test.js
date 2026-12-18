@@ -93,6 +93,87 @@ test('the plan check uses only the child environment and reads back the configur
   expect(await pending).toStrictEqual({ status: 'success' })
 })
 
+const turnInput = { model: 'alpha', prompt: 'Explain closures', instructions: 'Redstein' }
+const thread = {
+  isolatedDynamicTools: true,
+  thread: { id: 't1', ephemeral: true, environments: [] },
+  model: 'alpha', modelProvider: 'openai_chatgpt_plan',
+  runtimeWorkspaceRoots: [], instructionSources: [],
+  sandbox: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never',
+}
+
+async function startTurn(overrides = {}) {
+  const { engine, child, started, messages, launch } = fixture({ verify: async () => true })
+  const pending = engine.sendTurn(planAccess(), turnInput)
+  await started
+  expect(messages[0].params.capabilities).toEqual({ experimentalApi: true })
+  const args = launch.mock.calls[0][1]
+  const provider = {}
+  for (const arg of args.filter(arg => arg.startsWith('model_providers.openai_chatgpt_plan.'))) {
+    const [key, value] = arg.split('=')
+    provider[key.split('.').at(-1)] = JSON.parse(value)
+  }
+  function send(message) {
+    child.stdout.write(JSON.stringify(message) + '\n')
+  }
+  child.stdout.write(reply)
+  const config = { model_provider: 'openai_chatgpt_plan', model_providers: { openai_chatgpt_plan: provider } }
+  send({ id: 2, result: { config } })
+  expect(messages.at(-1)).toMatchObject({ id: 3, method: 'thread/start', params: {
+    isolatedDynamicTools: true, dynamicTools: [], environments: [], ephemeral: true,
+    approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: 'Redstein', model: 'alpha',
+  } })
+  expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
+  send({ id: 3, result: { ...thread, ...overrides } })
+  return { pending, child, messages, send }
+}
+
+test.each([
+  { isolatedDynamicTools: false }, { isolatedDynamicTools: undefined }, { model: 'other' },
+  { modelProvider: 'other' }, { sandbox: { type: 'workspaceWrite' } },
+  { instructionSources: ['private'] }, { runtimeWorkspaceRoots: ['private'] },
+])('blocks the prompt when isolation or routing is unconfirmed %#', async overrides => {
+  const { pending, child, messages } = await startTurn(overrides)
+  expect(await pending).toEqual({ status: 'blocked' })
+  expect(child.kill).toHaveBeenCalledOnce()
+  expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
+})
+
+const turnStart = { id: 4, result: { turn: { id: 'a' } } }
+const ids = { threadId: 't1', turnId: 'a' }
+
+test.each([null, 'final_answer'])('waits for a successful turn and returns only the completed answer (%s)', async phase => {
+  const { pending, child, messages, send } = await startTurn()
+  expect(messages.at(-1)).toEqual({ id: 4, method: 'turn/start', params: {
+    threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [],
+  } })
+  send(turnStart)
+  send({ method: 'item/agentMessage/delta', params: { ...ids, delta: 'partial' } })
+  send({ method: 'item/completed', params: { ...ids, item: { type: 'agentMessage', phase, text: 'answer' } } })
+  send({ method: 'item/completed', params: { ...ids, item: { type: 'agentMessage', phase: 'commentary', text: 'other' } } })
+  expect(child.stdin.writableEnded).toBe(false)
+  send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+  expect(child.stdin.writableEnded).toBe(true)
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', text: 'answer' })
+})
+
+test.each([
+  [{ id: 9, method: 'item/fileChange/requestApproval' }, 'blocked'],
+  [{ id: 9, method: 'item/commandExecution/requestApproval' }, 'blocked'],
+  [{ method: 'item/started', params: { ...ids, item: { type: 'commandExecution' } } }, 'blocked'],
+  [{ method: 'item/completed', params: { ...ids, item: { type: 'fileChange' } } }, 'blocked'],
+  [{ method: 'item/completed', params: { ...ids, turnId: 'other', item: { type: 'agentMessage' } } }, 'invalid'],
+  [{ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'failed' } } }, 'failed'],
+])('stops without disclosing output or granting access %#', async (message, status) => {
+  const { pending, child, send, messages } = await startTurn()
+  send(turnStart)
+  send(message)
+  expect(await pending).toStrictEqual({ status })
+  expect(child.kill).toHaveBeenCalledOnce()
+  expect(messages.at(-1).method).toBe('turn/start')
+})
+
 async function startCatalog() {
   const { engine, child, started, messages } = fixture({ verify: async () => true })
   const pending = engine.listModels(planAccess())

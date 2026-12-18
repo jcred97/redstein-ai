@@ -71,7 +71,7 @@ export function ChatComposer({
   const attachmentsBlocked = blocked || plan
   const hasDraft = Boolean(question.trim())
   const textReady = localChoice ? !!localChoice.model : !!planModel && !!planAccountKey
-  const ready = plan ? !codex && textReady && !attachments.length && !editing : !!model
+  const ready = plan ? textReady && !attachments.length && !editing : !!model
   const canSend = ready && hasDraft && !reading && !pending && !historyBusy && !onRetrySave
   const generation = useRef(0)
   useEffect(() => {
@@ -101,8 +101,8 @@ export function ChatComposer({
   const fileNotice = !plan && attachments.length
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
-  const planMessage = planNotice || (codex ? 'Codex messages aren’t available yet. Choose Chat to send your draft.'
-    : attachments.length ? `Remove attachments to send with ${connectionLabel}.`
+  const planMessage = planNotice || (attachments.length ? `Remove attachments to send with ${connectionLabel}.`
+    : codex ? 'Codex receives only your current message. Replies stay here until you close Redstein.'
     : localChoice && !localChoice.model ? 'Select an installed model to continue.' : undefined)
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
@@ -190,7 +190,7 @@ export function ChatComposer({
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
         )}
-        {pending ? (
+        {pending && (!codex || canSkipAnimation) ? (
           <button type="button" aria-label={stopLabel} title={stopLabel} disabled={historyBusy && !canSkipAnimation} onClick={onStop}>
             <span className="stop-icon" aria-hidden="true" />
           </button>

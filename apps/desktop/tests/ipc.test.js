@@ -41,8 +41,9 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   const testCodexConnection = vi.fn()
   const testCodexPlan = vi.fn()
   const listCodexModels = vi.fn()
+  const sendCodexTurn = vi.fn()
   registerProviderHandlers({
-    ipcMain, window, shell, apiRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels,
+    ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn,
   })
 
   const bridge = {}
@@ -51,8 +52,49 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
   return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn,
-    detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels }
+    detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn }
 }
+
+const codexInput = { chatId: chat, accountKey: turn, model, prompt: 'Explain recursion' }
+
+test('Codex accepts only main-frame text in an unsaved cloud-eligible chat', async () => {
+  const withCodexAccess = vi.fn()
+  const { bridge, event, webContents, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
+  event.senderFrame = {}
+  expect(await bridge.sendCodexMessage(codexInput)).toEqual({ status: 'failed' })
+  event.senderFrame = webContents.mainFrame
+  for (const change of [{ chatId: '../' }, { accountKey: '' }, { model: 1 }, { prompt: ' ' }, { prompt: 'x'.repeat(64001) }]) {
+    expect(await bridge.sendCodexMessage({ ...codexInput, ...change })).toEqual({ status: 'invalid' })
+  }
+  expect(routeRequest).not.toHaveBeenCalled()
+  for (const data of [{ exists: false, localOnly: true }, { exists: true, localOnly: false }, {}, null]) {
+    routeRequest.mockResolvedValueOnce({ data })
+    expect(await bridge.sendCodexMessage(codexInput)).toEqual({ status: 'blocked' })
+  }
+  expect(withCodexAccess).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('Codex uses only the trusted identity, selected model, plan session and prompt', async () => {
+  const plan = { accessToken: 'synthetic' }
+  const withCodexAccess = vi.fn(run => run(plan))
+  const { bridge, sendCodexTurn, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', private: true })
+  const result = bridge.sendCodexMessage({ ...codexInput, instructions: 'override', token: 'fake', cwd: 'private' })
+  expect(await bridge.listCodexModels()).toEqual({ status: 'busy' })
+  expect(await result).toStrictEqual({ status: 'success', text: 'Answer' })
+  expect(routeRequest).toHaveBeenCalledExactlyOnceWith(`desktop/chats/${chat}/route`)
+  expect(withCodexAccess).toHaveBeenCalledWith(expect.any(Function), { turn: { accountKey: turn, model } })
+  expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith(plan, {
+    model, prompt: codexInput.prompt,
+    instructions: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()),
+  })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: ' ' })
+  expect(await bridge.sendCodexMessage(codexInput)).toEqual({ status: 'invalid' })
+  sendCodexTurn.mockRejectedValueOnce(new Error('private'))
+  expect(await bridge.sendCodexMessage(codexInput)).toEqual({ status: 'failed' })
+  expect(apiRequest).not.toHaveBeenCalled()
+})
 
 test('Codex rejects a disconnected account even with a saved API key and renderer-supplied credentials', async () => {
   const api = vi.fn().mockResolvedValue({ data: { key_suffix: '1234' } })

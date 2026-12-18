@@ -184,6 +184,26 @@ test('disconnect aborts an active text stream and discards late completion', asy
   expect(await pending).toStrictEqual({ error: expect.any(String) })
 })
 
+test('Codex turns require a current catalog and matching account and discard replies after disconnect', async () => {
+  const { launch } = await setupExpiredProfile()
+  const signIn = launch()
+  const { accountKey } = await signIn.modelPreference(undefined, 'codex')
+  const turn = { accountKey, model: 'code' }
+  const run = vi.fn().mockResolvedValue({ status: 'success', text: 'Answer', private: true })
+  expect(await signIn.withCodexAccess(run, { turn })).toEqual({ status: 'invalid' })
+  await signIn.withCodexAccess(async () => ({ status: 'success', models: [{ model: 'code' }] }), { includeModels: true })
+  expect(await signIn.withCodexAccess(run, { turn: { ...turn, accountKey: 'other' } })).toEqual({ status: 'unauthorized' })
+  expect(await signIn.withCodexAccess(run, { turn: { ...turn, model: 'other' } })).toEqual({ status: 'invalid' })
+  expect(run).not.toHaveBeenCalled()
+  expect(await signIn.withCodexAccess(run, { turn })).toStrictEqual({ status: 'success', text: 'Answer' })
+  const late = await signIn.withCodexAccess(async ({ signal }) => {
+    await signIn.disconnect()
+    expect(signal.aborted).toBe(true)
+    return { status: 'success', text: 'Late' }
+  }, { turn })
+  expect(late).toEqual({ status: 'unauthorized' })
+})
+
 test('Codex shares the encrypted account key but keeps separate selections from Chat and its efforts', async () => {
   const { launch, storage, fetchImpl, directory } = await setupExpiredProfile()
   const signIn = launch()

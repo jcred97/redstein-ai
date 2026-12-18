@@ -173,9 +173,9 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ### Coding in Ask Redstein
 
-In a new chat, users can choose [Chat or Codex under ChatGPT](../design/ask-redstein.md#chatgpt-mode-picker). Both modes share the composer, signed-in account and per-chat session. Chat uses the Responses API. Codex will send text through the local App Server in P3.6.
+In a new chat, users can choose [Chat or Codex under ChatGPT](../design/ask-redstein.md#chatgpt-mode-picker). Both modes share the composer, signed-in account and per-chat session. Chat uses the Responses API directly. Codex sends text through the local App Server.
 
-`useCodexModels` loads the catalog on demand and ignores late results after a switch. Electron checks the account and catalog before saving `codexModel` separately in encrypted account preferences. Selecting a Codex model affects the current draft and leaves the default connection unchanged. The composer blocks submission in Codex mode, including keyboard submission.
+`useCodexModels` loads the catalog on demand and ignores late results after a switch. Electron checks the account and catalog before saving `codexModel` separately in encrypted account preferences. Selecting a Codex model affects the current draft and leaves the default connection unchanged.
 
 #### Codex engine
 
@@ -188,7 +188,8 @@ The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main p
 | P3.3 | Require a current ChatGPT plan session and a verified bundled CLI. Confirm the provider configuration locally. |
 | P3.4 | Load visible models through the verified ChatGPT plan provider and show the count in Settings. |
 | P3.5 | Validate and save the account's Codex model choice for the shared picker. |
-| P3.6–P3.10 | Send text, handle conversation events, cancel turns and manage shutdown and recovery. |
+| P3.6 | Run one ephemeral, tool-free turn and return the completed text. |
+| P3.7–P3.10 | Stream replies, cancel turns, associate saved threads and handle recovery. |
 
 [Executable selection](../../apps/desktop/electron/codex/executable.cjs) preserves the upstream package layout. Packaged builds use only `process.resourcesPath/codex/bin/codex.exe`. Development and built previews check `apps/desktop/build/resources/codex/bin/codex.exe` first and may search `PATH` when the bundle is absent. The [Windows packaging scripts](../setup.md#windows-codex-cli-bundle) stage the same verified package for both. The [version check](../../apps/desktop/electron/codex/detection.cjs) runs the executable directly with `--version` and a five-second timeout. React cannot choose the executable or arguments.
 
@@ -202,7 +203,9 @@ For [Load models](../setup.md#load-the-codex-model-catalog), the same authorized
 
 For detection, [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs) validate the caller and delegate to the engine. Expose the result through [preload](../../apps/desktop/electron/preload.cjs) and the [provider bridge types](../../apps/desktop/src/bridge/providers.ts) to [Settings](../../apps/desktop/src/settings/providers/).
 
-For conversations, the engine handles Codex protocol events. [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) and the existing [chat sessions](../../apps/desktop/src/chat/session/) continue to manage the composer, transcript, drafts and background replies by chat ID. FastAPI keeps ownership of saved history and the mapping from chat IDs to Codex threads.
+For a [text-only turn](../../apps/desktop/electron/codex/turn.cjs), Electron checks the main frame, asks FastAPI to verify the chat is unsaved and eligible for cloud use, and validates the account and selected model against the active session. It supplies Redstein’s shared identity and only the current prompt. The verified App Server must confirm an ephemeral thread, isolated tools, empty environments, workspace roots and instruction sources, the selected provider and model, and a read-only sandbox without network access before the prompt goes out. The provider connection uses the ChatGPT plan. The engine rejects tool requests and unexpected items. It returns the final text only after a matching completed turn and clean exit, with a two-minute timeout.
+
+[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) and the existing [chat sessions](../../apps/desktop/src/chat/session/) keep temporary replies and drafts by chat ID. Each send starts a fresh thread. P3.9 will add saved thread associations in FastAPI.
 
 #### Project tools
 
