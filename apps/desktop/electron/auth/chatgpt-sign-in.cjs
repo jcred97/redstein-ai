@@ -50,6 +50,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let active
   let hostId
   let registration
+  let registrationSaved = false
   let session
   let pendingRefresh
   let pendingDisconnect
@@ -281,13 +282,20 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     active?.finish('cancelled')
     await ready
     if (pendingRefresh) await pendingRefresh
+    if (session && !registrationSaved) {
+      try {
+        await storage.registration.save({ hostId: session.hostId, clientId: session.clientId })
+        registrationSaved = true
+      } catch {
+        // A failed migration must never prevent removal of the user's tokens.
+      }
+    }
     try {
       await storage.remove()
     } catch {
       return { status: 'storage-error' }
     }
     session = undefined
-    registration = undefined
     storageError = false
     return { status: 'disconnected' }
   }
@@ -345,6 +353,15 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
           finish('invalid')
           return
         }
+        if (!registrationSaved) {
+          try {
+            await storage.registration.save({ hostId: attempt.hostId, clientId }, attempt.controller.signal)
+          } catch {
+            return finish('storage-error')
+          }
+          if (active !== attempt) return
+          registrationSaved = true
+        }
         registration = clientId
         attempt.clientId = clientId
         let identity
@@ -381,13 +398,27 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
         if (session && session.expiresAt > Date.now()) return finish('signed-in')
         if (!await storage.available()) return finish('unavailable')
         if (active !== attempt) return
-        attempt.clientId = registration
         hostId ??= installationId(directory).catch(error => {
           hostId = undefined
           throw error
         })
         const id = await hostId
         if (active !== attempt) return
+        if (!registration) {
+          try {
+            const saved = await storage.registration.load()
+            if (active !== attempt) return
+            if (saved && saved.hostId === id) {
+              if (typeof saved.clientId !== 'string' || !saved.clientId.trim() ||
+                  saved.clientId === 'dynamic_agent_client') return finish('storage-error')
+              registration = saved.clientId
+              registrationSaved = true
+            }
+          } catch {
+            return finish('storage-error')
+          }
+        }
+        attempt.clientId = registration
         attempt.hostId = id
         server.listen(0, '127.0.0.1', async () => {
           if (active !== attempt) return

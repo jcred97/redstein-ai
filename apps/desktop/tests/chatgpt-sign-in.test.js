@@ -1,9 +1,10 @@
 import { createHash, generateKeyPairSync, sign, webcrypto } from 'node:crypto'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { get } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
+import { showCallback } from '../electron/auth/chatgpt-callback.cjs'
 import { refreshSession } from '../electron/auth/chatgpt-identity.cjs'
 import { createChatGPTSignIn } from '../electron/auth/chatgpt-sign-in.cjs'
 
@@ -45,7 +46,12 @@ function setupSignIn(timeoutMs) {
   const directory = mkdtempSync(join(tmpdir(), 'redstein-sign-in-'))
   const openExternal = vi.fn(async () => {})
   let saved = null
+  let registration = null
   const storage = {
+    registration: {
+      load: vi.fn(async () => registration),
+      save: vi.fn(async value => { registration = structuredClone(value) }),
+    },
     available: vi.fn(async () => true),
     load: vi.fn(async () => saved),
     save: vi.fn(async record => { saved = structuredClone(record) }),
@@ -87,6 +93,19 @@ function callback(params, values) {
     }).on('error', reject)
   })
 }
+
+test.each(['signed-in', 'denied', 'cancelled', 'timeout', 'invalid', 'error', 'storage-error'])(
+  'the %s callback embeds the desktop logo in the page and browser tab', status => {
+    const response = { writeHead: vi.fn(), end: vi.fn() }
+    showCallback(response, status)
+    const logo = 'data:image/svg+xml;base64,' + readFileSync('public/redstein.svg', 'base64')
+    const page = new DOMParser().parseFromString(response.end.mock.calls[0][0], 'text/html')
+    expect(page.querySelector('main img')?.getAttribute('src')).toBe(logo)
+    expect(page.querySelector('link[rel="icon"]')?.getAttribute('href')).toBe(logo)
+    const policy = response.writeHead.mock.calls[0][1]['Content-Security-Policy']
+    expect(policy.split(';').map(rule => rule.trim())).toContain('img-src data:')
+  },
+)
 
 test('sign-in keeps the installation ID across restarts and rotates OAuth values', async () => {
   const { signIn, begin, launch, openExternal } = setupSignIn()
@@ -224,13 +243,13 @@ test.each([
 })
 
 test('a retry reuses the issued registration and rejects a different client ID', async () => {
-  const { signIn, begin, fetchImpl } = setupSignIn()
+  const { signIn, launch, begin, fetchImpl } = setupSignIn()
   const first = await begin(signIn)
   fetchImpl.mockResolvedValueOnce(Response.json({ error: 'invalid_grant' }, { status: 400 }))
   await callback(first.params, approval)
   await expect(first.result).resolves.toEqual({ status: 'invalid' })
 
-  const wrong = await begin(signIn)
+  const wrong = await begin(launch())
   expect(wrong.params.get('client_id')).toBe(approval.client_id)
   expect(wrong.params.has('agent_name_hint')).toBe(false)
   await callback(wrong.params, { ...approval, client_id: 'oaiapp_different' })
@@ -623,15 +642,33 @@ test('a rejected refresh requires reauthorization with the same identity', async
   expect(await restarted.account()).toStrictEqual(account)
 })
 
+test('sign-in never reuses a different installation’s registration', async () => {
+  const { signIn, storage, begin } = setupSignIn()
+  storage.registration.load.mockResolvedValueOnce({ hostId: 'other-host', clientId: approval.client_id })
+  const attempt = await begin(signIn)
+  expect(attempt.params.get('client_id')).toBe('dynamic_agent_client')
+  signIn.cancel()
+  expect(await attempt.result).toEqual({ status: 'cancelled' })
+})
+
+test('unreadable registration stops sign-in before requesting a duplicate', async () => {
+  const { signIn, storage, openExternal } = setupSignIn()
+  storage.registration.load.mockRejectedValueOnce(new Error('unreadable'))
+  expect(await signIn.start()).toEqual({ status: 'storage-error' })
+  expect(openExternal).not.toHaveBeenCalled()
+})
+
 test('disconnect permits a different account on the same installation', async () => {
-  const { signIn, saved, storage, begin, fetchImpl } = await setupExpiredSignIn()
+  const { signIn, launch, saved, storage, begin, fetchImpl } = await setupExpiredSignIn()
   expect(await signIn.disconnect()).toStrictEqual({ status: 'disconnected' })
   expect(await signIn.account()).toBeNull()
   expect(fetchImpl).not.toHaveBeenCalled()
-  const next = await begin(signIn)
-  expect(next.params.get('client_id')).toBe('dynamic_agent_client')
+  expect(await storage.load()).toBeNull()
+  const next = await begin(launch())
+  expect(next.params.get('client_id')).toBe(saved.clientId)
+  expect(next.params.has('agent_name_hint')).toBe(false)
   expect(next.params.get('ext_agent_host_id')).toBe(saved.hostId)
-  const client = 'oaiapp_another'
+  const client = saved.clientId
   mockIdentity(fetchImpl, next.params, { aud: client, sub: 'other-user', name: 'Sam' })
   await callback(next.params, { ...approval, client_id: client })
   expect(await next.result).toEqual({ status: 'signed-in', account: { ...account, name: 'Sam' } })

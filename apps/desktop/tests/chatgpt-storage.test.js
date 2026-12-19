@@ -373,12 +373,13 @@ test('disconnect during encryption prevents a stale preference write', async () 
 })
 
 test('local disconnect removes only the saved session and survives restart', async () => {
-  const { launch, directory, expired, fetchImpl, openExternal } = await setupExpiredProfile()
+  const { launch, directory, expired, fetchImpl, openExternal, open } = await setupExpiredProfile()
   const chats = join(directory, 'synthetic-chats')
   writeFileSync(chats, 'keep')
   const signIn = launch()
   expect(await signIn.disconnect()).toStrictEqual({ status: 'disconnected' })
-  expect(readdirSync(directory).sort()).toEqual(['chatgpt-host-id', 'synthetic-chats'])
+  expect(readdirSync(directory).sort()).toEqual(['chatgpt-host-id', 'chatgpt-registration.enc', 'synthetic-chats'])
+  expect(await open().registration.load()).toStrictEqual({ hostId: expired.hostId, clientId: expired.clientId })
   expect(readFileSync(join(directory, 'chatgpt-host-id'), 'utf8')).toBe(expired.hostId)
   expect(readFileSync(chats, 'utf8')).toBe('keep')
   const restarted = launch()
@@ -386,6 +387,13 @@ test('local disconnect removes only the saved session and survives restart', asy
   expect(await restarted.disconnect()).toStrictEqual({ status: 'disconnected' })
   expect(fetchImpl).not.toHaveBeenCalled()
   expect(openExternal).not.toHaveBeenCalled()
+})
+
+test('failed registration migration still removes the old session', async () => {
+  const { launch, safeStorage, open } = await setupExpiredProfile()
+  safeStorage.encryptStringAsync.mockRejectedValueOnce(new Error('unavailable'))
+  expect(await launch().disconnect()).toStrictEqual({ status: 'disconnected' })
+  expect(await open().load()).toBeNull()
 })
 
 test('disconnect can remove a damaged session without decrypting it', async () => {

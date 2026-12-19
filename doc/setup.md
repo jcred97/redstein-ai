@@ -203,7 +203,9 @@ If you see an expiry prompt after a network interruption, reconnect and reopen *
 
 In **JR → Settings → AI connections → OpenAI**, select **Disconnect ChatGPT** on the **ChatGPT** row. You can also remove an expired or unreadable session. The row should show **Disconnected** and stay disconnected after you restart Redstein.
 
-This removes your saved ChatGPT sign-in on this PC. Your chats, projects, encrypted model preferences and OpenAI API key stay in place. Redstein does not revoke access remotely. Choosing **Manage → Disconnect** in the **API key** row removes your saved API key.
+This removes your saved ChatGPT sign-in on this PC. Redstein keeps the installation and client IDs in `chatgpt-registration.enc` to reuse the same app registration after a restart. Your chats, projects, encrypted model preferences and OpenAI API key stay in place. Choosing **Manage → Disconnect** in the **API key** row removes your saved API key.
+
+To [revoke access in ChatGPT](https://help.openai.com/en/articles/20001542-using-your-chatgpt-plan-in-other-apps-and-sites), open **Settings → Security and login → Login connections → Sign in with ChatGPT**. Select the Redstein connection you want to remove, choose **Manage connection → Disconnect**, then confirm.
 
 To switch accounts, select **Sign in** after disconnecting and choose the other account in your browser. If Redstein cannot confirm the disconnect, reopen **AI connections** to check the status before trying again.
 

@@ -5,6 +5,7 @@ const { join } = require('node:path')
 function createChatGPTStorage(options) {
   return {
     ...encryptedFile(options, 'chatgpt-session.enc'),
+    registration: encryptedFile(options, 'chatgpt-registration.enc'),
     preferences: encryptedFile(options, 'chatgpt-model-preferences.enc'),
   }
 }
