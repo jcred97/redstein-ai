@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P3.11.3, Coding navigation](#p311--workspace-separation).** Add [Coding](design/coding.md) to the navigation rail and workspace selector. The app still uses the [P3 Chat and Codex picker](design/ask-redstein.md#chatgpt-mode-picker).
+**Next · [P3.11.4, Coding screen](#p311--workspace-separation).** Both navigation controls now open the [Coding placeholder](design/coding.md). Continue using the [Chat and Codex picker](design/ask-redstein.md#chatgpt-mode-picker) in Ask Redstein until P3.11.5.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -156,10 +156,10 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 |---|---|---|
 | P3.11.1 · Complete | Document the workspace design, architecture and build order. | Check links and distinguish current features from planned behavior. |
 | P3.11.2 · Complete | Persist workspace IDs for desktop conversations, projects and deletion markers in SQLite. Enforce [ownership in FastAPI](engineering/backend.md#desktop-workspace-ownership). | Run the [regression checks](setup.md#useful-checks). Upgrades keep desktop records in Ask Redstein and preserve browser data. Reject cross-workspace reads and writes, including history loads for exports and AI requests. |
-| P3.11.3 | Add Coding to the navigation rail and workspace selector. | Reach the same destination from either control. Return to Ask Redstein without losing a draft or Canvas edit. |
-| P3.11.4 | Compose the Coding screen from shared conversation components. | Verify a new task opens with its own composer and transcript. Opening the screen starts no model request. |
-| P3.11.5 | Start new Codex conversations in Coding and simplify the Ask Redstein picker. | Send a text-only task. Verify unavailable Codex access never falls back to another provider. Reopen an existing Codex chat in Ask Redstein. |
-| P3.11.6 | Separate projects, Recents, search, archives and drafts. Offer an explicit move for existing Codex chats. | Move one chat. Verify its history and thread IDs survive, it appears only in Coding and it inherits no project context or permissions. Switch workspaces with an export open and verify the previous chat or reply cannot be exported from the new workspace. |
+| P3.11.3 · Complete | Add Coding to the navigation rail and workspace selector. | Reach the same placeholder from either control. Return with the project, draft and unsaved Canvas edits intact. Verify a background reply saves once. |
+| P3.11.4 | Compose the Coding screen from shared conversation components. Add [New chat and project shortcuts](design/coding.md#starting-a-coding-conversation). | Start a blank draft or start with a project selected. Allow choosing or creating a Coding project. Opening the screen starts no model request. |
+| P3.11.5 | Start new Codex conversations in Coding. Verify the selected Coding project before sending and enforce membership in FastAPI. Simplify the Ask Redstein picker. | With no project, preserve the draft and send nothing. Reject missing or foreign project assignments. Send a text-only message with a valid project. Never fall back to another provider. Reopen legacy Codex chats in Ask Redstein. |
+| P3.11.6 | Group chats under Coding projects. Separate Recents, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
 | P3.11.7 | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
 
 **After P3.11** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.

@@ -62,7 +62,7 @@ test('Send requires a nonblank draft and switches to Stop while the reply stream
   expect(screen.queryByRole('button', { name: 'Stop response' })).toBeNull()
 })
 
-test.each(['Finance', 'Settings'])('a reply finishes and saves once while viewing %s', async workspace => {
+test.each(['Finance', 'Coding', 'Settings'])('a reply finishes and saves once while viewing %s', async workspace => {
   const { user, requests, finish, chats, bridge } = await startChat()
   const { chatId } = requests[0]
   const button = (name: string) => screen.getByRole('button', { name })

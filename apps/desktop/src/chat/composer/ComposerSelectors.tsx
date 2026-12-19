@@ -5,7 +5,7 @@ export type ComposerSelectorsProps = {
   projects: Project[]
   projectId: string | null
   onProjectChange: (id: string | null) => void
-  onWorkspaceChange: (id: 'chat' | 'finance') => void
+  onWorkspaceChange: (id: 'chat' | 'coding' | 'finance') => void
   disabled: boolean
   moving: boolean
 }
@@ -27,8 +27,12 @@ export function ComposerSelectors({
           <rect x="12" y="12" width="6" height="6" rx="1.5" />
         </svg>
         <select aria-label="Workspace" title="Switch workspace" value="chat" disabled={disabled}
-          onChange={event => onWorkspaceChange(event.target.value === 'finance' ? 'finance' : 'chat')}>
+          onChange={event => {
+            const workspace = event.target.value
+            if (workspace === 'chat' || workspace === 'coding' || workspace === 'finance') onWorkspaceChange(workspace)
+          }}>
           <option value="chat">Ask Redstein</option>
+          <option value="coding">Coding</option>
           <option value="finance">Finance</option>
         </select>
       </label>

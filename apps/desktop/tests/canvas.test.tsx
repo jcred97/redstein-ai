@@ -67,6 +67,22 @@ test('an update conflict keeps edits intact and closing requires a decision', as
   expect(api.createDocument).not.toHaveBeenCalled()
 })
 
+test('opening Coding from the rail preserves unsaved Canvas edits in Ask Redstein', async () => {
+  const { user, api, requests, planRequests } = await setupCanvas()
+  await user.click(button('Open canvas'))
+  await user.type(content(), 'Unsaved itinerary')
+  await user.click(button('Coding'))
+  expect(button('Coding')).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('heading', { name: 'Coding' })).toBeVisible()
+  expect(screen.queryByRole('textbox', { name: 'Document content' })).toBeNull()
+  await user.click(button('Ask Redstein'))
+  expect(content()).toHaveValue('Unsaved itinerary')
+  expect(api.createDocument).not.toHaveBeenCalled()
+  expect(api.saveDocument).not.toHaveBeenCalled()
+  expect(requests).toHaveLength(0)
+  expect(planRequests).toHaveLength(0)
+})
+
 test('starting a new document requires confirmation before discarding unsaved edits', async () => {
   const { user, api } = await setupCanvas()
   await user.click(button('Open canvas'))

@@ -1,18 +1,27 @@
 # Coding workspace
 
-**Planned for [P3.11](../plan.md#p311--workspace-separation).** Today, start a text-only Codex conversation in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
+**[P3.11.3](../plan.md#p311--workspace-separation) adds navigation only.** Choose **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Both open the same placeholder. Opening it starts no model request and grants no access to folders, files or a terminal. For now, start text-only Codex conversations in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
 
 ## Starting a coding conversation
 
-Choose **Coding** from the navigation rail or workspace selector. Start a new conversation, select a Codex model using your existing ChatGPT sign-in and describe the task. The first version will support text only. Opening Coding will grant no access to a local folder, files or terminal.
+Later in P3.11, every Coding conversation will belong to a Coding project. You’ll have two ways to start.
+
+- Choose **New chat** at the top of Coding to draft a task. Select or create a Coding project before sending.
+- Choose **New chat** beside a project to start with that project selected.
+
+The empty screen will ask **What should we build?** above the composer. Use **Choose project** to search Coding projects or create one. If you try to send without a project, the composer will keep your draft and prompt you to choose one. The sidebar will group chats under collapsible project names. **Recents** will show chats across Coding projects.
+
+Choose a Codex model using your existing ChatGPT sign-in. The first version will support text only. A Coding project will organize conversations without connecting to a local repository.
 
 Coding will have its own projects, Recents, search results, archived chats and drafts. The composer, transcript and Stop control will work like those in Ask Redstein. Switching workspaces will leave the current draft and any running reply in place. Returning will restore the last selected project and conversation.
 
 ## Moving an existing Codex chat
 
-Existing Codex chats will stay in Ask Redstein unless you explicitly move one to Coding. The move will update the [workspace assignment](../engineering/architecture.md#chat-and-coding-workspaces) while preserving the chat and turn IDs, Codex thread references, saved messages, account and model. The same chat will then appear in Coding only.
+Existing Codex chats will stay in Ask Redstein unless you explicitly move one to Coding. You’ll select or create a destination Coding project and confirm the move. The same chat will then appear only in that project, with its chat and turn IDs, Codex thread references, saved messages, account and model intact.
 
-The moved chat will start without a project. Its former project, instructions, library files, Canvas documents and permissions will stay in Ask Redstein. Text already included in saved messages will remain part of the conversation.
+The former project, instructions, library files, Canvas documents and permissions will stay in Ask Redstein. Text already included in saved messages will remain part of the conversation. Moving a chat grants no repository access.
+
+**Proposed deletion rule.** Block deletion of a Coding project while it contains chats, including archived chats. Move those chats to another Coding project or delete them first. See the [planned enforcement](../engineering/architecture.md#chat-and-coding-workspaces).
 
 ## Repository tools
 

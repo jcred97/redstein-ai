@@ -21,18 +21,24 @@ async function setupSelectors() {
   return { ...desktop, api: desktop.bridge.desktopChats }
 }
 
-test('the workspace selector opens Finance and preserves the project draft on return', async () => {
-  const { user, api, requests } = await setupSelectors()
+test.each([
+  ['Finance', 'Overview'],
+  ['Coding', 'Coding'],
+])('the workspace selector opens %s and preserves the project draft on return', async (name, heading) => {
+  const { user, api, requests, planRequests } = await setupSelectors()
   await user.click(button('Travel'))
   await user.type(composer(), 'Find a flight')
   expect(workspace()).toHaveValue('chat')
-  await user.selectOptions(workspace(), 'finance')
-  expect(button('Finance')).toHaveAttribute('aria-current', 'page')
+  await user.selectOptions(workspace(), name.toLowerCase())
+  expect(button(name)).toHaveAttribute('aria-current', 'page')
+  expect(screen.getByRole('heading', { name: heading })).toBeVisible()
   await user.click(button('Ask Redstein'))
+  expect(workspace()).toHaveValue('chat')
   expect(project()).toHaveValue('trip')
   expect(composer()).toHaveValue('Find a flight')
   expect(api.save).not.toHaveBeenCalled()
   expect(requests).toHaveLength(0)
+  expect(planRequests).toHaveLength(0)
 })
 
 async function restoreTravelDraft(otherDraft?: string) {

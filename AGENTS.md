@@ -38,7 +38,7 @@ Use this file as the operating guide for coding sessions. Follow
    Only unauthenticated development checks may use a separate CLI. Keep the
    tests and catalog lookup isolated and user-initiated. A catalog entry does
    not prove model access. [Workspace isolation in SQLite and FastAPI](doc/engineering/backend.md#desktop-workspace-ownership)
-   is complete. Next is [P3.11.3, Coding navigation](doc/plan.md#p311--workspace-separation).
+   and Coding navigation are complete. Next is [P3.11.4, Coding screen](doc/plan.md#p311--workspace-separation).
    Finish P3.11 before Canvas export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
@@ -79,6 +79,9 @@ Use this file as the operating guide for coding sessions. Follow
   while reusing the composer, transcript and session logic. Enforce workspace
   ownership in FastAPI independently of provider and mode. Keep existing desktop
   chats in Ask Redstein unless the user explicitly moves a Codex conversation.
+  In [Coding](doc/design/coding.md), allow a blank draft from New chat and
+  preselect the project from its shortcut. Require a Coding project before
+  sending or moving a chat into Coding. Keep Ask Redstein projects optional.
   Keep Codex text-only through P3.11. In P4, place development tools in
   `apps/desktop/src/coding/` and enforce repository permissions outside React.
 - For code moves, verify the affected behavior before and after, update links,

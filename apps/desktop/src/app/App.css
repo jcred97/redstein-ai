@@ -60,7 +60,15 @@
   padding: 22px var(--inset);
 }
 
-.workspace > main:not(.chat-screen, .finance-screen) h1::after {
+.coding-placeholder {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+}
+
+.workspace > main:not(.chat-screen, .finance-screen, .coding-placeholder) h1::after {
   content: "";
   display: block;
   width: 48px;

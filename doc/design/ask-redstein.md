@@ -77,13 +77,13 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### ChatGPT mode picker
 
-**Today**, Ask Redstein handles both general chat and text-only coding. The [planned Coding workspace](coding.md) will give new coding conversations their own destination.
+Ask Redstein still handles both general chat and text-only coding while the [Coding workspace](coding.md) shows a placeholder.
 
 ChatGPT and OpenAI API conversations appear together in **Recents**. Switching modes previews the available models. Selecting a model applies the mode to the draft. After the first successful Codex reply, the mode and model stay fixed. Reopening a Codex conversation restores its completed exchanges. Stopped partial replies stay in memory only.
 
 **P3.5** adds a **Mode** row when you choose **OpenAI → ChatGPT** in a new chat. Choose **Chat** for direct replies or **Codex** for coding conversations, then pick a model. Each mode remembers its own model selection. The composer shows **ChatGPT · Chat** or **ChatGPT · Codex** beside the model.
 
-Both modes use the same ChatGPT sign-in, composer, transcript, projects, search and Recents list inside Ask Redstein. The [Codex engine](../engineering/architecture.md#codex-engine) runs behind this shared interface. Switching conversations keeps drafts and background replies with their original chats. Choosing **OpenAI API** hides the mode row. Codex has no separate provider tab or workspace.
+Both modes use the same ChatGPT sign-in, composer, transcript, projects, search and Recents list inside Ask Redstein. The [Codex engine](../engineering/architecture.md#codex-engine) runs behind this shared interface. Switching conversations keeps drafts and background replies with their original chats. Choosing **OpenAI API** hides the mode row.
 
 ![Proposed picker with OpenAI, ChatGPT and Codex selected](chatgpt-mode-picker-concept.png)
 
@@ -91,9 +91,9 @@ The mockup illustrates the current picker and composer label only. Model names a
 
 ### Planned workspace separation
 
-Under [P3.11](../plan.md#p311--workspace-separation), choose **Ask Redstein** for everyday chat, projects and Canvas. Choose **Coding** from the navigation rail or workspace selector to start a coding conversation. Switching workspaces will restore the selected conversation and draft in each. Background replies will continue in their original chats, and unsaved Canvas edits will stay with their project during the session.
+Later in [P3.11](../plan.md#p311--workspace-separation), **Ask Redstein** will keep everyday chat, optional projects and Canvas. In **Coding**, [New chat](coding.md#starting-a-coding-conversation) will let you draft a task before choosing a project. A project’s own shortcut will preselect it. Sending will require a Coding project.
 
-All existing conversations will remain in Ask Redstein, including Codex chats. You can continue those chats here or explicitly [move a Codex chat to Coding](coding.md#moving-an-existing-codex-chat). Each conversation’s [workspace ID](../engineering/architecture.md#chat-and-coding-workspaces) will determine where it appears, independently of its model or mode.
+Existing Codex chats will remain available here. You’ll be able to [move a Codex chat to a selected Coding project](coding.md#moving-an-existing-codex-chat) without transferring project files, instructions or permissions.
 
 ## Step 8.1.5 · Active conversations
 
@@ -179,7 +179,7 @@ Sending uses the usual OpenAI chat and web search settings. Instructions become 
 
 ## Step 8.1.12 · Workspace and project selectors
 
-Below the composer, open **Ask Redstein** to switch to **Finance**. Return through the **Ask Redstein** icon on the navigation rail. Your chat, draft text and attachments stay in place during the session. Switching screens does not send a message or give the assistant access to Finance records.
+Below the composer, open **Ask Redstein** to switch to **Coding** or **Finance**. The navigation rail also opens the Coding placeholder. Return through the **Ask Redstein** icon on the rail. Your draft, attachments, background replies and unsaved Canvas edits stay in place during the session. Switching screens sends no message and grants no access to Finance records or repositories.
 
 The folder selector shows **No project** or the current project name. Select an existing project or **+ New project…** to keep the current draft and choose where the first message will be saved. The sidebar still lets you browse projects and resume other drafts.
 

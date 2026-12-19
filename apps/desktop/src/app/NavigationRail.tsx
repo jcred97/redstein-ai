@@ -1,9 +1,11 @@
 import React from 'react'
+import { CodeIcon } from './CodeIcon'
 import './NavigationRail.css'
 
 const destinations = [
   { screen: 'desk', label: 'My desk', icon: '\uE80F' },
   { screen: 'chat', label: 'Ask Redstein', icon: '\uE8BD' },
+  { screen: 'coding', label: 'Coding', icon: <CodeIcon size={20} /> },
   { screen: 'finance', label: 'Finance', icon: '\uE825' },
 ] as const
 

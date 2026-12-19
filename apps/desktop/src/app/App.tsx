@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useMotionPreference } from '../shared/hooks/useMotionPreference'
 import { NavigationRail, type Screen } from './NavigationRail'
+import { CodeIcon } from './CodeIcon'
 import { ChatScreen } from '../screens/ChatScreen'
 import { FinanceScreen } from '../screens/FinanceScreen'
 import { SettingsScreen } from '../screens/SettingsScreen'
@@ -31,6 +32,12 @@ export function App() {
       <div className={sidebarOpen ? 'workspace' : 'workspace sidebar-collapsed'}>
         {screen === 'desk' && <main><h1>My desk</h1></main>}
         <ChatScreen active={screen === 'chat'} onWorkspaceChange={setScreen} />
+        {screen === 'coding' && (
+          <main className="coding-placeholder">
+            <CodeIcon size={44} />
+            <h1>Coding</h1>
+          </main>
+        )}
         {screen === 'finance' && <FinanceScreen />}
         {screen === 'settings' && <SettingsScreen motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled} />}
       </div>
