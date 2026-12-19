@@ -30,12 +30,14 @@ async function askPlan(id: string, request: PlanRequest, input: {
     invalid: 'Could not complete this Codex request. Try a new chat.',
     blocked: 'Codex can only answer in text. File access and commands are disabled.',
     'context-limit': 'This conversation is too long for Codex. Start a new chat to continue.',
+    'project-required': 'Choose an available Coding project before sending.',
     conflict: 'This Codex chat has changed. Reopen it before sending another message.',
     failed: 'Codex could not complete the reply. Try again.',
   }
   try {
     const result = await window.sendCodexMessage(id, {
       ...input, accountKey: request.accountKey,
+      ...(request.projectId && { workspace: 'coding', projectId: request.projectId }),
     })
     return result.status === 'success' ? { reply: result.text } : { error: errors[result.status] }
   } catch {
@@ -208,7 +210,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     updateActivity(reply.id, 'received')
   }
 
-  async function sendPlan(request: PlanRequest, onFailure: (reason: ChatGPTFailureReason, notice: string) => void) {
+  async function sendPlan(request: PlanRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void) {
     const prompt = question.trim()
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
     const target = request.connection
@@ -240,7 +242,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       setExchanges(previous => previous.filter(item => item.id !== reply.id))
       setQuestion(question)
       const reason = result.reason
-      if (reason && reason !== 'usage-limit') {
+      if (onFailure && reason && reason !== 'usage-limit') {
         onFailure(reason, result.error)
         return
       }

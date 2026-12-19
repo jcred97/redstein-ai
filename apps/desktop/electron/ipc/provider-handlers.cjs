@@ -153,12 +153,20 @@ function registerProviderHandlers({
   })
 
   async function requestCodexTurn({ requestId, input, signal, onDelta }) {
-    const { chatId, accountKey, model, prompt, previousTurnId } = input ?? {}
+    const { chatId, accountKey, model, prompt, previousTurnId, workspace, projectId } = input ?? {}
     if (!validKey(chatId) || !validKey(accountKey) || !validModel(model) ||
         (previousTurnId !== undefined && !validKey(previousTurnId)) ||
         typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) return { status: 'invalid' }
+    const coding = workspace === 'coding'
+    if (workspace !== undefined && !coding) return { status: 'invalid' }
+    if (coding ? !validKey(projectId) : !previousTurnId || projectId !== undefined) {
+      return { status: 'project-required' }
+    }
     const path = `desktop/chats/${chatId}`
-    const route = await apiRequest(previousTurnId ? path : path + '/route', { signal })
+    const route = await apiRequest(previousTurnId
+      ? path + (coding ? '?workspace=coding' : '')
+      : `${path}/route?workspace=coding&project_id=${projectId}`, { signal })
+    if (coding && (route.error || route.data?.projectId !== projectId)) return { status: 'project-required' }
     let context
     if (previousTurnId) {
       context = codexContext(route.data, input, requestId)
@@ -207,7 +215,7 @@ function registerProviderHandlers({
       if (controller.signal.aborted) return { status: 'unauthorized' }
       const { status, models } = result
       if (operation === 'turn') {
-        if (['blocked', 'context-limit', 'conflict', 'interrupted'].includes(status)) return { status }
+        if (['blocked', 'project-required', 'context-limit', 'conflict', 'interrupted'].includes(status)) return { status }
         if (status === 'success') return result
       }
       if (operation === 'catalog' && status === 'success') {

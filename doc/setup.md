@@ -102,27 +102,26 @@ An empty catalog has its own message. If loading fails, select **Load models** a
 ### Choose Chat or Codex
 
 1. Sign in to ChatGPT with plan access and check that Redstein detects the bundled Codex CLI in **Settings → AI connections → OpenAI**.
-2. Start a new chat and type a draft. Open the model picker and choose **OpenAI → ChatGPT → Codex**. This loads the catalog without sending the draft.
-3. Select a model to apply the mode. Check that **ChatGPT · Codex** appears beside the model and your draft stays intact.
-4. Choose **Chat** and select a Chat model to resume normal chat. Reopen each mode to check its saved model. Both modes use the same Recents list.
-5. Choose **OpenAI API** to check that the mode row disappears. Open a saved chat to verify it keeps its original connection.
+2. Open **Coding** and type a draft. Choose **Select model** to load the Codex catalog without sending a message. Select a model and check that the draft stays intact.
+3. With no project selected, press **Enter**. The draft should stay in place with a reminder to choose a project. Use **Choose project** to select or create one.
+4. Switch to **Ask Redstein**. In a new chat, **OpenAI → ChatGPT** offers direct chat models. Return to **Coding** and verify your selection and draft.
 
 ### Send a Codex message
 
 This live check uses ChatGPT plan allowance. Use a test profile without an OpenAI API key to verify the ChatGPT connection independently.
 
-1. [Choose Codex](#choose-chat-or-codex) in a new chat and select a model. Enter “Explain recursion in five steps with a short Python example” and press **Send** or **Enter**.
-2. Watch the answer appear in order. While it streams, open another chat and type a draft. Check that the Codex answer stays in its original chat. Return through **Recents** and verify the completed answer appears once. Switch back and confirm the other draft is intact.
+1. [Choose a Coding project and model](#choose-chat-or-codex). Enter “Explain recursion in five steps with a short Python example” and press **Send** or **Enter**.
+2. While the answer streams, open **Ask Redstein** and type a draft. Return to **Coding** and verify the answer appears once. Switch back and confirm the other draft is intact.
 3. If the request fails, check that the partial answer disappears and the draft returns. Redstein never retries through your API key.
-4. Check that attachments are disabled. Codex receives the current message and completed exchanges from this chat. Project files and commands remain unavailable. To change modes after a successful reply, start a new chat.
+4. Verify the model and project stay fixed after saving. Codex receives the current message and completed exchanges from this chat. Attachments, project files and commands remain unavailable.
 
 ### Resume a Codex conversation
 
 Restart Redstein and any separately running FastAPI server to load the SQLite changes. The following live checks use ChatGPT plan allowance.
 
-1. Start two separate Codex chats. In one, ask Codex to remember the word “blue” for this chat. In the other, use “green”. Wait for both replies to finish saving.
-2. Restart Redstein. Reopen each conversation from **Recents** and check that **ChatGPT · Codex** and its original model are selected.
-3. Ask “What word did I give you?” in each chat. Check that each answer uses only that conversation’s word.
+1. In **Coding**, ask Codex to remember the word “blue”. After the reply saves, switch to Ask Redstein and back. Ask “What word did I give you?” in the same Coding chat.
+2. In **Ask Redstein**, reopen an existing Codex conversation from **Recents**. Verify **ChatGPT · Codex**, its original model and its own history. Repeat after restarting Redstein.
+3. Newly saved Coding conversations stay out of Ask Redstein. The Coding sidebar for reopening them after restarting or starting a new chat is planned for [P3.11.6](plan.md#p311--workspace-separation).
 
 Completed messages are stored in the shared local SQLite database. Sending a follow-up shares the saved exchanges from that chat with Codex. Stopped partial replies stay in memory and are excluded from future requests. If a save fails, retry saving without resending the question. A different signed-in account cannot continue the chat. If the conversation exceeds the 64,000-character limit, the draft stays intact and you can start a new chat.
 
@@ -142,7 +141,7 @@ If the Codex App Server exits unexpectedly while Redstein is open, the incomplet
 
 Disconnecting ChatGPT during a turn also discards incomplete output. Sign back in with the original account to continue the saved conversation. Your saved chats and API key stay on this PC. Redstein never switches to the API key or resends an interrupted question automatically.
 
-Closing Redstein stops its Codex App Server. After restarting, check **Recents** for completed exchanges. Draft recovery applies while the app stays open.
+Closing Redstein stops its Codex App Server. Draft recovery applies while the app stays open.
 
 If Codex takes more than two seconds to stop, Redstein tries once more. After another two seconds, choose **Retry stop** to try again or **Keep waiting** to wait another 30 seconds before the next reminder. If Redstein cannot display the warning, it tries to show it again after 30 seconds. The warning and reminders stop when Codex exits. Retrying the stop never resends your question. Redstein waits for cleanup before starting another Codex request or quitting.
 

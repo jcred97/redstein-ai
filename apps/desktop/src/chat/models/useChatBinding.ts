@@ -8,7 +8,7 @@ const unavailable = 'This ChatGPT model is currently unavailable.'
 
 export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string }
 export type LocalChoice = { connection: OllamaConnection; model: string; effort?: undefined; accountKey?: undefined }
-export type PlanRequest = LocalChoice | { connection: 'chatgpt'; mode?: 'chat' | 'codex'; accountKey: string; model: string; effort?: string }
+export type PlanRequest = LocalChoice | { connection: 'chatgpt'; mode?: 'chat' | 'codex'; projectId?: string; accountKey: string; model: string; effort?: string }
 type Choice = ApiChoice | PlanChoice | LocalChoice
 type PlanChoice = {
   connection: 'chatgpt'
@@ -167,18 +167,6 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const apiAllowed = !localOnly && savedConnection !== 'chatgpt' && !lockedCodex
   const planReady = !plan || isNew || (!lockedCodex && !!linkedAccountKey && !plan.checking && !!(planModel || plan.recovery))
   const canSwitch = !localOnly && savedConnection !== 'openai-api' && planReady
-  const canChooseCodex = isNew && !branch && !savedConnection
-
-  async function chooseCodex(model: ChatGPTModel, accountKey: string) {
-    if (!canChooseCodex) return
-    const next: PlanChoice = { connection: 'chatgpt', mode: 'codex', accountKey, model }
-    setChoice(next)
-    const result = await window.codexModelPreference.save(accountKey, model.slug).catch(() => null)
-    if (result && 'ok' in result) return
-    setChoice(current => current === next
-      ? { ...next, notice: 'Could not save your Codex model. Select a model to try again.' }
-      : current)
-  }
 
   async function choosePlan(model: ChatGPTModel, accountKey: string, effort?: string) {
     if (!canSwitch || (linkedAccountKey && accountKey !== linkedAccountKey)) return
@@ -256,7 +244,6 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     effort: selectedEffort,
     planModel: isNew ? planModel : plan?.model,
     planMode: plan?.mode ?? 'chat' as const,
-    onCodexModelChange: canChooseCodex ? chooseCodex : undefined,
     planAccountKey: planRequest?.accountKey,
     linkedAccountKey,
     onBindAccount: plan?.consent && !plan.checking ? bindAccount : undefined,

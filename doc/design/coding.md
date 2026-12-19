@@ -2,11 +2,11 @@
 
 Open **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Each time you open Coding, the sidebar loads only Coding projects. Each workspace remembers its own sidebar visibility during the session.
 
-Coding keeps your draft in memory. Drafting saves no conversation, sends no model request and grants no access to folders, files or a terminal. For now, start text-only Codex conversations in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
+Coding uses your ChatGPT sign-in for text-only Codex conversations. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
 
 ## Starting a coding conversation
 
-Type in the message box at the bottom of the window, even before choosing a project. **Enter** adds a new line. **Send** stays disabled. Selecting or creating a project keeps your text. Switch to Ask Redstein and back to return to the same draft and project.
+Type a draft before or after choosing a project. Use **Shift+Enter** for a new line. Selecting or creating a project keeps your text. Switch to Ask Redstein and back to return to the same draft or follow a reply in progress.
 
 Choose **New chat** at the top to start without a project. To start with a project selected, hover over its name or focus it with the keyboard and choose **… → New chat**. The dots stay visible on touchscreens. If your draft contains text, either shortcut asks before discarding it. Cancel to keep the draft and its current project.
 
@@ -22,9 +22,15 @@ Choose **Save** to update the sidebar and project picker. If another Coding proj
 
 Renaming a project preserves your draft and the selected project, even when you edit a different project. Ask Redstein projects can have the same name and remain unchanged. Folder selection is planned for [P4](#repository-tools).
 
-## Planned messaging
+## Sending a message
 
-[P3.11.5](../plan.md#p311--workspace-separation) will enable text-only Codex messages using your existing ChatGPT sign-in. Sending will require a Coding project. If you try to send without one, the composer will keep your draft and prompt you to choose a project.
+Choose a project, then open **Select model** to load the Codex catalog and choose a model. Loading the catalog sends no prompt. **Send** requires a project, a model and a nonempty message. Press **Enter** or **Send** to use your ChatGPT plan. Redstein verifies the project before sending. If the project is unavailable, your draft stays in the composer.
+
+After the first saved reply, the project and model stay fixed. Follow-ups use this chat’s completed exchanges. Use **New chat** to change projects or models. [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
+
+**Current limitation.** Completed exchanges are saved locally. The sidebar for reopening them after **New chat** or an app restart is planned for [P3.11.6](../plan.md#p311--workspace-separation). Existing Codex conversations in Ask Redstein still open from its Recents list.
+
+## Planned conversation list
 
 The sidebar will group chats under collapsible project names. **Recents** will show chats across Coding projects. Coding will have its own chat search, archives and drafts. Switching workspaces will leave the current draft and any running reply in place. Returning will restore the last selected project and conversation.
 
@@ -34,7 +40,7 @@ Existing Codex chats will stay in Ask Redstein unless you explicitly move one to
 
 The former project, instructions, library files, Canvas documents and permissions will stay in Ask Redstein. Text already included in saved messages will remain part of the conversation. Moving a chat grants no repository access.
 
-**Proposed deletion rule.** Block deletion of a Coding project while it contains chats, including archived chats. Move those chats to another Coding project or delete them first. See the [planned enforcement](../engineering/architecture.md#chat-and-coding-workspaces).
+FastAPI blocks deletion of a Coding project while it contains chats, including archived chats. See [workspace ownership](../engineering/backend.md#desktop-workspace-ownership).
 
 ## Repository tools
 

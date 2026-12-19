@@ -14,11 +14,11 @@ type DraftProps = {
   onChange: (value: string) => void
 }
 
-function ComposerInput({ value, onChange, ...props }: DraftProps & Omit<ComponentProps<'textarea'>, keyof DraftProps>) {
+export function ComposerInput({ value, onChange, ...props }: DraftProps & Omit<ComponentProps<'textarea'>, keyof DraftProps>) {
   return <textarea {...props} rows={1} value={value} onChange={event => onChange(event.target.value)} />
 }
 
-function SendButton({ label = 'Send message', title = label, disabled }: {
+export function SendButton({ label = 'Send message', title = label, disabled }: {
   label?: string
   title?: string
   disabled: boolean
@@ -30,18 +30,6 @@ function SendButton({ label = 'Send message', title = label, disabled }: {
           strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
     </button>
-  )
-}
-
-export function DraftComposer({ value, onChange }: DraftProps) {
-  return (
-    <div className="chat-composer">
-      <ComposerInput aria-label="Coding message" placeholder="Describe what you want to build…"
-        value={value} onChange={onChange} />
-      <div className="composer-actions">
-        <SendButton disabled title="Draft only. Sending is unavailable." />
-      </div>
-    </div>
   )
 }
 
@@ -91,7 +79,7 @@ export function ChatComposer({
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
   checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
-  isChatGPT, planMode, onCodexModelChange, localChoice, localOnly, apiAllowed, onLocalModelChange,
+  isChatGPT, planMode, localChoice, localOnly, apiAllowed, onLocalModelChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -101,7 +89,7 @@ export function ChatComposer({
   const plan = !!localChoice || isChatGPT
   const connectionLabel = localChoice ? 'Ollama' : plan ? 'ChatGPT' : 'OpenAI API'
   const codex = isChatGPT && planMode === 'codex'
-  const composerLabel = isChatGPT ? `ChatGPT · ${codex ? 'Codex' : 'Chat'}` : connectionLabel
+  const composerLabel = codex ? 'ChatGPT · Codex' : connectionLabel
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
@@ -217,7 +205,6 @@ export function ChatComposer({
           disabled={pending || modelLocked} linkedAccountKey={linkedAccountKey}
           localOnly={localOnly} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
           planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}
-          planMode={planMode} onCodexModelChange={onCodexModelChange}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
         <span className="composer-connection" role="group" aria-label="Chat connection">
           {checkingConnection ? 'Checking connection…' : composerLabel}

@@ -28,10 +28,44 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.plan = {**self.body, "connection": "chatgpt", "accountKey": str(uuid4())}
         self.codex = {**self.plan, "mode": "codex", "codexThreadId": str(uuid4())}
 
+    def coding_project(self, name):
+        return self.client.post("/api/desktop/projects", params=self.coding, json={"name": name}).json()["id"]
+
+    def test_coding_requires_a_current_project_before_sending_and_saving(self):
+        chat = f"{self.chats}/{uuid4()}"
+        turn = f"{chat}/turns/{uuid4()}/chatgpt"
+        home = self.client.post("/api/desktop/projects", json={"name": "Home"}).json()["id"]
+        work = self.coding_project("Work")
+        params = {**self.coding, "project_id": work}
+        self.assertEqual(self.client.get(chat + "/route", params=params).json(),
+                         {"exists": False, "localOnly": False, "projectId": work})
+        self.assertEqual(self.client.delete(f"/api/desktop/projects/{work}", params=self.coding).status_code, 200)
+        for project, status in ((None, 409), (home, 404), (work, 404)):
+            params = {**self.coding, "project_id": project} if project else self.coding
+            body = {**self.codex, "projectId": project} if project else self.codex
+            self.assertEqual(self.client.get(chat + "/route", params=params).status_code, status)
+            self.assertEqual(self.client.put(turn, params=self.coding, json=body).status_code, status)
+        self.assertEqual(self.client.get(self.chats, params=self.coding).json()["chats"], [])
+
+    def test_coding_project_deletion_cannot_orphan_active_or_archived_chats(self):
+        work = self.coding_project("Work")
+        project = f"/api/desktop/projects/{work}"
+        chat = f"{self.chats}/{uuid4()}"
+        turn = f"{chat}/turns/{uuid4()}/chatgpt"
+        body = {**self.codex, "projectId": work}
+        self.assertEqual(self.client.put(turn, params=self.coding, json=body).status_code, 200)
+        self.assertEqual(self.client.delete(project, params=self.coding).status_code, 409)
+        self.assertTrue(self.client.patch(chat, params=self.coding, json={"archived": True}).json()["archived"])
+        self.assertEqual(self.client.delete(project, params=self.coding).status_code, 409)
+        self.assertEqual(self.client.get(chat, params=self.coding).json()["projectId"], work)
+        self.assertEqual(self.client.delete(chat, params=self.coding).status_code, 200)
+        self.assertEqual(self.client.delete(project, params=self.coding).status_code, 200)
+
     def test_codex_history_and_projects_follow_the_saved_workspace(self):
         projects = "/api/desktop/projects"
         home = self.client.post(projects, json={"name": "Home"}).json()["id"]
-        work = self.client.post(projects, params=self.coding, json={"name": "Work"}).json()["id"]
+        work = self.coding_project("Work")
+        other = self.coding_project("Other")
         legacy, chat = f"{self.chats}/{uuid4()}", f"{self.chats}/{uuid4()}"
         old = {**self.codex, "codexThreadId": str(uuid4()), "reply": "Legacy"}
         self.assertEqual(self.client.put(f"{legacy}/turns/{uuid4()}/chatgpt", json=old).status_code, 200)
@@ -41,21 +75,27 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.put(route, params=self.coding, json=wrong).status_code, 404)
         first = {**self.codex, "projectId": work}
         self.assertEqual(self.client.put(route, params=self.coding, json=first).json()["projectId"], work)
-        self.assertTrue(self.client.get(chat + "/route", params=self.coding).json()["exists"])
+        params = {**self.coding, "project_id": work}
+        self.assertTrue(self.client.get(chat + "/route", params=params).json()["exists"])
         self.assertEqual(self.client.patch(chat, params=self.coding, json={"projectId": home}).status_code, 404)
-        for project in (None, work):
-            moved = self.client.patch(chat, params=self.coding, json={"projectId": project})
-            self.assertEqual(moved.status_code, 200)
-            self.assertEqual(moved.json().get("projectId"), project)
+        self.assertEqual(self.client.patch(chat, params=self.coding, json={"projectId": None}).status_code, 409)
+        moved = self.client.patch(chat, params=self.coding, json={"projectId": other})
+        self.assertEqual(moved.json()["projectId"], other)
+        self.assertEqual(self.client.get(chat + "/route", params=params).status_code, 409)
         second = {**self.codex, "previousTurnId": turn, "previousCodexThreadId": first["codexThreadId"],
                   "codexThreadId": str(uuid4()), "reply": "Second"}
         followup = f"{chat}/turns/{uuid4()}/chatgpt"
+        for project, status in ((None, 409), (work, 409), (home, 404)):
+            body = {**second, "projectId": project}
+            self.assertEqual(self.client.put(followup, params=self.coding, json=body).status_code, status)
+        second["projectId"] = other
         self.assertEqual(self.client.put(followup, params=self.coding, json=second).status_code, 200)
         session.init_db()
         for scope, expected in (({}, legacy), ({"workspace": "chat"}, legacy), (self.coding, chat)):
             summary, = self.client.get(self.chats, params=scope).json()["chats"]
             self.assertEqual(f"{self.chats}/{summary['id']}", expected)
         loaded = self.client.get(chat, params=self.coding).json()
+        self.assertEqual(loaded["projectId"], other)
         self.assertEqual([item["reply"] for item in loaded["exchanges"]], ["First", "Second"])
         self.assertEqual(loaded["codexThreadId"], second["codexThreadId"])
         self.assertEqual(self.client.delete(chat, params=self.coding).status_code, 200)
@@ -95,7 +135,7 @@ class ConversationWorkspaceTests(unittest.TestCase):
         image = {"mime": "image/png", "name": "plan.png", "data": "iVBORw0KGgo="}
         for owner, foreign, suffix, body in (
             ({"workspace": "chat"}, self.coding, "", {**self.body, "attachments": [image]}),
-            (self.coding, {}, "/chatgpt", self.codex),
+            (self.coding, {}, "/chatgpt", {**self.codex, "projectId": self.coding_project("Work")}),
         ):
             chat, turn_id = f"{self.chats}/{uuid4()}", str(uuid4())
             turn = f"{chat}/turns/{turn_id}"

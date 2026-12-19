@@ -188,6 +188,20 @@
   letter-spacing: -.025em;
 }
 
+.coding-screen .transcript {
+  flex: 1;
+  width: min(100%, 776px);
+  text-align: start;
+}
+
+.coding-sidebar button:disabled,
+.coding-picker button:disabled {
+  cursor: default;
+}
+
+.coding-sidebar button:disabled:not([aria-pressed]),
+.coding-project-name:disabled[aria-pressed="false"] { opacity: .55; }
+
 .coding-composer {
   flex: none;
   width: min(100%, 736px);

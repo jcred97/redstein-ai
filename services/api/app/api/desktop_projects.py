@@ -71,6 +71,8 @@ def rename_project(project_id: UUID, project: ProjectName, workspace: projects.W
 def delete_project(project_id: UUID, workspace: projects.Workspace = "chat"):
     try:
         projects.delete_project(project_id, workspace=workspace)
+    except projects.ProjectInUse as error:
+        raise HTTPException(409, str(error)) from None
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
     return {"deleted": True}

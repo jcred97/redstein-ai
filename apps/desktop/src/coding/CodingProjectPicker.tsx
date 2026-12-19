@@ -5,6 +5,7 @@ import './CodingProjectPicker.css'
 type PickerProps = {
   projects: Project[]
   selected?: Project
+  disabled: boolean
   loading: boolean
   error: string
   onRetry: () => void
@@ -12,7 +13,7 @@ type PickerProps = {
   onCreate: () => void
 }
 
-export function CodingProjectPicker({ projects, selected, loading, error, onRetry, onSelect, onCreate }: PickerProps) {
+export function CodingProjectPicker({ projects, selected, disabled, loading, error, onRetry, onSelect, onCreate }: PickerProps) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const root = useRef<HTMLDivElement>(null)
@@ -57,7 +58,7 @@ export function CodingProjectPicker({ projects, selected, loading, error, onRetr
     <div className="coding-picker" ref={root} onBlur={event => {
       if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
     }}>
-      <button type="button" ref={trigger} className="coding-picker-trigger" aria-label="Choose project"
+      <button type="button" ref={trigger} disabled={disabled} className="coding-picker-trigger" aria-label="Choose project"
         title={selected?.name ?? 'Choose project'} aria-haspopup="dialog" aria-expanded={open}
         aria-controls={open ? id : undefined} aria-describedby={selected ? id + '-name' : undefined}
         onClick={() => { setQuery(''); setOpen(!open) }}>

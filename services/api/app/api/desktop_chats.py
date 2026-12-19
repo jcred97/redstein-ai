@@ -98,15 +98,17 @@ def list_chats(workspace: Workspace = "chat"):
 def open_chat(chat_id: UUID, workspace: Workspace = "chat"):
     try:
         return conversations.load_chat(chat_id, workspace=workspace)
-    except conversations.ChatNotFound as error:
+    except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
 
 
 @router.get("/{chat_id}/route")
-def chat_route(chat_id: UUID, workspace: Workspace = "chat"):
+def chat_route(chat_id: UUID, workspace: Workspace = "chat", project_id: UUID | None = None):
     try:
-        return conversations.chat_route(chat_id, workspace=workspace)
-    except conversations.ChatNotFound as error:
+        return conversations.chat_route(chat_id, workspace=workspace, project_id=project_id)
+    except conversations.TurnConflict as error:
+        raise HTTPException(409, str(error)) from None
+    except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
 
 
@@ -145,6 +147,8 @@ def update_chat(chat_id: UUID, changes: ChatUpdate, workspace: Workspace = "chat
         return conversations.update_chat(
             chat_id, workspace=workspace, **changes.model_dump(exclude_unset=True)
         )
+    except conversations.TurnConflict as error:
+        raise HTTPException(409, str(error)) from None
     except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
 

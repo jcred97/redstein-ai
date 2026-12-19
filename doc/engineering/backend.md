@@ -19,7 +19,9 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 
 The chat and project routes accept a `workspace` query parameter. It defaults to `chat` (Ask Redstein). Use `?workspace=coding` for Coding. Unknown values return HTTP 422. Lists show only the requested workspace. Looking up a chat or project owned by the other workspace returns HTTP 404. A chat can join only a project in its own workspace.
 
-Coding accepts only Codex turn saves. The API currently permits a Coding chat without a project. [P3.11.5](../plan.md#p311--workspace-separation) will require a Coding project before sending and saving. Ask Redstein keeps projects optional and still supports existing Codex chats. Local-only locks belong to Ask Redstein, even before a first reply creates a conversation.
+Coding accepts only Codex turn saves. Before the first send, Electron checks `GET /api/desktop/chats/{chat_id}/route?workspace=coding&project_id={project_id}`. For follow-ups it verifies the project returned with the saved chat. Every Coding turn save requires `projectId` in the request body. Missing or mismatched assignments return HTTP 409. Missing or foreign projects return HTTP 404. A Coding project containing chats, including archived chats, cannot be deleted.
+
+Ask Redstein keeps projects optional and still supports existing Codex chats. Local-only locks belong to Ask Redstein, even before a first reply creates a conversation.
 
 `POST /api/ask` is limited to Ask Redstein. Requesting Coding in the query or JSON body returns HTTP 404 before a provider call. The history, attachment and summary lookups for this route use only Ask Redstein conversations.
 

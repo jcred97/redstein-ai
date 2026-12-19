@@ -22,9 +22,9 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Complete · [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat).** Redstein retries a stalled shutdown once and lets you retry manually if Codex stays open. If the server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again.
 
-The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Today, Chat and Codex share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
+The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Ask Redstein and Coding share a ChatGPT sign-in and remember separate model choices. Existing Codex conversations remain in Ask Redstein.
 
-**P3.11.4.4 · Coding drafts and project settings.** Open [Coding](doc/design/coding.md) from the rail or workspace selector. Type a draft, then use **Choose project** above the message box to select or create a project. Hover over a project and choose **… → [Local project settings](doc/design/coding.md#local-project-settings)** to rename it. Your draft stays in memory when you rename a project or switch projects or workspaces. **Send** is disabled. Use Ask Redstein for Codex chats until [P3.11.5](doc/plan.md#p311--workspace-separation).
+**[P3.11.5 · Text-only Codex chat](doc/plan.md#p311--workspace-separation).** Open [Coding](doc/design/coding.md#sending-a-message), choose or create a project and select a Codex model. Press **Enter** to send or **Shift+Enter** for a new line. Completed replies save locally. Reopening saved Coding chats from the sidebar is planned for P3.11.6.
 
 ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
 
@@ -39,5 +39,5 @@ For [local text chat](doc/setup.md#installed-ollama-models), choose an installed
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 
 - **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
-- **Planning** · [Desktop plan](doc/plan.md) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [P3 Chat and Codex picker](doc/design/ask-redstein.md#chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
+- **Planning** · [Desktop plan](doc/plan.md) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [Ask Redstein and legacy Codex chats](doc/design/ask-redstein.md#chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
 - **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)

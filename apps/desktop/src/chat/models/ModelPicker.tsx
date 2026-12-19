@@ -47,7 +47,6 @@ export type PlanPickerProps = {
   linkedAccountKey?: string
   isChatGPT: boolean
   planMode?: 'chat' | 'codex'
-  onCodexModelChange?: (model: ChatGPTModel, accountKey: string) => void
   onPlanModelChange?: (model: ChatGPTModel, accountKey: string, effort?: string) => void
   onPlanCatalogChange?: (model?: ChatGPTModel, error?: string) => void
 }
@@ -60,7 +59,7 @@ type ModelPickerProps = PlanPickerProps & {
 }
 
 export function ModelPicker({ selection, model, onChoose, disabled, planModel, isChatGPT, localOnly, apiAllowed, localChoice, onLocalModelChange,
-  planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange, planMode = 'chat', onCodexModelChange }: ModelPickerProps) {
+  planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -71,46 +70,36 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'OpenAI API'
   const localProvider = localChoice?.connection === 'ollama-uncensored' ? 'Uncensored' : 'Local'
   const [connection, setConnection] = useState<typeof connections[number]>()
-  const [previewMode, setPreviewMode] = useState<PlanPickerProps['planMode']>()
   const preview = provider === 'Anthropic' || provider === 'Google'
   const local = provider === 'Local' || provider === 'Uncensored'
   const browsingPlan = provider === 'OpenAI' && connection === 'ChatGPT'
   const cloudLocked = provider === 'OpenAI' && !!localOnly
   const blockedApi = provider === 'OpenAI' && connection === 'OpenAI API' && !apiAllowed
   const blockedPlan = browsingPlan && currentConnection !== 'ChatGPT' && !onPlanModelChange
-  const showMode = browsingPlan && !localOnly && !!onCodexModelChange
-  const mode = showMode ? previewMode ?? planMode : 'chat'
-  const browsingCodex = mode === 'codex'
-  const chatGPT = useChatGPTModels(browsingPlan && !browsingCodex && !localOnly, !!onPlanModelChange, linkedAccountKey)
-  const codex = useCodexModels(browsingCodex)
-  const planCatalog = browsingCodex ? codex : chatGPT
-  const catalog = local ? ollama : browsingPlan ? planCatalog : selection
+  const chatGPT = useChatGPTModels(browsingPlan && !localOnly, !!onPlanModelChange, linkedAccountKey)
+  const catalog = local ? ollama : browsingPlan ? chatGPT : selection
   const blocked = blockedApi || cloudLocked
   const { error, loading } = blocked ? { error: '', loading: false } : catalog
   const label = localChoice?.model ? ollamaModelName(localChoice.model)
     : planModel?.displayName ?? (model ? modelName(model) : 'Select model')
-  const selectedPlan = mode === planMode ? planModel?.slug : undefined
-  const selected = local ? localChoice?.model : browsingPlan ? selectedPlan : model
+  const selected = local ? localChoice?.model : browsingPlan ? planModel?.slug : model
   const readOnly = preview || blocked || (local && !onLocalModelChange) ||
-    (browsingPlan && (!planCatalog.preference || (!browsingCodex && !onPlanModelChange)))
+    (browsingPlan && (!chatGPT.preference || !onPlanModelChange))
   const disabledModel = (slug: string) => readOnly || (local && /embed/i.test(slug))
-  const filter = query.trim().toLowerCase()
   const names = preview ? previewModels[provider] : apiAllowed ? selection.list?.models : undefined
   const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
   const models: (ChatGPTModel & { detail?: string })[] | null | undefined = local
     ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === category))
-    : browsingPlan ? planCatalog.models : names?.map(slug => ({ slug, displayName: modelName(slug) }))
-  const matches = models?.filter(({ slug, displayName }) =>
-    slug.toLowerCase().includes(filter) || displayName.toLowerCase().includes(filter))
+    : browsingPlan ? chatGPT.models : names?.map(slug => ({ slug, displayName: modelName(slug) }))
 
   useEffect(() => {
-    if (!browsingPlan || browsingCodex || planMode === 'codex' || !planModel) return
+    if (!browsingPlan || !planModel) return
     if (chatGPT.error) return onPlanCatalogChange?.(undefined, chatGPT.error)
     if (!chatGPT.preference || !chatGPT.models) return
     const updated = chatGPT.preference.accountKey === planAccountKey
       ? chatGPT.models.find(item => item.slug === planModel.slug) : undefined
     if (updated !== planModel) onPlanCatalogChange?.(updated)
-  }, [browsingPlan, browsingCodex, planMode, planModel, planAccountKey, chatGPT.error, chatGPT.preference, chatGPT.models, onPlanCatalogChange])
+  }, [browsingPlan, planModel, planAccountKey, chatGPT.error, chatGPT.preference, chatGPT.models, onPlanCatalogChange])
 
   function switchConnection(next: typeof connections[number]) {
     if (connection === next) return
@@ -121,7 +110,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
 
   function refreshModels() {
     if (local) ollama.refresh()
-    else if (browsingPlan) planCatalog.refresh()
+    else if (browsingPlan) chatGPT.refresh()
     else if (apiAllowed) void selection.loadModels(true)
   }
 
@@ -129,15 +118,11 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
     if (disabledModel(value.slug) || disabled) return
     if (local) {
       onLocalModelChange?.({ connection: provider === 'Local' ? 'ollama' : 'ollama-uncensored', model: value.slug })
-    } else if (browsingCodex) {
-      if (!codex.preference || !onCodexModelChange) return
-      onCodexModelChange(value, codex.preference.accountKey)
     } else if (browsingPlan) {
       if (!chatGPT.preference || !onPlanModelChange) return
       onPlanModelChange(value, chatGPT.preference.accountKey, chatGPT.preference.efforts?.[value.slug])
     } else onChoose(value.slug)
     setConnection(undefined)
-    setPreviewMode(undefined)
     setLocalRequested(false)
     setQuery('')
     menu.current?.hidePopover()
@@ -147,7 +132,6 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
     <div className="model-picker">
       <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled}
         onClick={() => {
-          setPreviewMode(undefined)
           if (!connection && localChoice) {
             setProvider(localProvider)
             setLocalRequested(true)
@@ -165,7 +149,6 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           if (event.newState === 'open') search.current?.focus()
           else {
             setQuery('')
-            setPreviewMode(undefined)
             setProvider('OpenAI')
             setLocalRequested(false)
             setConnection(undefined)
@@ -188,66 +171,17 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           setQuery('')
         }} />
         {provider === 'OpenAI' && (
-          <div className={onCodexModelChange ? 'model-switches' : undefined}>
-            {onCodexModelChange && <span>Connection</span>}
-            <div className="model-connections" role="group" aria-label="OpenAI connection">
-              {connections.map(name => (
-                <button key={name} type="button" aria-pressed={connection === name}
-                  onClick={() => switchConnection(name)}>{name}</button>
-              ))}
-            </div>
-            {showMode && (
-              <>
-                <span>Mode</span>
-                <div className="model-connections" role="group" aria-label="Mode">
-                  {(['chat', 'codex'] as const).map(value => (
-                    <button key={value} type="button" aria-pressed={mode === value} onClick={() => {
-                      if (value === mode) return
-                      setPreviewMode(value)
-                      setQuery('')
-                    }}>
-                      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" aria-hidden="true">
-                        <path d={value === 'chat' ? 'M6 2h4a5 5 0 0 1 0 10H7l-4 2 1-2.5A5 5 0 0 1 6 2Z' : 'm5 4-4 4 4 4m6-8 4 4-4 4M9.5 2l-3 12'} />
-                      </svg>
-                      {value === 'chat' ? 'Chat' : 'Codex'}
-                    </button>
-                  ))}
-                </div>
-              </>
-            )}
+          <div className="model-connections" role="group" aria-label="OpenAI connection">
+            {connections.map(name => (
+              <button key={name} type="button" aria-pressed={connection === name}
+                onClick={() => switchConnection(name)}>{name}</button>
+            ))}
           </div>
         )}
-        <div className="model-search">
-          <span aria-hidden="true">{'\uE721'}</span>
-          <input ref={search} type="search" aria-label="Search models" placeholder="Search models" disabled={blocked}
-            value={query} onChange={event => setQuery(event.target.value)}
-            onKeyDown={event => {
-              if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
-              event.preventDefault()
-              if (matches?.length === 1) choose(matches[0])
-            }} />
-          {query && <button type="button" aria-label="Clear search" onClick={() => {
-            setQuery('')
-            search.current?.focus()
-          }}>×</button>}
-        </div>
-        {!blocked && <div className="model-options" key={browsingPlan ? mode : provider}>
-          {!preview && loading && !models && <p role="status" className="model-loading">Loading models…</p>}
-          {!preview && error && <p role="alert">{error}</p>}
-          {models?.length === 0 && <p role="status">{local ? `No ${category} models installed.` : 'No compatible models available.'}</p>}
-          {!!models?.length && !matches?.length && <p role="status">No matching models</p>}
-          {matches?.map(item => {
-            const unavailable = disabledModel(item.slug)
-            return (
-              <button key={item.slug} type="button" title={local ? item.slug : undefined} disabled={unavailable}
-                aria-pressed={unavailable ? undefined : selected === item.slug} onClick={() => choose(item)}>
-                <span>{item.displayName}{item.detail && <small aria-hidden="true">{item.detail}</small>}</span>
-                {selected === item.slug ? <span aria-hidden="true">✓</span> :
-                  browsingPlan && planCatalog.preference?.model === item.slug && <small aria-hidden="true">Saved</small>}
-              </button>
-            )
-          })}
-        </div>}
+        <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
+          selected={selected} saved={browsingPlan ? chatGPT.preference?.model : undefined} blocked={blocked}
+          localCategory={local ? category : undefined} loading={!preview && loading} error={preview ? '' : error}
+          disabledModel={disabledModel} choose={choose} />
         {cloudLocked ? (
           <p className="plan-chat-note" role="status">This chat is local only because it used an Uncensored or Abliterated model. Start a new chat to use cloud models.</p>
         ) : (blockedApi || blockedPlan) && (
@@ -259,6 +193,130 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
             {blockedApi ? 'Start a new chat to select an OpenAI API model.' : 'Start a new chat to select a ChatGPT model.'}
           </p>
         )}
+      </div>
+    </div>
+  )
+}
+
+type ModelSearchProps = {
+  search: React.RefObject<HTMLInputElement | null>
+  query: string
+  setQuery: (value: string) => void
+  models?: (ChatGPTModel & { detail?: string })[] | null
+  selected?: string
+  saved?: string | null
+  blocked?: boolean
+  localCategory?: string
+  loading: boolean
+  error?: string
+  disabledModel: (slug: string) => boolean
+  choose: (model: ChatGPTModel) => void
+}
+
+function ModelSearch({ search, query, setQuery, models, selected, saved, blocked, localCategory,
+  loading, error, disabledModel, choose }: ModelSearchProps) {
+  const filter = query.trim().toLowerCase()
+  const matches = models?.filter(({ slug, displayName }) =>
+    slug.toLowerCase().includes(filter) || displayName.toLowerCase().includes(filter))
+
+  return (
+    <>
+      <div className="model-search">
+        <span aria-hidden="true">{'\uE721'}</span>
+        <input ref={search} type="search" aria-label="Search models" placeholder="Search models" disabled={blocked}
+          value={query} onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            if (matches?.length === 1) choose(matches[0])
+          }} />
+        {query && <button type="button" aria-label="Clear search" onClick={() => {
+          setQuery('')
+          search.current?.focus()
+        }}>×</button>}
+      </div>
+      {!blocked && <div className="model-options">
+        {loading && !models && <p role="status" className="model-loading">Loading models…</p>}
+        {error && <p role="alert">{error}</p>}
+        {models?.length === 0 && <p role="status">{localCategory ? `No ${localCategory} models installed.` : 'No compatible models available.'}</p>}
+        {!!models?.length && !matches?.length && <p role="status">No matching models</p>}
+        {matches?.map(item => {
+          const unavailable = disabledModel(item.slug)
+          return (
+            <button key={item.slug} type="button" title={localCategory ? item.slug : undefined} disabled={unavailable}
+              aria-pressed={unavailable ? undefined : selected === item.slug} onClick={() => choose(item)}>
+              <span>{item.displayName}{item.detail && <small aria-hidden="true">{item.detail}</small>}</span>
+              {selected === item.slug ? <span aria-hidden="true">✓</span> :
+                saved === item.slug && <small aria-hidden="true">Saved</small>}
+            </button>
+          )
+        })}
+      </div>}
+    </>
+  )
+}
+
+type CodexModelPickerProps = {
+  model?: ChatGPTModel
+  disabled: boolean
+  onChoose: (model: ChatGPTModel, accountKey: string) => void
+}
+
+export function CodexModelPicker({ model, disabled, onChoose }: CodexModelPickerProps) {
+  const id = useId()
+  const menu = useRef<HTMLDivElement>(null)
+  const search = useRef<HTMLInputElement>(null)
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState('')
+  const catalog = useCodexModels(open)
+  const label = model?.displayName ?? 'Select model'
+
+  async function choose(value: ChatGPTModel) {
+    if (!catalog.preference || disabled || saving) return
+    const { accountKey } = catalog.preference
+    setSaving(true)
+    setSaveError('')
+    const result = await window.codexModelPreference.save(accountKey, value.slug).catch(() => null)
+    setSaving(false)
+    if (!result || !('ok' in result)) {
+      setSaveError('Could not save your Codex model. Select a model to try again.')
+      return
+    }
+    if (!menu.current || !search.current || search.current.disabled) return
+    onChoose(value, accountKey)
+    menu.current.hidePopover()
+    setOpen(false)
+  }
+
+  return (
+    <div className="model-picker">
+      <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled}
+        aria-label={model ? `Select model, current model ${label}` : label} title={label}
+        onClick={() => setOpen(!open)}>{label}</button>
+      <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Select model"
+        onKeyDown={navigateOptions} onToggle={event => {
+          if (event.newState === 'open') search.current?.focus()
+          else {
+            setOpen(false)
+            setQuery('')
+            setSaveError('')
+          }
+        }}>
+        <div className="model-menu-header">
+          <strong>Select model</strong>
+          <button type="button" disabled={saving || catalog.loading} onClick={() => {
+            setSaveError('')
+            catalog.refresh()
+          }}>
+            {catalog.loading ? 'Loading…' : catalog.error ? 'Retry' : 'Refresh'}
+          </button>
+        </div>
+        <ModelSearch search={search} query={query} setQuery={setQuery} models={catalog.models}
+          selected={model?.slug} saved={catalog.preference?.model} blocked={disabled}
+          loading={catalog.loading} error={catalog.error || saveError}
+          disabledModel={() => saving || disabled} choose={choose} />
       </div>
     </div>
   )

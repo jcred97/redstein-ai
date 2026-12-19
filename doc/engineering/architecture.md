@@ -173,7 +173,7 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ### Chat and Coding workspaces
 
-**Current behavior.** In a new chat, users can choose [Chat or Codex under ChatGPT](../design/ask-redstein.md#chatgpt-mode-picker). Both modes share the composer, signed-in account and per-chat session. Chat uses the Responses API directly. Codex sends text through the local App Server.
+**Current behavior.** Start new Codex conversations in [Coding](../design/coding.md#sending-a-message). [Ask Redstein](../design/ask-redstein.md#chatgpt-mode-picker) continues existing Codex chats. Both workspaces share the signed-in account, composer controls, transcript and per-chat session. Direct ChatGPT chat uses the Responses API. Codex sends text through the local App Server.
 
 `useCodexModels` loads the catalog on demand and ignores late results after a switch. Electron checks the account and catalog before saving `codexModel` separately in encrypted account preferences. Selecting a Codex model affects the current draft and leaves the default connection unchanged.
 
@@ -183,15 +183,17 @@ FastAPI validates the `workspace` query parameter on [chat](../../services/api/a
 
 **[P3.11.4.3 Coding projects](../plan.md#p311--workspace-separation).** Each time [Coding](../design/coding.md) opens, it loads its own projects. Electron sends `workspace=coding` for listing, creation and renaming. The sidebar and bottom picker filter the list and share the [project dialog](../../apps/desktop/src/projects/ProjectList.tsx). Creating a project selects it in both controls. **Local project settings** renames a project by ID, preserving the draft and current selection.
 
-**[P3.11.4.4 Coding drafts](../plan.md#p311--workspace-separation).** [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) reuses the shared composer controls and empty transcript. The renderer keeps the draft text and project selection in memory across workspace switches. Selecting or creating a project updates the selection without replacing the draft. Neither drafting nor project selection saves a conversation or starts inference.
+**[P3.11.4.4 Coding drafts](../plan.md#p311--workspace-separation).** [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) reuses the shared composer controls and transcript. The renderer keeps the draft text and project selection in memory across workspace switches. Selecting or creating a project updates the selection without replacing the draft. Neither drafting nor project selection saves a conversation or starts inference.
 
 Both **New chat** shortcuts ask before discarding a nonempty draft. Starting a new draft from the sidebar’s top action clears the selection. Starting one from a project's **…** menu preselects it.
 
 App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` mounted and inactive while away to preserve drafts, background replies and unsaved Canvas edits. Opening Coding starts no inference or repository operation.
 
-**Planned conversation UI.** Reuse the chat session and history logic from Ask Redstein in Coding. Keep one session per chat ID and remember each workspace’s selection separately. Pass the workspace through IPC and verify it in Electron before sending history. Scope Recents, search, archives and exports to the selected workspace.
+**[P3.11.5 Coding sessions](../plan.md#p311--workspace-separation).** [useCodingSession](../../apps/desktop/src/coding/useCodingSession.ts) uses the shared chat session keyed by chat ID. It sends only Codex requests. Electron checks the project through FastAPI before a new turn and compares the project on saved history before follow-ups. It binds a completed reply to the verified workspace and project for saving and retries. Ask Redstein can continue a saved Codex conversation with its previous turn ID.
 
-**Planned project requirement.** FastAPI currently allows unassigned Coding chats and detaches chats when deleting a project. Verify a Coding project before sending and enforce membership in FastAPI when saving or reassigning a chat. Keep projects optional in Ask Redstein. To prevent unassigned Coding chats, the proposed deletion guard rejects deletion of nonempty Coding projects, including those with only archived chats.
+**Project membership.** FastAPI requires a matching Coding project for each save, rejects unassignment and blocks deletion of nonempty Coding projects, including those with only archived chats. Ask Redstein projects remain optional.
+
+**Planned conversation UI.** Scope Recents, search, archives and exports to the selected workspace. Keep one session per chat ID and remember each workspace’s selection separately.
 
 For an explicit move from Ask Redstein, validate the selected Coding project and update the Codex chat’s workspace and project together in one transaction. Preserve all IDs, account and model binding, and saved messages. Leave instructions, files, Canvas documents and permissions in the source project. Moving a conversation grants no repository access.
 

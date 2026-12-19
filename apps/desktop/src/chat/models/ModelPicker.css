@@ -118,19 +118,6 @@
   outline-offset: -2px;
 }
 
-.model-switches {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 6px 14px;
-  margin: 0 2px 8px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-  font-weight: 500;
-}
-
-.model-switches .model-connections { margin: 0; }
-
 .model-connections {
   display: flex;
   position: relative;

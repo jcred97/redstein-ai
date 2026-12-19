@@ -4,6 +4,8 @@ import '../shared/ui/ActionMenu.css'
 
 type CodingSidebarProps = {
   open: boolean
+  busy: boolean
+  bound: boolean
   projects: Project[]
   loading: boolean
   error: string
@@ -16,7 +18,7 @@ type CodingSidebarProps = {
 }
 
 export function CodingSidebar({
-  open, projects, loading, error, onRetry, onCreate, onSettings, selectedId, onSelect, onNewChat,
+  open, busy, bound, projects, loading, error, onRetry, onCreate, onSettings, selectedId, onSelect, onNewChat,
 }: CodingSidebarProps) {
   const searchButton = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
@@ -35,13 +37,13 @@ export function CodingSidebar({
           <span aria-hidden="true">{'\uE721'}</span>
         </button>
       </div>
-      <button type="button" className="coding-new-chat" onClick={() => onNewChat(null)}>
+      <button type="button" className="coding-new-chat" disabled={busy} onClick={() => onNewChat(null)}>
         <span aria-hidden="true">{'\uE70F'}</span>
         New chat
       </button>
       <div className="coding-projects-header">
         <strong>Projects</strong>
-        <button type="button" onClick={onCreate} aria-label="New project" title="New project">
+        <button type="button" disabled={busy || bound} onClick={onCreate} aria-label="New project" title="New project">
           <span aria-hidden="true">{'\uE710'}</span>
         </button>
       </div>
@@ -70,7 +72,7 @@ export function CodingSidebar({
             {visible.map(project => (
               <li key={project.id}>
                 <button type="button" className="coding-project-name" title={project.name}
-                  aria-pressed={selectedId === project.id} onClick={() => onSelect(project.id)}>
+                  disabled={busy || bound} aria-pressed={selectedId === project.id} onClick={() => onSelect(project.id)}>
                   <span aria-hidden="true">{'\uE8B7'}</span>
                   <span>{project.name}</span>
                 </button>
@@ -84,7 +86,7 @@ export function CodingSidebar({
       </div>
       <div id={menuId} ref={menu} className="chat-menu" popover="auto" role="group" aria-label="Project actions">
         {target && <>
-          <button type="button" onClick={() => {
+          <button type="button" disabled={busy} onClick={() => {
             menu.current?.hidePopover()
             onNewChat(target.id)
           }}><span aria-hidden="true">{'\uE710'}</span>New chat</button>

@@ -77,23 +77,9 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### ChatGPT mode picker
 
-Ask Redstein still handles both general chat and text-only coding. You can draft a message and choose a project in the [Coding workspace](coding.md). Switching between workspaces keeps each draft separate.
+In a new Ask Redstein chat, choose **OpenAI → ChatGPT** for direct replies. Start new text-only Codex conversations in [Coding](coding.md#sending-a-message). Both workspaces share your ChatGPT sign-in and remember separate model choices.
 
-ChatGPT and OpenAI API conversations appear together in **Recents**. Switching modes previews the available models. Selecting a model applies the mode to the draft. After the first successful Codex reply, the mode and model stay fixed. Reopening a Codex conversation restores its completed exchanges. Stopped partial replies stay in memory only.
-
-**P3.5** adds a **Mode** row when you choose **OpenAI → ChatGPT** in a new chat. Choose **Chat** for direct replies or **Codex** for coding conversations, then pick a model. Each mode remembers its own model selection. The composer shows **ChatGPT · Chat** or **ChatGPT · Codex** beside the model.
-
-Both modes use the same ChatGPT sign-in, composer, transcript, projects, search and Recents list inside Ask Redstein. The [Codex engine](../engineering/architecture.md#codex-engine) runs behind this shared interface. Switching conversations keeps drafts and background replies with their original chats. Choosing **OpenAI API** hides the mode row.
-
-![Proposed picker with OpenAI, ChatGPT and Codex selected](chatgpt-mode-picker-concept.png)
-
-The mockup illustrates the current picker and composer label only. Model names are examples.
-
-### Planned workspace separation
-
-Later in [P3.11](../plan.md#p311--workspace-separation), **Ask Redstein** will keep everyday chat, optional projects and Canvas. Sending a message in **Coding** will require a [Coding project](coding.md#starting-a-coding-conversation).
-
-Existing Codex chats will remain available here. You’ll be able to [move a Codex chat to a selected Coding project](coding.md#moving-an-existing-codex-chat) without transferring project files, instructions or permissions.
+Older Codex chats remain in Ask Redstein. Reopen one from **Recents** to continue with **ChatGPT · Codex**, its original model and its saved exchanges. You’ll be able to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat) in a later step.
 
 ## Step 8.1.5 · Active conversations
 

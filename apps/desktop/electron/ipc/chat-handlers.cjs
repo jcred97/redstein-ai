@@ -295,14 +295,16 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     const body = { question, reply, model, attachments, projectId }
     const completed = completedCodex.get(chatId)
-    if (options?.mode === 'codex' || completed?.turnId === turnId) {
+    if (options?.workspace !== undefined || options?.mode === 'codex' || completed?.turnId === turnId) {
       if (!completed || completed.turnId !== turnId || completed.question !== question ||
+          completed.workspace !== options?.workspace || completed.projectId !== projectId ||
           completed.reply !== reply || completed.model !== model || completed.accountKey !== options?.accountKey ||
           completed.previousTurnId !== options?.previousTurnId || options?.connection !== 'chatgpt' ||
           options.mode !== 'codex' || attachments?.length || options.effort !== undefined) {
         return { error: 'Could not verify this completed Codex reply.' }
       }
-      const result = await historyRequest(`/${chatId}/turns/${turnId}/chatgpt`, {
+      const scope = completed.workspace === 'coding' ? '?workspace=coding' : ''
+      const result = await historyRequest(`/${chatId}/turns/${turnId}/chatgpt${scope}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...body, provider: 'openai', connection: 'chatgpt', mode: 'codex',
@@ -440,6 +442,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       if (controller.signal.aborted) return { status: 'failed' }
       if (result.status !== 'success') return result
       completedCodex.set(chatId, {
+        workspace: input.workspace, projectId: input.projectId,
         turnId: requestId, question: input.prompt, reply: result.text, model: input.model,
         accountKey: input.accountKey, previousTurnId: input.previousTurnId,
         threadId: result.threadId, previousThreadId: result.previousThreadId,

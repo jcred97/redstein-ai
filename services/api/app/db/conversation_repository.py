@@ -47,12 +47,21 @@ def list_chats(*, workspace: Workspace = "chat"):
 UNCHANGED = object()
 
 
+def _chat_project(connection, project_id: UUID | None, workspace: Workspace, chat=None):
+    if workspace == "coding" and project_id is None:
+        raise TurnConflict("Choose a Coding project to continue.")
+    destination = require_project(connection, project_id, workspace=workspace)
+    if workspace == "coding" and chat and chat["project_id"] != destination:
+        raise TurnConflict("The Coding project changed. Reopen the chat before continuing.")
+    return destination
+
+
 def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None = None,
                 archived: bool | None = None, project_id=UNCHANGED, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         move = project_id is not UNCHANGED
-        destination = require_project(connection, project_id, workspace=workspace) if move else None
+        destination = _chat_project(connection, project_id, workspace) if move else None
         row = connection.execute(
             f"""UPDATE conversations
                 SET title = COALESCE(:title, title),
@@ -144,7 +153,7 @@ def _exchanges(connection, conversation_id: int):
 
 def _workspace_chat(connection, chat_id: UUID, workspace: Workspace):
     chat = connection.execute(
-        f"""SELECT id, desktop_workspace, desktop_account_key, {ROUTING_COLUMNS}
+        f"""SELECT id, project_id, desktop_workspace, desktop_account_key, {ROUTING_COLUMNS}
             FROM conversations WHERE desktop_id = ?""", (str(chat_id),)
     ).fetchone()
     if chat is not None and chat["desktop_workspace"] != workspace:
@@ -174,6 +183,8 @@ def load_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
             "localOnly": bool(chat["localOnly"]),
             "exchanges": _exchanges(connection, chat["id"]),
         }
+        if workspace == "coding" and chat["project_id"]:
+            result["projectId"] = require_project(connection, UUID(chat["project_id"]), workspace=workspace)
         if chat["connection"] == "chatgpt" or chat["desktop_account_key"]:
             result["accountKey"] = chat["desktop_account_key"]
         if chat["mode"] == "codex":
@@ -348,12 +359,15 @@ def is_local_only(connection, chat_id: UUID):
     return connection.execute("SELECT 1 FROM desktop_local_only WHERE chat_id = ?", (str(chat_id),)).fetchone() is not None
 
 
-def chat_route(chat_id: UUID, *, workspace: Workspace = "chat"):
+def chat_route(chat_id: UUID, *, workspace: Workspace = "chat", project_id: UUID | None = None):
     with get_connection() as connection:
         connection.execute("BEGIN")
         saved = _workspace_chat(connection, chat_id, workspace)
         deleted = _deleted(connection, chat_id, workspace)
-        return {"exists": saved is not None, "localOnly": deleted or is_local_only(connection, chat_id)}
+        route = {"exists": saved is not None, "localOnly": deleted or is_local_only(connection, chat_id)}
+        if workspace == "coding":
+            route["projectId"] = _chat_project(connection, project_id, workspace, saved)
+        return route
 
 
 def _check_local_history(connection, conversation_id: int):
@@ -479,6 +493,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("This chat is not linked to a ChatGPT account.")
         if bound_account and (not local or account_key) and bound_account != str(account_key):
             raise TurnConflict("This chat is not linked to the selected ChatGPT account.")
+        if chat is None or workspace == "coding":
+            destination = _chat_project(connection, project_id, workspace, chat)
         if chat is None:
             title = _short_title(question, whole_words=completed_only)
             chat = connection.execute(
@@ -486,7 +502,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                                              desktop_provider, desktop_connection, desktop_mode, desktop_account_key,
                                              desktop_workspace)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-                (str(chat_id), title, not completed_only, require_project(connection, project_id, workspace=workspace),
+                (str(chat_id), title, not completed_only, destination,
                  provider, chat_connection, mode, str(account_key) if plan else None, workspace),
             ).fetchone()
         elif chat["mode"] != mode:

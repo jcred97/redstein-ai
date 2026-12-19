@@ -33,24 +33,57 @@ async function openChatGPT() {
   expect(menu.queryByRole('button', { name: 'Codex' })).toBeNull()
   await desktop.user.click(menu.getByRole('button', { name: 'ChatGPT' }))
   expect(await menu.findByRole('button', { name: 'Direct model' })).toBeEnabled()
-  expect(menu.getByRole('button', { name: 'Chat', pressed: true })).toBeVisible()
   expect(desktop.list).not.toHaveBeenCalled()
   return { ...desktop, trigger, draft, menu }
 }
 
-test('a blocked Codex request restores the draft without fallback and allows switching back to Chat', async () => {
-  const { user, trigger, draft, menu, bridge, saveChat, saveCodex, emitUpdate } = await openChatGPT()
+async function openCoding() {
+  const desktop = setupModes()
+  desktop.codingProjects.set('project', 'Example')
+  await desktop.user.click(screen.getByRole('button', { name: 'Coding' }))
+  await desktop.user.click(await screen.findByRole('button', { name: 'Example' }))
+  const draft = screen.getByRole('textbox', { name: 'Coding message' })
+  await desktop.user.type(draft, 'Keep this draft')
+  const trigger = screen.getByRole('button', { name: 'Select model' })
+  expect(desktop.list).not.toHaveBeenCalled()
+  return { ...desktop, trigger, draft }
+}
+
+async function selectCodex() {
+  const desktop = await openCoding()
+  await desktop.user.click(desktop.trigger)
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(menu.queryByRole('button', { name: 'OpenAI API' })).toBeNull()
+  await desktop.user.click(await menu.findByRole('button', { name: 'Coding model' }))
+  return desktop
+}
+
+test('new Ask Redstein chats offer direct ChatGPT without a Codex mode switch', async () => {
+  const { user, draft, menu, bridge, saveChat, saveCodex, list } = await openChatGPT()
+  expect(menu.queryByRole('group', { name: 'Mode' })).toBeNull()
+  expect(menu.queryByRole('button', { name: 'Codex' })).toBeNull()
+  await user.click(menu.getByRole('button', { name: 'Direct model' }))
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent(/^ChatGPT$/)
+  expect(screen.getByRole('button', { name: 'Intelligence level, High' })).toBeVisible()
+  expect(saveChat).toHaveBeenCalledWith(accountKey, 'shared')
+  expect(saveCodex).not.toHaveBeenCalled()
+  expect(list).not.toHaveBeenCalled()
+  expect(draft).toHaveValue('Keep this draft')
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  expect(bridge.askChatGPT).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    model: 'shared', prompt: 'Keep this draft', effort: 'high',
+  }))
+})
+
+test('a blocked Codex request restores the Coding draft without fallback', async () => {
+  const { user, trigger, draft, bridge, saveChat, saveCodex, emitUpdate } = await selectCodex()
   let block!: () => void
   const send = vi.fn().mockImplementation(() => new Promise(resolve => {
     block = () => resolve({ status: 'blocked' })
   }))
   vi.stubGlobal('sendCodexMessage', send)
-  await user.click(menu.getByRole('button', { name: 'Codex' }))
-  await user.click(await menu.findByRole('button', { name: 'Coding model' }))
   expect(saveCodex).toHaveBeenCalledWith(accountKey, 'shared')
   expect(saveChat).not.toHaveBeenCalled()
-  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT · Codex')
-  expect(screen.getByText(/Codex uses this chat’s saved messages/)).toBeVisible()
   expect(trigger).toHaveAccessibleName('Select model, current model Coding model')
   expect(screen.queryByRole('button', { name: /Intelligence level/ })).toBeNull()
   expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
@@ -68,36 +101,20 @@ test('a blocked Codex request restores the draft without fallback and allows swi
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   expect(bridge.askOllama).not.toHaveBeenCalled()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
-
-  await user.click(trigger)
-  expect(menu.getByRole('button', { name: 'Codex', pressed: true })).toBeVisible()
-  await user.click(menu.getByRole('button', { name: 'Chat' }))
-  await user.click(await menu.findByRole('button', { name: 'Direct model' }))
-  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT · Chat')
-  expect(screen.getByRole('button', { name: 'Intelligence level, High' })).toBeVisible()
-  expect(saveChat).toHaveBeenCalledWith(accountKey, 'shared')
-  expect(saveCodex).toHaveBeenCalledTimes(1)
-  expect(draft).toHaveValue('Keep this draft')
-  await user.click(screen.getByRole('button', { name: 'Send message' }))
-  expect(bridge.askChatGPT).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-    model: 'shared', prompt: 'Keep this draft', effort: 'high',
-  }))
 })
 
 test('Codex saves its background reply once and resumes from the latest saved turn', async () => {
-  const { user, draft, menu, bridge, emitUpdate } = await openChatGPT()
+  const { user, draft, bridge, emitUpdate } = await selectCodex()
   let finish!: () => void
   const send = vi.fn().mockImplementationOnce(() => new Promise(resolve => {
     finish = () => resolve({ status: 'success', text: 'Coding answer' })
   })).mockResolvedValue({ status: 'success', text: 'Another answer' })
   vi.stubGlobal('sendCodexMessage', send)
-  await user.click(menu.getByRole('button', { name: 'Codex' }))
-  await user.click(await menu.findByRole('button', { name: 'Coding model' }))
-  expect(screen.getByRole('button', { name: 'Attach files' })).toBeDisabled()
+  expect(screen.queryByRole('button', { name: 'Attach files' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Send message' }))
   fireEvent.submit(draft.closest('form')!)
   expect(send).toHaveBeenCalledOnce()
-  expect(send).toHaveBeenCalledWith(expect.any(String), { chatId: expect.any(String), accountKey, model: 'shared', prompt: 'Keep this draft' })
+  expect(send).toHaveBeenCalledWith(expect.any(String), { workspace: 'coding', projectId: 'project', chatId: expect.any(String), accountKey, model: 'shared', prompt: 'Keep this draft' })
   const [requestId, input] = send.mock.calls[0]
   act(() => {
     emitUpdate('unrelated', 'Ignored')
@@ -107,7 +124,7 @@ test('Codex saves its background reply once and resumes from the latest saved tu
   const transcript = within(screen.getByRole('log', { name: 'Conversation' }))
   expect(await transcript.findByText('Coding')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Stop response' })).toBeEnabled()
-  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
   const other = screen.getByRole('textbox', { name: 'Message Redstein' })
   await user.type(other, 'Other draft')
   act(() => emitUpdate(requestId, ' answer'))
@@ -116,18 +133,18 @@ test('Codex saves its background reply once and resumes from the latest saved tu
   expect(other).toHaveValue('Other draft')
   expect(screen.queryByText('Coding answer')).toBeNull()
   expect(bridge.desktopChats.save).toHaveBeenCalledExactlyOnceWith(
-    input.chatId, requestId, input.prompt, 'Coding answer', input.model, undefined, undefined,
-    { connection: 'chatgpt', mode: 'codex', accountKey },
+    input.chatId, requestId, input.prompt, 'Coding answer', input.model, undefined, 'project',
+    { workspace: 'coding', connection: 'chatgpt', mode: 'codex', accountKey },
   )
-  await user.click(await screen.findByRole('button', { name: /Keep this draft/ }))
+  await user.click(screen.getByRole('button', { name: 'Coding' }))
   expect(await screen.findByText('Coding answer')).toBeVisible()
   expect(screen.getByRole('button', { name: /current model/ })).toBeDisabled()
-  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Another question{Enter}')
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Another question{Enter}')
   expect(await screen.findByText('Another answer')).toBeVisible()
   expect(screen.getAllByText('Coding answer')).toHaveLength(1)
   expect(send.mock.calls[1][0]).not.toBe(requestId)
   expect(send).toHaveBeenLastCalledWith(expect.any(String), {
-    chatId: input.chatId, accountKey, model: 'shared', prompt: 'Another question', previousTurnId: requestId,
+    workspace: 'coding', projectId: 'project', chatId: input.chatId, accountKey, model: 'shared', prompt: 'Another question', previousTurnId: requestId,
   })
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
@@ -137,15 +154,13 @@ test('Codex saves its background reply once and resumes from the latest saved tu
 })
 
 async function startCodex() {
-  const desktop = await openChatGPT()
-  const { user, menu, draft } = desktop
+  const desktop = await selectCodex()
+  const { user, draft } = desktop
   const finish: ((text: string) => void)[] = []
   const send = vi.fn<Window['sendCodexMessage']>(() => new Promise(resolve => {
     finish.push(text => resolve({ status: 'success', text }))
   }))
   vi.stubGlobal('sendCodexMessage', send)
-  await user.click(menu.getByRole('button', { name: 'Codex' }))
-  await user.click(await menu.findByRole('button', { name: 'Coding model' }))
   await user.type(draft, '{Enter}')
   return { ...desktop, finish, send, id: send.mock.calls[0][0] }
 }
@@ -350,14 +365,12 @@ test('skipping a completed Codex animation reveals the full reply without cancel
 })
 
 test('a shorter final answer replaces all previously displayed Codex text', async () => {
-  const { user, draft, menu, emitUpdate } = await openChatGPT()
+  const { user, draft, emitUpdate } = await selectCodex()
   let finish!: () => void
   const send = vi.fn().mockImplementation(() => new Promise(resolve => {
     finish = () => resolve({ status: 'success', text: 'Corrected' })
   }))
   vi.stubGlobal('sendCodexMessage', send)
-  await user.click(menu.getByRole('button', { name: 'Codex' }))
-  await user.click(await menu.findByRole('button', { name: 'Coding model' }))
   await user.type(draft, '{Enter}')
   act(() => emitUpdate(send.mock.calls[0][0], 'Preliminary answer'))
   expect(await screen.findByText('Preliminary answer')).toBeVisible()
@@ -367,36 +380,48 @@ test('a shorter final answer replaces all previously displayed Codex text', asyn
 })
 
 test('the saved Codex model is marked independently from the Chat model with the same slug', async () => {
-  const { user, menu, draft, saveChat, saveCodex } = await openChatGPT()
+  const { user, trigger, draft, saveChat, saveCodex } = await openCoding()
   vi.stubGlobal('codexModelPreference', { read: async () => ({ accountKey, model: 'shared' }), save: saveCodex })
-  await user.click(menu.getByRole('button', { name: 'Codex' }))
-  const model = await menu.findByRole('button', { name: 'Coding model', pressed: false })
+  await user.click(trigger)
+  const model = await screen.findByRole('button', { name: 'Coding model', pressed: false })
   expect(within(model).getByText('Saved')).toBeVisible()
-  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('OpenAI API')
   expect(draft).toHaveValue('Keep this draft')
   expect(saveChat).not.toHaveBeenCalled()
   expect(saveCodex).not.toHaveBeenCalled()
 })
 
-test('returning to the API hides the mode row and ignores a late Codex catalog', async () => {
-  const { user, menu, list, draft, saveCodex } = await openChatGPT()
+test('returning to Ask Redstein ignores a late Codex catalog', async () => {
+  const { user, trigger, list, saveCodex } = await openCoding()
   let finish!: () => void
   list.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(catalog) }))
-  await user.click(menu.getByRole('button', { name: 'Codex' }))
+  await user.click(trigger)
   await waitFor(() => expect(list).toHaveBeenCalledOnce())
-  await user.click(menu.getByRole('button', { name: 'OpenAI API' }))
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
   await act(async () => finish())
-  expect(menu.queryByRole('button', { name: 'Codex' })).toBeNull()
+  await user.click(await screen.findByRole('button', { name: /current model GPT-6.2 Sol/ }))
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
   expect(menu.queryByRole('button', { name: 'Coding model' })).toBeNull()
   expect(menu.getByRole('button', { name: 'GPT-6.2 Sol', pressed: true })).toBeEnabled()
   expect(saveCodex).not.toHaveBeenCalled()
-  expect(draft).toHaveValue('Keep this draft')
+})
+
+test('failed Codex preference saves allow retry and keep the model unselected', async () => {
+  const { user, trigger, saveCodex } = await openCoding()
+  saveCodex.mockResolvedValueOnce({ error: 'Unavailable' })
+  await user.click(trigger)
+  const model = await screen.findByRole('button', { name: 'Coding model' })
+  await user.click(model)
+  expect(await screen.findByText(/Could not save your Codex model/)).toBeVisible()
+  expect(trigger).toHaveAccessibleName('Select model')
+  await user.click(model)
+  expect(trigger).toHaveAccessibleName('Select model, current model Coding model')
 })
 
 test('empty and failed Codex catalogs allow retry without choosing a fallback model', async () => {
-  const { user, menu, list, saveCodex, saveChat } = await openChatGPT()
+  const { user, trigger, list, saveCodex, saveChat } = await openCoding()
   list.mockResolvedValueOnce({ status: 'success', models: [] }).mockResolvedValueOnce({ status: 'failed' })
-  await user.click(menu.getByRole('button', { name: 'Codex' }))
+  await user.click(trigger)
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
   expect(await menu.findByText(/No .*models|catalog is empty/i)).toBeVisible()
   await user.click(menu.getByRole('button', { name: 'Refresh' }))
   expect(await menu.findByRole('alert')).toBeVisible()

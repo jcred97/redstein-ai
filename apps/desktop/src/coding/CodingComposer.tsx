@@ -1,0 +1,47 @@
+import { ComposerInput, SendButton } from '../chat/composer/ChatComposer'
+import { CodexModelPicker } from '../chat/models/ModelPicker'
+import type { useCodingSession } from './useCodingSession'
+
+type CodingComposerProps = {
+  session: ReturnType<typeof useCodingSession>
+  hasProject: boolean
+}
+
+export function CodingComposer({ session, hasProject }: CodingComposerProps) {
+  const { question, changeQuestion, busy, bound, pending, historyBusy, error, retrySave, canSend, model } = session
+  const stopLabel = session.canSkipAnimation ? 'Skip animation' : 'Stop response'
+  const notice = !hasProject ? 'Choose a Coding project before sending.'
+    : !model ? 'Select a Codex model before sending.' : undefined
+
+  return (
+    <>
+      <form className="chat-composer" onSubmit={event => {
+        event.preventDefault()
+        session.send()
+      }}>
+        <ComposerInput aria-label="Coding message" placeholder="Describe what you want to build…"
+          value={question} readOnly={!!pending || historyBusy} onChange={changeQuestion}
+          onKeyDown={event => {
+            if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
+            event.preventDefault()
+            if (!event.repeat && canSend) event.currentTarget.form?.requestSubmit()
+          }} />
+        <div className="composer-actions">
+          <CodexModelPicker model={model} disabled={busy || bound} onChoose={session.choose} />
+          <span className="composer-connection" role="group" aria-label="Chat connection">ChatGPT · Codex</span>
+          {pending ? (
+            <button type="button" aria-label={stopLabel} title={stopLabel} onClick={session.stop}>
+              <span className="stop-icon" aria-hidden="true" />
+            </button>
+          ) : <SendButton disabled={!canSend} title={notice} />}
+        </div>
+      </form>
+      <div className="composer-notices">
+        {error && <span role="alert">{error}</span>}
+        {retrySave && <button type="button" className="composer-recovery" disabled={historyBusy}
+          onClick={retrySave}>Retry saving reply</button>}
+        {!error && question.trim() && notice && <span role="status">{notice}</span>}
+      </div>
+    </>
+  )
+}

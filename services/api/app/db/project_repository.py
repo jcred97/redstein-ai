@@ -19,6 +19,10 @@ class DuplicateProject(Exception):
     pass
 
 
+class ProjectInUse(Exception):
+    pass
+
+
 class DocumentConflict(Exception):
     pass
 
@@ -74,10 +78,17 @@ def save_project(name: str, project_id: UUID | None = None, *, workspace: Worksp
 def delete_project(project_id: UUID, *, workspace: Workspace):
     with _project_transaction(project_id, workspace, write=True) as connection:
         key = str(project_id)
-        connection.execute(
-            "UPDATE conversations SET project_id = NULL WHERE project_id = ? AND desktop_workspace = ?",
-            (key, workspace),
-        )
+        if workspace == "coding":
+            if connection.execute(
+                "SELECT 1 FROM conversations WHERE project_id = ? AND desktop_workspace = ? LIMIT 1",
+                (key, workspace),
+            ).fetchone():
+                raise ProjectInUse("Move or delete all chats, including archived chats, before deleting this project.")
+        else:
+            connection.execute(
+                "UPDATE conversations SET project_id = NULL WHERE project_id = ? AND desktop_workspace = ?",
+                (key, workspace),
+            )
         connection.execute("DELETE FROM desktop_project_files WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_documents WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_projects WHERE id = ?", (key,))

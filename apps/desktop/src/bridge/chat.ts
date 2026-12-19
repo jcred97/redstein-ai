@@ -19,6 +19,7 @@ export type Exchange = MessageTimes & {
 export type OllamaConnection = 'ollama' | 'ollama-uncensored'
 
 export type ChatSaveOptions = {
+  workspace?: 'coding'
   mode?: 'codex'
   connection: 'openai-api' | 'chatgpt' | OllamaConnection
   effort?: string
