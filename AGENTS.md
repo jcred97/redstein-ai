@@ -38,7 +38,8 @@ Use this file as the operating guide for coding sessions. Follow
    Only unauthenticated development checks may use a separate CLI. Keep the
    tests and catalog lookup isolated and user-initiated. A catalog entry does
    not prove model access. [Workspace isolation in SQLite and FastAPI](doc/engineering/backend.md#desktop-workspace-ownership)
-   and the Coding sidebar are complete. Next is [P3.11.4.2, list and create Coding projects through Electron](doc/plan.md#p311--workspace-separation).
+   is complete. Coding now lists and creates projects through Electron.
+   Next is [P3.11.4.3, the project picker and New chat shortcuts](doc/plan.md#p311--workspace-separation).
    Finish P3.11 before Canvas export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.

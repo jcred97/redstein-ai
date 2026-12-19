@@ -44,7 +44,43 @@
 
 .coding-sidebar button:disabled { opacity: .7; }
 
-.coding-sidebar button span {
+.coding-sidebar button:enabled { cursor: pointer; }
+.coding-sidebar button:hover:enabled { background: #35363b; color: inherit; }
+
+.coding-projects p {
+  margin: 6px 12px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.coding-projects button {
+  width: auto;
+  padding-inline: 12px;
+  color: inherit;
+}
+
+.coding-projects ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.coding-projects li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+}
+
+.coding-projects li span:last-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.coding-sidebar button span,
+.coding-projects li span[aria-hidden] {
   font: 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
 }
 
@@ -95,4 +131,10 @@
   }
   .coding-sidebar .coding-new-chat { width: auto; margin: 0; }
   .coding-projects-header { margin: 0; }
+  .coding-projects {
+    flex-basis: 100%;
+    min-width: 0;
+    max-height: 24vh;
+    overflow-y: auto;
+  }
 }

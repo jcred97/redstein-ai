@@ -1,8 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('desktopChats', {
-  projects: () => ipcRenderer.invoke('desktop-projects-list'),
-  createProject: name => ipcRenderer.invoke('desktop-project-create', name),
+  projects: workspace => ipcRenderer.invoke('desktop-projects-list', workspace),
+  createProject: (name, workspace) => ipcRenderer.invoke('desktop-project-create', name, workspace),
   renameProject: (id, name) => ipcRenderer.invoke('desktop-project-rename', id, name),
   deleteProject: id => ipcRenderer.invoke('desktop-project-delete', id),
   projectContext: id => ipcRenderer.invoke('desktop-project-context', id),

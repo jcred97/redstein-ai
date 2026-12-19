@@ -1,0 +1,76 @@
+import { act, screen, within } from '@testing-library/react'
+import { expect, test } from 'vitest'
+import type { Project } from '../src/bridge/projects'
+import { setupDesktop } from './desktop'
+
+const button = (name: string) => screen.getByRole('button', { name })
+const sidebar = () => within(screen.getByRole('navigation', { name: 'Coding sidebar' }))
+const projectName = () => screen.getByRole('textbox', { name: 'Project name' })
+
+test('Coding lists and creates its own projects without sending a message', async () => {
+  const { user, bridge, projects, codingProjects, remount, requests, planRequests } = setupDesktop()
+  projects.set('trip', 'Travel')
+  codingProjects.set('app', 'Desktop')
+  remount()
+  await screen.findByRole('button', { name: 'Travel' })
+  expect(bridge.desktopChats.projects).not.toHaveBeenCalledWith('coding')
+  await user.click(button('Coding'))
+  expect(await sidebar().findByText('Desktop')).toBeVisible()
+  expect(bridge.desktopChats.projects).toHaveBeenCalledWith('coding')
+  expect(sidebar().queryByRole('button', { name: 'Desktop' })).toBeNull()
+  expect(sidebar().queryByText('Travel')).toBeNull()
+  await user.click(button('New project'))
+  await user.type(projectName(), '  Backend  ')
+  await user.click(button('Create project'))
+  expect(bridge.desktopChats.createProject).toHaveBeenCalledWith('Backend', 'coding')
+  expect(await sidebar().findByText('Backend')).toBeVisible()
+  await user.click(button('Ask Redstein'))
+  expect(await screen.findByRole('button', { name: 'Travel' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Backend' })).toBeNull()
+  await user.click(button('Coding'))
+  expect(await sidebar().findByText('Backend')).toBeVisible()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(requests).toHaveLength(0)
+  expect(planRequests).toHaveLength(0)
+})
+
+test('retrying a failed Coding list reloads only Coding projects', async () => {
+  const { user, bridge, codingProjects } = setupDesktop()
+  codingProjects.set('app', 'Desktop')
+  bridge.desktopChats.projects.mockResolvedValueOnce({ error: 'Could not load projects.' })
+  await user.click(button('Coding'))
+  expect(await screen.findByRole('alert')).toBeVisible()
+  await user.click(button('Retry'))
+  expect(await sidebar().findByText('Desktop')).toBeVisible()
+  expect(bridge.desktopChats.projects).toHaveBeenLastCalledWith('coding')
+  expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('a failed Coding project creation preserves the name until canceled', async () => {
+  const { user, bridge } = setupDesktop()
+  bridge.desktopChats.createProject.mockResolvedValueOnce({ error: 'Name already taken.' })
+  await user.click(button('Coding'))
+  await user.click(button('New project'))
+  await user.type(projectName(), 'Backend')
+  await user.click(button('Create project'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('Name already taken.')
+  expect(projectName()).toHaveValue('Backend')
+  await user.click(button('Cancel'))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(sidebar().queryByText('Backend')).toBeNull()
+  expect(bridge.desktopChats.createProject).toHaveBeenCalledTimes(1)
+})
+
+test('a late Coding project list preserves a newly created project', async () => {
+  const { user, bridge } = setupDesktop()
+  let release!: (result: { projects: Project[] }) => void
+  bridge.desktopChats.projects.mockReturnValueOnce(new Promise(resolve => { release = resolve }))
+  await user.click(button('Coding'))
+  await user.click(button('New project'))
+  await user.type(projectName(), 'Backend')
+  await user.click(button('Create project'))
+  expect(await sidebar().findByText('Backend')).toBeVisible()
+  await act(async () => release({ projects: [{ id: 'app', name: 'Desktop' }] }))
+  expect(sidebar().getByText('Desktop')).toBeVisible()
+  expect(sidebar().getByText('Backend')).toBeVisible()
+})

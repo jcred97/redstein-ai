@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P3.11.4.2, Coding projects](#p311--workspace-separation).** Connect [Coding](design/coding.md) project listing and creation through Electron. Continue using the [Chat and Codex picker](design/ask-redstein.md#chatgpt-mode-picker) in Ask Redstein until P3.11.5.
+**Next · [P3.11.4.3, project picker and New chat shortcuts](#p311--workspace-separation).** [Coding](design/coding.md) now lists and creates its own projects. Continue using the [Chat and Codex picker](design/ask-redstein.md#chatgpt-mode-picker) in Ask Redstein until P3.11.5.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -157,8 +157,8 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 | P3.11.1 · Complete | Document the workspace design, architecture and build order. | Check links and distinguish current features from planned behavior. |
 | P3.11.2 · Complete | Persist workspace IDs for desktop conversations, projects and deletion markers in SQLite. Enforce [ownership in FastAPI](engineering/backend.md#desktop-workspace-ownership). | Run the [regression checks](setup.md#useful-checks). Upgrades keep desktop records in Ask Redstein and preserve browser data. Reject cross-workspace reads and writes, including history loads for exports and AI requests. |
 | P3.11.3 · Complete | Add Coding to the navigation rail and workspace selector. | Reach the same screen from either control. Return with the project, draft and unsaved Canvas edits intact. Verify a background reply saves once. |
-| P3.11.4.1 · Complete | Show the Coding sidebar and **What should we build?** | Toggle each workspace’s sidebar independently. New chat, search and project controls stay disabled. Opening Coding starts no model request. |
-| P3.11.4.2 | List and create Coding projects through Electron. | Verify only Coding projects appear and Ask Redstein keeps its own list. |
+| P3.11.4.1 · Complete | Show the Coding sidebar and **What should we build?** | Toggle each workspace’s sidebar independently. Opening Coding starts no model request. |
+| P3.11.4.2 · Complete | List and create Coding projects through Electron. | Use **+** beside **Projects**, then switch workspaces and return. Verify only Coding projects appear and Ask Redstein keeps its own list. |
 | P3.11.4.3 | Add the project picker and [New chat shortcuts](design/coding.md#starting-a-coding-conversation). | Start without a project or preselect one from its shortcut. Choose or create a project in the picker. |
 | P3.11.4.4 | Reuse the composer and transcript for Coding drafts. | Keep draft text when selecting a project or switching workspaces. Send no model requests. |
 | P3.11.4.5 | Verify the Coding screen and project workflow. | Check both entry points, independent sidebars, draft retention and project isolation without inference. |

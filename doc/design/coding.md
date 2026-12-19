@@ -1,8 +1,10 @@
 # Coding workspace
 
-**[P3.11.4.1](../plan.md#p311--workspace-separation)** adds the Coding sidebar and the greeting **What should we build?** Open **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Each workspace remembers its own sidebar visibility during the session.
+Open **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Each time you open Coding, the sidebar loads only Coding projects. Each workspace remembers its own sidebar visibility during the session.
 
-**New chat**, search and **New project** are disabled. Opening Coding starts no model request and grants no access to folders, files or a terminal. For now, start text-only Codex conversations in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
+Choose **+** beside **Projects**, enter a name of up to 80 characters and choose **Create project**. The project appears in the list. [P3.11.4.3](../plan.md#p311--workspace-separation) will add project selection and **New chat** shortcuts. For now, **New chat** and search are disabled.
+
+Opening Coding starts no model request and grants no access to folders, files or a terminal. Start text-only Codex conversations in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
 
 ## Starting a coding conversation
 

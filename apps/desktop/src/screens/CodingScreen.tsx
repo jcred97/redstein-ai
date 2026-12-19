@@ -1,12 +1,19 @@
+import { useState } from 'react'
+import { ProjectDialog } from '../projects/ProjectList'
+import { useCodingProjects } from '../coding/useCodingProjects'
 import { CodingSidebar } from '../coding/CodingSidebar'
 import '../coding/Coding.css'
 
 export function CodingScreen({ active, sidebarOpen }: { active: boolean; sidebarOpen: boolean }) {
+  const { projects, loading, error, retry, createProject } = useCodingProjects(active)
+  const [creating, setCreating] = useState(false)
   if (!active) return null
 
   return (
     <div className="coding-layout">
-      <CodingSidebar open={sidebarOpen} />
+      <CodingSidebar open={sidebarOpen} projects={projects} loading={loading} error={error}
+        onRetry={retry} onCreate={() => setCreating(true)} />
+      {creating && <ProjectDialog action={{ kind: 'create' }} close={() => setCreating(false)} confirm={createProject} />}
       <main className="coding-screen" aria-labelledby="coding-title">
         <svg aria-hidden="true" width="48" height="48" viewBox="0 0 48 48" fill="none"
           stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">

@@ -1,6 +1,7 @@
 import type { Attachment, AttachmentInfo } from './attachments'
 
 export type Project = { id: string; name: string }
+export type ProjectWorkspace = 'chat' | 'coding'
 
 export type ProjectContext = {
   instructions: string
@@ -10,8 +11,8 @@ export type ProjectContext = {
 type ContextResult = Promise<ProjectContext | { error: string }>
 
 export interface ProjectBridge {
-  projects(): Promise<{ projects: Project[] } | { error: string }>
-  createProject(name: string): Promise<Project | { error: string }>
+  projects(workspace?: ProjectWorkspace): Promise<{ projects: Project[] } | { error: string }>
+  createProject(name: string, workspace?: ProjectWorkspace): Promise<Project | { error: string }>
   renameProject(id: string, name: string): Promise<Project | { error: string }>
   deleteProject(id: string): Promise<{ deleted: boolean } | { error: string }>
 }

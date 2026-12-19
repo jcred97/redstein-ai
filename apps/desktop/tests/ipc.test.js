@@ -1123,6 +1123,7 @@ test('other frames cannot access chat history, sources, replies or provider sett
   event.senderFrame = {}
   const results = await Promise.all([
     bridge.desktopChats.projects(), bridge.desktopChats.createProject('Travel'),
+    bridge.desktopChats.projects('coding'), bridge.desktopChats.createProject('Build', 'coding'),
     bridge.desktopChats.renameProject(projectId, 'Plans'), bridge.desktopChats.deleteProject(projectId),
     bridge.desktopChats.projectContext(projectId), bridge.desktopChats.saveInstructions(projectId, 'Plan'),
     bridge.desktopChats.addProjectFiles(projectId, [projectFile]), bridge.desktopChats.projectFile(projectId, fileId),
@@ -1166,6 +1167,31 @@ test('project management uses local routes, trims names and returns server error
     [`desktop/projects/${projectId}`, { method: 'DELETE' }, undefined],
   ])
   expect(await desktopChats.deleteProject(projectId)).toEqual({ error: 'Missing project.' })
+})
+
+test.each([
+  ['chat', 'desktop/projects'],
+  ['coding', 'desktop/projects?workspace=coding'],
+])('project listing and creation use the %s workspace', async (workspace, route) => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const project = { id: projectId, name: 'Build' }
+  apiRequest.mockResolvedValueOnce({ data: { projects: [project] } }).mockResolvedValueOnce({ data: project })
+  expect(await desktopChats.projects(workspace)).toEqual({ projects: [project] })
+  expect(await desktopChats.createProject(' Build ', workspace)).toEqual(project)
+  const headers = { 'Content-Type': 'application/json' }
+  expect(apiRequest.mock.calls).toEqual([
+    [route, undefined, undefined],
+    [route, { method: 'POST', headers, body: JSON.stringify({ name: 'Build' }) }, undefined],
+  ])
+})
+
+test('project listing and creation reject invalid workspaces before calling the API', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  for (const workspace of [null, '', 'finance', 'coding&workspace=chat', ['coding']]) {
+    expect(await desktopChats.projects(workspace)).toHaveProperty('error')
+    expect(await desktopChats.createProject('Build', workspace)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
 })
 
 test('project instructions and files use scoped local routes and exclude file paths', async () => {

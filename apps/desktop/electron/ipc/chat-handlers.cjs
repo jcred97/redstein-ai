@@ -90,13 +90,21 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: trimmed })
     })
   }
-  ipcMain.handle('desktop-projects-list', event => {
-    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid project request.' }
-    return desktopRequest('projects')
+  function projectsRoute(event, workspace = 'chat') {
+    if (event.senderFrame !== window.webContents.mainFrame) return null
+    if (workspace === 'chat') return 'projects'
+    if (workspace === 'coding') return 'projects?workspace=coding'
+    return null
+  }
+  ipcMain.handle('desktop-projects-list', (event, workspace) => {
+    const route = projectsRoute(event, workspace)
+    if (!route) return { error: 'Invalid project request.' }
+    return desktopRequest(route)
   })
-  ipcMain.handle('desktop-project-create', (event, name) => {
-    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid project request.' }
-    return writeProject('projects', 'POST', name)
+  ipcMain.handle('desktop-project-create', (event, name, workspace) => {
+    const route = projectsRoute(event, workspace)
+    if (!route) return { error: 'Invalid project request.' }
+    return writeProject(route, 'POST', name)
   })
   ipcMain.handle('desktop-project-rename', (event, id, name) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(id)) return { error: 'Invalid project.' }

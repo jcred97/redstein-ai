@@ -77,7 +77,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### ChatGPT mode picker
 
-Ask Redstein still handles both general chat and text-only coding. The [Coding workspace](coding.md) has its own sidebar, with New chat, search and project controls disabled for now.
+Ask Redstein still handles both general chat and text-only coding. The [Coding workspace](coding.md) lets you view and create Coding projects. **New chat** and search are disabled there for now.
 
 ChatGPT and OpenAI API conversations appear together in **Recents**. Switching modes previews the available models. Selecting a model applies the mode to the draft. After the first successful Codex reply, the mode and model stay fixed. Reopening a Codex conversation restores its completed exchanges. Stopped partial replies stay in memory only.
 

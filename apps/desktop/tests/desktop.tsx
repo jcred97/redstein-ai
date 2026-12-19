@@ -21,6 +21,7 @@ export function setupDesktop() {
   const locks = new Set<string>()
   const chats = new Map<string, Chat>()
   const projects = new Map<string, string>()
+  const codingProjects = new Map<string, string>()
   const listeners = new Set<UpdateListener>()
   const requests: Request[] = []
   const planRequests: { id: string; resolve: (result: Result) => void }[] = []
@@ -38,12 +39,13 @@ export function setupDesktop() {
       addProjectFiles: vi.fn<Window['desktopChats']['addProjectFiles']>(),
       projectFile: vi.fn<Window['desktopChats']['projectFile']>(),
       removeProjectFile: vi.fn<Window['desktopChats']['removeProjectFile']>(),
-      projects: vi.fn<Window['desktopChats']['projects']>(async () => ({
-        projects: Array.from(projects, ([id, name]) => ({ id, name })),
+      projects: vi.fn<Window['desktopChats']['projects']>(async workspace => ({
+        projects: Array.from(workspace === 'coding' ? codingProjects : projects, ([id, name]) => ({ id, name })),
       })),
-      createProject: vi.fn<Window['desktopChats']['createProject']>(async name => {
+      createProject: vi.fn<Window['desktopChats']['createProject']>(async (name, workspace) => {
         const id = crypto.randomUUID()
-        projects.set(id, name)
+        const destination = workspace === 'coding' ? codingProjects : projects
+        destination.set(id, name)
         return { id, name }
       }),
       renameProject: vi.fn<Window['desktopChats']['renameProject']>(async (id, name) => {
@@ -146,7 +148,7 @@ export function setupDesktop() {
   localStorage.setItem('openai.chatModel', 'gpt-6.2-sol')
   let view = render(<App />)
   return {
-    user: userEvent.setup(), bridge, requests, chats, projects, planRequests,
+    user: userEvent.setup(), bridge, requests, chats, projects, codingProjects, planRequests,
     emitUpdate(id: string, delta: string) {
       for (const listener of listeners) listener(id, { delta })
     },
