@@ -297,19 +297,21 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     const body = { question, reply, model, attachments, projectId }
     const completed = completedCodex.get(chatId)
-    if (options?.workspace !== undefined || options?.mode === 'codex' || completed?.turnId === turnId) {
+    const codingLocal = options?.workspace === 'coding' && options.connection === 'ollama-uncensored'
+    if ((options?.workspace !== undefined && !codingLocal) || options?.mode === 'codex' || completed?.turnId === turnId) {
       if (!completed || completed.turnId !== turnId || completed.question !== question ||
           completed.workspace !== options?.workspace || completed.projectId !== projectId ||
           completed.reply !== reply || completed.model !== model || completed.accountKey !== options?.accountKey ||
-          completed.previousTurnId !== options?.previousTurnId || options?.connection !== 'chatgpt' ||
+          completed.previousTurnId !== options?.previousTurnId || options?.connection !== completed.connection ||
           options.mode !== 'codex' || attachments?.length || options.effort !== undefined) {
         return { error: 'Could not verify this completed Codex reply.' }
       }
       const scope = completed.workspace === 'coding' ? '?workspace=coding' : ''
-      const result = await historyRequest(`/${chatId}/turns/${turnId}/chatgpt${scope}`, {
+      const endpoint = completed.connection === 'openai-api' ? 'codex-api' : 'chatgpt'
+      const result = await historyRequest(`/${chatId}/turns/${turnId}/${endpoint}${scope}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...body, provider: 'openai', connection: 'chatgpt', mode: 'codex',
+          ...body, provider: 'openai', connection: completed.connection, mode: 'codex',
           accountKey: completed.accountKey, previousTurnId: completed.previousTurnId,
           codexThreadId: completed.threadId, previousCodexThreadId: completed.previousThreadId,
         })
@@ -323,10 +325,12 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         const { previousTurnId } = options
         if (!validOllamaModel(model, connection) || !question.trim() || !reply.trim() || attachments?.length
             || effort !== undefined || options.accountKey !== undefined
+            || (codingLocal && (!isChatId(projectId) || (options.mode !== undefined && options.mode !== 'chat')))
             || (previousTurnId !== undefined && !isChatId(previousTurnId))) {
           return { error: 'Only completed local text replies can be saved.' }
         }
-        return historyRequest(`/${chatId}/turns/${turnId}/ollama`, {
+        const scope = codingLocal ? '?workspace=coding' : ''
+        return historyRequest(`/${chatId}/turns/${turnId}/ollama${scope}`, {
           method: 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ question, reply, model, projectId, connection, previousTurnId })
         })
@@ -377,18 +381,25 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       locking.delete(chatId)
     }
   })
-  ipcMain.handle('desktop-chat-lock-local', async (event, chatId, previousTurnId, accountKey) => {
+  ipcMain.handle('desktop-chat-lock-local', async (event, chatId, previousTurnId, accountOrProject) => {
+    const coding = accountOrProject?.workspace === 'coding'
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)
         || (previousTurnId !== undefined && !isChatId(previousTurnId))
-        || (accountKey !== undefined && !isChatId(accountKey))) return { error: 'Invalid chat request.' }
+        || (coding ? !isChatId(accountOrProject.projectId) : accountOrProject !== undefined && !isChatId(accountOrProject))) {
+      return { error: 'Invalid chat request.' }
+    }
     if (locking.has(chatId) || [...activeAsks.values()].some(ask => ask.chatId === chatId)) {
       return { error: 'Wait for the current request to finish.' }
     }
     locking.add(chatId)
     try {
-      const result = await historyRequest(`/${chatId}/local-only`, {
+      const scope = coding ? '?workspace=coding' : ''
+      const settings = coding
+        ? { projectId: accountOrProject.projectId, connection: 'ollama-uncensored' }
+        : { accountKey: accountOrProject }
+      const result = await historyRequest(`/${chatId}/local-only${scope}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ previousTurnId, accountKey })
+        body: JSON.stringify({ previousTurnId, ...settings })
       })
       if (result?.localOnly === true) return { localOnly: true }
       if (result?.error) return { error: result.error }
@@ -461,6 +472,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       if (controller.signal.aborted) return { status: 'failed' }
       if (result.status !== 'success') return result
       completedCodex.set(chatId, {
+        connection: input.connection ?? 'chatgpt',
         workspace: input.workspace, projectId: input.projectId,
         turnId: requestId, question: input.prompt, reply: result.text, model: input.model,
         accountKey: input.accountKey, previousTurnId: input.previousTurnId,
@@ -474,12 +486,14 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
   ipcMain.handle('ask-chatgpt', (event, requestId, input) => askText(event, requestId, input, false))
   ipcMain.handle('ask-ollama', (event, requestId, input) => askText(event, requestId, input, true))
   async function askText(event, requestId, input, local) {
-    const { accountKey, model, effort, prompt, chatId, previousTurnId } = input ?? {}
+    const { accountKey, model, effort, prompt, chatId, previousTurnId, workspace, projectId } = input ?? {}
     const connection = local ? input?.connection : 'chatgpt'
+    const coding = workspace === 'coding'
     const validSettings = local
       ? isOllamaConnection(connection) && validOllamaModel(model, connection) && !accountKey && effort === undefined
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
+        || (coding ? connection !== 'ollama-uncensored' || !isChatId(projectId) : workspace !== undefined || projectId !== undefined)
         || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
         || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()) {
       return { error: local ? 'Invalid local model request.' : 'Invalid ChatGPT request.' }
@@ -494,8 +508,12 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     const interrupted = local ? { error: 'Ollama did not finish the reply. Try again.' } : chatGPTFailure('interrupted')
     try {
       let history
-      const route = await historyRequest(previousTurnId ? `/${chatId}` : `/${chatId}/route`, { signal: controller.signal })
+      const path = previousTurnId ? `/${chatId}` : `/${chatId}/route`
+      const scope = coding ? '?workspace=coding' : ''
+      const project = coding && !previousTurnId ? `&project_id=${projectId}` : ''
+      const route = await historyRequest(path + scope + project, { signal: controller.signal })
       if (!current()) return interrupted
+      if (coding && route?.projectId !== projectId) return { error: 'Choose an available Coding project before sending.' }
       if (!route || route.error || typeof route.localOnly !== 'boolean' || (!previousTurnId && route.exists !== false)) {
         return { error: 'Could not verify the conversation. Reopen it and try again.' }
       }
@@ -507,6 +525,10 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       }
       if (previousTurnId) {
         history = textHistory(route, connection, accountKey, previousTurnId, requestId)
+        if (coding && (!history || route.connection !== connection || route.model !== model ||
+            route.exchanges.some(turn => turn.connection !== connection || turn.model !== model))) {
+          return { error: 'Could not verify the local Coding conversation. Reopen it and try again.' }
+        }
         if (!history && route.exchanges?.some(turn => turn?.attachments?.length)) {
           return { error: 'This chat contains attachments. Continue with the OpenAI API or start a new chat.' }
         }

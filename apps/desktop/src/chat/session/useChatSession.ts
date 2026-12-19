@@ -9,11 +9,17 @@ export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: st
 type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean; plan: boolean; accountKey?: string }
 const CHECKPOINT_INTERVAL_MS = 1500
 
-async function askPlan(id: string, request: PlanRequest, input: {
+type SessionRequest = PlanRequest | {
+  connection: 'openai-api'; mode: 'codex'; projectId: string; model: string; accountKey?: never; effort?: never
+}
+
+async function askPlan(id: string, request: SessionRequest, input: {
   chatId: string; prompt: string; model: string; previousTurnId?: string
 }): ReturnType<Window['askChatGPT']> {
-  if (request.connection !== 'chatgpt') {
-    return window.askOllama(id, { ...input, connection: request.connection })
+  if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
+    const local = { ...input, connection: request.connection }
+    return window.askOllama(id, request.projectId
+      ? { ...local, workspace: 'coding', projectId: request.projectId } : local)
       .catch(() => ({ error: 'Ollama could not complete the reply. Try again.' }))
   }
   if (request.mode !== 'codex') {
@@ -21,6 +27,7 @@ async function askPlan(id: string, request: PlanRequest, input: {
       .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
   }
   const errors = {
+    'api-unavailable': 'Check your OpenAI API key and model access in AI connections.',
     unauthorized: 'Check your ChatGPT sign-in and plan access in AI connections.',
     unverified: 'Codex requires the verified CLI bundled with Redstein.',
     missing: 'Codex CLI was not found. Check AI connections.',
@@ -35,10 +42,10 @@ async function askPlan(id: string, request: PlanRequest, input: {
     failed: 'Codex could not complete the reply. Try again.',
   }
   try {
-    const result = await window.sendCodexMessage(id, {
-      ...input, accountKey: request.accountKey,
-      ...(request.projectId && { workspace: 'coding', projectId: request.projectId }),
-    })
+    const result = await window.sendCodexMessage(id, request.connection === 'openai-api'
+      ? { ...input, connection: request.connection, workspace: 'coding', projectId: request.projectId }
+      : { ...input, accountKey: request.accountKey,
+        ...(request.projectId && { workspace: 'coding', projectId: request.projectId }) })
     return result.status === 'success' ? { reply: result.text } : { error: errors[result.status] }
   } catch {
     return { error: errors.failed }
@@ -179,8 +186,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     if (latest && latest.id === retryTurn.current?.id && latest.question === question.trim()) return latest
   }
 
-  function beginReply(requestId: string, submitted: string, model: string, connection: ChatSaveOptions['connection'], saved?: Exchange) {
-    const plan = connection !== 'openai-api'
+  function beginReply(requestId: string, submitted: string, model: string, connection: ChatSaveOptions['connection'], plan: boolean, saved?: Exchange) {
     retryTurn.current = null
     const reply: IncomingReply = {
       id: requestId, chatId, question: plan ? question : submitted, model,
@@ -210,18 +216,20 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     updateActivity(reply.id, 'received')
   }
 
-  async function sendPlan(request: PlanRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void) {
+  async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void) {
     const prompt = question.trim()
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
     const target = request.connection
-    if (localOnly && target === 'chatgpt') return
-    const reply = beginReply(crypto.randomUUID(), prompt, request.model, target)
+    if (localOnly && (target === 'chatgpt' || target === 'openai-api')) return
+    const reply = beginReply(crypto.randomUUID(), prompt, request.model, target, true)
     incoming.current = reply
     setQuestion('')
     const previousTurnId = lastSavedId.current
     if (target === 'ollama-uncensored' && !localOnly) {
       setHistoryBusy(true)
-      const lock = await window.desktopChats.lockLocal(chatId, previousTurnId).catch(() => null)
+      const lock = await (request.projectId
+        ? window.desktopChats.lockLocal(chatId, previousTurnId, { workspace: 'coding', projectId: request.projectId })
+        : window.desktopChats.lockLocal(chatId, previousTurnId)).catch(() => null)
       setHistoryBusy(false)
       if (!lock || !('localOnly' in lock) || !lock.localOnly) {
         incoming.current = null
@@ -252,7 +260,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     }
     finishReply(reply, result.reply)
     void saveReply({
-      ...(request.connection === 'chatgpt' && request.mode === 'codex' && { mode: request.mode }),
+      ...('mode' in request && request.mode === 'codex' && { mode: request.mode }),
       chatId, id: reply.id, question: prompt, reply: result.reply, completed: true,
       connection: target, accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
     })
@@ -267,7 +275,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     const failed = retryTurn.current
     const retry = !files && failed?.question === submitted && failed.model === model
     const requestId = saved?.id ?? (retry ? failed.id : crypto.randomUUID())
-    const reply = beginReply(requestId, submitted, model, request.connection, saved)
+    const reply = beginReply(requestId, submitted, model, request.connection, false, saved)
     reply.accountKey = linkedAccount
     incoming.current = reply
     if (!preserveDraft) setQuestion('')

@@ -184,6 +184,56 @@ test('disconnect aborts an active text stream and discards late completion', asy
   expect(await pending).toStrictEqual({ error: expect.any(String) })
 })
 
+const codeModel = { id: 'codex-id', model: 'code', displayName: 'Code' }
+
+test('Codex caches only display rows for this session and a failed refresh drops them', async () => {
+  const { launch } = await setupExpiredProfile()
+  const signIn = launch()
+  const preference = () => signIn.modelPreference(undefined, 'codex')
+  const original = await preference()
+  const list = vi.fn().mockResolvedValue({ status: 'success', models: [{ ...codeModel, private: 'hidden' }] })
+  const load = refresh => signIn.withCodexAccess(list, { includeModels: true, refresh })
+  const catalog = { status: 'success', models: [codeModel] }
+  expect(await load()).toStrictEqual(catalog)
+  expect(await preference()).toStrictEqual({ ...original, models: [codeModel] })
+  expect(await load()).toStrictEqual(catalog)
+  expect(list).toHaveBeenCalledOnce()
+  expect(await launch().modelPreference(undefined, 'codex')).toStrictEqual(original)
+  const choice = { accountKey: original.accountKey, model: codeModel.model }
+  await signIn.modelPreference(choice, 'codex')
+  list.mockResolvedValueOnce({ status: 'timeout' })
+  expect(await load(true)).toStrictEqual({ status: 'timeout' })
+  expect(await preference()).toStrictEqual(choice)
+  await expect(signIn.modelPreference(choice, 'codex')).rejects.toThrow()
+  expect(await load()).toStrictEqual(catalog)
+  expect(list).toHaveBeenCalledTimes(3)
+  list.mockResolvedValueOnce({ status: 'success', models: [{ model: 'code' }] })
+  expect(await load(true)).toStrictEqual({ status: 'invalid' })
+  expect(await preference()).toStrictEqual(choice)
+})
+
+test('renewing a ChatGPT session drops the Codex catalog while preserving the preference', async () => {
+  const { launch, storage, fetchImpl } = await setupExpiredProfile()
+  const signIn = launch()
+  const expired = vi.fn()
+  signIn.onCodexCatalogExpired(expired)
+  const read = () => signIn.modelPreference(undefined, 'codex')
+  const { accountKey } = await read()
+  await signIn.withCodexAccess(async () => ({ status: 'success', models: [codeModel] }), { includeModels: true })
+  const choice = { accountKey, model: codeModel.model }
+  await signIn.modelPreference(choice, 'codex')
+  const { expiresAt } = await storage.load()
+  const now = vi.spyOn(Date, 'now').mockReturnValue(expiresAt + 1)
+  onTestFinished(() => now.mockRestore())
+  fetchImpl.mockResolvedValueOnce(Response.json({
+    access_token: 'renewed-access', refresh_token: 'renewed-refresh', expires_in: 3600,
+    scope: 'openid chatgpt.tokens.use.direct',
+  }))
+  expect(await read()).toStrictEqual(choice)
+  expect(expired).toHaveBeenCalledOnce()
+  await expect(signIn.modelPreference(choice, 'codex')).rejects.toThrow()
+})
+
 test('Codex turns require a current catalog and matching account and discard replies after disconnect', async () => {
   const { launch } = await setupExpiredProfile()
   const signIn = launch()
@@ -191,14 +241,14 @@ test('Codex turns require a current catalog and matching account and discard rep
   const turn = { accountKey, model: 'code' }
   const run = vi.fn().mockResolvedValue({ status: 'success', text: 'Answer', threadId: 'thread', private: true })
   expect(await signIn.withCodexAccess(run, { turn })).toEqual({ status: 'invalid' })
-  await signIn.withCodexAccess(async () => ({ status: 'success', models: [{ model: 'code' }] }), { includeModels: true })
+  await signIn.withCodexAccess(async () => ({ status: 'success', models: [codeModel] }), { includeModels: true })
   expect(await signIn.withCodexAccess(run, { turn: { ...turn, accountKey: 'other' } })).toEqual({ status: 'unauthorized' })
   expect(await signIn.withCodexAccess(run, { turn: { ...turn, model: 'other' } })).toEqual({ status: 'invalid' })
   expect(run).not.toHaveBeenCalled()
   const answer = { status: 'success', text: 'Answer', threadId: 'thread' }
   expect(await signIn.withCodexAccess(run, { turn })).toStrictEqual(answer)
   const reopened = launch()
-  const loadModels = vi.fn(async () => ({ status: 'success', models: [{ model: 'code' }] }))
+  const loadModels = vi.fn(async () => ({ status: 'success', models: [codeModel] }))
   expect(await reopened.withCodexAccess(run, { turn, loadModels })).toStrictEqual(answer)
   expect(await reopened.withCodexAccess(run, { turn, loadModels })).toStrictEqual(answer)
   expect(loadModels).toHaveBeenCalledOnce()
@@ -219,7 +269,7 @@ test('Codex shares the encrypted account key but keeps separate selections from 
   const session = await storage.load()
   const choice = { accountKey, model: 'code' }
   await expect(signIn.modelPreference(choice, 'codex')).rejects.toThrow()
-  const list = async () => ({ status: 'success', models: [{ id: 'codex-id', model: 'code', displayName: 'Code' }] })
+  const list = async () => ({ status: 'success', models: [codeModel] })
   await signIn.withCodexAccess(list, { includeModels: true })
   fetchImpl.mockResolvedValueOnce(Response.json({ models: [
     { ...planModels.models[0], supported_reasoning_levels: [{ effort: 'high' }] },
@@ -235,7 +285,7 @@ test('Codex shares the encrypted account key but keeps separate selections from 
   expect(await restored.modelPreference()).toStrictEqual({ accountKey, model: 'first', efforts: { first: 'high' } })
   expect(await restored.modelPreference(undefined, 'codex')).toStrictEqual(choice)
   expect(readFileSync(join(directory, 'chatgpt-model-preferences.enc'), 'utf8')).toMatch(/^encrypted-\d+$/)
-  await signIn.withCodexAccess(async () => ({ status: 'success', models: [] }), { includeModels: true })
+  await signIn.withCodexAccess(async () => ({ status: 'success', models: [] }), { includeModels: true, refresh: true })
   await expect(signIn.modelPreference(choice, 'codex')).rejects.toThrow()
   await signIn.disconnect()
   await expect(signIn.modelPreference(undefined, 'codex')).rejects.toThrow()

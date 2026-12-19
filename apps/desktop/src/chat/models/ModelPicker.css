@@ -107,6 +107,11 @@
   margin: 0 2px 8px;
 }
 
+.model-menu .coding-providers .provider-tab {
+  gap: 6px;
+  padding-inline: 10px;
+}
+
 .model-menu button {
   display: flex;
   align-items: center;

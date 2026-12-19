@@ -1,3 +1,5 @@
+import type { CodexModel } from './models'
+
 export type ProviderResult = { suffix: string | null } | { error: string }
 export type ChatGPTAccount = { email: string | null; name: string | null; planAccess: boolean }
 export type SavedAccount = ChatGPTAccount | { status: 'storage-error' | 'expired' } | null
@@ -17,22 +19,25 @@ export type CodexPlanResult = {
 }
 
 export type CodexCatalogResult =
-  | { status: 'success'; models: { id: string; model: string; displayName: string }[] }
+  | { status: 'success'; models: CodexModel[] }
   | { status: Exclude<CodexPlanResult['status'], 'success'> }
 
 export type CodexTurnResult =
   | { status: 'success'; text: string }
-  | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' | 'project-required' | 'context-limit' | 'conflict' | 'interrupted' }
+  | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' | 'project-required' | 'context-limit' | 'conflict' | 'interrupted' | 'api-unavailable' }
 
 export interface ProviderBridge {
   sendCodexMessage(requestId: string, input: {
-    workspace?: 'coding'; projectId?: string
-    chatId: string; accountKey: string; model: string; prompt: string; previousTurnId?: string
-  }): Promise<CodexTurnResult>
+    chatId: string; model: string; prompt: string; previousTurnId?: string
+  } & (
+    { connection?: never; accountKey: string; workspace?: 'coding'; projectId?: string }
+    | { connection: 'openai-api'; accountKey?: never; workspace: 'coding'; projectId: string }
+  )): Promise<CodexTurnResult>
   detectCodexCli(): Promise<CodexCliStatus>
   testCodexConnection(): Promise<CodexConnectionResult>
   testCodexPlan(): Promise<CodexPlanResult>
-  listCodexModels(): Promise<CodexCatalogResult>
+  listCodexModels(refresh?: boolean): Promise<CodexCatalogResult>
+  onCodexModelsChanged(callback: (result?: CodexCatalogResult) => void): () => void
   openChatGPTUsage(): Promise<boolean>
   chatGPTSignIn: {
     account(): Promise<SavedAccount>

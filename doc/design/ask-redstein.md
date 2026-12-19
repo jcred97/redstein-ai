@@ -45,7 +45,7 @@ Assistant replies display Markdown tables with a shaded header and bordered cell
 
 With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats start on **ChatGPT** unless you already chose a connection or have a saved API model. Redstein uses the model saved for your account. If you have no saved ChatGPT model, automatic selection uses the first model in the list. If a saved model becomes unavailable, refresh the list or choose another model.
 
-New and existing chats share the **Select model** heading and provider tabs. Under **OpenAI**, a new chat lets you browse both **OpenAI API** and **ChatGPT** models. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
+New and existing chats share the **Select model** heading and provider tabs. Under **ChatGPT** (OpenAI logo), choose **ChatGPT** for plan access or **API** for your OpenAI API key. The API list follows Codex order for shared models, then shows API-only models. If the Codex catalog is unavailable, the API list keeps its own order. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
 
 **Local** shows the **Standard** group from [installed Ollama models](../setup.md#installed-ollama-models). **Uncensored** shows the matching group from Settings. Choose a chat model in a new chat to remember that connection and model. Browsing leaves your draft and selection intact. Embedding models cannot answer chat messages.
 
@@ -55,7 +55,7 @@ Selecting an **Uncensored** or **Abliterated** model displays a warning. You can
 
 The picker shortens model names but keeps **Uncensored** or **Abliterated** visible when the tag contains that word. Hover over a model or open **Settings → AI connections → Local** to see its full tag. You can search by the short name or the full tag.
 
-In a linked ChatGPT chat, opening **OpenAI API** shows a reminder to start a new chat without loading the API model list. In an existing API chat, you can browse ChatGPT models, but selecting one requires a new chat.
+In a linked ChatGPT chat, opening **API** shows a reminder to start a new chat. In an existing API chat, you can browse ChatGPT models, but selecting one requires a new chat.
 
 In a linked ChatGPT chat, select the model name beside the **ChatGPT** label to choose another model for this conversation. Your draft and new-chat default stay unchanged. When you send, the new model receives the completed exchanges from this chat. A notice above your message shows which model changed. The notice remains when you reopen the saved conversation.
 
@@ -69,7 +69,7 @@ You can switch chats while a reply streams. If the stream fails, Redstein restor
 
 You can read saved chats offline. To continue, sign in with the linked ChatGPT account and plan access. For older chats that have no account link, check the account shown before choosing **Continue with this account**. Linking saves the association locally. Your next message shares the saved history with that account.
 
-Choose **OpenAI API** in a new chat to use your API key. Saved conversations reopen with their original connection and last recorded model. Start a new chat to change connections.
+Choose **ChatGPT → API** in a new chat to use your API key. The composer shows **OpenAI API** after you select a model. Saved conversations reopen with their original connection and last recorded model. Start a new chat to switch between ChatGPT and API.
 
 Press **Enter** to choose a single available match, or use the up and down arrows to focus an option and **Enter** to select it.
 
@@ -77,7 +77,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### ChatGPT mode picker
 
-In a new Ask Redstein chat, choose **OpenAI → ChatGPT** for direct replies. Start new text-only Codex conversations in [Coding](coding.md#sending-a-message). Both workspaces share your ChatGPT sign-in and remember separate model choices.
+In a new Ask Redstein chat, choose **ChatGPT → ChatGPT** for direct plan replies. Start new text-only Codex conversations in [Coding](coding.md#sending-a-message). Both workspaces share your ChatGPT sign-in and remember separate model choices.
 
 Older Codex chats remain in Ask Redstein. Reopen one from **Recents** to continue with **ChatGPT · Codex**, its original model and its saved exchanges. Use **… → Move to Coding** to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat).
 

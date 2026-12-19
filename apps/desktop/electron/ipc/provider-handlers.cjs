@@ -2,7 +2,7 @@ const { readFile } = require('node:fs/promises')
 const { join } = require('node:path')
 const { listOllamaModels } = require('./ollama.cjs')
 const { codexContext, validThreadId } = require('./codex-history.cjs')
-const { displayChatGPTModel, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
+const { displayChatGPTModel, displayCodexModels, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 
 const receiptFields = new Set(['title', 'merchant', 'amount', 'date', 'time', 'paymentMethod', 'bank'])
 const maxImageBytes = 8 * 1024 * 1024
@@ -119,9 +119,10 @@ function registerProviderHandlers({
     const unavailable = { error: 'Could not read Codex model preference.' }
     if (event.senderFrame !== window.webContents.mainFrame) return unavailable
     try {
-      const { accountKey, model } = await chatGPTSignIn.modelPreference(undefined, 'codex')
+      const { accountKey, model, models } = await chatGPTSignIn.modelPreference(undefined, 'codex')
       if (!validKey(accountKey) || (model !== null && !validModel(model))) return unavailable
-      return { accountKey, model }
+      const rows = displayCodexModels(models)
+      return { accountKey, model, ...(rows && { models: rows }) }
     } catch {
       return unavailable
     }
@@ -152,9 +153,31 @@ function registerProviderHandlers({
     return pendingDetection
   })
 
+  async function withCodexApiAccess({ chatId, projectId, model, previousTurnId }, signal, run) {
+    const endpoint = 'desktop/codex-api/turns'
+    const result = await apiRequest(endpoint, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chatId, projectId, model, previousTurnId }),
+    })
+    const token = result.data?.token
+    if (result.error || typeof token !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(token)) {
+      return { status: 'api-unavailable' }
+    }
+    try {
+      signal.throwIfAborted()
+      return await run({ connection: 'openai-api', accessToken: token, signal })
+    } finally {
+      await apiRequest(endpoint, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
+    }
+  }
+
   async function requestCodexTurn({ requestId, input, signal, onDelta }) {
-    const { chatId, accountKey, model, prompt, previousTurnId, workspace, projectId } = input ?? {}
-    if (!validKey(chatId) || !validKey(accountKey) || !validModel(model) ||
+    const { chatId, accountKey, model, prompt, previousTurnId, workspace, projectId, connection = 'chatgpt' } = input ?? {}
+    const api = connection === 'openai-api'
+    if (api ? workspace !== 'coding' || accountKey !== undefined : connection !== 'chatgpt' || !validKey(accountKey)) {
+      return { status: 'invalid' }
+    }
+    if (!validKey(chatId) || !validModel(model) ||
         (previousTurnId !== undefined && !validKey(previousTurnId)) ||
         typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) return { status: 'invalid' }
     const coding = workspace === 'coding'
@@ -176,21 +199,22 @@ function registerProviderHandlers({
     }
     const identity = (await readFile(join(__dirname, '../../../../shared/redstein-identity.txt'), 'utf8')).trim()
     if (!identity) return { status: 'failed' }
-    const details = JSON.stringify({ connection: 'Codex via ChatGPT', model })
+    const details = JSON.stringify({ connection: api ? 'Codex via OpenAI API' : 'Codex via ChatGPT', model })
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
     signal.throwIfAborted()
     const access = {
       turn: { accountKey, model },
       loadModels: plan => listCodexModels({ ...plan, signal: AbortSignal.any([signal, plan.signal]) }),
     }
-    const result = await chatGPTSignIn.withCodexAccess(plan => {
+    function run(plan) {
       signal.throwIfAborted()
       const combined = AbortSignal.any([signal, plan.signal])
       return sendCodexTurn({ ...plan, signal: combined }, {
         model, prompt, instructions, ...context,
         onDelta: delta => { if (!combined.aborted) onDelta(delta) },
       })
-    }, access)
+    }
+    const result = api ? await withCodexApiAccess(input, signal, run) : await chatGPTSignIn.withCodexAccess(run, access)
     if (result.status !== 'success') return result
     if (!validThreadId(result.threadId) || result.threadId === context?.threadId ||
         typeof result.text !== 'string' || !result.text.trim()) return { status: 'invalid' }
@@ -203,26 +227,26 @@ function registerProviderHandlers({
     if (activeCodex) return { status: 'busy' }
     const controller = new AbortController()
     const { promise, resolve } = Promise.withResolvers()
-    activeCodex = { operation, controller, done: promise }
+    const api = operation === 'turn' && input?.input?.connection === 'openai-api'
+    activeCodex = { operation, api, controller, done: promise }
     try {
+      if (api && pendingChange) return { status: 'api-unavailable' }
       let result
       if (operation === 'local') result = await testCodexConnection()
       else if (operation === 'plan') result = await chatGPTSignIn.withCodexAccess(testCodexPlan)
       else if (operation === 'turn') result = await requestCodexTurn({
         ...input, signal: AbortSignal.any([input.signal, controller.signal]),
       })
-      else result = await chatGPTSignIn.withCodexAccess(listCodexModels, { includeModels: true })
+      else result = await chatGPTSignIn.withCodexAccess(listCodexModels, { includeModels: true, refresh: input === true })
       if (controller.signal.aborted) return { status: 'unauthorized' }
       const { status, models } = result
       if (operation === 'turn') {
-        if (['blocked', 'project-required', 'context-limit', 'conflict', 'interrupted'].includes(status)) return { status }
+        if (['blocked', 'project-required', 'context-limit', 'conflict', 'interrupted', 'api-unavailable'].includes(status)) return { status }
         if (status === 'success') return result
       }
       if (operation === 'catalog' && status === 'success') {
-        if (!Array.isArray(models) || !models.every(item =>
-          [item?.id, item?.model, item?.displayName].every(value => typeof value === 'string' && value.trim())
-        )) return { status: 'invalid' }
-        return { status, models: models.map(({ id, model, displayName }) => ({ id, model, displayName })) }
+        const rows = displayCodexModels(models)
+        return rows ? { status, models: rows } : { status: 'invalid' }
       }
       if (operation !== 'local' && (status === 'unauthorized' || status === 'unverified')) return { status }
       return ['success', 'missing', 'timeout', 'invalid', 'busy'].includes(status) ? { status } : { status: 'failed' }
@@ -235,7 +259,23 @@ function registerProviderHandlers({
   }
   ipcMain.handle('codex-connection-test', event => runCodex(event, 'local'))
   ipcMain.handle('codex-plan-test', event => runCodex(event, 'plan'))
-  ipcMain.handle('codex-models', event => runCodex(event, 'catalog'))
+  let pendingCatalog
+  function codexModelsChanged(result) {
+    if (!window.isDestroyed()) window.webContents.send('codex-models-changed', result)
+  }
+
+  chatGPTSignIn.onCodexCatalogExpired?.(async () => {
+    await activeCodex?.done
+    codexModelsChanged()
+  })
+
+  ipcMain.handle('codex-models', (event, refresh) => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
+    if (pendingCatalog) return pendingCatalog
+    pendingCatalog = runCodex(event, 'catalog', refresh).finally(() => { pendingCatalog = undefined })
+    if (refresh === true) pendingCatalog.then(codexModelsChanged)
+    return pendingCatalog
+  })
 
   ipcMain.handle('ollama-models', event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
@@ -261,6 +301,7 @@ function registerProviderHandlers({
       if (signInFailures.has(result.status)) return { status: result.status }
       if (result.status !== 'signed-in') return { status: 'error' }
       const account = displayAccount(result.account)
+      codexModelsChanged()
       return account ? { status: 'signed-in', account } : { status: 'invalid' }
     } catch {
       return { status: 'error' }
@@ -274,9 +315,10 @@ function registerProviderHandlers({
   ipcMain.handle('chatgpt-sign-in-disconnect', async event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'error' }
     try {
-      const pending = activeCodex?.operation === 'local' ? undefined : activeCodex
+      const pending = activeCodex?.operation === 'local' || activeCodex?.api ? undefined : activeCodex
       pending?.controller.abort()
       const [{ status }] = await Promise.all([chatGPTSignIn.disconnect(), pending?.done])
+      codexModelsChanged()
       return { status: status === 'disconnected' || status === 'storage-error' ? status : 'error' }
     } catch {
       return { status: 'error' }
@@ -286,7 +328,9 @@ function registerProviderHandlers({
   async function changeProvider(options) {
     if (pendingChange) return { error: 'A provider change is already in progress.' }
     cancelScan()
-    pendingChange = providerRequest(options)
+    const pending = activeCodex?.api ? activeCodex : undefined
+    pending?.controller.abort()
+    pendingChange = pending ? pending.done.then(() => providerRequest(options)) : providerRequest(options)
     try {
       const result = await pendingChange
       if (!result.error) {

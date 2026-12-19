@@ -36,14 +36,24 @@ Use this file as the operating guide for coding sessions. Follow
    is complete. [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat)
    is complete. Keep the pinned Windows CLI bundled with Redstein.
    Only unauthenticated development checks may use a separate CLI. Keep the
-   tests and catalog lookup isolated and user-initiated. A catalog entry does
-   not prove model access. [Workspace isolation in SQLite and FastAPI](doc/engineering/backend.md#desktop-workspace-ownership)
+   connection tests isolated and user-initiated. At app startup, preload the
+   Codex and OpenAI API model catalogs once for configured connections.
+   Keep both lists in memory across picker opens, tabs, chats and workspaces.
+   Refresh only the affected list on a connection change or explicit Refresh
+   or Retry. Clear stale entries on disconnect. Startup sends no prompts.
+   Keep send-time access checks. A catalog entry does not prove model access.
+   [Workspace isolation in SQLite and FastAPI](doc/engineering/backend.md#desktop-workspace-ownership)
    is complete. Coding now lists and creates projects through Electron.
    [P3.11.4.5, Coding workflow verification](doc/plan.md#p311--workspace-separation) is complete.
-   P3.11.5 is complete. Coding supports text-only Codex chats. Require a verified Coding
-   project before sending and on every save. Keep legacy Codex chats in Ask
+   P3.11.5 is complete. Coding supports text-only Codex through the ChatGPT
+   plan or explicit API selection, plus local-only Uncensored chats. Require a
+   verified Coding project before sending and on every save. Keep legacy Codex chats in Ask
    Redstein until explicitly moved. P3.11.6, chat lists and moves, is complete.
-   Next is P3.11.6.1, Codex model caching and selection persistence.
+   P3.11.6.1 is complete. Restore the account’s saved Codex model only when
+   available. In both workspaces, show shared API models in Codex order with
+   API-style names, followed by API-only models in their original order.
+   Next is [P3.11.7](doc/plan.md#p311--workspace-separation), verifying
+   navigation, background replies, restart and interruption recovery.
    Finish P3.11 before Canvas export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.

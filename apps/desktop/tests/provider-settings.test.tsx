@@ -182,7 +182,7 @@ test('Codex loads only on request, reports an empty catalog and lets the user re
   expect(await screen.findByText('1 model listed. Model access is unverified.')).toBeVisible()
   rerender(<CodexCliRow catalogRevision={1} />)
   expect(screen.queryByText(/model listed/)).not.toBeInTheDocument()
-  expect(load).toHaveBeenCalledTimes(4)
+  expect(load.mock.calls).toEqual([[true], [true], [true], [true]])
 })
 
 test('loading disables competing Codex actions and ignores a previous session’s late result', async () => {

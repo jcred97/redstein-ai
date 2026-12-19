@@ -90,8 +90,8 @@ test('retrying an unsaved local reply keeps its route without sending twice', as
 async function pick(user: ReturnType<typeof setupDesktop>['user'], tab: string, name: string | RegExp) {
   await user.click(await screen.findByRole('button', { name: /Select model/ }))
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
-  await user.click(menu.getByRole('button', { name: tab }))
-  if (tab === 'OpenAI') await user.click(menu.getByRole('button', { name: 'OpenAI API' }))
+  await user.click(within(menu.getByRole('group', { name: 'AI providers' })).getByRole('button', { name: tab }))
+  if (tab === 'ChatGPT') await user.click(menu.getByRole('button', { name: 'API' }))
   await user.click(await menu.findByRole('button', { name }))
 }
 
@@ -101,7 +101,7 @@ test('standard local and API exchanges continue the same chat until a modified m
   await act(async () => planRequests[0].resolve({ reply: 'One' }))
   await idle()
   await pick(user, 'Uncensored', /Qwen 3.6/)
-  await pick(user, 'OpenAI', 'GPT-6.2 Sol')
+  await pick(user, 'ChatGPT', 'GPT-6.2 Sol')
   expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
   await user.type(composer(), 'Second{Enter}')
   const { chatId, id } = requests[0]
@@ -121,7 +121,7 @@ test('standard local and API exchanges continue the same chat until a modified m
 
 test('stopping an uncensored turn locks the saved cloud chat across restart and a standard local follow-up', async () => {
   const { user, bridge, requests, finish, planRequests, remount } = await openLocal()
-  await pick(user, 'OpenAI', 'GPT-6.2 Sol')
+  await pick(user, 'ChatGPT', 'GPT-6.2 Sol')
   await user.type(composer(), 'Original{Enter}')
   await act(async () => finish(0, 'Cloud'))
   await idle()
@@ -139,7 +139,7 @@ test('stopping an uncensored turn locks the saved cloud chat across restart and 
   await idle()
   await user.click(await trigger())
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
-  await user.click(menu.getByRole('button', { name: 'OpenAI' }))
+  await user.click(within(menu.getByRole('group', { name: 'AI providers' })).getByRole('button', { name: 'ChatGPT' }))
   expect(menu.getByText(/local only/i)).toBeVisible()
   expect(menu.queryByRole('button', { name: 'GPT-6.2 Sol' })).toBeNull()
   expect(bridge.askRedstein).toHaveBeenCalledTimes(1)
@@ -155,8 +155,8 @@ test('ChatGPT retains the linked account and history across a standard local tur
   async function pickPlan() {
     await user.click(await trigger())
     const menu = within(screen.getByRole('group', { name: 'Select model' }))
-    await user.click(menu.getByRole('button', { name: 'OpenAI' }))
-    await user.click(menu.getByRole('button', { name: 'ChatGPT' }))
+    await user.click(within(menu.getByRole('group', { name: 'AI providers' })).getByRole('button', { name: 'ChatGPT' }))
+    await user.click(within(menu.getByRole('group', { name: 'ChatGPT connection' })).getByRole('button', { name: 'ChatGPT' }))
     await user.click(await menu.findByRole('button', { name: 'Plan model' }))
   }
   await pickPlan()

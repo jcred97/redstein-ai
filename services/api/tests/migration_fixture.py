@@ -1,4 +1,5 @@
 def remove_deleted_chat_workspace(db):
+    db.execute("ALTER TABLE desktop_local_only DROP COLUMN workspace")
     db.execute("ALTER TABLE deleted_desktop_chats DROP COLUMN workspace")
 
 

@@ -87,24 +87,36 @@ The controls are disabled during either check. If startup fails or the server ta
 
 Restart Redstein and open **Settings → AI connections → OpenAI**. With ChatGPT signed in and plan access granted, select **Test with ChatGPT** under **Codex CLI**. This requires the [verified Windows bundle](#windows-codex-cli-bundle), even in development. **Test connection** remains available without a ChatGPT session.
 
-Redstein refreshes an expired session when possible, starts the server with the current plan access token and checks the active provider settings. Success confirms that the server loaded the ChatGPT plan configuration and stopped cleanly. No prompt is sent. Actual model access requires a successful turn in a later milestone.
+Redstein refreshes an expired session when possible, starts the server with the current plan access token and checks the active provider settings. Success confirms that the server loaded the ChatGPT plan configuration and stopped cleanly. No prompt is sent. To confirm model access, [send a Codex message](#send-a-codex-message).
 
 Without plan access, expect a sign-in message even if the API key is saved. Disconnecting during the test stops the authorized check. A failed bundle verification blocks startup with credentials. Run `npm.cmd run bundle:codex` from `apps/desktop` to restore the development bundle.
 
 ### Load the Codex model catalog
 
-Restart Redstein, open **Settings → AI connections → OpenAI** and select **Load models** under **Codex CLI**. This requires the [verified bundle](#windows-codex-cli-bundle) and a signed-in ChatGPT account with plan access. You can load the catalog without running either connection test first.
+Redstein loads the Codex plan catalog once at startup when you have the [verified bundle](#windows-codex-cli-bundle) and a signed-in ChatGPT account with plan access. Signing in after startup also loads the list. You can refresh it manually in **Settings → AI connections → OpenAI** by selecting **Load models** under **Codex CLI**. Neither connection test is required.
 
 Redstein starts the local App Server, checks the ChatGPT provider settings, reads the visible models and stops the server. The count can differ from the ChatGPT model count because Codex can return a bundled catalog. Listing sends no prompt. Only a successful turn can confirm access to a model.
+
+Electron keeps the list in memory for the signed-in session. **Load models** in Settings and **Refresh** in the picker request a fresh list. Restarting Redstein, disconnecting or changing accounts clears the cache. The encrypted model preference stays with the account.
 
 An empty catalog has its own message. If loading fails, select **Load models** again to retry. The server operation times out after 30 seconds. Disconnecting ChatGPT clears the count and prevents another lookup even with a saved API key.
 
 ### Choose Chat or Codex
 
 1. Sign in to ChatGPT with plan access and check that Redstein detects the bundled Codex CLI in **Settings → AI connections → OpenAI**.
-2. Open **Coding** and type a draft. Choose **Select model** to load the Codex catalog without sending a message. Select a model and check that the draft stays intact.
+2. Open **Coding** and type a draft. Choose **Select model** to view the catalog loaded at startup. Select a model and check that the draft stays intact.
 3. With no project selected, press **Enter**. The draft should stay in place with a reminder to choose a project. Use **Choose project** to select or create one.
-4. Switch to **Ask Redstein**. In a new chat, **OpenAI → ChatGPT** offers direct chat models. Return to **Coding** and verify your selection and draft.
+4. Switch to **Ask Redstein**. In a new chat, open **ChatGPT** and check that **ChatGPT** and **API** appear in that order. Return to **Coding** and verify your selection and draft.
+5. Reopen the picker and check that the list appears without another loading screen. Start a new chat and verify the same model is selected. Choose **Refresh** to reload the catalog.
+6. Restart Redstein and open a new Coding chat. Once startup finishes, verify the saved model appears without opening the picker. Switch between **Codex** and **API** and check that both connected lists appear without reloading.
+
+### Choose a Codex connection
+
+In a new Coding chat, choose a project and open **Select model → Codex**. Select **Codex** for your ChatGPT plan or **API** for the OpenAI API key saved in **Settings → AI connections → OpenAI**. Redstein preloads each configured list at startup and updates it when the connection changes. After selecting a model, check that the composer shows **ChatGPT · Codex** for plan usage or **OpenAI API · Codex** for API billing. A saved chat keeps its original connection on reopen.
+
+### Check Uncensored in Coding
+
+Choose a Coding project and open **Select model → Uncensored**. Only installed Uncensored Ollama models should appear. Choose a model and send a short test message. Restart Redstein and reopen the chat under its project. Verify that the model stays fixed and a follow-up uses the previous exchange locally. Start a new chat to return to Codex.
 
 ### Send a Codex message
 
@@ -169,7 +181,7 @@ To continue an existing chat with Ollama, use a history of completed text exchan
 1. Select an installed chat model. Send “Remember the code TULIP-572 and reply OK.” The first reply may take longer while Ollama loads the model.
 2. After saving finishes, restart Redstein. Reopen the chat in **Recents** and ask “Which code did I give you?” Verify the model, response and previous exchange.
 3. In a standard Local text chat, select an Uncensored or Abliterated model and read the warning. Before sending, switch back to Local or a cloud model. Sending to a cloud model shares the saved text context with that provider.
-4. Send a message with an Uncensored or Abliterated model. Even if you stop the reply or inference fails, the chat stays local only. Reopen it, switch to standard Local and verify that **OpenAI** still explains the restriction. Choose **New chat** to use a cloud model again.
+4. Send a message with an Uncensored or Abliterated model. Even if you stop the reply or inference fails, the chat stays local only. Reopen it, switch to standard Local and verify that the **ChatGPT** provider tab still explains the restriction. Choose **New chat** to use a cloud model again.
 
 **Stop response** keeps visible partial text in memory. Only completed exchanges are saved. If Ollama is unavailable, start it and resend your draft. If saving fails, **Retry saving reply** retries the local write without generating another reply.
 

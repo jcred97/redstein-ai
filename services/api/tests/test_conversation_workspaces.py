@@ -31,6 +31,58 @@ class ConversationWorkspaceTests(unittest.TestCase):
     def coding_project(self, name):
         return self.client.post("/api/desktop/projects", params=self.coding, json={"name": name}).json()["id"]
 
+    def test_codex_api_turns_keep_thread_history_without_an_account_or_api_title(self):
+        project = self.coding_project("API")
+        chat, turn = f"{self.chats}/{uuid4()}", str(uuid4())
+        route = f"{chat}/turns/{turn}/codex-api"
+        first = {**self.body, "projectId": project, "mode": "codex", "connection": "openai-api",
+                 "codexThreadId": str(uuid4())}
+        saved = self.client.put(route, params=self.coding, json=first).json()
+        self.assertFalse(saved["needs_title"])
+        self.assertEqual(saved["connection"], "openai-api")
+        self.client.put(route, params=self.coding, json=first).raise_for_status()
+        with patch.object(desktop_chats, "read_openai_key") as key:
+            title = self.client.post(chat + "/title", params=self.coding, json={"turn_id": turn})
+            self.assertEqual(title.json(), {"title": saved["title"]})
+            key.assert_not_called()
+        next_turn = f"{chat}/turns/{uuid4()}"
+        second = {**first, "previousTurnId": turn, "previousCodexThreadId": first["codexThreadId"],
+                  "codexThreadId": str(uuid4()), "reply": "Next"}
+        for change in ({"model": "other"}, {"previousTurnId": str(uuid4())},
+                       {"previousCodexThreadId": str(uuid4())}, {"codexThreadId": first["codexThreadId"]}):
+            result = self.client.put(next_turn + "/codex-api", params=self.coding, json={**second, **change})
+            self.assertEqual(result.status_code, 409)
+        plan = {**second, "connection": "chatgpt", "accountKey": self.plan["accountKey"]}
+        self.assertEqual(self.client.put(next_turn + "/chatgpt", params=self.coding, json=plan).status_code, 409)
+        self.client.put(next_turn + "/codex-api", params=self.coding, json=second).raise_for_status()
+        session.init_db()
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        loaded = self.client.get(chat, params=self.coding).json()
+        self.assertEqual(loaded["codexThreadId"], second["codexThreadId"])
+        self.assertEqual(loaded["model"], first["model"])
+        self.assertEqual(loaded["mode"], "codex")
+        self.assertNotIn("accountKey", loaded)
+        self.assertEqual([item["reply"] for item in loaded["exchanges"]], ["First", "Next"])
+
+    def test_codex_api_requires_coding_project_completed_turn_and_unlocked_chat(self):
+        project = self.coding_project("API")
+        chat = f"{self.chats}/{uuid4()}"
+        path = f"{chat}/turns/{uuid4()}"
+        route = path + "/codex-api"
+        body = {**self.body, "projectId": project, "connection": "openai-api", "mode": "codex",
+                "codexThreadId": str(uuid4())}
+        self.assertEqual(self.client.put(route, json=body).status_code, 422)
+        self.assertEqual(self.client.put(route, params={"workspace": "chat"}, json=body).status_code, 422)
+        self.assertEqual(self.client.put(path, params=self.coding, json=body).status_code, 409)
+        for change in ({"connection": "chatgpt"}, {"accountKey": self.plan["accountKey"]}, {"mode": "chat"}):
+            self.assertEqual(self.client.put(route, params=self.coding, json={**body, **change}).status_code, 400)
+        for change in ({"projectId": None}, {"reply": " "}, {"model": None}, {"codexThreadId": None}):
+            self.assertEqual(self.client.put(route, params=self.coding, json={**body, **change}).status_code, 409)
+        lock = {"projectId": project, "connection": "ollama-uncensored"}
+        self.client.put(chat + "/local-only", params=self.coding, json=lock).raise_for_status()
+        self.assertEqual(self.client.put(route, params=self.coding, json=body).status_code, 409)
+        self.assertEqual(self.client.get(self.chats, params=self.coding).json()["chats"], [])
+
     def test_coding_requires_a_current_project_before_sending_and_saving(self):
         chat = f"{self.chats}/{uuid4()}"
         turn = f"{chat}/turns/{uuid4()}/chatgpt"
@@ -180,7 +232,55 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.put(turn, params=self.coding, json=self.codex).status_code, 404)
         self.assertEqual(self.client.get(chat + "/route").json(), {"exists": False, "localOnly": True})
 
-    def test_unknown_scope_and_non_codex_coding_saves_are_rejected(self):
+    def test_coding_uncensored_lock_saves_and_history_are_local_and_project_bound(self):
+        work = self.coding_project("Work")
+        other = self.coding_project("Other")
+        home = self.client.post("/api/desktop/projects", json={"name": "Home"}).json()["id"]
+        chat, turn_id = f"{self.chats}/{uuid4()}", str(uuid4())
+        lock = chat + "/local-only"
+        first = f"{chat}/turns/{turn_id}/ollama"
+        selection = {"connection": "ollama-uncensored", "projectId": work}
+        body = {**self.body, **selection, "model": "example-abliterated"}
+        self.assertEqual(self.client.put(first, params=self.coding, json=body).status_code, 409)
+        for project, status in ((None, 409), (home, 404)):
+            request = {**selection, "projectId": project}
+            self.assertEqual(self.client.put(lock, params=self.coding, json=request).status_code, status)
+        self.assertFalse(self.client.get(chat + "/route").json()["localOnly"])
+        self.client.put(lock, params=self.coding, json=selection).raise_for_status()
+        session.init_db()
+        self.assertEqual(self.client.get(chat + "/route").status_code, 404)
+        self.assertEqual(self.client.put(first, json=body).status_code, 404)
+        params = {**self.coding, "project_id": work}
+        self.assertEqual(self.client.get(chat + "/route", params=params).json(),
+                         {"exists": False, "localOnly": True, "projectId": work})
+        cloud = f"{chat}/turns/{uuid4()}/chatgpt"
+        codex = {**self.codex, "projectId": work}
+        self.assertEqual(self.client.put(cloud, params=self.coding, json=codex).status_code, 409)
+        for bad, status in (({"projectId": home}, 404), ({"projectId": None}, 409),
+                            ({"connection": "ollama", "model": "standard"}, 409)):
+            self.assertEqual(self.client.put(first, params=self.coding, json={**body, **bad}).status_code, status)
+        self.client.put(first, params=self.coding, json=body).raise_for_status()
+        follow = {**selection, "previousTurnId": turn_id}
+        second = f"{chat}/turns/{uuid4()}/ollama"
+        for path, data in ((lock, follow), (second, {**body, **follow})):
+            for change in ({"projectId": other}, {"previousTurnId": str(uuid4())}):
+                self.assertEqual(self.client.put(path, params=self.coding, json={**data, **change}).status_code, 409)
+        self.client.put(lock, params=self.coding, json=follow).raise_for_status()
+        reply = {**body, **follow, "reply": "Second"}
+        changed = {**reply, "model": "other-uncensored"}
+        self.assertEqual(self.client.put(second, params=self.coding, json=changed).status_code, 409)
+        self.client.put(second, params=self.coding, json=reply).raise_for_status()
+        session.init_db()
+        saved = self.client.get(chat, params=self.coding).json()
+        self.assertTrue(saved["localOnly"])
+        self.assertEqual(saved["model"], body["model"])
+        self.assertEqual(saved["projectId"], work)
+        self.assertEqual(saved["connection"], "ollama-uncensored")
+        self.assertEqual([item["reply"] for item in saved["exchanges"]], ["First", "Second"])
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        self.assertEqual(self.client.put(cloud, params=self.coding, json=codex).status_code, 409)
+
+    def test_unknown_scope_and_unsupported_coding_saves_are_rejected(self):
         turn = f"{self.chats}/{uuid4()}/turns/{uuid4()}"
         invalid = {"workspace": "unknown"}
         self.assertEqual(self.client.get(self.chats, params=invalid).status_code, 422)

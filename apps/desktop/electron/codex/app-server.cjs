@@ -6,7 +6,6 @@ const { findCodexExecutable, findBundledCodex, matchesPinnedCli } = require('./e
 const { createModelCatalog, modelListParams } = require('./models.cjs')
 const { createTextTurn } = require('./turn.cjs')
 
-const providerName = 'openai_chatgpt_plan'
 const planProvider = {
   name: 'ChatGPT plan',
   base_url: 'https://api.openai.com/v1',
@@ -16,18 +15,26 @@ const planProvider = {
   supports_websockets: false,
 }
 
-function planArguments() {
+const apiProvider = {
+  ...planProvider,
+  name: 'Redstein OpenAI API',
+  base_url: 'http://127.0.0.1:8000/api/desktop/codex-api/v1',
+  request_max_retries: 0,
+  stream_max_retries: 0,
+}
+
+function providerArguments(providerName, settings) {
   const args = ['-c', `model_provider="${providerName}"`]
-  for (const [key, value] of Object.entries(planProvider)) {
+  for (const [key, value] of Object.entries(settings)) {
     args.push('-c', `model_providers.${providerName}.${key}=${JSON.stringify(value)}`)
   }
   return args
 }
 
-function usesChatGPTPlan(config) {
+function usesProvider(config, providerName, settings) {
   const provider = config?.model_providers?.[providerName]
   return config?.model_provider === providerName &&
-    Object.entries(planProvider).every(([key, value]) => provider?.[key] === value)
+    Object.entries(settings).every(([key, value]) => provider?.[key] === value)
 }
 
 function isolatedEnvironment(home) {
@@ -72,7 +79,7 @@ function terminate(child, { retryMs = 2000, askRetry }) {
   if (!closed.signal.aborted) attempt(true)
 }
 
-function exchange(child, version, signal, timeoutMs, operation, turn, cleanup) {
+function exchange(child, version, signal, timeoutMs, operation, turn, cleanup, providerName, settings) {
   return new Promise(resolve => {
     let buffer = ''
     let status
@@ -152,7 +159,7 @@ function exchange(child, version, signal, timeoutMs, operation, turn, cleanup) {
             continue
           }
         } else if (expectedId === 2) {
-          if (!usesChatGPTPlan(message.result?.config)) return fail('invalid')
+          if (!usesProvider(message.result?.config, providerName, settings)) return fail('invalid')
           if (turn) {
             expectedId = 3
             child.stdin.write(JSON.stringify(turn.start) + '\n')
@@ -188,7 +195,11 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
   const lifetime = new AbortController()
   let pending
 
-  async function check(operation, plan, turn) {
+  async function check(operation, plan, input) {
+    const api = operation === 'turn' && plan.connection === 'openai-api'
+    const providerName = api ? 'redstein_openai_api' : 'openai_chatgpt_plan'
+    const settings = api ? apiProvider : planProvider
+    const turn = input && createTextTurn(input, providerName)
     const signal = plan ? AbortSignal.any([lifetime.signal, plan.signal]) : lifetime.signal
     const executable = plan ? await findBundledCodex(options.resourcesPath) : await findCodexExecutable(options)
     if (plan && (!executable || !await verify(executable))) return { status: 'unverified' }
@@ -200,7 +211,7 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
       if (turn) args.push('-c', 'analytics.enabled=false')
       const env = isolatedEnvironment(home)
       if (plan) {
-        args.push(...planArguments())
+        args.push(...providerArguments(providerName, settings))
         env.ACCESS_TOKEN = plan.accessToken
       }
       const child = launch(executable, args, {
@@ -208,7 +219,7 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
         stdio: ['pipe', 'pipe', 'ignore'],
       })
       const deadline = timeoutMs ?? (turn ? 120000 : operation === 'models' ? 30000 : 10000)
-      return await exchange(child, options.version, signal, deadline, operation, turn, { retryMs, askRetry })
+      return await exchange(child, options.version, signal, deadline, operation, turn, { retryMs, askRetry }, providerName, settings)
     } finally {
       await rm(home, { recursive: true, force: true, maxRetries: 3 })
     }
@@ -228,7 +239,7 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
     test: () => run('local'),
     testPlan: plan => run('plan', plan),
     listModels: plan => run('models', plan),
-    sendTurn: (plan, input) => run('turn', plan, createTextTurn(input, providerName)),
+    sendTurn: (plan, input) => run('turn', plan, input),
     async stop() {
       lifetime.abort()
       await pending

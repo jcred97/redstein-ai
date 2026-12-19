@@ -160,6 +160,7 @@
 .coding-sidebar .coding-new-chat:hover { background: #404147; }
 
 .coding-screen {
+  --coding-column-width: min(100cqw, 864px);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -174,7 +175,7 @@
 }
 
 .coding-screen .conversation-header {
-  width: min(100%, 736px);
+  width: var(--coding-column-width);
   margin: 0 0 12px;
   text-align: start;
 }
@@ -249,8 +250,12 @@
 
 .coding-screen .transcript {
   flex: 1;
-  width: min(100%, 776px);
+  width: calc(var(--coding-column-width) + 40px);
   text-align: start;
+}
+
+.coding-screen .transcript > div {
+  width: var(--coding-column-width);
 }
 
 .coding-sidebar button:disabled,
@@ -263,7 +268,7 @@
 
 .coding-composer {
   flex: none;
-  width: min(100%, 736px);
+  width: var(--coding-column-width);
   text-align: start;
 }
 
@@ -277,14 +282,16 @@
 
 .coding-composer .chat-composer {
   background: #34353c;
-  padding: 10px;
   border-radius: 20px;
 }
 
 .coding-composer textarea {
+  min-height: clamp(30px, 100cqh - 270px, 70px);
   max-height: clamp(30px, 100cqh - 240px, 34cqh);
-  font-size: 15px;
+  font-size: 14px;
 }
+
+.coding-composer .model-trigger { font-size: 14px; }
 
 .coding-composer .composer-actions > button {
   width: 34px;

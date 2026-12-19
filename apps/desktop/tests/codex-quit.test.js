@@ -26,7 +26,7 @@ function startDesktop(detectCodexCli, stopServer) {
     'node:path': path,
     electron: { app, BrowserWindow, ipcMain, nativeTheme: {} },
     './local-api.cjs': { createLocalApi: () => ({ stop: stopApi }) },
-    './auth/chatgpt-sign-in.cjs': { createChatGPTSignIn: vi.fn() },
+    './auth/chatgpt-sign-in.cjs': { createChatGPTSignIn: () => ({ onCodexCatalogExpired: vi.fn() }) },
     './auth/chatgpt-storage.cjs': { createChatGPTStorage: vi.fn() },
     './auth/chatgpt-check.cjs': {},
     './ipc/api-client.cjs': { createApiClient: () => ({ startLocalApi: vi.fn() }) },

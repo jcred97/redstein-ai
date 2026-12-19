@@ -2,7 +2,7 @@
 
 Open **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Each time you open Coding, the sidebar loads only Coding projects. Each workspace remembers its own sidebar visibility during the session.
 
-Coding uses your ChatGPT sign-in for text-only Codex conversations. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
+Coding supports text-only conversations through Codex with your ChatGPT sign-in or saved OpenAI API key, and through Uncensored with local Ollama. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
 
 ## Starting a coding conversation
 
@@ -24,13 +24,22 @@ Renaming a project preserves your draft and the selected project, even when you 
 
 ## Sending a message
 
-Choose a project, then open **Select model** to load the Codex catalog and choose a model. Loading the catalog sends no prompt. **Send** requires a project, a model and a nonempty message. Press **Enter** or **Send** to use your ChatGPT plan. Redstein verifies the project before sending. If the project is unavailable, your draft stays in the composer.
+Redstein loads the Codex and API model lists once at startup for connected accounts. This sends no prompt. Choose a project and open **Select model**. Switching tabs, chats or workspaces reuses those lists. Choose **Refresh** to check for changes or **Retry** after a failed lookup.
 
-After the first saved reply, the project and model stay fixed. Follow-ups use this chat’s completed exchanges. Use **New chat** to change projects or models. [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
+- **Codex** (OpenAI logo) has two connections. Both use names like **GPT-6.2 Astra**. Shared models appear in Codex order, followed by API-only models on the API tab. If the Codex list is unavailable, the API tab keeps its own order.
+  - **Codex** uses your ChatGPT plan.
+  - **API** lists models available through your saved OpenAI API key. Selecting a model shows **OpenAI API · Codex** in the composer. Sending uses API billing. Redstein never switches between connections on failure.
+- **Uncensored** (devil icon) lists [installed local Ollama models](../setup.md#installed-ollama-models) in this category. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
+
+New drafts use the last model you chose under **Codex → Codex** for this account if it is still listed. Ask Redstein remembers its own ChatGPT model separately. Changing the default leaves other drafts and saved chats on their own models. After a restart, Redstein restores your choice when the startup lookup finishes. If a draft’s model disappears or you switch accounts, choose an available model before sending.
+
+**Send** requires a project, a model and a nonempty message. Press **Enter** or **Send** to use the selected model. Redstein verifies the project before sending. If the project is unavailable, your draft stays in the composer.
+
+After the first saved reply, the project, connection and model stay fixed. Follow-ups use this chat’s completed exchanges. Use **New chat** to change projects or models. [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
 
 ## Finding a conversation
 
-The sidebar opens in **By project**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, model and completed exchanges return. Sign in with the original ChatGPT account to continue.
+The sidebar opens in **By project**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. Uncensored chats require the selected model to be installed locally in Ollama.
 
 - **Recents** shows active chats across all Coding projects. Use **Search chats** to filter titles or **Search projects** to filter project names.
 - **Archived** shows chats you set aside with **Archive chat**. Open one and choose **Unarchive chat** to return it to Recents and its project.

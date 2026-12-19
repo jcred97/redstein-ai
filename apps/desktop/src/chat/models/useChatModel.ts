@@ -13,10 +13,14 @@ export type ChatModelSelection = ReturnType<typeof useChatModel>
 
 export function useChatModel(active: boolean) {
   const [lastSent, setLastSent] = useState(() => localStorage.getItem(preference) ?? '')
-  const [list, setList] = useState<ModelList | null>(null)
-  const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
-  const pending = useRef<number | null>(null)
+  const verifyPreference = useCallback((response: ModelList) => {
+    const saved = localStorage.getItem(preference) ?? ''
+    if (saved && !response.models.includes(saved)) {
+      localStorage.removeItem(preference)
+      setLastSent('')
+    }
+  }, [])
+  const catalog = useApiCatalog(active, verifyPreference)
 
   function rememberModel(value: string, effort: string | undefined) {
     if (localStorage.getItem(connectionPreference) || localStorage.getItem(preference)) {
@@ -27,6 +31,15 @@ export function useChatModel(active: boolean) {
       localStorage.setItem(effortPreference(value), effort)
     }
   }
+
+  return { lastSent, ...catalog, rememberModel }
+}
+
+export function useApiCatalog(active: boolean, onLoaded?: (response: ModelList) => void) {
+  const [list, setList] = useState<ModelList | null>(null)
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const pending = useRef<number | null>(null)
 
   const loadModels = useCallback(async (refresh = false) => {
     if (pending.current !== null) return
@@ -45,11 +58,7 @@ export function useChatModel(active: boolean) {
         setError(response.error)
         return
       }
-      const saved = localStorage.getItem(preference) ?? ''
-      if (saved && !response.models.includes(saved)) {
-        localStorage.removeItem(preference)
-        setLastSent('')
-      }
+      onLoaded?.(response)
       setList(response)
     } catch {
       if (pending.current === timer) setError('Could not load models. Please retry.')
@@ -60,7 +69,7 @@ export function useChatModel(active: boolean) {
         setLoading(false)
       }
     }
-  }, [])
+  }, [onLoaded])
 
   useEffect(() => {
     function cancelRequest() {
@@ -81,5 +90,5 @@ export function useChatModel(active: boolean) {
     }
   }, [active])
 
-  return { lastSent, list, error, loading, rememberModel, loadModels }
+  return { list, error, loading, loadModels }
 }

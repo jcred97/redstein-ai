@@ -42,7 +42,7 @@ class WorkspaceMigrationTests(unittest.TestCase):
         before = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY rowid")]
                   for table in tables}
         session.init_db()
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 13)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 14)
         for table, rows in before.items():
             columns = ", ".join(rows[0])
             actual = db.execute(f"SELECT {columns} FROM {table} ORDER BY rowid")
@@ -51,6 +51,18 @@ class WorkspaceMigrationTests(unittest.TestCase):
         scopes = db.execute("SELECT desktop_workspace FROM conversations ORDER BY id")
         self.assertEqual([row[0] for row in scopes], [None, "chat", "chat"])
         self.assertEqual(db.execute("PRAGMA foreign_key_check").fetchall(), [])
+
+    def test_local_only_lock_ownership_survives_upgrade_and_restart(self):
+        with self.db:
+            self.db.execute("ALTER TABLE desktop_local_only DROP COLUMN workspace")
+            self.db.execute("PRAGMA user_version = 13")
+            self.db.execute("INSERT INTO desktop_local_only(chat_id) VALUES ('legacy')")
+        session.init_db()
+        with self.db:
+            self.db.execute("INSERT INTO desktop_local_only(chat_id, workspace) VALUES ('new', 'coding')")
+        session.init_db()
+        rows = self.db.execute("SELECT chat_id, workspace FROM desktop_local_only ORDER BY chat_id")
+        self.assertEqual([tuple(row) for row in rows], [("legacy", "chat"), ("new", "coding")])
 
     def test_deleted_chat_ownership_survives_upgrade_and_restart(self):
         db = self.db

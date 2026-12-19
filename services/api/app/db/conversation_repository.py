@@ -175,8 +175,12 @@ def _workspace_chat(connection, chat_id: UUID, workspace: Workspace):
     ).fetchone()
     if chat is not None and chat["desktop_workspace"] != workspace:
         raise ChatNotFound("This chat could not be found.")
-    if chat is None and workspace != "chat" and is_local_only(connection, chat_id):
-        raise ChatNotFound("This chat could not be found.")
+    if chat is None:
+        lock = connection.execute(
+            "SELECT workspace FROM desktop_local_only WHERE chat_id = ?", (str(chat_id),)
+        ).fetchone()
+        if lock is not None and lock["workspace"] != workspace:
+            raise ChatNotFound("This chat could not be found.")
     return chat
 
 
@@ -202,6 +206,8 @@ def load_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
         }
         if workspace == "coding" and chat["project_id"]:
             result["projectId"] = require_project(connection, UUID(chat["project_id"]), workspace=workspace)
+            if chat["connection"] == "ollama-uncensored" and result["exchanges"]:
+                result["model"] = result["exchanges"][-1]["model"]
         if chat["connection"] == "chatgpt" or chat["desktop_account_key"]:
             result["accountKey"] = chat["desktop_account_key"]
         if chat["mode"] == "codex":
@@ -399,20 +405,26 @@ def _check_local_history(connection, conversation_id: int):
         raise TurnConflict("Local models require completed text exchanges without attachments.")
 
 
-def _mark_local_only(connection, chat_id: UUID):
-    connection.execute("INSERT OR IGNORE INTO desktop_local_only(chat_id) VALUES (?)", (str(chat_id),))
+def _mark_local_only(connection, chat_id: UUID, workspace: Workspace):
+    connection.execute(
+        "INSERT OR IGNORE INTO desktop_local_only(chat_id, workspace) VALUES (?, ?)", (str(chat_id), workspace)
+    )
     connection.execute("UPDATE conversations SET title_pending = 0 WHERE desktop_id = ?", (str(chat_id),))
     connection.execute("DELETE FROM desktop_chat_summaries WHERE chat_id = ?", (str(chat_id),))
 
 
 def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID | None, *,
-               workspace: Workspace = "chat"):
+               workspace: Workspace = "chat", project_id: UUID | None = None, chat_connection: str | None = None):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = _workspace_chat(connection, chat_id, workspace)
         if _deleted(connection, chat_id, workspace):
             raise ChatDeleted("This chat has been deleted.")
-        if workspace == "coding" or (chat and chat["mode"] == "codex"):
+        if workspace == "coding":
+            _chat_project(connection, project_id, workspace, chat)
+            if chat_connection != "ollama-uncensored" or (chat and chat["connection"] != chat_connection):
+                raise TurnConflict("Start a new Coding chat to use an Uncensored model.")
+        if chat and chat["mode"] == "codex":
             raise TurnConflict("Start a new chat in Ask Redstein to use a local model.")
         if chat:
             _check_previous_turn(connection, chat["id"], previous_turn_id)
@@ -423,7 +435,7 @@ def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID |
                 raise TurnConflict("This chat is not linked to the selected ChatGPT account.")
         elif previous_turn_id or account_key:
             raise TurnConflict("The conversation changed. Reopen it before continuing.")
-        _mark_local_only(connection, chat_id)
+        _mark_local_only(connection, chat_id, workspace)
 
 
 def bind_chatgpt(chat_id: UUID, account_key: UUID, previous_turn_id: UUID, *, workspace: Workspace = "chat"):
@@ -477,12 +489,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
     plan = chat_connection == "chatgpt"
     codex = mode == "codex"
     if codex:
-        if not plan or provider != "openai" or not codex_thread_id or effort is not None:
-            raise TurnConflict("Codex requires a ChatGPT connection and a thread ID.")
+        api = workspace == "coding" and chat_connection == "openai-api" and account_key is None
+        if not (plan or api) or provider != "openai" or not codex_thread_id or effort is not None:
+            raise TurnConflict("Codex requires a supported OpenAI connection and a thread ID.")
     elif codex_thread_id or previous_codex_thread_id:
         raise TurnConflict("Only Codex chats can include a thread ID.")
     local = chat_connection in ("ollama", "ollama-uncensored")
-    completed_only = plan or local
+    completed_only = plan or local or codex
     if plan and not account_key:
         raise TurnConflict("ChatGPT conversations require an account key.")
     if completed_only and (not reply.strip() or not model or not model.strip() or attachments):
@@ -497,7 +510,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if chat is None and _deleted(connection, chat_id, workspace):
             raise ChatDeleted("This chat has been deleted.")
         if workspace == "coding" and not codex:
-            raise TurnConflict("Coding requires a Codex conversation.")
+            if chat_connection != "ollama-uncensored" or not is_local_only(connection, chat_id):
+                raise TurnConflict("Coding requires Codex or a local-only Uncensored chat.")
+            if chat and connection.execute(
+                "SELECT 1 FROM messages WHERE conversation_id = ? AND role = 'user' AND desktop_model IS NOT ?",
+                (chat["id"], model),
+            ).fetchone():
+                raise TurnConflict("Start a new Coding chat to change models.")
         if not local and is_local_only(connection, chat_id):
             raise TurnConflict("This conversation is local only.")
         switching = chat is not None and chat["connection"] != chat_connection
@@ -541,7 +560,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if switching and local:
             _check_local_history(connection, chat["id"])
         if chat_connection == "ollama-uncensored":
-            _mark_local_only(connection, chat_id)
+            _mark_local_only(connection, chat_id, workspace)
         if switching:
             connection.execute(
                 """UPDATE conversations SET desktop_provider = ?, desktop_connection = ?, title_pending = 0,

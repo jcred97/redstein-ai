@@ -19,9 +19,11 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 
 The chat and project routes accept a `workspace` query parameter. It defaults to `chat` (Ask Redstein). Use `?workspace=coding` for Coding. Unknown values return HTTP 422. Lists show only the requested workspace. Looking up a chat or project owned by the other workspace returns HTTP 404. A chat can join only a project in its own workspace.
 
-Coding accepts only Codex turn saves. Before the first send, Electron checks `GET /api/desktop/chats/{chat_id}/route?workspace=coding&project_id={project_id}`. For follow-ups it verifies the project returned with the saved chat. Every Coding turn save requires `projectId` in the request body. Missing or mismatched assignments return HTTP 409. Missing or foreign projects return HTTP 404. A Coding project containing chats, including archived chats, cannot be deleted.
+The **API** connection under **Codex** uses a [local FastAPI route](../../services/api/app/api/codex_api.py). Electron requests a one-use authorization for a Coding chat, project, previous turn and model. The grant expires after two minutes and Electron revokes unused grants when the operation ends. FastAPI rechecks the project, history and key before forwarding text to the Responses API. The saved API key stays in FastAPI. Completed API turns use the `codex-api` save route and retain Codex thread IDs without a ChatGPT account binding.
 
-Ask Redstein keeps projects optional and still supports existing Codex chats. Local-only locks belong to Ask Redstein, even before a first reply creates a conversation.
+Coding accepts Codex and local-only Uncensored turns. Before the first send, Electron checks `GET /api/desktop/chats/{chat_id}/route?workspace=coding&project_id={project_id}`. For follow-ups it verifies the project returned with the saved chat. Every Coding turn save requires `projectId` in the request body. Missing or mismatched assignments return HTTP 409. Missing or foreign projects return HTTP 404. A Coding project containing chats, including archived chats, cannot be deleted.
+
+Ask Redstein keeps projects optional and still supports existing Codex chats. Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding requires a verified project and an Uncensored lock before saving a local exchange. Follow-ups require the same model.
 
 `POST /api/desktop/chats/{chat_id}/move-to-coding` accepts a destination `projectId`. Inside one SQLite write transaction, the repository verifies the source is an Ask Redstein Codex chat and the destination belongs to Coding, then updates the two ownership fields on the same row. Message and thread records, account, model, pin and archive state stay intact. A rejected move leaves the conversation unchanged.
 
@@ -35,7 +37,7 @@ The first completed turn links the chat to the opaque UUID in `accountKey`. For 
 
 Older ChatGPT chats load with `accountKey: null`. After user confirmation, Electron calls `POST /api/desktop/chats/{chat_id}/bind-chatgpt` with `accountKey` and `previousTurnId`. Binding checks the last turn and cannot replace an existing account. Chat lists and API chats omit the key.
 
-**OpenAI API** follows these steps.
+**Direct OpenAI API chat in Ask Redstein** follows these steps.
 
 1. **Check and save the question.** Electron calls `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}`. The [conversation repository](../../services/api/app/db/conversation_repository.py) checks that the new question fits with the required history before storing text and file bytes separately. A branch checks only the messages before the selected turn. If the check fails, the API returns HTTP 400 and leaves the chat unchanged.
 2. **Load the turn.** The desktop sends both IDs to `POST /api/ask`. FastAPI checks the question and recorded model against the saved turn. It loads earlier messages as text and retrieves attachments only for the requested turn.
@@ -48,7 +50,7 @@ Deleting a chat removes its messages, Codex thread references, attachment copies
 
 ## SQLite ownership and migrations
 
-[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **13**.
+[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **14**.
 
 | Version | Changes |
 |---|---|
@@ -62,6 +64,7 @@ Deleting a chat removes its messages, Codex thread references, attachment copies
 | 11 | Records the connection on user messages in `messages.turn_connection`. Creates `desktop_local_only` and marks existing Uncensored chats as local only. |
 | 12 | Adds `conversations.desktop_workspace` and `desktop_projects.workspace`. Existing desktop chats and projects belong to `chat`. Browser rows retain a null workspace. Project names are unique within each workspace. |
 | 13 | Adds `deleted_desktop_chats.workspace`. Existing deletion markers belong to `chat`. |
+| 14 | Adds `desktop_local_only.workspace`. Existing locks belong to `chat`. |
 
 Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries` and `desktop_codex_threads` exist. These tables are created independently of the numbered migrations.
 

@@ -182,6 +182,12 @@ def init_db():
                    CHECK (workspace IN ('chat', 'coding'))"""
             )
             connection.execute("PRAGMA user_version = 13")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 14:
+            connection.execute(
+                """ALTER TABLE desktop_local_only ADD COLUMN workspace TEXT NOT NULL DEFAULT 'chat'
+                   CHECK (workspace IN ('chat', 'coding'))"""
+            )
+            connection.execute("PRAGMA user_version = 14")
         connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_codex_threads (
                 message_id INTEGER PRIMARY KEY REFERENCES messages(id),

@@ -4,7 +4,7 @@ const { createServer } = require('node:http')
 const { join } = require('node:path')
 const { showCallback } = require('./chatgpt-callback.cjs')
 const { verifyAccount, validSession, refreshSession } = require('./chatgpt-identity.cjs')
-const { fetchChatGPTModels } = require('./chatgpt-models.cjs')
+const { fetchChatGPTModels, displayCodexModels } = require('./chatgpt-models.cjs')
 const { fetchChatGPTResponse } = require('./chatgpt-response.cjs')
 
 async function installationId(directory) {
@@ -55,6 +55,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let pendingDisconnect
   let catalog
   let codexModels
+  let onCatalogExpired
   let sessionRequests = new AbortController()
   let preferenceQueue = Promise.resolve()
   let storageError = false
@@ -85,7 +86,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     codexModels = undefined
   }
 
-  async function withCodexAccess(run, { includeModels = false, turn, loadModels } = {}) {
+  async function withCodexAccess(run, { includeModels = false, refresh = false, turn, loadModels } = {}) {
     const unauthorized = { status: 'unauthorized' }
     const current = await account()
     if (current?.status === 'storage-error') return { status: 'failed' }
@@ -111,20 +112,20 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
           if (stale()) return unauthorized
           if (result.status !== 'success') return { status: result.status }
         }
-        if (!codexModels?.has(turn.model)) return { status: 'invalid' }
+        if (!codexModels?.some(item => item.model === turn.model)) return { status: 'invalid' }
         const { status, text, threadId } = await run(plan)
         if (stale()) return unauthorized
         return status === 'success' ? { status, text, threadId } : { status }
       }
+      if (includeModels && codexModels && !refresh) return { status: 'success', models: codexModels }
       if (includeModels) codexModels = undefined
       const { status, models } = await run(plan)
       if (stale()) return unauthorized
       if (!includeModels || status !== 'success') return { status }
-      if (!Array.isArray(models) || !models.every(item => typeof item?.model === 'string' && item.model.trim())) {
-        return { status: 'invalid' }
-      }
-      codexModels = new Set(models.map(item => item.model))
-      return { status, models }
+      const rows = displayCodexModels(models)
+      if (!rows) return { status: 'invalid' }
+      codexModels = rows
+      return { status, models: rows }
     } catch {
       return stale() ? unauthorized : { status: 'failed' }
     } finally {
@@ -173,7 +174,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       const entry = records[id] ?? { accountKey: randomUUID(), model: null }
       if (change && (change.accountKey !== entry.accountKey || !source)) throw new Error('Invalid model preference')
       if (change && codex) {
-        if (!source.has(change.model)) throw new Error('Unavailable Codex model')
+        if (!source.some(item => item.model === change.model)) throw new Error('Unavailable Codex model')
         entry.codexModel = change.model
       } else if (change) {
         const { models } = await source.result
@@ -191,7 +192,10 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
         await storage.preferences.save(records, undefined, checkCurrent)
       }
       checkCurrent()
-      if (codex) return { accountKey: entry.accountKey, model: entry.codexModel ?? null }
+      if (codex) return {
+        accountKey: entry.accountKey, model: entry.codexModel ?? null,
+        ...(!change && codexModels && { models: codexModels }),
+      }
       const preference = { accountKey: entry.accountKey, model: entry.model }
       if (entry.efforts) preference.efforts = entry.efforts
       return preference
@@ -263,7 +267,9 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     if (storageError) return { status: 'storage-error' }
     if (!session) return null
     if (session.expiresAt > Date.now()) return displayAccount()
+    const hadCatalog = !!codexModels
     invalidateSessionRequests()
+    if (hadCatalog) onCatalogExpired?.()
     if (pendingRefresh) return pendingRefresh
     if (active || !session.refreshToken) return { status: 'expired' }
     pendingRefresh = renewAccount().finally(() => { pendingRefresh = undefined })
@@ -399,6 +405,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
 
   return {
     start, account, withCodexAccess, listModels, modelPreference, requestText, disconnect,
+    onCodexCatalogExpired(listener) { onCatalogExpired = listener },
     cancel: () => active?.finish('cancelled'),
   }
 }

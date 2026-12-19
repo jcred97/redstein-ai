@@ -41,4 +41,11 @@ async function fetchChatGPTModels(accessToken, fetchImpl, signal) {
   return models
 }
 
-module.exports = { fetchChatGPTModels, displayChatGPTModel, isReasoningEffort }
+function displayCodexModels(models) {
+  if (!Array.isArray(models) || !models.every(item =>
+    [item?.id, item?.model, item?.displayName].every(value => typeof value === 'string' && value.trim())
+  )) return null
+  return models.map(({ id, model, displayName }) => ({ id, model, displayName }))
+}
+
+module.exports = { displayCodexModels, fetchChatGPTModels, displayChatGPTModel, isReasoningEffort }

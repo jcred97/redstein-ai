@@ -17,6 +17,7 @@ export type Exchange = MessageTimes & {
 }
 
 export type OllamaConnection = 'ollama' | 'ollama-uncensored'
+type CodingScope = { workspace: 'coding'; projectId: string }
 
 export type ChatSaveOptions = {
   workspace?: 'coding'
@@ -61,7 +62,7 @@ export interface ChatBridge {
     connection: OllamaConnection
     model: string
     prompt: string
-  }): Result<{ reply: string }>
+  } & (CodingScope | { workspace?: never; projectId?: never })): Result<{ reply: string }>
   askChatGPT(requestId: string, input: {
     chatId: string
     previousTurnId?: string
@@ -80,7 +81,7 @@ export interface ChatBridge {
     list(workspace?: ProjectWorkspace): Result<{ chats: ChatSummary[] }>
     update(chatId: string, changes: ChatChanges, workspace?: ProjectWorkspace): Result<ChatSummary>
     moveToCoding(chatId: string, projectId: string): Result<ChatSummary>
-    lockLocal(chatId: string, previousTurnId?: string): Result<{ localOnly: true }>
+    lockLocal(chatId: string, previousTurnId?: string, scope?: CodingScope): Result<{ localOnly: true }>
     load(chatId: string, workspace?: ProjectWorkspace): Result<ChatMetadata & {
       exchanges: Exchange[]; projectId?: string; model?: string
     }>

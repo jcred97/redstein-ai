@@ -110,6 +110,64 @@ const savedCodex = {
   exchanges: [{ id: fileId, connection: 'chatgpt', model, question: 'First', reply: 'Answer' }],
 }
 
+const apiCodex = { chatId: chat, projectId, workspace: 'coding', model, connection: 'openai-api', prompt: 'Hello' }
+const grantRoute = 'desktop/codex-api/turns'
+const releaseGrant = { method: 'DELETE', headers: { Authorization: 'Bearer synthetic-grant' } }
+
+test.each([undefined, fileId])('Codex API grants one isolated turn and verifies its scoped save after %s', async previousTurnId => {
+  const withCodexAccess = vi.fn()
+  const { bridge, apiRequest, sendCodexTurn } = setupBridge(vi.fn(), { withCodexAccess })
+  const connection = 'openai-api'
+  if (previousTurnId) apiRequest.mockResolvedValueOnce({ data: {
+    ...savedCodex, projectId, connection, accountKey: null, exchanges: [{ ...savedCodex.exchanges[0], connection }],
+  } })
+  apiRequest.mockResolvedValueOnce({ data: { token: 'synthetic-grant' } }).mockResolvedValueOnce({ data: {} })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat, token: 'ignored' })
+  expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, previousTurnId, token: 'ignored' }))
+    .toStrictEqual({ status: 'success', text: 'OK' })
+  expect(apiRequest.mock.calls.at(-2)).toEqual([grantRoute, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chatId: chat, projectId, model, previousTurnId }),
+  }])
+  expect(apiRequest.mock.lastCall).toEqual([grantRoute, releaseGrant])
+  expect(withCodexAccess).not.toHaveBeenCalled()
+  expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith({
+    connection, accessToken: 'synthetic-grant', signal: expect.any(AbortSignal),
+  }, expect.objectContaining({ model, prompt: 'Hello', instructions: expect.stringContaining('Codex via OpenAI API') }))
+  if (previousTurnId) expect(sendCodexTurn.mock.calls[0][1].history).toEqual([
+    { role: 'user', content: 'First' }, { role: 'assistant', content: 'Answer' },
+  ])
+  const save = value => bridge.desktopChats.save(chat, documentId, 'Hello', 'OK', model, [], projectId,
+    { workspace: 'coding', mode: 'codex', connection: value, previousTurnId })
+  expect(await save('chatgpt')).toHaveProperty('error')
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Hello' } })
+  expect(await save(connection)).toEqual({ title: 'Hello' })
+  expect(apiRequest.mock.lastCall[0]).toBe(`desktop/chats/${chat}/turns/${documentId}/codex-api?workspace=coding`)
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({
+    provider: 'openai', mode: 'codex', connection, projectId, model, question: 'Hello', reply: 'OK', attachments: [],
+    codexThreadId: chat, previousTurnId, previousCodexThreadId: previousTurnId && projectId,
+  })
+})
+
+test('Codex API rejects mixed history and invalid grants, releasing the grant even on engine failure', async () => {
+  const { bridge, apiRequest, sendCodexTurn, routeRequest } = setupBridge()
+  const send = change => bridge.sendCodexMessage(documentId, { ...apiCodex, ...change })
+  for (const change of [{ accountKey: turn }, { workspace: undefined }, { connection: 'other' }]) {
+    expect(await send(change)).toEqual({ status: 'invalid' })
+  }
+  expect(routeRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { ...savedCodex, projectId } })
+  expect(await send({ previousTurnId: fileId })).toEqual({ status: 'conflict' })
+  expect(apiRequest).toHaveBeenCalledTimes(1)
+  apiRequest.mockResolvedValueOnce({ error: 'No key' })
+  expect(await send()).toEqual({ status: 'api-unavailable' })
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { token: 'synthetic-grant' } }).mockResolvedValueOnce({ data: {} })
+  sendCodexTurn.mockRejectedValueOnce(new Error('private'))
+  expect(await send()).toEqual({ status: 'failed' })
+  expect(apiRequest.mock.lastCall).toEqual([grantRoute, releaseGrant])
+})
+
 test('Codex requires a verified Coding project before inference', async () => {
   const withCodexAccess = vi.fn()
   const { bridge, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
@@ -393,9 +451,47 @@ test('Codex catalog requires the main frame and passes only model display fields
   const catalog = bridge.listCodexModels('renderer-token')
   expect(await bridge.testCodexPlan()).toEqual({ status: 'busy' })
   expect(await catalog).toStrictEqual({ status: 'success', models: [entry] })
-  expect(withCodexAccess).toHaveBeenCalledExactlyOnceWith(listCodexModels, { includeModels: true })
+  expect(withCodexAccess).toHaveBeenCalledExactlyOnceWith(listCodexModels, { includeModels: true, refresh: false })
   expect(await bridge.listCodexModels()).toStrictEqual({ status: 'success', models: [] })
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('Coding receives only display rows on manual refresh and clears them on disconnect', async () => {
+  const entry = { id: 'one', model: 'first', displayName: 'First' }
+  const { bridge } = setupBridge(vi.fn(), {
+    withCodexAccess: async () => ({ status: 'success', models: [{ ...entry, extra: 'private' }] }),
+    disconnect: async () => ({ status: 'disconnected' }),
+  })
+  const changed = vi.fn()
+  const stop = bridge.onCodexModelsChanged(changed)
+  await bridge.listCodexModels(false)
+  expect(changed).not.toHaveBeenCalled()
+  await bridge.listCodexModels(true)
+  expect(changed).toHaveBeenCalledExactlyOnceWith({ status: 'success', models: [entry] })
+  await bridge.chatGPTSignIn.disconnect()
+  expect(changed).toHaveBeenLastCalledWith(undefined)
+  stop()
+  await bridge.listCodexModels(true)
+  expect(changed).toHaveBeenCalledTimes(2)
+})
+
+test('reopening the picker shares a pending catalog without sharing it with another frame', async () => {
+  const pending = Promise.withResolvers()
+  const withCodexAccess = vi.fn().mockReturnValueOnce(pending.promise)
+  const { bridge, event, webContents, listCodexModels } = setupBridge(vi.fn(), { withCodexAccess })
+  const first = bridge.listCodexModels(true)
+  const reopened = bridge.listCodexModels()
+  expect(withCodexAccess).toHaveBeenCalledExactlyOnceWith(listCodexModels, { includeModels: true, refresh: true })
+  event.senderFrame = {}
+  expect(await bridge.listCodexModels()).toEqual({ status: 'failed' })
+  event.senderFrame = webContents.mainFrame
+  expect(await bridge.testCodexConnection()).toEqual({ status: 'busy' })
+  pending.resolve({ status: 'success', models: [] })
+  expect(await first).toEqual({ status: 'success', models: [] })
+  expect(await reopened).toEqual({ status: 'success', models: [] })
+  withCodexAccess.mockResolvedValueOnce({ status: 'timeout' })
+  expect(await bridge.listCodexModels(true)).toEqual({ status: 'timeout' })
+  expect(withCodexAccess).toHaveBeenCalledTimes(2)
 })
 
 test('Codex catalog hides malformed responses and failed results', async () => {
@@ -523,6 +619,60 @@ function mockOllama(name = qwen, info = { capabilities: ['completion'] }) {
   vi.stubGlobal('fetch', fetch)
   return fetch
 }
+
+test('Coding locks, verifies and saves Uncensored replies in the selected project', async () => {
+  const { bridge, apiRequest, routeRequest, chatGPTSignIn } = setupBridge()
+  const scope = { workspace: 'coding', projectId }
+  const { connection, prompt } = localInput
+  const path = `desktop/chats/${chat}`
+  apiRequest.mockResolvedValueOnce({ data: { localOnly: true } })
+  expect(await bridge.desktopChats.lockLocal(chat, undefined, scope)).toEqual({ localOnly: true })
+  expect(apiRequest.mock.calls[0][0]).toBe(`${path}/local-only?workspace=coding`)
+  expect(JSON.parse(apiRequest.mock.calls[0][1].body)).toEqual({ connection, projectId })
+  routeRequest.mockResolvedValueOnce({ data: { localOnly: true, projectId, exists: false } })
+  const reply = () => new Response('{"message":{"content":"OK"},"done":true}')
+  mockOllama().mockResolvedValueOnce(reply())
+  expect(await bridge.askOllama(turn, { ...localInput, ...scope })).toEqual({ reply: 'OK' })
+  expect(routeRequest.mock.calls[0][0]).toBe(`${path}/route?workspace=coding&project_id=${projectId}`)
+  apiRequest.mockResolvedValueOnce({ data: { title: prompt } })
+  expect(await bridge.desktopChats.save(chat, turn, prompt, 'OK', qwen, undefined, projectId,
+    { connection, workspace: 'coding' })).toEqual({ title: prompt })
+  expect(apiRequest.mock.calls[1][0]).toBe(`${path}/turns/${turn}/ollama?workspace=coding`)
+  expect(JSON.parse(apiRequest.mock.calls[1][1].body)).toMatchObject({ connection, projectId })
+  apiRequest.mockResolvedValueOnce({ data: {
+    provider: 'ollama', connection, mode: 'chat', model: qwen, projectId, localOnly: true,
+    exchanges: [{ id: turn, question: prompt, reply: 'OK', connection, model: qwen }],
+  } })
+  const fetch = mockOllama().mockResolvedValueOnce(reply())
+  expect(await bridge.askOllama(fileId, { ...localInput, ...scope, previousTurnId: turn })).toEqual({ reply: 'OK' })
+  expect(apiRequest.mock.calls[2][0]).toBe(`${path}?workspace=coding`)
+  expect(JSON.parse(fetch.mock.calls[2][1].body).messages[2]).toEqual({ role: 'assistant', content: 'OK' })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('Coding refuses invalid local scope, mixed history and project or model changes before inference', async () => {
+  const { bridge, apiRequest, routeRequest } = setupBridge()
+  const input = { ...localInput, workspace: 'coding', projectId }
+  const fetch = mockOllama()
+  for (const change of [{ projectId: undefined }, { workspace: 'other' }, { connection: 'ollama', model: 'standard' }]) {
+    expect(await bridge.askOllama(turn, { ...input, ...change })).toHaveProperty('error')
+  }
+  expect(await bridge.desktopChats.lockLocal(chat, undefined, { workspace: 'coding' })).toHaveProperty('error')
+  expect(await bridge.desktopChats.save(chat, turn, 'Q', 'A', 'standard', undefined, projectId,
+    { connection: 'ollama', workspace: 'coding' })).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(routeRequest).not.toHaveBeenCalled()
+  routeRequest.mockResolvedValueOnce({ data: { localOnly: true, exists: false, projectId: fileId } })
+  expect(await bridge.askOllama(turn, input)).toHaveProperty('error')
+  expect(await bridge.askOllama(turn, input)).toHaveProperty('error')
+  const exchange = { id: turn, question: 'Q', reply: 'A', model: qwen, connection: input.connection }
+  for (const change of [{ projectId: fileId }, { model: 'other' }, { exchanges: [{ ...exchange, connection: 'openai-api' }] }]) {
+    apiRequest.mockResolvedValueOnce({ data: { provider: 'ollama', connection: input.connection, mode: 'chat',
+      model: qwen, projectId, localOnly: true, exchanges: [exchange], ...change } })
+    expect(await bridge.askOllama(fileId, { ...input, previousTurnId: turn })).toHaveProperty('error')
+  }
+  expect(fetch).not.toHaveBeenCalled()
+})
 
 test('Uncensored requires a stored lock before the first prompt and a hidden lock prevents ChatGPT', async () => {
   const { bridge, apiRequest, routeRequest, chatGPTSignIn, event } = setupBridge()
@@ -713,6 +863,11 @@ test('Codex preferences validate the main frame and keep the mode fixed outside 
   const request = chatGPTSignIn.modelPreference.mockResolvedValue({ ...record, efforts: {}, subject: 'private' })
   expect(await preferences.read('ignored')).toStrictEqual(record)
   expect(request).toHaveBeenCalledWith(undefined, 'codex')
+  const row = { id: 'sample', model, displayName: 'Sample' }
+  request.mockResolvedValueOnce({ ...record, models: [{ ...row, private: 'hidden' }] })
+  expect(await preferences.read()).toStrictEqual({ ...record, models: [row] })
+  request.mockResolvedValueOnce({ ...record, models: [{ model }] })
+  expect(await preferences.read()).toStrictEqual(record)
   expect(await preferences.save(chat, model, 'chat')).toStrictEqual({ ok: true })
   expect(request).toHaveBeenLastCalledWith(record, 'codex')
   request.mockRejectedValueOnce(new Error('private'))

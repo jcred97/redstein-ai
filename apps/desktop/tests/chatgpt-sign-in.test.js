@@ -400,7 +400,7 @@ test('Codex returns models only on explicit catalog requests for the current ses
   const stale = await signIn.withCodexAccess(async () => {
     await signIn.disconnect()
     return run()
-  }, { includeModels: true })
+  }, { includeModels: true, refresh: true })
   expect(stale).toStrictEqual({ status: 'unauthorized' })
 })
 

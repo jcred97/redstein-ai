@@ -43,7 +43,12 @@ contextBridge.exposeInMainWorld('codexModelPreference', {
 contextBridge.exposeInMainWorld('detectCodexCli', () => ipcRenderer.invoke('codex-cli-detect'))
 contextBridge.exposeInMainWorld('testCodexConnection', () => ipcRenderer.invoke('codex-connection-test'))
 contextBridge.exposeInMainWorld('testCodexPlan', () => ipcRenderer.invoke('codex-plan-test'))
-contextBridge.exposeInMainWorld('listCodexModels', () => ipcRenderer.invoke('codex-models'))
+contextBridge.exposeInMainWorld('listCodexModels', refresh => ipcRenderer.invoke('codex-models', refresh === true))
+contextBridge.exposeInMainWorld('onCodexModelsChanged', callback => {
+  const listener = (_, result) => callback(result)
+  ipcRenderer.on('codex-models-changed', listener)
+  return () => ipcRenderer.removeListener('codex-models-changed', listener)
+})
 contextBridge.exposeInMainWorld('sendCodexMessage', (requestId, input) => ipcRenderer.invoke('codex-turn', requestId, input))
 contextBridge.exposeInMainWorld('listOllamaModels', () => ipcRenderer.invoke('ollama-models'))
 contextBridge.exposeInMainWorld('listChatGPTModels', refresh => ipcRenderer.invoke('chatgpt-models', refresh === true))

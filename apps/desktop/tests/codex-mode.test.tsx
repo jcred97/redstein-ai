@@ -7,20 +7,27 @@ const chatModel = { slug: 'shared', displayName: 'Direct model', reasoningEffort
 const codexModel = { id: 'catalog-entry', model: 'shared', displayName: 'Coding model' }
 const catalog = { status: 'success' as const, models: [codexModel] }
 
-function setupModes() {
+type Startup = {
+  saved?: string
+  cached?: boolean
+  initial?: ReturnType<Window['listCodexModels']>
+}
+
+function setupModes({ saved, cached, initial }: Startup = {}) {
   const saveChat = vi.fn().mockResolvedValue({ ok: true })
   const saveCodex = vi.fn().mockResolvedValue({ ok: true })
   const list = vi.fn<Window['listCodexModels']>().mockResolvedValue(catalog)
+  if (initial) list.mockImplementationOnce(() => initial)
+  const read = vi.fn().mockResolvedValue({ accountKey, model: saved ?? null, models: cached ? catalog.models : undefined })
+  vi.stubGlobal('openAISettings', { status: async () => ({ suffix: '1234' }) })
   vi.stubGlobal('chatGPTSignIn', { account: async () => ({ name: null, email: null, planAccess: true }) })
   vi.stubGlobal('listChatGPTModels', async () => ({ models: [chatModel] }))
   vi.stubGlobal('listCodexModels', list)
   vi.stubGlobal('chatGPTModelPreference', {
     read: async () => ({ accountKey, model: 'shared', efforts: { shared: 'high' } }), save: saveChat,
   })
-  vi.stubGlobal('codexModelPreference', {
-    read: async () => ({ accountKey, model: null }), save: saveCodex,
-  })
-  return { ...setupDesktop(), list, saveChat, saveCodex }
+  vi.stubGlobal('codexModelPreference', { read, save: saveCodex })
+  return { ...setupDesktop(), list, read, saveChat, saveCodex }
 }
 
 async function openChatGPT() {
@@ -31,21 +38,21 @@ async function openChatGPT() {
   await desktop.user.click(trigger)
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   expect(menu.queryByRole('button', { name: 'Codex' })).toBeNull()
-  await desktop.user.click(menu.getByRole('button', { name: 'ChatGPT' }))
+  await desktop.user.click(within(menu.getByRole('group', { name: 'ChatGPT connection' })).getByRole('button', { name: 'ChatGPT' }))
   expect(await menu.findByRole('button', { name: 'Direct model' })).toBeEnabled()
-  expect(desktop.list).not.toHaveBeenCalled()
+  expect(desktop.list).toHaveBeenCalledOnce()
   return { ...desktop, trigger, draft, menu }
 }
 
-async function openCoding() {
-  const desktop = setupModes()
+async function openCoding(startup?: Startup) {
+  const desktop = setupModes(startup)
   desktop.codingProjects.set('project', 'Example')
   await desktop.user.click(screen.getByRole('button', { name: 'Coding' }))
   await desktop.user.click(await screen.findByRole('button', { name: 'Example' }))
   const draft = screen.getByRole('textbox', { name: 'Coding message' })
   await desktop.user.type(draft, 'Keep this draft')
-  const trigger = screen.getByRole('button', { name: 'Select model' })
-  expect(desktop.list).not.toHaveBeenCalled()
+  const trigger = screen.getByRole('button', { name: /^Select model/ })
+  expect(desktop.list).toHaveBeenCalledOnce()
   return { ...desktop, trigger, draft }
 }
 
@@ -58,6 +65,132 @@ async function selectCodex() {
   return desktop
 }
 
+test('Coding offers only Codex and Uncensored with matching provider icons and separate catalogs', async () => {
+  const { user, trigger, draft, list, saveCodex } = await openCoding()
+  const installed = vi.fn().mockResolvedValue({ models: [
+    { name: 'standard', category: 'standard' },
+    { name: 'example-abliterated:7b', category: 'uncensored' },
+    { name: 'embed-uncensored', category: 'uncensored' },
+  ] })
+  vi.stubGlobal('listOllamaModels', installed)
+  await user.click(trigger)
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  const tabs = within(menu.getByRole('group', { name: 'AI providers' }))
+  expect(tabs.getAllByRole('button')).toHaveLength(2)
+  const codex = tabs.getByRole('button', { name: 'Codex', pressed: true })
+  const local = tabs.getByRole('button', { name: 'Uncensored' })
+  expect(codex.querySelector('svg g')).toBeTruthy()
+  expect(local.querySelector('svg path[fill-rule="evenodd"]')).toBeTruthy()
+  expect(installed).not.toHaveBeenCalled()
+  await user.type(menu.getByRole('searchbox'), 'xyz')
+  await user.click(local)
+  expect(menu.queryByRole('group', { name: 'Codex connection' })).toBeNull()
+  expect(menu.getByRole('searchbox')).toHaveValue('')
+  expect(menu.queryByText('Coding model')).toBeNull()
+  expect(menu.queryByText('Standard')).toBeNull()
+  expect(await menu.findByRole('button', { name: 'Embed Uncensored' })).toBeDisabled()
+  await user.click(menu.getByRole('button', { name: 'Example Abliterated' }))
+  expect(trigger).toHaveAccessibleName('Select model, current model Example Abliterated')
+  expect(trigger.querySelector('svg path[fill-rule="evenodd"]')).toBeTruthy()
+  expect(saveCodex).not.toHaveBeenCalled()
+  expect(draft).toHaveValue('Keep this draft')
+  list.mockClear()
+  await user.click(trigger)
+  expect(local).toHaveAttribute('aria-pressed', 'true')
+  expect(await menu.findByRole('button', { name: 'Example Abliterated', pressed: true })).toBeEnabled()
+  expect(list).not.toHaveBeenCalled()
+  await user.click(codex)
+  await user.click(await menu.findByRole('button', { name: 'Coding model' }))
+  expect(trigger.querySelector('svg g')).toBeTruthy()
+  expect(saveCodex).toHaveBeenCalledWith(accountKey, 'shared')
+})
+
+test('Coding preloads both catalogs and keeps them across tab, workspace and chat changes', async () => {
+  const { user, list, bridge, read } = setupModes()
+  await waitFor(() => expect(list).toHaveBeenCalledOnce())
+  await waitFor(() => expect(bridge.listOpenAIModels).toHaveBeenCalledWith(false))
+  for (let visit = 0; visit < 2; visit++) {
+    await user.click(screen.getByRole('button', { name: 'Coding' }))
+    bridge.listOpenAIModels.mockClear()
+    if (visit) await user.click(screen.getByRole('button', { name: 'New chat' }))
+    const trigger = screen.getByRole('button', { name: 'Select model' })
+    await user.click(trigger)
+    const menu = within(screen.getByRole('group', { name: 'Select model' }))
+    const connections = within(menu.getByRole('group', { name: 'Codex connection' }))
+    for (const name of ['API', 'Codex', 'API']) {
+      await user.click(connections.getByRole('button', { name }))
+      expect(menu.queryByText(/Loading/)).toBeNull()
+      expect(menu.getByRole('button', { name: name === 'API' ? 'GPT-6.2 Sol' : 'Coding model' })).toBeEnabled()
+    }
+    await user.click(trigger)
+    expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+    expect(list).toHaveBeenCalledOnce()
+    expect(read).toHaveBeenCalledOnce()
+    await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  }
+})
+
+test('Coding uses Codex order and API labels while preserving connection-specific models and IDs', async () => {
+  const models = [
+    { id: 'first', model: 'gpt-6.2-astra', displayName: 'GPT-6.2-Astra' },
+    { id: 'exclusive', model: 'gpt-6.1-terra', displayName: 'GPT-6.1-Terra' },
+    { id: 'last', model: 'gpt-6.2-sol', displayName: 'GPT-6.2-Sol' },
+  ]
+  const { user, trigger, bridge, saveCodex } = await openCoding({
+    initial: Promise.resolve({ status: 'success', models }),
+  })
+  const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: 'Done' })
+  vi.stubGlobal('sendCodexMessage', send)
+  await user.click(trigger)
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  const labels = () => menu.getAllByRole('button', { name: /^GPT-/ }).map(row => row.textContent)
+  expect(labels()).toEqual(['GPT-6.2 Astra', 'GPT-6.1 Terra', 'GPT-6.2 Sol'])
+  await user.click(menu.getByRole('button', { name: 'API' }))
+  bridge.listOpenAIModels.mockResolvedValueOnce({
+    models: ['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6-mini', 'gpt-6.2-astra'], reasoning_efforts: {},
+  })
+  await user.click(menu.getByRole('button', { name: 'Refresh' }))
+  await menu.findByRole('button', { name: 'GPT-6 Mini' })
+  expect(labels()).toEqual(['GPT-6.2 Astra', 'GPT-6.2 Sol', 'GPT-6 Luna', 'GPT-6 Mini'])
+  await user.click(menu.getByRole('button', { name: 'GPT-6.2 Astra' }))
+  expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Astra')
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({
+    connection: 'openai-api', model: 'gpt-6.2-astra',
+  }))
+  expect(saveCodex).not.toHaveBeenCalled()
+  await screen.findByText('Done')
+})
+
+test('Coding reuses API models without changing Ask and Codex preferences', async () => {
+  const { user, trigger, draft, list, saveCodex, saveChat, bridge } = await openCoding()
+  localStorage.setItem('openai.chatModel', 'ask-model')
+  bridge.listOpenAIModels.mockClear()
+  await user.click(trigger)
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  const connections = within(menu.getByRole('group', { name: 'Codex connection' }))
+  expect(connections.getAllByRole('button')).toHaveLength(2)
+  expect(connections.getByRole('button', { name: 'Codex', pressed: true })).toBeEnabled()
+  expect(await menu.findByRole('button', { name: 'Coding model' })).toBeEnabled()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  await user.click(connections.getByRole('button', { name: 'API' }))
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  expect(menu.queryByText('Coding model')).toBeNull()
+  await user.click(await menu.findByRole('button', { name: 'GPT-6.2 Sol' }))
+  expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Sol')
+  expect(draft).toHaveValue('Keep this draft')
+  expect(localStorage.getItem('openai.chatModel')).toBe('ask-model')
+  expect(saveCodex).not.toHaveBeenCalled()
+  expect(saveChat).not.toHaveBeenCalled()
+  list.mockClear()
+  await user.click(trigger)
+  expect(await menu.findByRole('button', { name: 'GPT-6.2 Sol', pressed: true })).toBeEnabled()
+  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  await user.click(menu.getByRole('button', { name: 'Refresh' }))
+  expect(bridge.listOpenAIModels).toHaveBeenCalledExactlyOnceWith(true)
+  expect(list).not.toHaveBeenCalled()
+})
+
 test('new Ask Redstein chats offer direct ChatGPT without a Codex mode switch', async () => {
   const { user, draft, menu, bridge, saveChat, saveCodex, list } = await openChatGPT()
   expect(menu.queryByRole('group', { name: 'Mode' })).toBeNull()
@@ -67,7 +200,7 @@ test('new Ask Redstein chats offer direct ChatGPT without a Codex mode switch', 
   expect(screen.getByRole('button', { name: 'Intelligence level, High' })).toBeVisible()
   expect(saveChat).toHaveBeenCalledWith(accountKey, 'shared')
   expect(saveCodex).not.toHaveBeenCalled()
-  expect(list).not.toHaveBeenCalled()
+  expect(list).toHaveBeenCalledOnce()
   expect(draft).toHaveValue('Keep this draft')
   await user.click(screen.getByRole('button', { name: 'Send message' }))
   expect(bridge.askChatGPT).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
@@ -187,6 +320,20 @@ test('stopping Codex before any text restores the draft and waits for cleanup be
   expect(bridge.desktopChats.save.mock.calls[0][1]).toBe(send.mock.calls[1][0])
 })
 
+test('returning during the first reply restores the cached choice after Stop enables the picker', async () => {
+  const { user, send, list, saveCodex } = await startCodex()
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  const read = vi.fn().mockResolvedValue({ accountKey, model: 'shared', models: catalog.models })
+  vi.stubGlobal('codexModelPreference', { read, save: saveCodex })
+  await user.click(screen.getByRole('button', { name: 'Coding' }))
+  expect(read).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Stop response' }))
+  expect(await screen.findByRole('button', { name: /current model Coding model/ })).toBeEnabled()
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('Keep this draft')
+  expect(list).toHaveBeenCalledOnce()
+  expect(send).toHaveBeenCalledOnce()
+})
+
 test('stopping Codex keeps only the visible partial reply in memory', async () => {
   const { user, draft, bridge, id, finish, emitUpdate } = await startCodex()
   act(() => emitUpdate(id, 'Visible'))
@@ -231,6 +378,7 @@ test('reopening two Codex chats keeps each model and prior turn separate, even a
   }
   const send = vi.fn().mockResolvedValue({ status: 'success', text: 'New reply' })
   vi.stubGlobal('sendCodexMessage', send)
+  list.mockClear()
   remount()
   for (const id of ['alpha', 'beta']) {
     await user.click(await screen.findByRole('button', { name: 'Saved ' + id }))
@@ -251,7 +399,7 @@ test('reopening two Codex chats keeps each model and prior turn separate, even a
   await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Keep{Enter}')
   expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep')
   expect(send).toHaveBeenCalledTimes(2)
-  expect(list).not.toHaveBeenCalled()
+  expect(list).toHaveBeenCalledOnce()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
 })
 
@@ -379,21 +527,74 @@ test('a shorter final answer replaces all previously displayed Codex text', asyn
   expect(screen.queryByText('Preliminary answer')).toBeNull()
 })
 
-test('the saved Codex model is marked independently from the Chat model with the same slug', async () => {
-  const { user, trigger, draft, saveChat, saveCodex } = await openCoding()
-  vi.stubGlobal('codexModelPreference', { read: async () => ({ accountKey, model: 'shared' }), save: saveCodex })
+test('a warm Coding picker restores the saved model without a catalog request or a loading flash', async () => {
+  const { user, list, read, saveCodex } = setupModes({ saved: 'shared', cached: true })
+  await user.click(screen.getByRole('button', { name: 'Coding' }))
+  const trigger = await screen.findByRole('button', { name: /current model Coding model/ })
+  for (let opening = 0; opening < 2; opening++) {
+    await user.click(trigger)
+    const row = screen.getByRole('button', { name: 'Coding model' })
+    expect(screen.queryByText(/Loading models/)).toBeNull()
+    expect(row).toBeEnabled()
+    expect(row).toHaveAttribute('aria-pressed', 'true')
+    await user.click(trigger)
+  }
+  expect(read).toHaveBeenCalledOnce()
+  expect(list).not.toHaveBeenCalled()
+  expect(saveCodex).not.toHaveBeenCalled()
+})
+
+test('a cold picker loads once, reuses the session catalog and clears a removed model on refresh', async () => {
+  const { user, trigger, list, saveCodex } = await openCoding()
   await user.click(trigger)
-  const model = await screen.findByRole('button', { name: 'Coding model', pressed: false })
-  expect(within(model).getByText('Saved')).toBeVisible()
+  await user.click(await screen.findByRole('button', { name: 'Coding model' }))
+  expect(list).toHaveBeenCalledExactlyOnceWith(false)
+  vi.stubGlobal('codexModelPreference', {
+    read: async () => ({ accountKey, model: 'shared', models: catalog.models }), save: saveCodex,
+  })
+  await user.click(trigger)
+  expect(list).toHaveBeenCalledOnce()
+  list.mockResolvedValueOnce({ status: 'success', models: [{ id: 'other', model: 'other', displayName: 'New model' }] })
+  await user.click(screen.getByRole('button', { name: 'Refresh' }))
+  expect(list).toHaveBeenLastCalledWith(true)
+  expect(await screen.findByRole('button', { name: 'New model', pressed: false })).toBeEnabled()
+  expect(trigger).toHaveAccessibleName('Select model')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(saveCodex).toHaveBeenCalledOnce()
+})
+
+test('a failed manual refresh invalidates the choice even when the picker was closed', async () => {
+  const { user, trigger, list, draft, saveCodex } = await selectCodex()
+  vi.stubGlobal('codexModelPreference', {
+    read: async () => ({ accountKey, model: 'shared', models: catalog.models }), save: saveCodex,
+  })
+  let finish!: () => void
+  list.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ status: 'failed' }) }))
+  await user.click(trigger)
+  await user.click(screen.getByRole('button', { name: 'Refresh' }))
+  await waitFor(() => expect(list).toHaveBeenLastCalledWith(true))
+  await user.click(trigger)
+  await act(async () => finish())
+  expect(trigger).toHaveAccessibleName('Select model')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(draft).toHaveValue('Keep this draft')
+})
+
+test('the saved Codex model is restored independently from the Chat model with the same slug', async () => {
+  const { user, trigger, draft, saveChat, saveCodex } = await openCoding({ saved: 'shared' })
+  await user.click(trigger)
+  expect(await screen.findByRole('button', { name: 'Coding model', pressed: true })).toBeVisible()
+  expect(trigger).toHaveAccessibleName('Select model, current model Coding model')
   expect(draft).toHaveValue('Keep this draft')
   expect(saveChat).not.toHaveBeenCalled()
   expect(saveCodex).not.toHaveBeenCalled()
 })
 
 test('returning to Ask Redstein ignores a late Codex catalog', async () => {
-  const { user, trigger, list, saveCodex } = await openCoding()
   let finish!: () => void
-  list.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(catalog) }))
+  const { user, trigger, list, saveCodex } = await openCoding({
+    initial: new Promise(resolve => { finish = () => resolve(catalog) }),
+  })
   await user.click(trigger)
   await waitFor(() => expect(list).toHaveBeenCalledOnce())
   await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
@@ -418,8 +619,10 @@ test('failed Codex preference saves allow retry and keep the model unselected', 
 })
 
 test('empty and failed Codex catalogs allow retry without choosing a fallback model', async () => {
-  const { user, trigger, list, saveCodex, saveChat } = await openCoding()
-  list.mockResolvedValueOnce({ status: 'success', models: [] }).mockResolvedValueOnce({ status: 'failed' })
+  const { user, trigger, list, saveCodex, saveChat } = await openCoding({
+    initial: Promise.resolve({ status: 'success', models: [] }),
+  })
+  list.mockResolvedValueOnce({ status: 'failed' })
   await user.click(trigger)
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   expect(await menu.findByText(/No .*models|catalog is empty/i)).toBeVisible()
@@ -437,11 +640,12 @@ test('saved ChatGPT conversations in Recents keep their mode locked', async () =
     id: 'existing', title: 'Earlier chat', provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey,
     exchanges: [{ id: 'turn', question: 'Hello', reply: 'Hi', model: 'shared' }],
   })
+  list.mockClear()
   remount()
   await user.click(await screen.findByRole('button', { name: 'Earlier chat' }))
   await user.click(await screen.findByRole('button', { name: /current model Direct model/ }))
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   expect(await menu.findByRole('button', { name: 'Direct model' })).toBeEnabled()
   expect(menu.queryByRole('button', { name: 'Codex' })).toBeNull()
-  expect(list).not.toHaveBeenCalled()
+  expect(list).toHaveBeenCalledOnce()
 })

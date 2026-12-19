@@ -3,6 +3,8 @@ import type { ChatSummary } from '../bridge/chat'
 import { useMotionPreference } from '../shared/hooks/useMotionPreference'
 import { NavigationRail, type Screen } from './NavigationRail'
 import { CodingScreen } from '../screens/CodingScreen'
+import { CodingApiProvider } from '../chat/models/useCodingApiModels'
+import { CodingCodexProvider } from '../chat/models/useCodexModels'
 import { ChatScreen } from '../screens/ChatScreen'
 import { FinanceScreen } from '../screens/FinanceScreen'
 import { SettingsScreen } from '../screens/SettingsScreen'
@@ -36,11 +38,15 @@ export function App() {
       <NavigationRail screen={screen} onNavigate={setScreen} />
       <div className={chatSidebarOpen ? 'workspace' : 'workspace sidebar-collapsed'}>
         {screen === 'desk' && <main><h1>My desk</h1></main>}
-        <ChatScreen active={screen === 'chat'} onWorkspaceChange={setScreen} onMovedToCoding={chat => {
-          setMovedChat(chat)
-          setScreen('coding')
-        }} />
-        <CodingScreen active={screen === 'coding'} sidebarOpen={codingSidebarOpen} movedChat={movedChat} />
+        <CodingCodexProvider>
+          <ChatScreen active={screen === 'chat'} onWorkspaceChange={setScreen} onMovedToCoding={chat => {
+            setMovedChat(chat)
+            setScreen('coding')
+          }} />
+          <CodingApiProvider>
+            <CodingScreen active={screen === 'coding'} sidebarOpen={codingSidebarOpen} movedChat={movedChat} />
+          </CodingApiProvider>
+        </CodingCodexProvider>
         {screen === 'finance' && <FinanceScreen />}
         {screen === 'settings' && <SettingsScreen motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled} />}
       </div>

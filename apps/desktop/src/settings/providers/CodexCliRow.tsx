@@ -64,7 +64,7 @@ export function CodexCliRow({ catalogRevision = 0 }: { catalogRevision?: number 
     setCatalog(request)
     setConnection(undefined)
     try {
-      const result = await window.listCodexModels()
+      const result = await window.listCodexModels(true)
       const next: Catalog = result.status === 'success'
         ? { status: 'success', count: result.models.length }
         : { status: result.status }

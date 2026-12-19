@@ -60,6 +60,8 @@ class ChatGPTBinding(BaseModel):
 
 
 class LocalOnlyRequest(BaseModel):
+    project_id: UUID | None = Field(default=None, alias="projectId")
+    connection: Literal["ollama-uncensored"] | None = None
     previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
     account_key: UUID | None = Field(default=None, alias="accountKey")
 
@@ -123,9 +125,10 @@ def lock_local(chat_id: UUID, request: LocalOnlyRequest, workspace: Workspace = 
     try:
         conversations.lock_local(
             chat_id, request.previous_turn_id, request.account_key, workspace=workspace,
+            project_id=request.project_id, chat_connection=request.connection,
         )
         return {"localOnly": True}
-    except conversations.ChatNotFound as error:
+    except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
     except conversations.ChatDeleted as error:
         raise HTTPException(410, str(error)) from None
@@ -207,6 +210,15 @@ def bind_chatgpt(chat_id: UUID, binding: ChatGPTBinding, workspace: Workspace = 
 def save_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn, workspace: Workspace = "chat"):
     if turn.connection != "openai-api":
         raise HTTPException(400, "Use the ChatGPT save route for ChatGPT replies.")
+    if turn.mode == "codex":
+        raise HTTPException(409, "Use the Codex API save route for Codex replies.")
+    return _save_turn(chat_id, turn_id, turn, workspace=workspace)
+
+
+@router.put("/{chat_id}/turns/{turn_id}/codex-api")
+def save_codex_api_turn(chat_id: UUID, turn_id: UUID, turn: DesktopTurn, workspace: Literal["coding"]):
+    if turn.connection != "openai-api" or turn.mode != "codex" or turn.account_key is not None:
+        raise HTTPException(400, "Choose the Codex API connection without a ChatGPT account.")
     return _save_turn(chat_id, turn_id, turn, workspace=workspace)
 
 

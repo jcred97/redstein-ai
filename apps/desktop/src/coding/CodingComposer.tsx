@@ -11,7 +11,7 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
   const { question, changeQuestion, busy, bound, pending, historyBusy, error, retrySave, canSend, model } = session
   const stopLabel = session.canSkipAnimation ? 'Skip animation' : 'Stop response'
   const notice = !hasProject ? 'Choose a Coding project before sending.'
-    : !model ? 'Select a Codex model before sending.' : undefined
+    : !model && !session.localModel && !session.apiModel ? 'Select a model before sending.' : undefined
 
   return (
     <>
@@ -27,8 +27,13 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
             if (!event.repeat && canSend) event.currentTarget.form?.requestSubmit()
           }} />
         <div className="composer-actions">
-          <CodexModelPicker model={model} disabled={busy || bound} onChoose={session.choose} />
-          <span className="composer-connection" role="group" aria-label="Chat connection">ChatGPT · Codex</span>
+          <CodexModelPicker model={model} disabled={busy || bound}
+            apiModel={session.apiModel} onChooseApi={session.chooseApi}
+            localModel={session.localModel} localOnly={session.localOnly} onChooseLocal={session.chooseLocal}
+            onChoose={session.choose} onCatalog={session.onCatalog} />
+          <span className="composer-connection" role="group" aria-label="Chat connection">
+            {session.localModel ? 'Uncensored · Local' : session.apiModel ? 'OpenAI API · Codex' : 'ChatGPT · Codex'}
+          </span>
           {pending ? (
             <button type="button" aria-label={stopLabel} title={stopLabel} onClick={session.stop}>
               <span className="stop-icon" aria-hidden="true" />

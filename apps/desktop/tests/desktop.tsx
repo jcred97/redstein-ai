@@ -100,7 +100,7 @@ export function setupDesktop() {
         const chat = history(workspace).get(id)
         if (!chat) return { error: 'Chat missing' }
         const { provider, connection, mode, exchanges, accountKey } = chat
-        return { provider, connection, mode, accountKey, projectId: chat.projectId ?? undefined, model: exchanges.at(-1)?.model, localOnly: chat.localOnly, exchanges: structuredClone(exchanges) }
+        return { provider, connection, mode, accountKey, projectId: chat.projectId ?? undefined, model: exchanges.at(-1)?.model, localOnly: !!chat.localOnly, exchanges: structuredClone(exchanges) }
       }),
       bindChatGPT: vi.fn<Window['desktopChats']['bindChatGPT']>(async (id, accountKey, previousTurnId) => {
         const chat = chats.get(id)

@@ -109,6 +109,39 @@ const thread = {
   sandbox: { type: 'readOnly', networkAccess: false }, approvalPolicy: 'never',
 }
 
+test.each([true, false])('Codex API checks the local provider and disables retries before sending, valid=%s', async valid => {
+  const { engine, child, started, messages, launch } = fixture({ verify: async () => true })
+  const access = { signal: new AbortController().signal, connection: 'openai-api', accessToken: 'synthetic-grant' }
+  const pending = engine.sendTurn(access, turnInput)
+  await started
+  const [, args, { env }] = launch.mock.calls[0]
+  expect(env.ACCESS_TOKEN).toBe('synthetic-grant')
+  expect(env.OPENAI_API_KEY).toBeUndefined()
+  expect(env.CODEX_API_KEY).toBeUndefined()
+  const provider = {
+    name: 'Redstein OpenAI API', env_key: 'ACCESS_TOKEN', wire_api: 'responses',
+    base_url: 'http://127.0.0.1:8000/api/desktop/codex-api/v1', requires_openai_auth: false,
+    supports_websockets: false, request_max_retries: 0, stream_max_retries: 0,
+  }
+  expect(args).toContain('model_provider="redstein_openai_api"')
+  for (const [key, value] of Object.entries(provider)) {
+    expect(args).toContain(`model_providers.redstein_openai_api.${key}=${JSON.stringify(value)}`)
+  }
+  if (!valid) provider.base_url = 'https://example.invalid'
+  const config = { model_provider: 'redstein_openai_api', model_providers: { redstein_openai_api: provider } }
+  child.stdout.write(reply)
+  child.stdout.write(JSON.stringify({ id: 2, result: { config } }) + '\n')
+  if (valid) {
+    child.stdout.write(JSON.stringify({ id: 3, result: { ...thread, modelProvider: 'redstein_openai_api' } }) + '\n')
+    expect(messages.at(-1).method).toBe('turn/start')
+    child.emit('close', 1)
+  } else {
+    expect(messages.at(-1).method).toBe('config/read')
+  }
+  expect(JSON.stringify({ messages, args })).not.toContain('synthetic-grant')
+  expect(await pending).toEqual({ status: valid ? 'interrupted' : 'invalid' })
+})
+
 async function startTurn(overrides = {}, server = fixture({ verify: async () => true }), saved = {}) {
   const { engine, child, started, messages, launch } = server
   const controller = new AbortController()

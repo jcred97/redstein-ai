@@ -1,0 +1,111 @@
+import json
+import unittest
+from unittest.mock import patch
+from uuid import uuid4
+
+import httpx
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.api import codex_api
+
+
+class CodexApiTests(unittest.TestCase):
+    turns = "/api/desktop/codex-api/turns"
+    responses = "/api/desktop/codex-api/v1/responses"
+    model = "gpt-6-luna"
+
+    def setUp(self):
+        app = FastAPI()
+        app.include_router(codex_api.router)
+        self.client = self.enterContext(TestClient(app, base_url="http://127.0.0.1"))
+        self.turn = {"chatId": str(uuid4()), "projectId": str(uuid4()), "model": self.model}
+        self.messages = [{"role": "user", "type": "message", "content": [{"type": "input_text", "text": "Hello"}]}]
+        self.route = self.enterContext(patch.object(codex_api.chats, "chat_route",
+                                                   return_value={"exists": False, "localOnly": False}))
+        self.load = self.enterContext(patch.object(codex_api.chats, "load_chat"))
+        self.key = self.enterContext(patch.object(codex_api, "read_openai_key", return_value="synthetic-key"))
+        self.models = self.enterContext(patch.object(codex_api, "available_models", return_value={self.model}))
+        self.requests = []
+        self.reply = httpx.Response(200, headers={"Content-Type": "text/event-stream"}, content=b"data: ok\n\n")
+
+        def upstream(request):
+            self.requests.append(request)
+            return self.reply
+
+        client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+        self.enterContext(patch.object(codex_api.httpx, "AsyncClient", return_value=client))
+
+    def authorize(self):
+        result = self.client.post(self.turns, json=self.turn)
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(result.headers["cache-control"], "no-store")
+        self.assertNotIn("synthetic-key", result.text)
+        return {"Authorization": "Bearer " + result.json()["token"]}
+
+    def send(self, headers, **changes):
+        payload = {"model": self.model, "stream": True, "input": self.messages, **changes}
+        return self.client.post(self.responses, headers=headers, json=payload)
+
+    def test_single_use_text_stream_uses_saved_key_only_upstream(self):
+        headers = self.authorize()
+        result = self.send(headers, store=True, tools=[{"type": "web_search"}])
+        self.assertEqual(result.content, b"data: ok\n\n")
+        self.assertEqual(self.send(headers).status_code, 401)
+        self.assertEqual(len(self.requests), 1)
+        request = self.requests[0]
+        self.assertEqual(str(request.url), codex_api.RESPONSES_URL)
+        self.assertEqual(request.headers["authorization"], "Bearer synthetic-key")
+        self.assertEqual(json.loads(request.content), {
+            "model": self.model, "input": self.messages, "store": False, "stream": True,
+        })
+
+    def test_cancellation_and_expiry_prevent_inference(self):
+        headers = self.authorize()
+        self.assertTrue(self.client.delete(self.turns, headers=headers).is_success)
+        self.assertEqual(self.send(headers).status_code, 401)
+        with patch.object(codex_api, "monotonic", return_value=100) as clock:
+            headers = self.authorize()
+            clock.return_value = 221
+            self.assertEqual(self.send(headers).status_code, 401)
+        self.assertFalse(self.requests)
+
+    def test_unavailable_model_local_chat_and_browser_requests_are_rejected(self):
+        for headers in ({"origin": "http://localhost:3000"}, {"host": "example.test"}):
+            self.assertEqual(self.client.post(self.turns, json=self.turn, headers=headers).status_code, 403)
+        self.route.return_value["localOnly"] = True
+        self.assertEqual(self.client.post(self.turns, json=self.turn).status_code, 409)
+        self.key.assert_not_called()
+        self.route.return_value["localOnly"] = False
+        self.models.return_value = set()
+        self.assertEqual(self.client.post(self.turns, json=self.turn).status_code, 409)
+        self.assertFalse(self.requests)
+
+    def test_model_changes_and_non_text_inputs_consume_the_grant(self):
+        for changes in ({"model": "gpt-6-sol"}, {"stream": False}, {"input": [{"type": "function_call"}]}):
+            headers = self.authorize()
+            self.assertEqual(self.send(headers, **changes).status_code, 400)
+            self.assertEqual(self.send(headers).status_code, 401)
+        self.assertFalse(self.requests)
+
+    def test_followup_rechecks_history_and_key_before_inference(self):
+        self.turn["previousTurnId"] = str(uuid4())
+        self.route.return_value["exists"] = True
+        self.load.return_value = {
+            "connection": "openai-api", "mode": "codex", "localOnly": False,
+            "model": self.model, "projectId": self.turn["projectId"],
+            "exchanges": [{"id": self.turn["previousTurnId"]}],
+        }
+        headers = self.authorize()
+        self.key.return_value = "replacement-key"
+        self.assertEqual(self.send(headers).status_code, 409)
+        headers = self.authorize()
+        self.load.return_value["exchanges"].append({"id": str(uuid4())})
+        self.assertEqual(self.send(headers).status_code, 409)
+        self.assertFalse(self.requests)
+
+    def test_upstream_error_body_is_private(self):
+        self.reply = httpx.Response(403, text="denied synthetic-key")
+        result = self.send(self.authorize())
+        self.assertNotIn("synthetic-key", result.text)
+        self.assertIn("error", result.text)

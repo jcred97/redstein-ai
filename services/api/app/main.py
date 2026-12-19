@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.ask import router as ask_router
 from app.api.chat import router as chat_router
+from app.api.codex_api import router as codex_api_router
 from app.api.desktop_chats import router as desktop_chats_router
 from app.api.desktop_projects import router as desktop_projects_router
 from app.api.memory import router as memory_router
@@ -27,6 +28,7 @@ app.add_middleware(
 # Keep route groups in their own modules so main.py stays focused on app setup.
 app.include_router(ask_router)
 app.include_router(chat_router)
+app.include_router(codex_api_router)
 app.include_router(desktop_chats_router)
 app.include_router(desktop_projects_router)
 app.include_router(memory_router)

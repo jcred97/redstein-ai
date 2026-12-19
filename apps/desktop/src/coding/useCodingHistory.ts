@@ -4,7 +4,9 @@ import type { ChatSummary, Exchange } from '../bridge/chat'
 export type CodingChat = {
   id: string
   projectId: string | null
-  saved?: { exchanges: Exchange[]; model: string; accountKey: string }
+  saved?: { exchanges: Exchange[]; model: string } & (
+    { connection: 'chatgpt'; accountKey: string } | { connection: 'ollama-uncensored' | 'openai-api'; accountKey?: never }
+  )
 }
 
 export type CodingStatus = {
@@ -93,13 +95,22 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     setOpening('')
     if ('error' in result) return setError(result.error)
     const { exchanges, model, accountKey, projectId } = result
-    if (!projectId || projectId !== chat.projectId || !model || !accountKey || result.localOnly ||
-        result.mode !== 'codex' || result.connection !== 'chatgpt' || !exchanges?.length ||
-        exchanges.some(turn => turn.model !== model || turn.connection !== 'chatgpt' ||
+    let binding
+    if (result.connection === 'chatgpt' && result.mode === 'codex' && accountKey && !result.localOnly) {
+      binding = { connection: result.connection, accountKey }
+    } else if (result.connection === 'openai-api' && result.provider === 'openai' &&
+        result.mode === 'codex' && result.localOnly === false && !accountKey) {
+      binding = { connection: result.connection }
+    } else if (result.connection === 'ollama-uncensored' && result.provider === 'ollama' &&
+        result.mode === 'chat' && result.localOnly && !accountKey) {
+      binding = { connection: result.connection }
+    }
+    if (!projectId || projectId !== chat.projectId || !model || !binding || !exchanges?.length ||
+        exchanges.some(turn => turn.model !== model || turn.connection !== result.connection ||
           !turn.question.trim() || !turn.reply.trim() || turn.attachments?.length)) {
       return setError('Could not verify this Coding conversation. Refresh the list and try again.')
     }
-    setCurrent({ id: chat.id, projectId, saved: { exchanges, model, accountKey } })
+    setCurrent({ id: chat.id, projectId, saved: { exchanges, model, ...binding } })
   }
 
   useEffect(() => {

@@ -1,8 +1,109 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
 const button = (name: string) => screen.getByRole('button', { name })
+
+test('Coding API runs through Codex and reopens on the same connection with no ChatGPT fallback', async () => {
+  const send = vi.fn<Window['sendCodexMessage']>()
+    .mockResolvedValueOnce({ status: 'api-unavailable' })
+    .mockResolvedValue({ status: 'success', text: 'API reply' })
+  vi.stubGlobal('sendCodexMessage', send)
+  vi.stubGlobal('openAISettings', { status: async () => ({ suffix: '1234' }) })
+  vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
+  const { user, bridge, codingProjects, codingChats, remount } = setupDesktop()
+  codingProjects.set('app', 'Desktop')
+  await user.click(button('Coding'))
+  await user.click(button('Desktop'))
+  await user.click(button('Select model'))
+  await user.click(button('API'))
+  await user.click(await screen.findByRole('button', { name: 'GPT-6.2 Sol' }))
+  const input = screen.getByRole('textbox', { name: 'Coding message' })
+  await user.type(input, 'API task{Enter}')
+  await screen.findByText(/Check your OpenAI API key/)
+  expect(input).toHaveValue('API task')
+  expect(send).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  await user.click(button('Send message'))
+  await screen.findByText('API reply')
+  const [id, { chatId }] = send.mock.calls[1]
+  const route = { chatId, projectId: 'app', workspace: 'coding', model: 'gpt-6.2-sol', connection: 'openai-api' }
+  expect(send.mock.calls[1][1]).toEqual({ ...route, prompt: 'API task' })
+  expect(codingChats.get(chatId)).toMatchObject({ connection: 'openai-api', mode: 'codex' })
+  remount()
+  await user.click(button('Coding'))
+  await user.click(await screen.findByRole('button', { name: 'API task' }))
+  await screen.findByText('API reply')
+  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('OpenAI API · Codex')
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
+  await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
+  expect(send.mock.calls[2][1]).toEqual({ ...route, previousTurnId: id, prompt: 'Continue' })
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+})
+
+const uncensored = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
+
+async function openUncensored() {
+  const codex = vi.fn()
+  vi.stubGlobal('sendCodexMessage', codex)
+  vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
+  vi.stubGlobal('listOllamaModels', async () => ({ models: [
+    { name: uncensored, category: 'uncensored', size: 22_000_000_000 },
+  ] }))
+  const desktop = setupDesktop()
+  desktop.codingProjects.set('app', 'Desktop')
+  const { user } = desktop
+  await user.click(button('Coding'))
+  await user.click(button('Select model'))
+  await user.click(button('Uncensored'))
+  await user.click(await screen.findByRole('button', { name: /Qwen 3.6/ }))
+  const input = screen.getByRole('textbox', { name: 'Coding message' })
+  await user.type(input, 'Local task')
+  expect(button('Send message')).toBeDisabled()
+  await user.click(button('Desktop'))
+  return { ...desktop, codex, input }
+}
+
+test('Uncensored uses the Coding project and resumes locally after a restart without ChatGPT', async () => {
+  const { bridge, user, remount, codex, codingChats, chats } = await openUncensored()
+  bridge.askOllama.mockResolvedValue({ reply: 'Local result' })
+  await user.click(button('Send message'))
+  await screen.findByText('Local result')
+  const [id, { chatId }] = bridge.askOllama.mock.calls[0]
+  const scope = { workspace: 'coding', projectId: 'app' }
+  const route = { ...scope, chatId, connection: 'ollama-uncensored', model: uncensored }
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined, scope)
+  expect(bridge.askOllama).toHaveBeenCalledWith(id, { ...route, prompt: 'Local task' })
+  expect(codingChats.get(chatId)).toMatchObject({ projectId: 'app', localOnly: true, connection: route.connection })
+  expect(chats.has(chatId)).toBe(false)
+  remount()
+  await user.click(button('Coding'))
+  await user.click(await screen.findByRole('button', { name: 'Local task' }))
+  await screen.findByText('Local result')
+  expect(screen.getByRole('button', { name: /Select model, current model Qwen/ })).toBeDisabled()
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
+  await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
+  expect(bridge.askOllama).toHaveBeenLastCalledWith(expect.any(String), {
+    ...route, previousTurnId: id, prompt: 'Continue',
+  })
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
+  expect(codex).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('a failed Uncensored request preserves the draft and keeps Codex locked out', async () => {
+  const { bridge, user, input, codex } = await openUncensored()
+  bridge.askOllama.mockResolvedValue({ error: 'Ollama offline' })
+  await user.click(button('Send message'))
+  await screen.findByText('Ollama offline')
+  expect(input).toHaveValue('Local task')
+  await user.click(screen.getByRole('button', { name: /Select model, current model Qwen/ }))
+  expect(button('Codex')).toBeDisabled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(codex).not.toHaveBeenCalled()
+})
 
 async function openCoding() {
   const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: 'Done' })
@@ -70,11 +171,86 @@ test('a Coding save retry retains the verified project and a new chat gets a fre
   expect(button('Choose project')).toHaveTextContent('Choose project')
   expect(screen.queryByText('Done')).toBeNull()
   await user.click(button('Backend'))
-  await user.click(button('Select model'))
-  await user.click(await screen.findByRole('button', { name: 'Code model' }))
+  expect(button('Select model, current model Code model')).toBeEnabled()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'New task{Enter}')
   expect(send.mock.calls[2][1].chatId).not.toBe(send.mock.calls[0][1].chatId)
   expect(send.mock.calls[2][1].projectId).toBe('api')
   expect(send.mock.calls[2][1].previousTurnId).toBeUndefined()
   await waitFor(() => expect(button('New chat')).toBeEnabled())
+})
+
+const models = [
+  { id: 'first', model: 'one', displayName: 'Model One' },
+  { id: 'second', model: 'two', displayName: 'Model Two' },
+]
+
+test('new Coding drafts reuse the saved model from the session without launching Codex or saving again', async () => {
+  const list = vi.fn()
+  const save = vi.fn()
+  const send = vi.fn().mockResolvedValue({ status: 'success', text: 'Done' })
+  vi.stubGlobal('listCodexModels', list)
+  vi.stubGlobal('sendCodexMessage', send)
+  vi.stubGlobal('codexModelPreference', {
+    read: async () => ({ accountKey: 'current', model: 'two', models }), save,
+  })
+  const { user, codingProjects } = setupDesktop()
+  codingProjects.set('project', 'Desktop')
+  await user.click(button('Coding'))
+  expect(await screen.findByRole('button', { name: 'Select model, current model Model Two' })).toBeEnabled()
+  await user.click(button('New chat'))
+  expect(await screen.findByRole('button', { name: 'Select model, current model Model Two' })).toBeEnabled()
+  await user.click(button('Desktop'))
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Hello')
+  expect(list).not.toHaveBeenCalled()
+  expect(save).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
+  await user.click(button('Send message'))
+  expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({
+    projectId: 'project', model: 'two', accountKey: 'current', prompt: 'Hello',
+  }))
+  await screen.findByText('Done')
+})
+
+test('an existing draft keeps its own choice across navigation and cannot silently switch accounts', async () => {
+  let preference = { accountKey: 'original', model: 'one', models }
+  let changed!: () => void
+  vi.stubGlobal('onCodexModelsChanged', (listener: () => void) => { changed = listener })
+  vi.stubGlobal('codexModelPreference', { read: async () => preference, save: async () => ({ ok: true }) })
+  const list = vi.fn()
+  vi.stubGlobal('listCodexModels', list)
+  const { user, codingProjects } = setupDesktop()
+  codingProjects.set('project', 'Desktop')
+  await user.click(button('Coding'))
+  await user.click(button('Desktop'))
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'My draft')
+  expect(button('Send message')).toBeEnabled()
+  await user.click(button('Ask Redstein'))
+  preference = { ...preference, model: 'two' }
+  await user.click(button('Coding'))
+  expect(await screen.findByRole('button', { name: 'Select model, current model Model One' })).toBeEnabled()
+  await user.click(button('Ask Redstein'))
+  preference = { ...preference, accountKey: 'other' }
+  await act(async () => changed())
+  await user.click(button('Coding'))
+  expect(button('Select model')).toBeEnabled()
+  expect(button('Send message')).toBeDisabled()
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('My draft')
+  expect(list).not.toHaveBeenCalled()
+  await user.click(button('Select model'))
+  await user.click(await screen.findByRole('button', { name: 'Model Two' }))
+  expect(button('Send message')).toBeEnabled()
+})
+
+test('a cached catalog missing the saved model leaves the Coding draft unselected', async () => {
+  const list = vi.fn()
+  vi.stubGlobal('listCodexModels', list)
+  vi.stubGlobal('codexModelPreference', { read: async () => ({ accountKey: 'a', model: 'retired', models }) })
+  const { user, codingProjects } = setupDesktop()
+  codingProjects.set('project', 'Desktop')
+  await user.click(button('Coding'))
+  await user.click(button('Desktop'))
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Keep me')
+  expect(button('Select model')).toBeEnabled()
+  expect(button('Send message')).toBeDisabled()
+  expect(list).not.toHaveBeenCalled()
 })

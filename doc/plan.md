@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P3.11.6.1, cache Codex models and restore the saved selection](#p311--workspace-separation).** [Reopen chats by project](design/coding.md#finding-a-conversation) or [move an existing Codex conversation](design/coding.md#moving-an-existing-codex-chat) from Ask Redstein.
+**Next · [P3.11.7, verify workspace behavior](#p311--workspace-separation).** Check navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply).
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -164,7 +164,7 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 | P3.11.4.5 · Complete | Verify the Coding screen and project workflow. | Check both entry points, independent sidebars, draft retention and project isolation without inference. Rename a different project and verify the selection stays put. Check duplicate names, cancellation and persistence after reopening Coding. |
 | P3.11.5 · Complete | Start new Codex conversations in Coding. Verify the selected Coding project before sending and enforce membership in FastAPI. Simplify the Ask Redstein picker. | With no project, preserve the draft and send nothing. Reject missing or foreign project assignments. Send a text-only message with a valid project. Never fall back to another provider. Reopen legacy Codex chats in Ask Redstein. |
 | P3.11.6 · Complete | Group chats under Coding projects. Separate Recents, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
-| P3.11.6.1 | Cache the Codex catalog for the signed-in session and restore the saved model for new drafts when available. | Check first lookup, reopen, refresh, disconnect and account changes. Keep existing chat bindings and verify the model before sending. |
+| P3.11.6.1 · Complete | Preload configured Codex and API catalogs once at startup. Restore the saved Codex model when available. Offer plan, API and local-only Uncensored choices in Coding. | [Check model selection](setup.md#choose-chat-or-codex) across drafts, restarts, refreshes and account changes. Verify both API lists use Codex order for shared models and keep each saved chat on its original connection. |
 | P3.11.7 | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
 
 **After P3.11** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.
@@ -212,7 +212,7 @@ Steps 8 and 9 prepare the Phase 4 Finance assistant. Project folders organize ch
 
 ## Storage decisions
 
-Desktop conversations share one SQLite database. [FastAPI checks workspace ownership](engineering/backend.md#desktop-workspace-ownership) independently of the provider, mode or model. The desktop still uses the default `chat` workspace for all conversations, including Codex.
+Desktop conversations share one SQLite database. [FastAPI checks workspace ownership](engineering/backend.md#desktop-workspace-ownership) independently of the provider, mode or model. Ask Redstein uses the default `chat` workspace. Coding uses `coding` and requires a project. Earlier Codex chats stay in Ask Redstein until explicitly moved.
 
 - **Today** · See [local data and backups](setup.md#local-data) for what survives a restart and [FastAPI storage](engineering/backend.md) for schema ownership. Preserve existing records during migrations.
 - **Phase 5** · Store real Finance records separately from samples in Redstein’s SQLite database. Keep RedTally independent.

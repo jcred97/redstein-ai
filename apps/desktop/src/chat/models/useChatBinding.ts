@@ -8,7 +8,7 @@ const unavailable = 'This ChatGPT model is currently unavailable.'
 
 export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string }
 export type LocalChoice = { connection: OllamaConnection; model: string; effort?: undefined; accountKey?: undefined }
-export type PlanRequest = LocalChoice | { connection: 'chatgpt'; mode?: 'chat' | 'codex'; projectId?: string; accountKey: string; model: string; effort?: string }
+export type PlanRequest = (LocalChoice & { projectId?: string }) | { connection: 'chatgpt'; mode?: 'chat' | 'codex'; projectId?: string; accountKey: string; model: string; effort?: string }
 type Choice = ApiChoice | PlanChoice | LocalChoice
 type PlanChoice = {
   connection: 'chatgpt'

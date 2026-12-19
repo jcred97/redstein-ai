@@ -5,12 +5,13 @@ import { modelName } from '../../shared/modelName'
 import { ProviderIcon, ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import type { LocalChoice } from './useChatBinding'
 import type { ChatModelSelection } from './useChatModel'
+import { useCodingApiModels } from './useCodingApiModels'
 import { useChatGPTModels } from './useChatGPTModels'
-import { useCodexModels } from './useCodexModels'
+import { useCodexModels, useOrderedApiModels } from './useCodexModels'
 import { ollamaModelLabels, ollamaModelName } from './ollamaModelLabels'
 import './ModelPicker.css'
 
-const connections = ['OpenAI API', 'ChatGPT'] as const
+const connections = ['ChatGPT', 'API'] as const
 
 const previewModels = {
   Anthropic: ['Claude Sonnet', 'Claude Opus', 'Claude Haiku'],
@@ -67,14 +68,14 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const [provider, setProvider] = useState<Provider>('OpenAI')
   const [localRequested, setLocalRequested] = useState(false)
   const ollama = useOllamaModels(localRequested)
-  const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'OpenAI API'
+  const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'API'
   const localProvider = localChoice?.connection === 'ollama-uncensored' ? 'Uncensored' : 'Local'
   const [connection, setConnection] = useState<typeof connections[number]>()
   const preview = provider === 'Anthropic' || provider === 'Google'
   const local = provider === 'Local' || provider === 'Uncensored'
   const browsingPlan = provider === 'OpenAI' && connection === 'ChatGPT'
   const cloudLocked = provider === 'OpenAI' && !!localOnly
-  const blockedApi = provider === 'OpenAI' && connection === 'OpenAI API' && !apiAllowed
+  const blockedApi = provider === 'OpenAI' && connection === 'API' && !apiAllowed
   const blockedPlan = browsingPlan && currentConnection !== 'ChatGPT' && !onPlanModelChange
   const chatGPT = useChatGPTModels(browsingPlan && !localOnly, !!onPlanModelChange, linkedAccountKey)
   const catalog = local ? ollama : browsingPlan ? chatGPT : selection
@@ -86,11 +87,12 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const readOnly = preview || blocked || (local && !onLocalModelChange) ||
     (browsingPlan && (!chatGPT.preference || !onPlanModelChange))
   const disabledModel = (slug: string) => readOnly || (local && /embed/i.test(slug))
-  const names = preview ? previewModels[provider] : apiAllowed ? selection.list?.models : undefined
+  const apiModels = useOrderedApiModels(apiAllowed ? selection.list?.models : undefined)
   const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
   const models: (ChatGPTModel & { detail?: string })[] | null | undefined = local
     ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === category))
-    : browsingPlan ? chatGPT.models : names?.map(slug => ({ slug, displayName: modelName(slug) }))
+    : browsingPlan ? chatGPT.models
+    : preview ? previewModels[provider].map(slug => ({ slug, displayName: modelName(slug) })) : apiModels
 
   useEffect(() => {
     if (!browsingPlan || !planModel) return
@@ -105,7 +107,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
     if (connection === next) return
     setConnection(next)
     setQuery('')
-    if (next === 'OpenAI API' && apiAllowed && !selection.list && !selection.loading) void selection.loadModels()
+    if (next === 'API' && apiAllowed && !selection.list && !selection.loading) void selection.loadModels()
   }
 
   function refreshModels() {
@@ -140,7 +142,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
         }}
         aria-label={model || planModel || localChoice?.model ? `Select model, current model ${label}` : label}
         title={localChoice?.model || label}>
-        {localChoice && <ProviderIcon provider={localProvider} />}
+        <ProviderIcon provider={localChoice ? localProvider : 'OpenAI'} />
         {label}
       </button>
       <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Select model"
@@ -171,7 +173,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           setQuery('')
         }} />
         {provider === 'OpenAI' && (
-          <div className="model-connections" role="group" aria-label="OpenAI connection">
+          <div className="model-connections" role="group" aria-label="ChatGPT connection">
             {connections.map(name => (
               <button key={name} type="button" aria-pressed={connection === name}
                 onClick={() => switchConnection(name)}>{name}</button>
@@ -256,26 +258,68 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
   )
 }
 
+type CodingSource = 'Codex' | 'API' | 'Uncensored'
+
 type CodexModelPickerProps = {
+  onCatalog: (accountKey: string, saved: string | null, models: ChatGPTModel[]) => void
   model?: ChatGPTModel
+  localModel?: string
+  localOnly?: boolean
+  apiModel?: string
+  onChooseApi?: (model: string) => void
+  onChooseLocal?: (model: string) => void
   disabled: boolean
   onChoose: (model: ChatGPTModel, accountKey: string) => void
 }
 
-export function CodexModelPicker({ model, disabled, onChoose }: CodexModelPickerProps) {
+export function CodexModelPicker({ model, localModel, localOnly, apiModel, disabled,
+  onChoose, onChooseLocal, onChooseApi, onCatalog }: CodexModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
-  const [open, setOpen] = useState(false)
+  const [source, setSource] = useState<CodingSource>()
   const [query, setQuery] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const catalog = useCodexModels(open)
-  const label = model?.displayName ?? 'Select model'
+  const localSelected = !!(localModel || localOnly)
+  const initial = localSelected ? 'Uncensored' : apiModel ? 'API' : 'Codex'
+  const local = source === 'Uncensored' || (!!source && !!localOnly)
+  const browsingApi = !local && source === 'API'
+  const codex = useCodexModels(disabled || initial !== 'Codex', onCatalog)
+  const ollama = useOllamaModels(local)
+  const api = useCodingApiModels()
+  const apiModels = useOrderedApiModels(api.list?.models)
+  const catalog = local ? ollama : browsingApi ? api : codex
+  const models = local
+    ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === 'uncensored'))
+    : browsingApi ? apiModels : codex.models
+  const label = localModel ? ollamaModelName(localModel) : apiModel ? modelName(apiModel) : model?.displayName ?? 'Select model'
+
+  function browse(next?: CodingSource) {
+    if (source === next || (localOnly && next && next !== 'Uncensored')) return
+    setSource(next)
+    setQuery('')
+    setSaveError('')
+  }
+
+  function disabledModel(slug: string) {
+    if (disabled || saving) return true
+    if (local) return !onChooseLocal || /embed/i.test(slug)
+    if (browsingApi) return !onChooseApi || api.loading || !!api.error
+    return !codex.preference
+  }
 
   async function choose(value: ChatGPTModel) {
-    if (!catalog.preference || disabled || saving) return
-    const { accountKey } = catalog.preference
+    if (disabledModel(value.slug)) return
+    if (local || browsingApi) {
+      if (local) onChooseLocal?.(value.slug)
+      else onChooseApi?.(value.slug)
+      menu.current?.hidePopover()
+      browse()
+      return
+    }
+    if (!codex.preference) return
+    const { accountKey } = codex.preference
     setSaving(true)
     setSaveError('')
     const result = await window.codexModelPreference.save(accountKey, value.slug).catch(() => null)
@@ -285,38 +329,58 @@ export function CodexModelPicker({ model, disabled, onChoose }: CodexModelPicker
       return
     }
     if (!menu.current || !search.current || search.current.disabled) return
+    codex.remember(accountKey, value.slug)
     onChoose(value, accountKey)
     menu.current.hidePopover()
-    setOpen(false)
+    browse()
   }
 
   return (
     <div className="model-picker">
-      <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled}
-        aria-label={model ? `Select model, current model ${label}` : label} title={label}
-        onClick={() => setOpen(!open)}>{label}</button>
+      <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled || saving}
+        aria-label={model || localModel || apiModel ? `Select model, current model ${label}` : label} title={localModel || label}
+        onClick={() => browse(source ? undefined : initial)}>
+        <ProviderIcon provider={localSelected ? 'Uncensored' : 'OpenAI'} />
+        {label}
+      </button>
       <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Select model"
         onKeyDown={navigateOptions} onToggle={event => {
           if (event.newState === 'open') search.current?.focus()
-          else {
-            setOpen(false)
-            setQuery('')
-            setSaveError('')
-          }
+          else browse()
         }}>
         <div className="model-menu-header">
           <strong>Select model</strong>
-          <button type="button" disabled={saving || catalog.loading} onClick={() => {
+          <button type="button" disabled={disabled || saving || catalog.loading || (!local && !browsingApi && codex.checking)} onClick={() => {
             setSaveError('')
-            catalog.refresh()
+            if (local) ollama.refresh()
+            else if (browsingApi) void api.loadModels(true)
+            else codex.refresh()
           }}>
             {catalog.loading ? 'Loading…' : catalog.error ? 'Retry' : 'Refresh'}
           </button>
         </div>
-        <ModelSearch search={search} query={query} setQuery={setQuery} models={catalog.models}
-          selected={model?.slug} saved={catalog.preference?.model} blocked={disabled}
+        <div className="provider-strip coding-providers" role="group" aria-label="AI providers">
+          <button type="button" className="provider-tab" disabled={saving || localOnly} aria-pressed={!local} onClick={() => {
+            if (local) browse(apiModel ? 'API' : 'Codex')
+          }}>
+            <ProviderIcon provider="OpenAI" />Codex
+          </button>
+          <button type="button" className="provider-tab" disabled={saving} aria-pressed={local} onClick={() => browse('Uncensored')}>
+            <ProviderIcon provider="Uncensored" />Uncensored
+          </button>
+        </div>
+        {!local && (
+          <div className="model-connections" role="group" aria-label="Codex connection">
+            <button type="button" disabled={saving} aria-pressed={!browsingApi} onClick={() => browse('Codex')}>Codex</button>
+            <button type="button" disabled={saving} aria-pressed={browsingApi} onClick={() => browse('API')}>API</button>
+          </div>
+        )}
+        <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
+          selected={local ? localModel : browsingApi ? apiModel : model?.slug}
+          saved={source === 'Codex' ? codex.preference?.model : undefined}
+          blocked={disabled} localCategory={local ? 'uncensored' : undefined}
           loading={catalog.loading} error={catalog.error || saveError}
-          disabledModel={() => saving || disabled} choose={choose} />
+          disabledModel={disabledModel} choose={choose} />
       </div>
     </div>
   )
