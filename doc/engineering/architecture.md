@@ -181,13 +181,15 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 FastAPI validates the `workspace` query parameter on [chat](../../services/api/app/api/desktop_chats.py) and [project](../../services/api/app/api/desktop_projects.py) routes. The repositories check ownership for history, project membership, context and Canvas documents. Coding accepts only Codex turns. OpenAI API inference stays in `chat`. Ask Redstein requests default to `chat`. [Export chat](#projects-canvas-and-downloads) uses the same scoped history read. Export reply uses text already in the renderer.
 
-**[P3.11.4.2 Coding projects](../plan.md#p311--workspace-separation).** The rail and workspace selector open [Coding](../design/coding.md). Each activation loads Coding projects. The sidebar’s **+** button opens the shared [project dialog](../../apps/desktop/src/projects/ProjectList.tsx). Electron sends `workspace=coding` for listing and creating these projects. Project selection, New chat and search remain unavailable.
+**[P3.11.4.3 Coding projects](../plan.md#p311--workspace-separation).** Each time [Coding](../design/coding.md) opens, it loads its own projects. Electron sends `workspace=coding` for listing and creation. The sidebar and bottom picker filter the list and share the [project dialog](../../apps/desktop/src/projects/ProjectList.tsx). Creating a project selects it in both controls.
+
+The renderer keeps the draft’s project selection in memory. Global **New chat** clears the selection. A project’s **New chat** shortcut preselects it. Neither action saves a conversation or starts inference.
 
 App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` mounted and inactive while away to preserve drafts, background replies and unsaved Canvas edits. Opening Coding starts no inference or repository operation.
 
 **Planned conversation UI.** Compose `CodingScreen` from the same `chat/` sessions, composer, transcript and history as `ChatScreen`. Keep one session per chat ID and remember each workspace’s selection separately. Pass the workspace through IPC and verify it in Electron before sending history. Scope Recents, search, archives and exports to the selected workspace.
 
-**Planned project requirement.** FastAPI currently allows unassigned Coding chats and detaches chats when deleting a project. In Coding, global **New chat** will allow an unassigned draft and project shortcuts will preselect a project. Verify a Coding project before sending and enforce membership in FastAPI when saving or reassigning a chat. Keep projects optional in Ask Redstein. To prevent unassigned Coding chats, the proposed deletion guard rejects deletion of nonempty Coding projects, including those with only archived chats.
+**Planned project requirement.** FastAPI currently allows unassigned Coding chats and detaches chats when deleting a project. Verify a Coding project before sending and enforce membership in FastAPI when saving or reassigning a chat. Keep projects optional in Ask Redstein. To prevent unassigned Coding chats, the proposed deletion guard rejects deletion of nonempty Coding projects, including those with only archived chats.
 
 For an explicit move from Ask Redstein, validate the selected Coding project and update the Codex chat’s workspace and project together in one transaction. Preserve all IDs, account and model binding, and saved messages. Leave instructions, files, Canvas documents and permissions in the source project. Moving a conversation grants no repository access.
 

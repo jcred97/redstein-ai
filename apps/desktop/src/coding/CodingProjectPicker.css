@@ -1,0 +1,103 @@
+.coding-picker {
+  position: relative;
+  flex: none;
+  max-width: 100%;
+  font-size: 14px;
+  text-align: start;
+}
+
+.coding-picker button,
+.coding-picker label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  color: inherit;
+}
+
+.coding-picker button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+}
+
+.coding-picker button:hover,
+.coding-picker button:focus-visible { background: #404147; }
+
+.coding-picker span[aria-hidden] {
+  color: var(--muted);
+  font: 15px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
+}
+
+.coding-picker button span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: start;
+}
+
+.coding-picker .coding-picker-trigger {
+  max-width: min(320px, 100cqw);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+
+.coding-picker-trigger span:last-child { font-size: 11px; }
+
+.coding-picker-panel {
+  position: absolute;
+  inset-block-end: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, 100cqw);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-height: min(360px, 100cqh - 46px);
+  overflow: auto;
+  background: #2b2c31;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 6px;
+  box-shadow: 0 10px 32px #0006;
+}
+
+.coding-picker-panel button { width: 100%; }
+.coding-picker-panel button:focus-visible { outline-offset: -2px; }
+.coding-picker-panel [aria-pressed="true"] { background: #44454b; }
+
+.coding-picker-panel label {
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+
+.coding-picker-panel input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  outline: none;
+  font: inherit;
+}
+
+.coding-picker-panel input::placeholder { color: var(--muted); }
+.coding-picker-panel label:focus-within { border-color: var(--focus); }
+
+.coding-picker-results {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding-block: 5px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 4px;
+}
+
+.coding-picker-results p {
+  margin: 8px 12px;
+  color: var(--muted);
+}

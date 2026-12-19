@@ -36,6 +36,7 @@ export function useCodingProjects(active: boolean) {
     if ('error' in result) throw new Error(result.error)
     createdDuringLoad.current?.push(result)
     setProjects(current => sortedProjects([...current, result]))
+    return result
   }
 
   return { projects, loading, error, retry: () => setRefresh(value => value + 1), createProject }

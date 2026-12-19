@@ -24,7 +24,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Today, Chat and Codex share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
 
-**P3.11.4.2 · Coding projects.** Open [Coding](doc/design/coding.md) from the rail or workspace selector. Choose **+** beside **Projects** to create a project. Coding and Ask Redstein keep separate project lists. Use Ask Redstein for Codex chats while the [project picker and New chat shortcuts](doc/plan.md#p311--workspace-separation) are in development.
+**P3.11.4.3 · Coding project picker.** Open [Coding](doc/design/coding.md) from the rail or workspace selector. Use **Choose project** at the bottom to search or create a Coding project. **New chat** beside a project preselects it. **New chat** at the top clears the selection. The [Coding composer](doc/plan.md#p311--workspace-separation) is next. Use Ask Redstein for Codex chats for now.
 
 ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
 

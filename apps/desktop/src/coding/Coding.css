@@ -8,6 +8,7 @@
 .coding-sidebar {
   box-sizing: border-box;
   width: clamp(210px, 19vw, 280px);
+  min-width: 0;
   padding: 12px 10px;
   overflow: auto;
   font-size: 14px;
@@ -40,12 +41,29 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
+  cursor: pointer;
 }
 
-.coding-sidebar button:disabled { opacity: .7; }
+.coding-sidebar button:hover { background: #35363b; color: inherit; }
 
-.coding-sidebar button:enabled { cursor: pointer; }
-.coding-sidebar button:hover:enabled { background: #35363b; color: inherit; }
+.coding-sidebar button:focus-visible,
+.coding-sidebar .coding-project-filter:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.coding-sidebar .coding-project-filter {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  margin-block: 6px;
+  padding: 8px 12px;
+  border: 1px solid #46474d;
+  border-radius: 8px;
+  background: #18191c;
+  color: inherit;
+  font: inherit;
+}
 
 .coding-projects p {
   margin: 6px 12px;
@@ -54,7 +72,7 @@
   overflow-wrap: anywhere;
 }
 
-.coding-projects button {
+.coding-projects [role="alert"] button {
   width: auto;
   padding-inline: 12px;
   color: inherit;
@@ -69,18 +87,32 @@
 .coding-projects li {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 2px;
 }
 
-.coding-projects li span:last-child {
+.coding-sidebar .coding-project-name {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  justify-content: start;
+  gap: 10px;
+  padding-inline: 12px 6px;
+  color: inherit;
+}
+
+.coding-sidebar .coding-project-name[aria-pressed="true"] {
+  background: #393a41;
+  font-weight: 600;
+}
+
+.coding-project-name span:last-child {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
-.coding-sidebar button span,
-.coding-projects li span[aria-hidden] {
+.coding-sidebar button span[aria-hidden] {
+  flex: none;
   font: 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
 }
 
@@ -92,24 +124,37 @@
   margin-top: 12px;
   padding-inline: 12px;
   background: #35363b;
+  color: inherit;
 }
 
+.coding-sidebar .coding-new-chat:hover { background: #404147; }
+
 .coding-screen {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   flex: 1;
   min-width: 0;
-  place-content: center;
-  justify-items: center;
-  gap: 18px;
+  min-height: 0;
+  container-type: size;
   padding: var(--inset);
   border-radius: 16px 0 0;
   background: #18191c;
   text-align: center;
 }
 
-.coding-screen svg { color: var(--muted); }
+.coding-greeting {
+  flex: 1;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  min-height: 0;
+}
 
-.coding-screen h1 {
+.coding-greeting svg { color: var(--muted); }
+
+.coding-greeting h1 {
   font-size: clamp(22px, 2.2vw, 28px);
   font-weight: 600;
   letter-spacing: -.025em;

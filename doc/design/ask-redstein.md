@@ -77,7 +77,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### ChatGPT mode picker
 
-Ask Redstein still handles both general chat and text-only coding. The [Coding workspace](coding.md) lets you view and create Coding projects. **New chat** and search are disabled there for now.
+Ask Redstein still handles both general chat and text-only coding. In the [Coding workspace](coding.md), you can search, create and select projects. **New chat** sets up a draft locally without saving a conversation.
 
 ChatGPT and OpenAI API conversations appear together in **Recents**. Switching modes previews the available models. Selecting a model applies the mode to the draft. After the first successful Codex reply, the mode and model stay fixed. Reopening a Codex conversation restores its completed exchanges. Stopped partial replies stay in memory only.
 
@@ -91,7 +91,7 @@ The mockup illustrates the current picker and composer label only. Model names a
 
 ### Planned workspace separation
 
-Later in [P3.11](../plan.md#p311--workspace-separation), **Ask Redstein** will keep everyday chat, optional projects and Canvas. In **Coding**, [New chat](coding.md#starting-a-coding-conversation) will let you draft a task before choosing a project. A project’s own shortcut will preselect it. Sending will require a Coding project.
+Later in [P3.11](../plan.md#p311--workspace-separation), **Ask Redstein** will keep everyday chat, optional projects and Canvas. Sending a message in **Coding** will require a [Coding project](coding.md#starting-a-coding-conversation).
 
 Existing Codex chats will remain available here. You’ll be able to [move a Codex chat to a selected Coding project](coding.md#moving-an-existing-codex-chat) without transferring project files, instructions or permissions.
 

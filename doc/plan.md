@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P3.11.4.3, project picker and New chat shortcuts](#p311--workspace-separation).** [Coding](design/coding.md) now lists and creates its own projects. Continue using the [Chat and Codex picker](design/ask-redstein.md#chatgpt-mode-picker) in Ask Redstein until P3.11.5.
+**Next · [P3.11.4.4, shared composer and transcript for Coding drafts](#p311--workspace-separation).** [Coding](design/coding.md) now supports project selection and New chat shortcuts. Continue using the [Chat and Codex picker](design/ask-redstein.md#chatgpt-mode-picker) in Ask Redstein until P3.11.5.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -159,7 +159,7 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 | P3.11.3 · Complete | Add Coding to the navigation rail and workspace selector. | Reach the same screen from either control. Return with the project, draft and unsaved Canvas edits intact. Verify a background reply saves once. |
 | P3.11.4.1 · Complete | Show the Coding sidebar and **What should we build?** | Toggle each workspace’s sidebar independently. Opening Coding starts no model request. |
 | P3.11.4.2 · Complete | List and create Coding projects through Electron. | Use **+** beside **Projects**, then switch workspaces and return. Verify only Coding projects appear and Ask Redstein keeps its own list. |
-| P3.11.4.3 | Add the project picker and [New chat shortcuts](design/coding.md#starting-a-coding-conversation). | Start without a project or preselect one from its shortcut. Choose or create a project in the picker. |
+| P3.11.4.3 · Complete | Add the project picker and [New chat shortcuts](design/coding.md#starting-a-coding-conversation). | Search and create projects in the sidebar and picker. Verify the checkmark follows the selection, a project shortcut preselects it and global New chat clears it. |
 | P3.11.4.4 | Reuse the composer and transcript for Coding drafts. | Keep draft text when selecting a project or switching workspaces. Send no model requests. |
 | P3.11.4.5 | Verify the Coding screen and project workflow. | Check both entry points, independent sidebars, draft retention and project isolation without inference. |
 | P3.11.5 | Start new Codex conversations in Coding. Verify the selected Coding project before sending and enforce membership in FastAPI. Simplify the Ask Redstein picker. | With no project, preserve the draft and send nothing. Reject missing or foreign project assignments. Send a text-only message with a valid project. Never fall back to another provider. Reopen legacy Codex chats in Ask Redstein. |
