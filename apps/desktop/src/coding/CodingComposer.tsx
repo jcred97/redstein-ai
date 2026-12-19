@@ -1,4 +1,4 @@
-import { ComposerInput, SendButton } from '../chat/composer/ChatComposer'
+import { AttachButton, ComposerInput, SendButton } from '../chat/composer/ChatComposer'
 import { CodexModelPicker } from '../chat/models/ModelPicker'
 import type { useCodingSession } from './useCodingSession'
 
@@ -27,13 +27,18 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
             if (!event.repeat && canSend) event.currentTarget.form?.requestSubmit()
           }} />
         <div className="composer-actions">
+          <div className="file-picker">
+            <AttachButton disabled title="Coding currently supports text only." />
+          </div>
           <CodexModelPicker model={model} disabled={busy || bound}
             apiModel={session.apiModel} onChooseApi={session.chooseApi}
             localModel={session.localModel} localOnly={session.localOnly} onChooseLocal={session.chooseLocal}
             onChoose={session.choose} onCatalog={session.onCatalog} />
-          <span className="composer-connection" role="group" aria-label="Chat connection">
-            {session.localModel ? 'Uncensored · Local' : session.apiModel ? 'OpenAI API · Codex' : 'ChatGPT · Codex'}
-          </span>
+          {(session.localModel || session.apiModel) && (
+            <span className="composer-connection" role="group" aria-label="Chat connection">
+              {session.localModel ? 'Uncensored · Local' : 'OpenAI API · Codex'}
+            </span>
+          )}
           {pending ? (
             <button type="button" aria-label={stopLabel} title={stopLabel} onClick={session.stop}>
               <span className="stop-icon" aria-hidden="true" />

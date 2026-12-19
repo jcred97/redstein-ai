@@ -18,6 +18,16 @@ export function ComposerInput({ value, onChange, ...props }: DraftProps & Omit<C
   return <textarea {...props} rows={1} value={value} onChange={event => onChange(event.target.value)} />
 }
 
+export function AttachButton(props: ComponentProps<'button'>) {
+  return (
+    <button type="button" aria-label="Attach files" {...props}>
+      <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+        <path d="M3 11h16M11 3v16" />
+      </svg>
+    </button>
+  )
+}
+
 export function SendButton({ label = 'Send message', title = label, disabled }: {
   label?: string
   title?: string
@@ -89,7 +99,6 @@ export function ChatComposer({
   const plan = !!localChoice || isChatGPT
   const connectionLabel = localChoice ? 'Ollama' : plan ? 'ChatGPT' : 'OpenAI API'
   const codex = isChatGPT && planMode === 'codex'
-  const composerLabel = codex ? 'ChatGPT · Codex' : connectionLabel
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
@@ -191,14 +200,10 @@ export function ChatComposer({
                 void attach(Array.from(event.currentTarget.files ?? []))
                 event.currentTarget.value = ''
               }} />
-            <button type="button" aria-label="Attach files" aria-description={fileNotice}
+            <AttachButton aria-description={fileNotice}
               title={plan ? `Attachments are unavailable with ${connectionLabel}.` :
                 fileNotice ? `Attach files · Up to 4 files, 10 MB total\n${fileNotice}` : 'Attach files · Up to 4 files, 10 MB total'}
-              disabled={attachmentsBlocked || reading} onClick={() => picker.current?.click()}>
-              <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                <path d="M3 11h16M11 3v16" />
-              </svg>
-            </button>
+              disabled={attachmentsBlocked || reading} onClick={() => picker.current?.click()} />
           </div>
         )}
         <ModelPicker selection={selection} model={model} onChoose={onModelChange}
@@ -206,9 +211,11 @@ export function ChatComposer({
           localOnly={localOnly} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
           planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
-        <span className="composer-connection" role="group" aria-label="Chat connection">
-          {checkingConnection ? 'Checking connection…' : composerLabel}
-        </span>
+        {(checkingConnection || !codex) && (
+          <span className="composer-connection" role="group" aria-label="Chat connection">
+            {checkingConnection ? 'Checking connection…' : connectionLabel}
+          </span>
+        )}
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
         )}
