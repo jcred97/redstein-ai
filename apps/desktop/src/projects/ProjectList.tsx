@@ -16,9 +16,10 @@ export type ProjectListProps = {
 }
 
 type ProjectAction = { kind: 'create' } | { kind: 'rename' | 'delete'; project: Project }
+type ProjectDialogAction = ProjectAction | { kind: 'edit'; project: Project }
 
 export function ProjectDialog({ action, close, confirm }: {
-  action: ProjectAction
+  action: ProjectDialogAction
   close: () => void
   confirm: (name: string) => Promise<void>
 }) {
@@ -27,10 +28,12 @@ export function ProjectDialog({ action, close, confirm }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const deleting = action.kind === 'delete'
-  const title = deleting ? 'Delete project?' : action.kind === 'create' ? 'New project' : 'Rename project'
+  const editing = action.kind === 'edit'
+  const title = { create: 'New project', edit: 'Edit project', rename: 'Rename project', delete: 'Delete project?' }[action.kind]
+  const dialogClass = editing ? 'name-dialog edit-project-dialog' : deleting ? 'delete-dialog' : 'name-dialog'
   const label = deleting ? 'Delete project' : action.kind === 'create' ? 'Create project' : 'Save'
   const length = Array.from(value.trim()).length
-  const valid = deleting || (length > 0 && length <= 80)
+  const valid = deleting || (length > 0 && length <= 80 && (!editing || value.trim() !== action.project.name))
 
   async function submit() {
     if (busy || !valid) return
@@ -44,19 +47,25 @@ export function ProjectDialog({ action, close, confirm }: {
     }
   }
 
+  const nameInput = (
+    <input ref={input} aria-label="Project name" placeholder="Project name" aria-describedby="project-length"
+      value={value} readOnly={busy} aria-invalid={length > 80}
+      onChange={event => { setValue(event.target.value); setError('') }} />
+  )
+
   return createPortal(
-    <Dialog className={deleting ? 'delete-dialog' : 'name-dialog'} aria-labelledby="project-heading"
+    <Dialog className={dialogClass} aria-labelledby="project-heading"
       aria-describedby={deleting ? 'project-description' : undefined}
       initialFocus={input} busy={busy} onCancel={close}>
       <form onSubmit={event => { event.preventDefault(); void submit() }}>
         <h2 id="project-heading">{title}</h2>
+        {editing && <button type="button" className="dialog-close" aria-label="Close" disabled={busy}
+          onClick={close}>×</button>}
         {deleting ? (
           <p id="project-description">Deleting “{action.project.name}” removes its Canvas documents, project files and instructions. Chats and their sent attachments stay in All chats.</p>
         ) : (
           <>
-            <input ref={input} aria-label="Project name" placeholder="Project name" aria-describedby="project-length"
-              value={value} readOnly={busy} aria-invalid={length > 80}
-              onChange={event => { setValue(event.target.value); setError('') }} />
+            {editing ? <label><span aria-hidden="true">{'\uE8B7'}</span>{nameInput}</label> : nameInput}
             <p id="project-length" className="name-length">{length} / 80</p>
           </>
         )}

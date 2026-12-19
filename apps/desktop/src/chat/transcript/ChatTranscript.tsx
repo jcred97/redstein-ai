@@ -8,13 +8,13 @@ import { MessageActions } from './MessageActions'
 import './ChatTranscript.css'
 
 type ChatTranscriptProps = {
-  local: boolean
+  local?: boolean
   chatId: string
-  onImageLoad: () => void
+  onImageLoad?: () => void
   exchanges: Exchange[]
-  pending: string
-  ref: Ref<HTMLDivElement>
-  onScroll: UIEventHandler<HTMLDivElement>
+  pending?: string
+  ref?: Ref<HTMLDivElement>
+  onScroll?: UIEventHandler<HTMLDivElement>
   onOpenSource: (href: string) => void
   onEdit?: (exchange: Exchange) => void
   onCanvas?: (exchange: Exchange) => void
@@ -25,7 +25,7 @@ type ChatTranscriptProps = {
 }
 
 export function ChatTranscript({
-  chatId, local, onImageLoad, onCanvas, onExport,
+  chatId, local = false, onImageLoad, onCanvas, onExport,
   exchanges, pending, ref, onScroll, onOpenSource, onEdit, onRetry, onRegenerate, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
   let previous: Exchange | undefined

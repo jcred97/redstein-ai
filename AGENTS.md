@@ -39,8 +39,8 @@ Use this file as the operating guide for coding sessions. Follow
    tests and catalog lookup isolated and user-initiated. A catalog entry does
    not prove model access. [Workspace isolation in SQLite and FastAPI](doc/engineering/backend.md#desktop-workspace-ownership)
    is complete. Coding now lists and creates projects through Electron.
-   The Coding project picker and New chat shortcuts are complete.
-   Next is [P3.11.4.4, the shared composer and transcript for Coding drafts](doc/plan.md#p311--workspace-separation).
+   Coding shares the composer and transcript with Ask Redstein. Keep drafts
+   in memory and Send disabled until P3.11.5. Next is [P3.11.4.5, verifying the Coding screen and project workflow](doc/plan.md#p311--workspace-separation).
    Finish P3.11 before Canvas export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.

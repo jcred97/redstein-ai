@@ -1,5 +1,6 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import type { Project } from '../bridge/projects'
+import '../shared/ui/ActionMenu.css'
 
 type CodingSidebarProps = {
   open: boolean
@@ -8,15 +9,19 @@ type CodingSidebarProps = {
   error: string
   onRetry: () => void
   onCreate: () => void
+  onSettings: (project: Project) => void
   selectedId: string | null
   onSelect: (id: string) => void
   onNewChat: (projectId: string | null) => void
 }
 
 export function CodingSidebar({
-  open, projects, loading, error, onRetry, onCreate, selectedId, onSelect, onNewChat,
+  open, projects, loading, error, onRetry, onCreate, onSettings, selectedId, onSelect, onNewChat,
 }: CodingSidebarProps) {
   const searchButton = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+  const menuId = useId()
+  const [target, setTarget] = useState<Project | null>(null)
   const [filter, setFilter] = useState<string | null>(null)
   const query = filter?.trim().toLowerCase()
   const visible = query ? projects.filter(project => project.name.toLowerCase().includes(query)) : projects
@@ -69,14 +74,25 @@ export function CodingSidebar({
                   <span aria-hidden="true">{'\uE8B7'}</span>
                   <span>{project.name}</span>
                 </button>
-                <button type="button" aria-label={`New chat in ${project.name}`} title={`New chat in ${project.name}`}
-                  onClick={() => onNewChat(project.id)}>
-                  <span aria-hidden="true">{'\uE70F'}</span>
-                </button>
+                <button type="button" className="chat-more" title="Project options"
+                  aria-label={`Project options for ${project.name}`} popoverTarget={menuId}
+                  onClick={() => setTarget(project)}>…</button>
               </li>
             ))}
           </ul>
         )}
+      </div>
+      <div id={menuId} ref={menu} className="chat-menu" popover="auto" role="group" aria-label="Project actions">
+        {target && <>
+          <button type="button" onClick={() => {
+            menu.current?.hidePopover()
+            onNewChat(target.id)
+          }}><span aria-hidden="true">{'\uE710'}</span>New chat</button>
+          <button type="button" aria-haspopup="dialog" onClick={() => {
+            menu.current?.hidePopover()
+            onSettings(target)
+          }}><span aria-hidden="true">{'\uE713'}</span>Local project settings</button>
+        </>}
       </div>
     </nav>
   )

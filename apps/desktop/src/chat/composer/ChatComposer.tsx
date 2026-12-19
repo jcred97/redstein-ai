@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ComponentType, type Ref } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type ComponentType, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { Project } from '../../bridge/projects'
 import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
@@ -8,6 +8,42 @@ import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models
 import type { ChatModelSelection } from '../models/useChatModel'
 import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelectors'
 import './ChatComposer.css'
+
+type DraftProps = {
+  value: string
+  onChange: (value: string) => void
+}
+
+function ComposerInput({ value, onChange, ...props }: DraftProps & Omit<ComponentProps<'textarea'>, keyof DraftProps>) {
+  return <textarea {...props} rows={1} value={value} onChange={event => onChange(event.target.value)} />
+}
+
+function SendButton({ label = 'Send message', title = label, disabled }: {
+  label?: string
+  title?: string
+  disabled: boolean
+}) {
+  return (
+    <button type="submit" aria-label={label} title={title} disabled={disabled}>
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
+        <path d="M12 20V4 M5 11l7-7 7 7" fill="none" stroke="currentColor"
+          strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </button>
+  )
+}
+
+export function DraftComposer({ value, onChange }: DraftProps) {
+  return (
+    <div className="chat-composer">
+      <ComposerInput aria-label="Coding message" placeholder="Describe what you want to build…"
+        value={value} onChange={onChange} />
+      <div className="composer-actions">
+        <SendButton disabled title="Draft only. Sending is unavailable." />
+      </div>
+    </div>
+  )
+}
 
 type ChatComposerProps = PlanPickerProps & {
   checkingConnection?: boolean
@@ -135,7 +171,7 @@ export function ChatComposer({
           setFileError('')
           onAttachmentsChange(attachments.filter((_, i) => index !== i))
         }} />}
-      <textarea
+      <ComposerInput
         onPaste={event => {
           const files = Array.from(event.clipboardData.files)
           if (!files.length) return
@@ -150,7 +186,6 @@ export function ChatComposer({
         placeholder={placeholder ?? `${label}…`}
         ref={inputRef}
         readOnly={pending || historyBusy}
-        rows={1}
         value={question}
         onKeyDown={event => {
           if (event.key === 'Escape' && !historyBusy && !event.nativeEvent.isComposing) onCancelEdit?.()
@@ -158,7 +193,7 @@ export function ChatComposer({
           event.preventDefault()
           if (!event.repeat && canSend) event.currentTarget.form?.requestSubmit()
         }}
-        onChange={event => onQuestionChange(event.target.value)}
+        onChange={onQuestionChange}
       />
       <div className="composer-actions">
         {!keepOriginalFiles && (
@@ -195,12 +230,7 @@ export function ChatComposer({
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (
-          <button type="submit" aria-label={sendLabel} title={fileNotice ?? sendLabel} disabled={!canSend}>
-            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24">
-              <path d="M12 20V4 M5 11l7-7 7 7" fill="none" stroke="currentColor"
-                strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </button>
+          <SendButton label={sendLabel} title={fileNotice} disabled={!canSend} />
         )}
       </div>
     </form>

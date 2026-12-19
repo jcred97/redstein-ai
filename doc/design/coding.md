@@ -2,19 +2,29 @@
 
 Open **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Each time you open Coding, the sidebar loads only Coding projects. Each workspace remembers its own sidebar visibility during the session.
 
-Coding currently lets you set up a draft locally. There’s no message box yet. Choosing a project or starting a draft saves no chat, sends no request to a model and grants no access to folders, files or a terminal. For now, start text-only Codex conversations in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
+Coding keeps your draft in memory. Drafting saves no conversation, sends no model request and grants no access to folders, files or a terminal. For now, start text-only Codex conversations in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
 
 ## Starting a coding conversation
 
-Choose **New chat** at the top of Coding to start without a project. This clears any previous selection. Choose **New chat** beside a project to start with it selected.
+Type in the message box at the bottom of the window, even before choosing a project. **Enter** adds a new line. **Send** stays disabled. Selecting or creating a project keeps your text. Switch to Ask Redstein and back to return to the same draft and project.
+
+Choose **New chat** at the top to start without a project. To start with a project selected, hover over its name or focus it with the keyboard and choose **… → New chat**. The dots stay visible on touchscreens. If your draft contains text, either shortcut asks before discarding it. Cancel to keep the draft and its current project.
 
 - **Sidebar** · Search to filter the project list. Select a project by clicking its name.
-- **Project picker** · Open **Choose project** at the bottom to search and select a project. A checkmark identifies the current selection.
+- **Project picker** · Select **Choose project** on the left of the toolbar behind the message box. The menu opens upward. Search for a project and select it. A checkmark identifies the current selection.
 - **Create a project** · Choose **+** beside **Projects** or create a project from the picker. Enter a name of up to 80 characters and choose **Create project**. Both paths select the new project automatically.
+
+## Local project settings
+
+Hover over a project or focus it with the keyboard. Choose **… → Local project settings** to open **Edit project**. The current name is selected so you can type a replacement. **Save** becomes available when the trimmed name changes and contains 1–80 characters.
+
+Choose **Save** to update the sidebar and project picker. If another Coding project already uses the name, the dialog keeps your edit so you can correct it. **Cancel**, **×** and **Escape** close the dialog without saving.
+
+Renaming a project preserves your draft and the selected project, even when you edit a different project. Ask Redstein projects can have the same name and remain unchanged. Folder selection is planned for [P4](#repository-tools).
 
 ## Planned messaging
 
-[P3.11.4.4](../plan.md#p311--workspace-separation) will add the shared composer and transcript for drafts. P3.11.5 will enable text-only Codex messages using your existing ChatGPT sign-in. Sending will require a Coding project. If you try to send without one, the composer will keep your draft and prompt you to choose a project.
+[P3.11.5](../plan.md#p311--workspace-separation) will enable text-only Codex messages using your existing ChatGPT sign-in. Sending will require a Coding project. If you try to send without one, the composer will keep your draft and prompt you to choose a project.
 
 The sidebar will group chats under collapsible project names. **Recents** will show chats across Coding projects. Coding will have its own chat search, archives and drafts. Switching workspaces will leave the current draft and any running reply in place. Returning will restore the last selected project and conversation.
 

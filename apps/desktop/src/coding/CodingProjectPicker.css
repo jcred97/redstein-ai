@@ -1,8 +1,7 @@
 .coding-picker {
-  position: relative;
   flex: none;
   max-width: 100%;
-  font-size: 14px;
+  font-size: 13px;
   text-align: start;
 }
 
@@ -10,9 +9,9 @@
 .coding-picker label {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 7px;
   box-sizing: border-box;
-  padding: 9px 12px;
+  padding: 6px 9px;
   color: inherit;
 }
 
@@ -41,24 +40,25 @@
 }
 
 .coding-picker .coding-picker-trigger {
-  max-width: min(320px, 100cqw);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  anchor-name: --coding-project;
+  max-width: min(320px, 100%);
+  background: #3b3c43;
   border-radius: 18px;
 }
 
 .coding-picker-trigger span:last-child { font-size: 11px; }
 
 .coding-picker-panel {
-  position: absolute;
-  inset-block-end: calc(100% + 8px);
-  left: 50%;
-  transform: translateX(-50%);
-  width: min(300px, 100cqw);
+  position: fixed;
+  position-anchor: --coding-project;
+  position-area: top span-right;
+  justify-self: start;
+  margin: 8px 0 6px;
+  width: min(264px, 100cqw - 24px);
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  max-height: min(360px, 100cqh - 46px);
+  max-height: min(360px, 100% - 14px);
   overflow: auto;
   background: #2b2c31;
   border: 1px solid var(--border);
@@ -73,7 +73,7 @@
 
 .coding-picker-panel label {
   border-bottom: 1px solid var(--border);
-  padding-bottom: 12px;
+  padding-bottom: 9px;
 }
 
 .coding-picker-panel input {
@@ -90,6 +90,7 @@
 .coding-picker-panel label:focus-within { border-color: var(--focus); }
 
 .coding-picker-results {
+  min-height: 32px;
   overflow-y: auto;
   scrollbar-width: thin;
   padding-block: 5px;

@@ -1124,6 +1124,7 @@ test('other frames cannot access chat history, sources, replies or provider sett
   const results = await Promise.all([
     bridge.desktopChats.projects(), bridge.desktopChats.createProject('Travel'),
     bridge.desktopChats.projects('coding'), bridge.desktopChats.createProject('Build', 'coding'),
+    bridge.desktopChats.renameProject(projectId, 'Build', 'coding'),
     bridge.desktopChats.renameProject(projectId, 'Plans'), bridge.desktopChats.deleteProject(projectId),
     bridge.desktopChats.projectContext(projectId), bridge.desktopChats.saveInstructions(projectId, 'Plan'),
     bridge.desktopChats.addProjectFiles(projectId, [projectFile]), bridge.desktopChats.projectFile(projectId, fileId),
@@ -1170,26 +1171,32 @@ test('project management uses local routes, trims names and returns server error
 })
 
 test.each([
-  ['chat', 'desktop/projects'],
-  ['coding', 'desktop/projects?workspace=coding'],
-])('project listing and creation use the %s workspace', async (workspace, route) => {
+  ['chat', ''],
+  ['coding', '?workspace=coding'],
+])('project listing, creation and renaming use the %s workspace', async (workspace, query) => {
   const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const route = `desktop/projects${query}`
   const project = { id: projectId, name: 'Build' }
+  const renamed = { ...project, name: 'Desktop' }
   apiRequest.mockResolvedValueOnce({ data: { projects: [project] } }).mockResolvedValueOnce({ data: project })
+    .mockResolvedValueOnce({ data: renamed })
   expect(await desktopChats.projects(workspace)).toEqual({ projects: [project] })
   expect(await desktopChats.createProject(' Build ', workspace)).toEqual(project)
+  expect(await desktopChats.renameProject(projectId, ' Desktop ', workspace)).toEqual(renamed)
   const headers = { 'Content-Type': 'application/json' }
   expect(apiRequest.mock.calls).toEqual([
     [route, undefined, undefined],
     [route, { method: 'POST', headers, body: JSON.stringify({ name: 'Build' }) }, undefined],
+    [`desktop/projects/${projectId}${query}`, { method: 'PATCH', headers, body: JSON.stringify({ name: 'Desktop' }) }, undefined],
   ])
 })
 
-test('project listing and creation reject invalid workspaces before calling the API', async () => {
+test('project listing, creation and renaming reject invalid workspaces before calling the API', async () => {
   const { bridge: { desktopChats }, apiRequest } = setupBridge()
   for (const workspace of [null, '', 'finance', 'coding&workspace=chat', ['coding']]) {
     expect(await desktopChats.projects(workspace)).toHaveProperty('error')
     expect(await desktopChats.createProject('Build', workspace)).toHaveProperty('error')
+    expect(await desktopChats.renameProject(projectId, 'Build', workspace)).toHaveProperty('error')
   }
   expect(apiRequest).not.toHaveBeenCalled()
 })

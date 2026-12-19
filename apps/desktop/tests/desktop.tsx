@@ -48,9 +48,10 @@ export function setupDesktop() {
         destination.set(id, name)
         return { id, name }
       }),
-      renameProject: vi.fn<Window['desktopChats']['renameProject']>(async (id, name) => {
-        if (!projects.has(id)) return { error: 'Missing project' }
-        projects.set(id, name)
+      renameProject: vi.fn<Window['desktopChats']['renameProject']>(async (id, name, workspace) => {
+        const destination = workspace === 'coding' ? codingProjects : projects
+        if (!destination.has(id)) return { error: 'Missing project' }
+        destination.set(id, name)
         return { id, name }
       }),
       deleteProject: vi.fn<Window['desktopChats']['deleteProject']>(async id => {
