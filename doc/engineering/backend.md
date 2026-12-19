@@ -23,6 +23,8 @@ Coding accepts only Codex turn saves. Before the first send, Electron checks `GE
 
 Ask Redstein keeps projects optional and still supports existing Codex chats. Local-only locks belong to Ask Redstein, even before a first reply creates a conversation.
 
+`POST /api/desktop/chats/{chat_id}/move-to-coding` accepts a destination `projectId`. Inside one SQLite write transaction, the repository verifies the source is an Ask Redstein Codex chat and the destination belongs to Coding, then updates the two ownership fields on the same row. Message and thread records, account, model, pin and archive state stay intact. A rejected move leaves the conversation unchanged.
+
 `POST /api/ask` is limited to Ask Redstein. Requesting Coding in the query or JSON body returns HTTP 404 before a provider call. The history, attachment and summary lookups for this route use only Ask Redstein conversations.
 
 ## What happens when you send a desktop message

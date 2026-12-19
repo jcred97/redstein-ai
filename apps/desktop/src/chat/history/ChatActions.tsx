@@ -8,12 +8,13 @@ type ChatActionsProps = {
   projects: Project[]
   chat: ChatSummary
   onRename: (chat: ChatSummary) => void
+  onMoveToCoding: (chat: ChatSummary) => void
   onExport: (chat: ChatSummary) => void
   onUpdate: (id: string, changes: ChatChanges) => Promise<boolean>
   onDelete: (id: string) => void
 }
 
-export function ChatActions({ chat, projects, onRename, onExport, onUpdate, onDelete }: ChatActionsProps) {
+export function ChatActions({ chat, projects, onRename, onMoveToCoding, onExport, onUpdate, onDelete }: ChatActionsProps) {
   const menuId = useId()
   const menu = useRef<HTMLDivElement>(null)
 
@@ -38,6 +39,8 @@ export function ChatActions({ chat, projects, onRename, onExport, onUpdate, onDe
         popoverTarget={menuId}>…</button>
       <div ref={menu} id={menuId} className="chat-menu" popover="auto" role="group" aria-label="Chat actions">
         {action('Rename', 'M3 13 13 3a2.83 2.83 0 0 1 4 4L7 17l-5 1 1-5Zm9-9 4 4', () => onRename(chat))}
+        {chat.mode === 'codex' && chat.connection === 'chatgpt' &&
+          action('Move to Coding', 'M3 10h14m-6-6 6 6-6 6', () => onMoveToCoding(chat))}
         {projects.length > 0 && (
           <label className="chat-project">
             Move to project

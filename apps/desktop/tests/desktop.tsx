@@ -20,6 +20,8 @@ type Request = {
 export function setupDesktop() {
   const locks = new Set<string>()
   const chats = new Map<string, Chat>()
+  const codingChats = new Map<string, Chat>()
+  const history = (workspace?: string) => workspace === 'coding' ? codingChats : chats
   const projects = new Map<string, string>()
   const codingProjects = new Map<string, string>()
   const listeners = new Set<UpdateListener>()
@@ -70,11 +72,20 @@ export function setupDesktop() {
         chats.set(branch.id, structuredClone(branch))
         return branch
       }),
-      list: vi.fn(async () => ({
-        chats: Array.from(chats.values(), ({ exchanges, accountKey, ...summary }) => summary),
+      list: vi.fn<Window['desktopChats']['list']>(async workspace => ({
+        chats: Array.from(history(workspace).values(), ({ exchanges, accountKey, ...summary }) => summary),
       })),
-      update: vi.fn<Window['desktopChats']['update']>(async (id, changes) => {
+      moveToCoding: vi.fn<Window['desktopChats']['moveToCoding']>(async (id, projectId) => {
         const chat = chats.get(id)
+        if (!chat || chat.mode !== 'codex' || !codingProjects.has(projectId)) return { error: 'Cannot move chat' }
+        chats.delete(id)
+        chat.projectId = projectId
+        codingChats.set(id, chat)
+        const { exchanges, accountKey, ...summary } = chat
+        return summary
+      }),
+      update: vi.fn<Window['desktopChats']['update']>(async (id, changes, workspace) => {
+        const chat = history(workspace).get(id)
         if (!chat) return { error: 'Chat missing' }
         Object.assign(chat, changes)
         return { ...chat }
@@ -85,11 +96,11 @@ export function setupDesktop() {
         if (chat) chat.localOnly = true
         return { localOnly: true }
       }),
-      load: vi.fn(async (id: string) => {
-        const chat = chats.get(id)
+      load: vi.fn<Window['desktopChats']['load']>(async (id, workspace) => {
+        const chat = history(workspace).get(id)
         if (!chat) return { error: 'Chat missing' }
         const { provider, connection, mode, exchanges, accountKey } = chat
-        return { provider, connection, mode, accountKey, localOnly: chat.localOnly, exchanges: structuredClone(exchanges) }
+        return { provider, connection, mode, accountKey, projectId: chat.projectId ?? undefined, model: exchanges.at(-1)?.model, localOnly: chat.localOnly, exchanges: structuredClone(exchanges) }
       }),
       bindChatGPT: vi.fn<Window['desktopChats']['bindChatGPT']>(async (id, accountKey, previousTurnId) => {
         const chat = chats.get(id)
@@ -100,7 +111,7 @@ export function setupDesktop() {
         return { accountKey }
       }),
       save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files, projectId, options) => {
-        const chat: Chat = chats.get(chatId) ?? {
+        const chat: Chat = history(options?.workspace).get(chatId) ?? {
           id: chatId, title: question, projectId, exchanges: [], accountKey: options?.accountKey,
           provider: options?.connection.startsWith('ollama') ? 'ollama' : 'openai',
           connection: options?.connection ?? 'openai-api', mode: options?.mode ?? 'chat',
@@ -113,7 +124,7 @@ export function setupDesktop() {
         const attachments = files?.map(({ name, mime, size }) => ({ name, mime, size })) ?? turn?.attachments
         if (turn) turn.reply = reply
         else chat.exchanges.push({ id, question, reply, model, connection: chat.connection, attachments, effort: options?.effort })
-        chats.set(chatId, chat)
+        history(options?.workspace).set(chatId, chat)
         return {
           title: chat.title, needs_title: false, attachments, projectId: chat.projectId ?? undefined,
           connection: chat.connection, provider: chat.provider, mode: chat.mode,
@@ -149,7 +160,7 @@ export function setupDesktop() {
   localStorage.setItem('openai.chatModel', 'gpt-6.2-sol')
   let view = render(<App />)
   return {
-    user: userEvent.setup(), bridge, requests, chats, projects, codingProjects, planRequests,
+    user: userEvent.setup(), bridge, requests, chats, codingChats, projects, codingProjects, planRequests,
     emitUpdate(id: string, delta: string) {
       for (const listener of listeners) listener(id, { delta })
     },

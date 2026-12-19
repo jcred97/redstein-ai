@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from '../../shared/ui/Dialog'
 import { exportChat, type ExportFormat } from './exportChat'
 import './ExportChatDialog.css'
@@ -15,13 +15,19 @@ export function ExportChatDialog({ target, onClose }: { target: ExportTarget; on
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
+  const pending = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => pending.current?.abort(), [target])
+
   async function download(format: ExportFormat) {
+    const controller = new AbortController()
+    pending.current = controller
     setBusy(true)
     setError('')
     try {
-      await exportChat(target, format)
-      onClose()
+      await exportChat(target, format, controller.signal)
+      if (!controller.signal.aborted) onClose()
     } catch (failure) {
+      if (controller.signal.aborted) return
       const reason = failure instanceof Error && failure.message ? failure.message : 'Could not prepare the file.'
       setError(reason + ' Retry or choose another format.')
       setBusy(false)

@@ -1177,7 +1177,7 @@ test('other frames cannot access chat history, sources, replies or provider sett
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
     bridge.desktopChats.branch(chat, turn, 'Hi', model),
     bridge.desktopChats.image(chat, turn, 0),
-    bridge.desktopChats.update(chat, { archived: true }),
+    bridge.desktopChats.update(chat, { archived: true }), bridge.desktopChats.moveToCoding(chat, projectId),
     bridge.askRedstein('Hi', chat, turn, model), bridge.listOpenAIModels(),
     bridge.listReceiptModels(), bridge.scanOpenAIReceipt(model, receipt),
     bridge.openAISettings.status(), bridge.openAISettings.testAndSave('test'), bridge.openAISettings.disconnect(),
@@ -1186,6 +1186,66 @@ test('other frames cannot access chat history, sources, replies or provider sett
   expect(await bridge.openChatSource('https://example.org')).toBe(false)
   expect(shell.openExternal).not.toHaveBeenCalled()
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('Coding history and archive changes are scoped and never expose thread IDs', async () => {
+  const summary = { id: chat, title: 'Plan', projectId, mode: 'codex' }
+  const { apiRequest, bridge: { desktopChats } } = setupBridge()
+  apiRequest.mockResolvedValueOnce({ data: { chats: [summary] } })
+    .mockResolvedValueOnce({ data: { ...savedCodex, projectId } })
+    .mockResolvedValueOnce({ data: { ...summary, archived: true } })
+  expect(await desktopChats.list('coding')).toEqual({ chats: [summary] })
+  const loaded = await desktopChats.load(chat, 'coding')
+  expect(loaded).toMatchObject({ projectId, model, exchanges: savedCodex.exchanges })
+  expect(loaded).not.toHaveProperty('codexThreadId')
+  expect(await desktopChats.update(chat, { archived: true }, 'coding')).toEqual({ ...summary, archived: true })
+  expect(apiRequest.mock.calls.map(([route]) => route)).toEqual([
+    'desktop/chats?workspace=coding', `desktop/chats/${chat}?workspace=coding`, `desktop/chats/${chat}?workspace=coding`,
+  ])
+  expect(apiRequest.mock.lastCall[1]).toMatchObject({ method: 'PATCH', body: '{"archived":true}' })
+})
+
+test('invalid history scopes and move identifiers make no API request', async () => {
+  const { apiRequest, bridge: { desktopChats } } = setupBridge()
+  for (const value of [null, '../', 'coding&workspace=chat']) {
+    expect(await desktopChats.list(value)).toHaveProperty('error')
+    expect(await desktopChats.load(chat, value)).toHaveProperty('error')
+    expect(await desktopChats.update(chat, { archived: true }, value)).toHaveProperty('error')
+    expect(await desktopChats.moveToCoding(chat, value)).toHaveProperty('error')
+    expect(await desktopChats.moveToCoding(value, projectId)).toHaveProperty('error')
+  }
+  expect(await desktopChats.moveToCoding(chat)).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('a move locks the source chat until the API returns and allows a retry after failure', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const move = () => bridge.desktopChats.moveToCoding(chat, projectId)
+  const deferred = Promise.withResolvers()
+  apiRequest.mockReturnValueOnce(deferred.promise)
+  const pending = move()
+  expect(await move()).toHaveProperty('error')
+  expect(await bridge.sendCodexMessage(documentId, { ...legacyInput, previousTurnId: fileId })).toEqual({ status: 'busy' })
+  expect(apiRequest).toHaveBeenCalledOnce()
+  expect(apiRequest.mock.lastCall[0]).toBe(`desktop/chats/${chat}/move-to-coding`)
+  expect(apiRequest.mock.lastCall[1]).toMatchObject({ method: 'POST', body: JSON.stringify({ projectId }) })
+  deferred.resolve({ error: 'Project not found.' })
+  expect(await pending).toEqual({ error: 'Project not found.' })
+  const summary = { id: chat, title: 'Plan', projectId, mode: 'codex' }
+  apiRequest.mockResolvedValueOnce({ data: summary })
+  expect(await move()).toEqual(summary)
+})
+
+test('a running or unsaved Codex turn prevents moving its chat', async () => {
+  const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
+  const { bridge, apiRequest, sendCodexTurn } = setupBridge(vi.fn(), { withCodexAccess })
+  apiRequest.mockResolvedValueOnce({ data: savedCodex })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', threadId: chat })
+  const pending = bridge.sendCodexMessage(documentId, { ...legacyInput, previousTurnId: fileId })
+  expect(await bridge.desktopChats.moveToCoding(chat, projectId)).toHaveProperty('error')
+  expect(await pending).toHaveProperty('status', 'success')
+  expect(await bridge.desktopChats.moveToCoding(chat, projectId)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledOnce()
 })
 
 test('project management uses local routes, trims names and returns server errors', async () => {

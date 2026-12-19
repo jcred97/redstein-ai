@@ -193,9 +193,9 @@ App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` 
 
 **Project membership.** FastAPI requires a matching Coding project for each save, rejects unassignment and blocks deletion of nonempty Coding projects, including those with only archived chats. Ask Redstein projects remain optional.
 
-**Planned conversation UI.** Scope Recents, search, archives and exports to the selected workspace. Keep one session per chat ID and remember each workspace’s selection separately.
+**Coding history.** [useCodingHistory](../../apps/desktop/src/coding/useCodingHistory.ts) loads only Coding summaries and ignores late chat loads after navigation. [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) keeps drafts, active replies, save retries and stopped partials mounted by chat ID. Selecting a saved chat loads its scoped history. The account and model stay bound to that conversation. Leaving a workspace clears the export target and aborts any pending download.
 
-For an explicit move from Ask Redstein, validate the selected Coding project and update the Codex chat’s workspace and project together in one transaction. Preserve all IDs, account and model binding, and saved messages. Leave instructions, files, Canvas documents and permissions in the source project. Moving a conversation grants no repository access.
+**Explicit moves.** The [move dialog](../../apps/desktop/src/chat/history/MoveToCodingDialog.tsx) requires a Coding project and confirmation. Electron blocks moves during inference or an unsaved reply. FastAPI changes the workspace and project in a [single transaction](backend.md#desktop-workspace-ownership). The source project retains its instructions, files, Canvas documents and permissions.
 
 #### Codex engine
 

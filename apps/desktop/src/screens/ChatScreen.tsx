@@ -13,6 +13,7 @@ import { ExportChatDialog, type ExportTarget } from '../chat/history/ExportChatD
 import { ProjectContextBar } from '../projects/ProjectContextBar'
 import { ProjectDialog, ProjectList } from '../projects/ProjectList'
 import type { ComposerSelectorsProps } from '../chat/composer/ComposerSelectors'
+import { MoveToCodingDialog } from '../chat/history/MoveToCodingDialog'
 import { RenameChatDialog } from '../chat/history/RenameChatDialog'
 import { DeleteChatDialog } from '../chat/history/DeleteChatDialog'
 import { ChatSession, type SessionStatus } from '../chat/session/ChatSession'
@@ -22,7 +23,8 @@ function byProjectName(a: Project, b: Project) {
   return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
 }
 
-export function ChatScreen({ active, onWorkspaceChange }: {
+export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
+  onMovedToCoding?: (chat: ChatSummary) => void
   active: boolean
   onWorkspaceChange: ComposerSelectorsProps['onWorkspaceChange']
 }) {
@@ -43,6 +45,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   const [deleting, setDeleting] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
+  const [move, setMove] = useState<ChatSummary | null>(null)
   const [rename, setRename] = useState<ChatSummary | null>(null)
   const [exportTarget, setExportTarget] = useState<ExportTarget | null>(null)
   const [renameError, setRenameError] = useState('')
@@ -52,7 +55,11 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   const titleRequests = useRef(new Set<string>())
 
   useLayoutEffect(() => {
-    if (!active) navigation.current++
+    if (!active) {
+      navigation.current++
+      setExportTarget(null)
+      setMove(null)
+    }
   }, [active])
 
   useEffect(() => {
@@ -290,6 +297,14 @@ export function ChatScreen({ active, onWorkspaceChange }: {
     }
   }
 
+  function removeChat(id: string) {
+    historyRevision.current++
+    deletedChats.current.add(id)
+    setChats(current => current.filter(item => item.id !== id))
+    updateSession(id, null)
+    if (id === current.id) resumeProjectDraft(projectId)
+  }
+
   async function deleteChat(id: string) {
     if (deleting || retained[id]?.replying || retained[id]?.saving) return
     setDeleteError('')
@@ -299,11 +314,7 @@ export function ChatScreen({ active, onWorkspaceChange }: {
       if ('error' in result) throw new Error(result.error)
       if (!result.deleted) throw new Error('Could not delete this chat. Try again.')
       setDeleteId(null)
-      historyRevision.current++
-      deletedChats.current.add(id)
-      setChats(current => current.filter(item => item.id !== id))
-      updateSession(id, null)
-      if (id === current.id) resumeProjectDraft(projectId)
+      removeChat(id)
     } catch (failure) {
       setDeleteError(failure instanceof Error ? failure.message : 'Could not delete this chat.')
     } finally {
@@ -337,6 +348,10 @@ export function ChatScreen({ active, onWorkspaceChange }: {
   }
   const actions = {
     projects, onRename: openRename, onUpdate: updateChat, onDelete: confirmDelete,
+    onMoveToCoding: (chat: ChatSummary) => {
+      navigation.current++
+      setMove(chat)
+    },
     onExport: (chat: ChatSummary) => setExportTarget({ chat }),
   }
   const projectList = {
@@ -358,6 +373,12 @@ export function ChatScreen({ active, onWorkspaceChange }: {
         chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
         onNew={openDraft} onOpen={openChat} {...actions} />}
+      {active && move && <MoveToCodingDialog chat={move} protectedChat={!!retained[move.id]}
+        onCancel={() => setMove(null)} onMoved={chat => {
+          setMove(null)
+          removeChat(chat.id)
+          onMovedToCoding?.(chat)
+        }} />}
       {active && exportTarget && <ExportChatDialog target={exportTarget} onClose={() => setExportTarget(null)} />}
       {active && creatingForComposer && <ProjectDialog action={{ kind: 'create' }}
         close={() => setCreatingForComposer(false)} confirm={name => createProject(name, true)} />}

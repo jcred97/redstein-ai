@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P3.11.6, organize and move Coding chats](#p311--workspace-separation).** [Choose a Coding project and a Codex model](design/coding.md#sending-a-message) to send text. Existing Codex chats stay in Ask Redstein.
+**Next · [P3.11.6.1, cache Codex models and restore the saved selection](#p311--workspace-separation).** [Reopen chats by project](design/coding.md#finding-a-conversation) or [move an existing Codex conversation](design/coding.md#moving-an-existing-codex-chat) from Ask Redstein.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -163,7 +163,8 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 | P3.11.4.4 · Complete | Reuse the composer and transcript for [Coding drafts](design/coding.md#starting-a-coding-conversation). Add [Local project settings](design/coding.md#local-project-settings) to the project menu. | Check that the picker opens upward from the left of the composer. Keep draft text when selecting, creating or renaming projects and switching workspaces. Enter adds a line and Send stays disabled. |
 | P3.11.4.5 · Complete | Verify the Coding screen and project workflow. | Check both entry points, independent sidebars, draft retention and project isolation without inference. Rename a different project and verify the selection stays put. Check duplicate names, cancellation and persistence after reopening Coding. |
 | P3.11.5 · Complete | Start new Codex conversations in Coding. Verify the selected Coding project before sending and enforce membership in FastAPI. Simplify the Ask Redstein picker. | With no project, preserve the draft and send nothing. Reject missing or foreign project assignments. Send a text-only message with a valid project. Never fall back to another provider. Reopen legacy Codex chats in Ask Redstein. |
-| P3.11.6 | Group chats under Coding projects. Separate Recents, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
+| P3.11.6 · Complete | Group chats under Coding projects. Separate Recents, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
+| P3.11.6.1 | Cache the Codex catalog for the signed-in session and restore the saved model for new drafts when available. | Check first lookup, reopen, refresh, disconnect and account changes. Keep existing chat bindings and verify the model before sending. |
 | P3.11.7 | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
 
 **After P3.11** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.

@@ -108,6 +108,66 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.put(followup, params=self.coding, json=second).status_code, 410)
         self.assertEqual(self.client.get(legacy).json()["exchanges"][0]["reply"], "Legacy")
 
+    def test_move_to_coding_preserves_the_chat_and_leaves_project_context_behind(self):
+        projects = "/api/desktop/projects"
+        home = self.client.post(projects, json={"name": "Home"}).json()["id"]
+        work = self.coding_project("Work")
+        source = f"{projects}/{home}/context"
+        destination = f"{projects}/{work}/context"
+        self.client.patch(source, json={"instructions": "Private instructions"})
+        file = {"name": "plan.txt", "mime": "text/plain", "data": "YWJj"}
+        context = self.client.post(source + "/files", json={"attachments": [file]}).json()
+        document = {"title": "Plan", "content": "Private document"}
+        self.client.post(f"{projects}/{home}/documents", json=document).raise_for_status()
+
+        chat = f"{self.chats}/{uuid4()}"
+        first_id, second_id = str(uuid4()), str(uuid4())
+        first = {**self.codex, "projectId": home}
+        second = {**first, "previousTurnId": first_id, "previousCodexThreadId": first["codexThreadId"],
+                  "codexThreadId": str(uuid4()), "reply": "Second"}
+        for turn_id, body in ((first_id, first), (second_id, second)):
+            self.client.put(f"{chat}/turns/{turn_id}/chatgpt", json=body).raise_for_status()
+        summary = self.client.patch(chat, json={"archived": True, "pinned": True, "title": "Task"}).json()
+        history = self.client.get(chat).json()
+        threads = self.db.execute("SELECT * FROM desktop_codex_threads ORDER BY message_id").fetchall()
+
+        move = chat + "/move-to-coding"
+        moved = self.client.post(move, json={"projectId": work})
+        self.assertEqual(moved.json(), {**summary, "projectId": work})
+        self.assertEqual(self.client.post(move, json={"projectId": work}).status_code, 404)
+        session.init_db()
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        self.assertEqual(self.client.get(self.chats).json()["chats"], [])
+        self.assertEqual(self.client.get(self.chats, params=self.coding).json()["chats"], [moved.json()])
+        self.assertEqual(self.client.get(chat, params=self.coding).json(), {**history, "projectId": work})
+        self.assertEqual(self.db.execute("SELECT * FROM desktop_codex_threads ORDER BY message_id").fetchall(), threads)
+        self.assertEqual(self.client.get(source).json(), context)
+        self.assertEqual(self.client.get(destination, params=self.coding).json(), {"instructions": "", "files": []})
+        self.assertEqual(self.client.get(f"{projects}/{work}/documents", params=self.coding).json()["documents"], [])
+        self.assertEqual(len(self.client.get(f"{projects}/{home}/documents").json()["documents"]), 1)
+        followup = f"{chat}/turns/{uuid4()}/chatgpt"
+        third = {**second, "previousTurnId": second_id, "previousCodexThreadId": second["codexThreadId"],
+                 "codexThreadId": str(uuid4()), "projectId": work}
+        self.assertEqual(self.client.put(followup, json=third).status_code, 404)
+        self.assertEqual(self.client.put(followup, params=self.coding, json=third).status_code, 200)
+
+    def test_invalid_moves_do_not_change_either_workspace(self):
+        home = self.client.post("/api/desktop/projects", json={"name": "Home"}).json()["id"]
+        work = self.coding_project("Work")
+        chat, regular = f"{self.chats}/{uuid4()}", f"{self.chats}/{uuid4()}"
+        for path, body in ((chat, self.codex), (regular, self.plan)):
+            self.client.put(f"{path}/turns/{uuid4()}/chatgpt", json=body).raise_for_status()
+        before = list(self.db.iterdump())
+        move = chat + "/move-to-coding"
+        for body, status in (({}, 422), ({"projectId": None}, 422), ({"projectId": home}, 404),
+                             ({"projectId": str(uuid4())}, 404), ({"projectId": work, "title": "Unexpected"}, 422)):
+            self.assertEqual(self.client.post(move, json=body).status_code, status)
+        target = {"projectId": work}
+        self.assertEqual(self.client.post(move, params=self.coding, json=target).status_code, 422)
+        self.assertEqual(self.client.post(regular + "/move-to-coding", json=target).status_code, 409)
+        self.assertEqual(self.client.post(f"{self.chats}/{uuid4()}/move-to-coding", json=target).status_code, 404)
+        self.assertEqual(list(self.db.iterdump()), before)
+
     def test_unsaved_local_only_draft_is_reserved_for_chat(self):
         chat = f"{self.chats}/{uuid4()}"
         lock = chat + "/local-only"

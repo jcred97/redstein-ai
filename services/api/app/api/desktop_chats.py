@@ -73,6 +73,12 @@ class BranchRequest(FileRequest):
     model: str
 
 
+class MoveToCoding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    project_id: UUID = Field(alias="projectId")
+
+
 class ChatUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
 
@@ -151,6 +157,16 @@ def update_chat(chat_id: UUID, changes: ChatUpdate, workspace: Workspace = "chat
         raise HTTPException(409, str(error)) from None
     except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
+
+
+@router.post("/{chat_id}/move-to-coding")
+def move_to_coding(chat_id: UUID, request: MoveToCoding, workspace: Literal["chat"] = "chat"):
+    try:
+        return conversations.move_to_coding(chat_id, request.project_id)
+    except (conversations.ChatNotFound, ProjectNotFound) as error:
+        raise HTTPException(404, str(error)) from None
+    except conversations.TurnConflict as error:
+        raise HTTPException(409, str(error)) from None
 
 
 @router.delete("/{chat_id}")

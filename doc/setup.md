@@ -121,7 +121,8 @@ Restart Redstein and any separately running FastAPI server to load the SQLite ch
 
 1. In **Coding**, ask Codex to remember the word “blue”. After the reply saves, switch to Ask Redstein and back. Ask “What word did I give you?” in the same Coding chat.
 2. In **Ask Redstein**, reopen an existing Codex conversation from **Recents**. Verify **ChatGPT · Codex**, its original model and its own history. Repeat after restarting Redstein.
-3. Newly saved Coding conversations stay out of Ask Redstein. The Coding sidebar for reopening them after restarting or starting a new chat is planned for [P3.11.6](plan.md#p311--workspace-separation).
+3. Restart Redstein and open **Coding**. Reopen the chat under its project, check the original model and history, then archive and restore it. Verify it never appears in Ask Redstein.
+4. With a test Codex chat in Ask Redstein, [select a destination](design/coding.md#moving-an-existing-codex-chat) and cancel. Verify the chat stays in place. Confirm the move and check its saved replies in Coding. The source project and its files should stay in Ask Redstein.
 
 Completed messages are stored in the shared local SQLite database. Sending a follow-up shares the saved exchanges from that chat with Codex. Stopped partial replies stay in memory and are excluded from future requests. If a save fails, retry saving without resending the question. A different signed-in account cannot continue the chat. If the conversation exceeds the 64,000-character limit, the draft stays intact and you can start a new chat.
 

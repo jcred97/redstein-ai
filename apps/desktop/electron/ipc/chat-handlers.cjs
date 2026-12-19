@@ -90,25 +90,25 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: trimmed })
     })
   }
-  function projectsRoute(event, workspace = 'chat', path = 'projects') {
+  function workspaceRoute(event, workspace = 'chat', path) {
     if (event.senderFrame !== window.webContents.mainFrame) return null
     if (workspace === 'chat') return path
     if (workspace === 'coding') return `${path}?workspace=coding`
     return null
   }
   ipcMain.handle('desktop-projects-list', (event, workspace) => {
-    const route = projectsRoute(event, workspace)
+    const route = workspaceRoute(event, workspace, 'projects')
     if (!route) return { error: 'Invalid project request.' }
     return desktopRequest(route)
   })
   ipcMain.handle('desktop-project-create', (event, name, workspace) => {
-    const route = projectsRoute(event, workspace)
+    const route = workspaceRoute(event, workspace, 'projects')
     if (!route) return { error: 'Invalid project request.' }
     return writeProject(route, 'POST', name)
   })
   ipcMain.handle('desktop-project-rename', (event, id, name, workspace) => {
     if (!isChatId(id)) return { error: 'Invalid project.' }
-    const route = projectsRoute(event, workspace, `projects/${id}`)
+    const route = workspaceRoute(event, workspace, `projects/${id}`)
     if (!route) return { error: 'Invalid project.' }
     return writeProject(route, 'PATCH', name)
   })
@@ -180,15 +180,16 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     if (!isChatId(id) || !validVersion(version)) return { error: 'Invalid document or version.' }
     return desktopRequest(`${route}/${id}?version=${version}`, { method: 'DELETE' })
   })
-  ipcMain.handle('desktop-chats-list', event => {
-    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid history request.' }
-    return historyRequest('')
+  ipcMain.handle('desktop-chats-list', (event, workspace) => {
+    const route = workspaceRoute(event, workspace, 'chats')
+    if (!route) return { error: 'Invalid history request.' }
+    return desktopRequest(route)
   })
-  ipcMain.handle('desktop-chat-load', async (event, chatId) => {
-    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
-      return { error: 'Invalid chat.' }
-    }
-    const result = await historyRequest(`/${chatId}`)
+  ipcMain.handle('desktop-chat-load', async (event, chatId, workspace) => {
+    if (!isChatId(chatId)) return { error: 'Invalid chat.' }
+    const route = workspaceRoute(event, workspace, `chats/${chatId}`)
+    if (!route) return { error: 'Invalid chat.' }
+    const result = await desktopRequest(route)
     if (!result?.codexThreadId) return result
     const { codexThreadId, ...chat } = result
     return chat
@@ -208,9 +209,10 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     }
     return { mime, data }
   })
-  ipcMain.handle('desktop-chat-update', (event, chatId, changes) => {
-    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)
-        || !changes || typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
+  ipcMain.handle('desktop-chat-update', (event, chatId, changes, workspace) => {
+    if (!isChatId(chatId)) return { error: 'Invalid chat update.' }
+    const route = workspaceRoute(event, workspace, `chats/${chatId}`)
+    if (!route || !changes || typeof changes !== 'object' || Array.isArray(changes) || !Object.keys(changes).length) {
       return { error: 'Invalid chat update.' }
     }
     const patch = {}
@@ -227,7 +229,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         return { error: 'Invalid chat update.' }
       }
     }
-    return historyRequest(`/${chatId}`, {
+    return desktopRequest(route, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch)
     })
@@ -358,6 +360,23 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
 
   const activeAsks = new Map()
   const locking = new Set()
+  ipcMain.handle('desktop-chat-move-to-coding', async (event, chatId, projectId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(projectId)) {
+      return { error: 'Invalid chat or Coding project.' }
+    }
+    if (locking.has(chatId) || completedCodex.has(chatId) || [...activeAsks.values()].some(ask => ask.chatId === chatId)) {
+      return { error: 'Wait for the current reply to finish saving before moving this chat.' }
+    }
+    locking.add(chatId)
+    try {
+      return await historyRequest(`/${chatId}/move-to-coding`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ projectId })
+      })
+    } finally {
+      locking.delete(chatId)
+    }
+  })
   ipcMain.handle('desktop-chat-lock-local', async (event, chatId, previousTurnId, accountKey) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)
         || (previousTurnId !== undefined && !isChatId(previousTurnId))

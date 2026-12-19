@@ -1,6 +1,6 @@
 import type { Attachment, AttachmentInfo } from './attachments'
 import type { CanvasBridge } from './canvas'
-import type { ProjectBridge, ProjectContextBridge } from './projects'
+import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace } from './projects'
 
 export type ReplyStatus = 'thinking' | 'compacting' | 'searching'
 export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received' | 'stopped'; at: number }
@@ -77,10 +77,13 @@ export interface ChatBridge {
   desktopChats: ProjectBridge & ProjectContextBridge & CanvasBridge & {
     image(chatId: string, turnId: string, position: number): Result<{ mime: string; data: string }>
     branch(chatId: string, turnId: string, question: string, model: string, files?: Attachment[]): Result<ChatSummary & { exchanges: Exchange[] }>
-    list(): Result<{ chats: ChatSummary[] }>
-    update(chatId: string, changes: ChatChanges): Result<ChatSummary>
+    list(workspace?: ProjectWorkspace): Result<{ chats: ChatSummary[] }>
+    update(chatId: string, changes: ChatChanges, workspace?: ProjectWorkspace): Result<ChatSummary>
+    moveToCoding(chatId: string, projectId: string): Result<ChatSummary>
     lockLocal(chatId: string, previousTurnId?: string): Result<{ localOnly: true }>
-    load(chatId: string): Result<ChatMetadata & { exchanges: Exchange[] }>
+    load(chatId: string, workspace?: ProjectWorkspace): Result<ChatMetadata & {
+      exchanges: Exchange[]; projectId?: string; model?: string
+    }>
     bindChatGPT(chatId: string, accountKey: string, previousTurnId: string): Result<{ accountKey: string }>
     delete(chatId: string): Result<{ deleted: boolean }>
     save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[],

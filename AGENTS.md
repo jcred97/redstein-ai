@@ -42,7 +42,8 @@ Use this file as the operating guide for coding sessions. Follow
    [P3.11.4.5, Coding workflow verification](doc/plan.md#p311--workspace-separation) is complete.
    P3.11.5 is complete. Coding supports text-only Codex chats. Require a verified Coding
    project before sending and on every save. Keep legacy Codex chats in Ask
-   Redstein until explicitly moved. Next is P3.11.6, chat lists and moves.
+   Redstein until explicitly moved. P3.11.6, chat lists and moves, is complete.
+   Next is P3.11.6.1, Codex model caching and selection persistence.
    Finish P3.11 before Canvas export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.

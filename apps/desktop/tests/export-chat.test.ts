@@ -67,12 +67,24 @@ test.each(['docx', 'pdf'] as const)('%s includes only the selected conversation 
 test('exports all saved messages in order with local times, file names and safe filenames', async () => {
   const { load, click, read } = setup()
   await exportChat({ chat }, 'md')
-  expect(load).toHaveBeenCalledWith('42')
+  expect(load).toHaveBeenCalledWith('42', undefined)
   expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe('Redstein - Notes- trip - ideas-.md')
   expect(await read()).toBe([
     '# ' + chat.title, '## You · ' + formatChatTime(turn.questionAt), turn.question, 'Attachments: trip.pdf',
     '## Redstein · ' + formatChatTime(turn.replyAt), turn.reply, '## You', 'Next\n',
   ].join('\n\n'))
+})
+
+test('Coding exports load scoped history and aborted chat and reply exports never download', async () => {
+  const { load, click } = setup()
+  const controller = new AbortController()
+  const full = exportChat({ chat, workspace: 'coding' }, 'md', controller.signal)
+  const reply = exportChat({ reply: turn, workspace: 'coding' }, 'md', controller.signal)
+  controller.abort()
+  await expect(full).rejects.toHaveProperty('name', 'AbortError')
+  await expect(reply).rejects.toHaveProperty('name', 'AbortError')
+  expect(load).toHaveBeenCalledExactlyOnceWith(chat.id, 'coding')
+  expect(click).not.toHaveBeenCalled()
 })
 
 test('reply-only download excludes questions, filenames and other chat data', async () => {

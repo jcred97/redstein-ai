@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { ChatSummary } from '../bridge/chat'
 import { useMotionPreference } from '../shared/hooks/useMotionPreference'
 import { NavigationRail, type Screen } from './NavigationRail'
 import { CodingScreen } from '../screens/CodingScreen'
@@ -10,6 +11,7 @@ import './App.css'
 export function App() {
   const [motion, setMotion, animationsEnabled] = useMotionPreference()
   const [screen, setScreen] = useState<Screen>('chat')
+  const [movedChat, setMovedChat] = useState<ChatSummary>()
   const [chatSidebarOpen, setChatSidebarOpen] = useState(true)
   const [codingSidebarOpen, setCodingSidebarOpen] = useState(true)
   const sidebarOpen = screen === 'coding' ? codingSidebarOpen : chatSidebarOpen
@@ -34,8 +36,11 @@ export function App() {
       <NavigationRail screen={screen} onNavigate={setScreen} />
       <div className={chatSidebarOpen ? 'workspace' : 'workspace sidebar-collapsed'}>
         {screen === 'desk' && <main><h1>My desk</h1></main>}
-        <ChatScreen active={screen === 'chat'} onWorkspaceChange={setScreen} />
-        <CodingScreen active={screen === 'coding'} sidebarOpen={codingSidebarOpen} />
+        <ChatScreen active={screen === 'chat'} onWorkspaceChange={setScreen} onMovedToCoding={chat => {
+          setMovedChat(chat)
+          setScreen('coding')
+        }} />
+        <CodingScreen active={screen === 'coding'} sidebarOpen={codingSidebarOpen} movedChat={movedChat} />
         {screen === 'finance' && <FinanceScreen />}
         {screen === 'settings' && <SettingsScreen motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled} />}
       </div>

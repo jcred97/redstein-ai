@@ -16,14 +16,15 @@ contextBridge.exposeInMainWorld('desktopChats', {
   saveDocument: (id, documentId, title, content, version) =>
     ipcRenderer.invoke('desktop-document-save', id, documentId, title, content, version),
   deleteDocument: (id, documentId, version) => ipcRenderer.invoke('desktop-document-delete', id, documentId, version),
-  list: () => ipcRenderer.invoke('desktop-chats-list'),
-  load: chatId => ipcRenderer.invoke('desktop-chat-load', chatId),
+  list: workspace => ipcRenderer.invoke('desktop-chats-list', workspace),
+  load: (chatId, workspace) => ipcRenderer.invoke('desktop-chat-load', chatId, workspace),
   lockLocal: (chatId, previousTurnId, accountKey) =>
     ipcRenderer.invoke('desktop-chat-lock-local', chatId, previousTurnId, accountKey),
   bindChatGPT: (chatId, accountKey, previousTurnId) =>
     ipcRenderer.invoke('desktop-chat-bind-chatgpt', chatId, accountKey, previousTurnId),
   image: (chatId, turnId, position) => ipcRenderer.invoke('desktop-chat-image', chatId, turnId, position),
-  update: (chatId, changes) => ipcRenderer.invoke('desktop-chat-update', chatId, changes),
+  update: (chatId, changes, workspace) => ipcRenderer.invoke('desktop-chat-update', chatId, changes, workspace),
+  moveToCoding: (chatId, projectId) => ipcRenderer.invoke('desktop-chat-move-to-coding', chatId, projectId),
   delete: chatId => ipcRenderer.invoke('desktop-chat-delete', chatId),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
   branch: (chatId, turnId, question, model, files) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model, files),

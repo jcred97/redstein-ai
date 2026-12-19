@@ -24,7 +24,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Ask Redstein and Coding share a ChatGPT sign-in and remember separate model choices. Existing Codex conversations remain in Ask Redstein.
 
-**[P3.11.5 · Text-only Codex chat](doc/plan.md#p311--workspace-separation).** Open [Coding](doc/design/coding.md#sending-a-message), choose or create a project and select a Codex model. Press **Enter** to send or **Shift+Enter** for a new line. Completed replies save locally. Reopening saved Coding chats from the sidebar is planned for P3.11.6.
+**[P3.11.5 · Text-only Codex chat](doc/plan.md#p311--workspace-separation).** Open [Coding](doc/design/coding.md#sending-a-message), choose or create a project and select a Codex model. Press **Enter** to send or **Shift+Enter** for a new line. Completed replies save locally. Reopen them [under their projects](doc/design/coding.md#finding-a-conversation) or from Recents. You can also [move a saved Codex chat](doc/design/coding.md#moving-an-existing-codex-chat) from Ask Redstein.
 
 ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
 

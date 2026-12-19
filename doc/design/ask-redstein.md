@@ -79,7 +79,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 In a new Ask Redstein chat, choose **OpenAI → ChatGPT** for direct replies. Start new text-only Codex conversations in [Coding](coding.md#sending-a-message). Both workspaces share your ChatGPT sign-in and remember separate model choices.
 
-Older Codex chats remain in Ask Redstein. Reopen one from **Recents** to continue with **ChatGPT · Codex**, its original model and its saved exchanges. You’ll be able to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat) in a later step.
+Older Codex chats remain in Ask Redstein. Reopen one from **Recents** to continue with **ChatGPT · Codex**, its original model and its saved exchanges. Use **… → Move to Coding** to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat).
 
 ## Step 8.1.5 · Active conversations
 

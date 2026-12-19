@@ -28,17 +28,22 @@ Choose a project, then open **Select model** to load the Codex catalog and choos
 
 After the first saved reply, the project and model stay fixed. Follow-ups use this chat’s completed exchanges. Use **New chat** to change projects or models. [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
 
-**Current limitation.** Completed exchanges are saved locally. The sidebar for reopening them after **New chat** or an app restart is planned for [P3.11.6](../plan.md#p311--workspace-separation). Existing Codex conversations in Ask Redstein still open from its Recents list.
+## Finding a conversation
 
-## Planned conversation list
+The sidebar opens in **By project**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, model and completed exchanges return. Sign in with the original ChatGPT account to continue.
 
-The sidebar will group chats under collapsible project names. **Recents** will show chats across Coding projects. Coding will have its own chat search, archives and drafts. Switching workspaces will leave the current draft and any running reply in place. Returning will restore the last selected project and conversation.
+- **Recents** shows active chats across all Coding projects. Use **Search chats** to filter titles or **Search projects** to filter project names.
+- **Archived** shows chats you set aside with **Archive chat**. Open one and choose **Unarchive chat** to return it to Recents and its project.
+- **Drafts** keeps unsent text in memory while you switch chats or workspaces. Drafts disappear on restart. Background replies stay in their own chat.
+- **Export chat** downloads the saved conversation. **Export reply** saves one answer. Leaving the workspace closes the dialog and cancels pending downloads.
 
 ## Moving an existing Codex chat
 
-Existing Codex chats will stay in Ask Redstein unless you explicitly move one to Coding. You’ll select or create a destination Coding project and confirm the move. The same chat will then appear only in that project, with its chat and turn IDs, Codex thread references, saved messages, account and model intact.
+In Ask Redstein, open **… → Move to Coding** on a saved Codex conversation. Choose a Coding project or select **+ New project…** and create one. Creating the destination saves the project immediately. The chat stays in Ask Redstein until you select **Move chat**.
 
-The former project, instructions, library files, Canvas documents and permissions will stay in Ask Redstein. Text already included in saved messages will remain part of the conversation. Moving a chat grants no repository access.
+Wait for replies to finish saving and finish or clear any unsent draft first. A stopped partial reply stays in memory and blocks the move until restart.
+
+After confirmation, the conversation opens in Coding with its original chat and turn IDs, Codex thread references, saved messages, account, model and archive state. Its former project, instructions, library files, Canvas documents and permissions stay in Ask Redstein. Text already included in saved messages remains part of the conversation. Moving a chat grants no repository access.
 
 FastAPI blocks deletion of a Coding project while it contains chats, including archived chats. See [workspace ownership](../engineering/backend.md#desktop-workspace-ownership).
 

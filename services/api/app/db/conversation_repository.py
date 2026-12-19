@@ -79,6 +79,23 @@ def update_chat(chat_id: UUID, *, title: str | None = None, pinned: bool | None 
         return _summary(row)
 
 
+def move_to_coding(chat_id: UUID, project_id: UUID):
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        chat = _workspace_chat(connection, chat_id, "chat")
+        if chat is None:
+            raise ChatNotFound("This chat could not be found.")
+        if chat["mode"] != "codex" or chat["connection"] != "chatgpt" or chat["localOnly"]:
+            raise TurnConflict("Only Codex conversations can move to Coding.")
+        destination = _chat_project(connection, project_id, "coding")
+        row = connection.execute(
+            f"""UPDATE conversations SET desktop_workspace = 'coding', project_id = ?
+                WHERE id = ? RETURNING {SUMMARY_COLUMNS}""",
+            (destination, chat["id"]),
+        ).fetchone()
+        return _summary(row)
+
+
 def _store_files(connection, message_id: int, attachments: list[dict]):
     connection.executemany(
         "INSERT INTO desktop_attachments(message_id, position, name, mime, data) VALUES (?, ?, ?, ?, ?)",

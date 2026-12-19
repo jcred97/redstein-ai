@@ -5,14 +5,14 @@ import { markdownBlocks } from '../../documents/markdownBlocks'
 import type { ExportDocument } from '../../documents/exportTypes'
 
 export type ExportFormat = 'docx' | 'pdf' | 'md'
-type Target = { chat: ChatSummary } | { reply: Exchange }
+type Target = ({ chat: ChatSummary } | { reply: Exchange }) & { workspace?: 'coding' }
 type Message = { author: string; time?: string; body: string }
 
 async function transcript(target: Target) {
   const messages: Message[] = []
   const title = 'chat' in target ? target.chat.title : 'Redstein reply'
   const result = 'chat' in target
-    ? await window.desktopChats.load(target.chat.id)
+    ? await window.desktopChats.load(target.chat.id, target.workspace)
     : { exchanges: [target.reply] }
   if ('error' in result) throw new Error(result.error)
   for (const turn of result.exchanges) {
@@ -53,9 +53,11 @@ function filename(title: string, format: ExportFormat) {
   return 'Redstein - ' + stem + '.' + format
 }
 
-export async function exportChat(target: Target, format: ExportFormat) {
+export async function exportChat(target: Target, format: ExportFormat, signal?: AbortSignal) {
   const { title, messages } = await transcript(target)
+  signal?.throwIfAborted()
   const blob = await generate(title, messages, format)
+  signal?.throwIfAborted()
   const link = document.createElement('a')
   link.download = filename(title, format)
   link.href = URL.createObjectURL(blob)
