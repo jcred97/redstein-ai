@@ -1,0 +1,98 @@
+.coding-layout {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.coding-sidebar {
+  box-sizing: border-box;
+  width: clamp(210px, 19vw, 280px);
+  padding: 12px 10px;
+  overflow: auto;
+  font-size: 14px;
+}
+
+.coding-sidebar-header,
+.coding-projects-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: 12px 4px;
+}
+
+.coding-sidebar-header { font-size: 18px; }
+
+.coding-projects-header {
+  margin-top: 24px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.coding-sidebar button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+}
+
+.coding-sidebar button:disabled { opacity: .7; }
+
+.coding-sidebar button span {
+  font: 16px/1 "Segoe Fluent Icons", "Segoe MDL2 Assets";
+}
+
+.coding-sidebar .coding-new-chat {
+  width: 100%;
+  height: 40px;
+  justify-content: start;
+  gap: 10px;
+  margin-top: 12px;
+  padding-inline: 12px;
+  background: #35363b;
+}
+
+.coding-screen {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  padding: var(--inset);
+  border-radius: 16px 0 0;
+  background: #18191c;
+  text-align: center;
+}
+
+.coding-screen svg { color: var(--muted); }
+
+.coding-screen h1 {
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 600;
+  letter-spacing: -.025em;
+}
+
+@media (width > 720px) {
+  .coding-sidebar.collapsed { display: none; }
+}
+
+@media (max-width: 720px) {
+  .coding-layout { flex-direction: column; }
+  .coding-sidebar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    width: auto;
+    padding: 6px 10px;
+  }
+  .coding-sidebar .coding-new-chat { width: auto; margin: 0; }
+  .coding-projects-header { margin: 0; }
+}

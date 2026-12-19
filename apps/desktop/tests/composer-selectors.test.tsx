@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { expect, test } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -23,7 +23,7 @@ async function setupSelectors() {
 
 test.each([
   ['Finance', 'Overview'],
-  ['Coding', 'Coding'],
+  ['Coding', 'What should we build?'],
 ])('the workspace selector opens %s and preserves the project draft on return', async (name, heading) => {
   const { user, api, requests, planRequests } = await setupSelectors()
   await user.click(button('Travel'))
@@ -39,6 +39,23 @@ test.each([
   expect(api.save).not.toHaveBeenCalled()
   expect(requests).toHaveLength(0)
   expect(planRequests).toHaveLength(0)
+})
+
+test('Coding and Ask Redstein remember their sidebar visibility independently', async () => {
+  const { user } = await setupSelectors()
+  await user.click(button('Collapse chat sidebar'))
+  await user.click(button('Coding'))
+  const sidebar = within(screen.getByRole('navigation', { name: 'Coding sidebar' }))
+  expect(sidebar.getByRole('button', { name: 'New chat' })).toBeDisabled()
+  expect(sidebar.getByRole('button', { name: 'New project' })).toBeDisabled()
+  expect(button('Collapse coding sidebar')).toHaveAttribute('aria-expanded', 'true')
+  await user.click(button('Collapse coding sidebar'))
+  await user.click(button('Ask Redstein'))
+  await user.click(button('Expand chat sidebar'))
+  await user.click(button('Coding'))
+  expect(button('Expand coding sidebar')).toHaveAttribute('aria-expanded', 'false')
+  await user.click(button('Expand coding sidebar'))
+  expect(button('Collapse coding sidebar')).toHaveAttribute('aria-expanded', 'true')
 })
 
 async function restoreTravelDraft(otherDraft?: string) {

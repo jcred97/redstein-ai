@@ -1,6 +1,8 @@
 # Coding workspace
 
-**[P3.11.3](../plan.md#p311--workspace-separation) adds navigation only.** Choose **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Both open the same placeholder. Opening it starts no model request and grants no access to folders, files or a terminal. For now, start text-only Codex conversations in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
+**[P3.11.4.1](../plan.md#p311--workspace-separation)** adds the Coding sidebar and the greeting **What should we build?** Open **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Each workspace remembers its own sidebar visibility during the session.
+
+**New chat**, search and **New project** are disabled. Opening Coding starts no model request and grants no access to folders, files or a terminal. For now, start text-only Codex conversations in [Ask Redstein’s ChatGPT mode picker](ask-redstein.md#chatgpt-mode-picker).
 
 ## Starting a coding conversation
 
@@ -9,7 +11,7 @@ Later in P3.11, every Coding conversation will belong to a Coding project. You�
 - Choose **New chat** at the top of Coding to draft a task. Select or create a Coding project before sending.
 - Choose **New chat** beside a project to start with that project selected.
 
-The empty screen will ask **What should we build?** above the composer. Use **Choose project** to search Coding projects or create one. If you try to send without a project, the composer will keep your draft and prompt you to choose one. The sidebar will group chats under collapsible project names. **Recents** will show chats across Coding projects.
+Use **Choose project** to search Coding projects or create one. If you try to send without a project, the composer will keep your draft and prompt you to choose one. The sidebar will group chats under collapsible project names. **Recents** will show chats across Coding projects.
 
 Choose a Codex model using your existing ChatGPT sign-in. The first version will support text only. A Coding project will organize conversations without connecting to a local repository.
 

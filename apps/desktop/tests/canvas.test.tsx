@@ -73,7 +73,7 @@ test('opening Coding from the rail preserves unsaved Canvas edits in Ask Redstei
   await user.type(content(), 'Unsaved itinerary')
   await user.click(button('Coding'))
   expect(button('Coding')).toHaveAttribute('aria-current', 'page')
-  expect(screen.getByRole('heading', { name: 'Coding' })).toBeVisible()
+  expect(screen.getByRole('heading', { name: 'What should we build?' })).toBeVisible()
   expect(screen.queryByRole('textbox', { name: 'Document content' })).toBeNull()
   await user.click(button('Ask Redstein'))
   expect(content()).toHaveValue('Unsaved itinerary')

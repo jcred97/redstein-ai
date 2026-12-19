@@ -77,7 +77,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### ChatGPT mode picker
 
-Ask Redstein still handles both general chat and text-only coding while the [Coding workspace](coding.md) shows a placeholder.
+Ask Redstein still handles both general chat and text-only coding. The [Coding workspace](coding.md) has its own sidebar, with New chat, search and project controls disabled for now.
 
 ChatGPT and OpenAI API conversations appear together in **Recents**. Switching modes previews the available models. Selecting a model applies the mode to the draft. After the first successful Codex reply, the mode and model stay fixed. Reopening a Codex conversation restores its completed exchanges. Stopped partial replies stay in memory only.
 
@@ -179,7 +179,7 @@ Sending uses the usual OpenAI chat and web search settings. Instructions become 
 
 ## Step 8.1.12 · Workspace and project selectors
 
-Below the composer, open **Ask Redstein** to switch to **Coding** or **Finance**. The navigation rail also opens the Coding placeholder. Return through the **Ask Redstein** icon on the rail. Your draft, attachments, background replies and unsaved Canvas edits stay in place during the session. Switching screens sends no message and grants no access to Finance records or repositories.
+Below the composer, open **Ask Redstein** to switch to **Coding** or **Finance**. The navigation rail also opens Coding. Return through the **Ask Redstein** icon on the rail. Ask Redstein and Coding remember their sidebar visibility independently. Your draft, attachments, background replies and unsaved Canvas edits stay in place during the session. Switching screens sends no message and grants no access to Finance records or repositories.
 
 The folder selector shows **No project** or the current project name. Select an existing project or **+ New project…** to keep the current draft and choose where the first message will be saved. The sidebar still lets you browse projects and resume other drafts.
 

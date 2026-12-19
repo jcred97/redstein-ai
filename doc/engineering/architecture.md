@@ -151,9 +151,9 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 | Folder under `apps/desktop/src/` | What belongs here |
 |---|---|
 | `app/` | The application shell, navigation rail, active workspace and app-wide preference state. Keep `src/main.tsx` as the renderer entry point. |
-| `screens/` | Top-level Chat, Finance and Settings screens and the planned Coding screen. Each screen assembles features and connects them through props and callbacks. |
+| `screens/` | Top-level Chat, Coding, Finance and Settings screens. Each screen assembles features and connects them through props and callbacks. |
 | `chat/` | Group the conversation UI and logic under `session/`, `composer/`, `transcript/`, `history/`, `models/` and `attachments/`. Keep draft choices separate from the last model used to send a message. |
-| `coding/` (planned) | [Coding workspace](#chat-and-coding-workspaces) controls and later the repository tree, file diffs, approval prompts, agent activity and terminal output. |
+| `coding/` | The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) and workspace styles. P4 will add the repository tree, file diffs, approval prompts, agent activity and terminal output. |
 | `projects/` | Project lists, membership controls, instructions and reusable files. The user chooses which context to copy into a chat. |
 | `canvas/` | Project document lists, editing, preview, version checks and unsaved changes. Keep each open panel keyed by project ID. |
 | `documents/` | Reusable Markdown rendering and parsing, document blocks and local Word, PDF and Markdown writers. The caller selects the content to export. |
@@ -181,7 +181,7 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 FastAPI validates the `workspace` query parameter on [chat](../../services/api/app/api/desktop_chats.py) and [project](../../services/api/app/api/desktop_projects.py) routes. The repositories check ownership for history, project membership, context and Canvas documents. Coding accepts only Codex turns. OpenAI API inference stays in `chat`. Electron currently omits `workspace`, so requests default to `chat`. [Export chat](#projects-canvas-and-downloads) uses the same scoped history read. Export reply uses text already in the renderer.
 
-**[P3.11.3 navigation](../plan.md#p311--workspace-separation).** The rail and workspace selector open the same [Coding](../design/coding.md) placeholder. Keep `ChatScreen` mounted and inactive while away to preserve drafts, background replies and unsaved Canvas edits. Opening Coding starts no inference or repository operation.
+**[P3.11.4.1 navigation](../plan.md#p311--workspace-separation).** The rail and workspace selector open [Coding](../design/coding.md) with its own sidebar and **What should we build?** greeting. App tracks sidebar visibility separately for Chat and Coding. New chat, search and project controls are disabled. Keep `ChatScreen` mounted and inactive while away to preserve drafts, background replies and unsaved Canvas edits. Opening Coding starts no inference or repository operation.
 
 **Planned conversation UI.** Compose `CodingScreen` from the same `chat/` sessions, composer, transcript and history as `ChatScreen`. Keep one session per chat ID and remember each workspace’s selection separately. Pass the workspace through IPC and verify it in Electron before sending history. Scope Recents, search, archives and exports to the selected workspace.
 
