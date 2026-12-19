@@ -24,7 +24,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Today, Chat and Codex share the Ask Redstein composer and Recents list. Each remembers its own model for the signed-in account.
 
-**P3.11.1 · Design complete.** The planned [Coding workspace](doc/design/coding.md) will have its own conversations, projects and drafts. Existing chats will stay in Ask Redstein unless you choose to move a Codex conversation. Next is [P3.11.2, workspace isolation in SQLite and FastAPI](doc/plan.md#p311--workspace-separation).
+**P3.11.2 · Backend complete.** [SQLite and FastAPI](doc/engineering/backend.md#desktop-workspace-ownership) now keep conversations and projects separate by workspace. Existing chats and projects stay in Ask Redstein. [P3.11.3](doc/plan.md#p311--workspace-separation) will add [Coding](doc/design/coding.md) to the navigation rail and workspace selector.
 
 ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/engineering/architecture.md#shared-assistant-identity). Ask “Who are you?” for the assistant’s name or “Which model are you using?” for the selected model.
 

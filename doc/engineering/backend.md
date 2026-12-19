@@ -15,6 +15,14 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 | [`/api/providers/openai`](../../services/api/app/api/providers.py) | Connect or disconnect a key, report connection status, list models and handle optional OpenAI receipt scans. |
 | [`/api/chat`](../../services/api/app/api/chat.py) and [`/api/memory`](../../services/api/app/api/memory.py) | Run browser chat through Ollama and manage local memories. Browser chat uses a default conversation with a null `desktop_id`. |
 
+### Desktop workspace ownership
+
+The chat and project routes accept a `workspace` query parameter. It defaults to `chat` (Ask Redstein). Use `?workspace=coding` for Coding. Unknown values return HTTP 422. Lists show only the requested workspace. Looking up a chat or project owned by the other workspace returns HTTP 404. A chat can join only a project in its own workspace.
+
+Coding accepts only Codex turn saves. Ask Redstein still supports existing Codex chats. The saved workspace determines ownership independently of the model and mode. Local-only locks belong to Ask Redstein, even before a first reply creates a conversation.
+
+`POST /api/ask` is limited to Ask Redstein. Requesting Coding in the query or JSON body returns HTTP 404 before a provider call. The history, attachment and summary lookups for this route use only Ask Redstein conversations.
+
 ## What happens when you send a desktop message
 
 **ChatGPT** streams through Electron. Once the reply completes, Electron sends both messages to `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}/chatgpt`. The dedicated route prevents an older backend from treating a ChatGPT turn as an API turn. The repository saves both messages in one transaction and creates a title from the first saved question without calling a model. Match the desktop preview by collapsing whitespace and limiting the title to 60 Unicode code points, including the ellipsis when shortened. Prefer a word boundary. Later saves keep the existing title.
@@ -32,11 +40,11 @@ Older ChatGPT chats load with `accountKey: null`. After user confirmation, Elect
 
 Older chats can contain questions saved before the budget check failed. Redstein checks unanswered questions against the history available when they were submitted. Questions that could not fit stay visible locally and are excluded from later replies and summaries. Valid unanswered questions and partial replies remain available.
 
-Deleting a chat removes its messages, attachment copies and summaries. SQLite retains the deleted ID in `deleted_desktop_chats`. A delayed turn save returns HTTP 410, and a late summary cannot recreate the deleted history. See the [desktop regression checks](architecture.md#step-1--protect-conversation-history).
+Deleting a chat removes its messages, Codex thread references, attachment copies and summaries. SQLite retains the ID and workspace in `deleted_desktop_chats`. In that workspace, repeated deletion succeeds and delayed turn saves return HTTP 410. The other workspace receives HTTP 404. A late summary cannot recreate the deleted history.
 
 ## SQLite ownership and migrations
 
-[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **10**.
+[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **13**.
 
 | Version | Changes |
 |---|---|
@@ -47,8 +55,11 @@ Deleting a chat removes its messages, attachment copies and summaries. SQLite re
 | 8 | `messages.desktop_context_checked` records which questions were checked against filtered history before saving. Older rows default to zero and use the original history for the budget check. |
 | 9 | Adds `desktop_provider`, `desktop_connection` and `desktop_mode` to `conversations` and optional `desktop_effort` to `messages`. Existing desktop chats become `openai` / `openai-api` / `chat`. Browser conversations retain their existing behavior. |
 | 10 | Adds nullable `conversations.desktop_account_key`. Existing chats remain unlinked. Only ChatGPT chats use this local account identifier. |
+| 11 | Records the connection on user messages in `messages.turn_connection`. Creates `desktop_local_only` and marks existing Uncensored chats as local only. |
+| 12 | Adds `conversations.desktop_workspace` and `desktop_projects.workspace`. Existing desktop chats and projects belong to `chat`. Browser rows retain a null workspace. Project names are unique within each workspace. |
+| 13 | Adds `deleted_desktop_chats.workspace`. Existing deletion markers belong to `chat`. |
 
-Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries` and `deleted_desktop_chats` exist. These tables are created independently of the numbered migrations.
+Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries` and `desktop_codex_threads` exist. These tables are created independently of the numbered migrations.
 
 The provider key is encrypted with Fernet using `PROVIDER_ENCRYPTION_KEY`. Connection status exposes only the stored suffix. Chat text, documents and file bytes are ordinary SQLite data. Keep the database, local environment file and exported personal documents out of Git.
 
@@ -60,4 +71,4 @@ Under `/api/desktop/projects/{project_id}/documents`, use `GET` to list and `POS
 
 Send the current version in the `PATCH` body or the `DELETE` query string. The repository checks the version inside the write transaction. Each successful edit increments it. A stale version returns HTTP 409. A missing document or incorrect project returns HTTP 404.
 
-Project membership organizes chats. Workspace and assistant access controls still need server-side enforcement before Finance can have an isolated chat history. See the [backend tests](../../services/api/tests/) and [verification commands](../setup.md#useful-checks) when changing these boundaries.
+Before adding the Finance assistant, extend workspace checks to assistant IDs. See the [migration](../../services/api/tests/test_workspace_migration.py), [conversation ownership](../../services/api/tests/test_conversation_workspaces.py) and [project ownership](../../services/api/tests/test_desktop_projects.py) tests and [verification commands](../setup.md#useful-checks).

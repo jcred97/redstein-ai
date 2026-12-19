@@ -344,6 +344,16 @@ Set-Location services\api
 ..\..\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
+To check [workspace isolation](engineering/backend.md#desktop-workspace-ownership) separately, run the following from the repository root. These tests use in-memory SQLite databases and need no live account.
+
+```powershell
+Set-Location services\api
+..\..\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*workspace*.py"
+..\..\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_desktop_projects.py"
+```
+
+Verify that upgrades keep existing desktop records in Ask Redstein and browser conversations unassigned. Cross-workspace reads and writes should return HTTP 404 without changing the saved data. A delayed save after deletion should return HTTP 410 in the original workspace.
+
 Check a running API. Expect `ok` to be true and `service` to be `redstein-api`.
 
 ```powershell

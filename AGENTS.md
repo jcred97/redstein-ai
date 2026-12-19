@@ -37,8 +37,8 @@ Use this file as the operating guide for coding sessions. Follow
    is complete. Keep the pinned Windows CLI bundled with Redstein.
    Only unauthenticated development checks may use a separate CLI. Keep the
    tests and catalog lookup isolated and user-initiated. A catalog entry does
-   not prove model access. The workspace design is complete. Next is
-   [P3.11.2, workspace isolation in SQLite and FastAPI](doc/plan.md#p311--workspace-separation).
+   not prove model access. [Workspace isolation in SQLite and FastAPI](doc/engineering/backend.md#desktop-workspace-ownership)
+   is complete. Next is [P3.11.3, Coding navigation](doc/plan.md#p311--workspace-separation).
    Finish P3.11 before Canvas export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
