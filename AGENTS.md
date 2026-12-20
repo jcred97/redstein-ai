@@ -52,9 +52,10 @@ Use this file as the operating guide for coding sessions. Follow
    P3.11.6.1 is complete. Restore the account’s saved Codex model only when
    available. In both workspaces, show shared API models in Codex order with
    API-style names, followed by API-only models in their original order.
-   Next is [P3.11.7](doc/plan.md#p311--workspace-separation), verifying
-   navigation, background replies, restart and interruption recovery.
-   Immediately afterward, [verify Fast and Ultrafast availability in P3.11.8](doc/plan.md#response-speed-and-statistics).
+   [P3.11.7 workspace verification](doc/setup.md#p3117-workspace-verification)
+   is complete. The isolated Electron checks used simulated providers,
+   storage and input events. Live connections and native typing remain unverified.
+   Next, [verify Fast and Ultrafast availability in P3.11.8](doc/plan.md#response-speed-and-statistics).
    In P3.11.9, show token statistics and requested versus provider-reported
    speed beneath completed replies in both workspaces. Then resume Canvas
    export. Keep the document milestones ahead of P4.

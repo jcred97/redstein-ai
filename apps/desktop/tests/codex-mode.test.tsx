@@ -305,6 +305,81 @@ async function startCodex() {
   return { ...desktop, finish, send, id: send.mock.calls[0][0] }
 }
 
+test('stopping Coding while both workspaces stream leaves Ask Redstein running', async () => {
+  const desktop = await startCodex()
+  const { user, id, emitUpdate, bridge, requests, chats, codingChats } = desktop
+  act(() => emitUpdate(id, 'Coding partial'))
+  await screen.findByText('Coding partial')
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Ask question{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  act(() => desktop.emit(0, 'Ask part'))
+  await screen.findByText('Ask part')
+
+  await user.click(screen.getByRole('button', { name: 'Coding' }))
+  await user.click(screen.getByRole('button', { name: 'Stop response' }))
+  expect(bridge.stopRedstein).toHaveBeenCalledExactlyOnceWith(id)
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  act(() => {
+    emitUpdate(id, ' late text')
+    desktop.emit(0, ' continued')
+  })
+  await act(async () => desktop.finish[0]('Coding partial late text'))
+  expect(await screen.findByText('Ask part continued')).toBeVisible()
+  expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'true')
+  await act(async () => requests[0].resolve({ reply: 'Ask part continued.' }))
+  await waitFor(() => expect(chats.get(requests[0].chatId)?.exchanges).toHaveLength(1))
+  expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('Ask part continued.')
+  await user.click(screen.getByRole('button', { name: 'Coding' }))
+  expect(await screen.findByText('Coding partial')).toBeVisible()
+  expect(screen.queryByText(/late text|Ask part/)).toBeNull()
+  expect(codingChats.size).toBe(0)
+  const completed = bridge.desktopChats.save.mock.calls.filter(call => call[3] === 'Ask part continued.')
+  expect(completed).toHaveLength(1)
+})
+
+test('background Coding interruption restores only its draft and reopening never resends', async () => {
+  const { user, send, finish, emitUpdate, bridge, codingChats, remount } = await startCodex()
+  const { chatId } = send.mock.calls[0][1]
+  await act(async () => finish[0]('Saved answer'))
+  await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(1))
+  let interrupt!: () => void
+  send.mockImplementationOnce(() => new Promise(resolve => {
+    interrupt = () => resolve({ status: 'interrupted' })
+  }))
+  await screen.findByText('Saved answer')
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  const [requestId] = send.mock.calls[1]
+  act(() => emitUpdate(requestId, 'Partial answer'))
+  await screen.findByText('Partial answer')
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  const ask = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(ask, 'Ask draft')
+  await act(async () => interrupt())
+  act(() => emitUpdate(requestId, 'Stale answer'))
+  expect(ask).toHaveValue('Ask draft')
+  expect(screen.queryByText(/Codex stopped unexpectedly|Partial answer|Stale answer/)).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Coding' }))
+  expect(await screen.findByText(/Codex stopped unexpectedly/)).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('Continue')
+  expect(screen.queryByText(/Partial answer|Stale answer/)).toBeNull()
+  expect(send).toHaveBeenCalledTimes(2)
+
+  remount()
+  await user.click(screen.getByRole('button', { name: 'Coding' }))
+  await user.click(await screen.findByRole('button', { name: 'Keep this draft' }))
+  expect(await screen.findByText('Saved answer')).toBeVisible()
+  expect(screen.queryByText(/Partial answer|Stale answer|^Continue$/)).toBeNull()
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('')
+  expect(codingChats.get(chatId)?.projectId).toBe('project')
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(send).toHaveBeenCalledTimes(2)
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+})
+
 test('stopping Codex before any text restores the draft and waits for cleanup before retry', async () => {
   const { user, draft, bridge, send, id, finish, emitUpdate } = await startCodex()
   let stopped!: () => void

@@ -160,6 +160,14 @@ If Codex takes more than two seconds to stop, Redstein tries once more. After an
 
 For a local regression check, run `npm.cmd test -- tests/codex-app-server.test.js tests/codex-mode.test.tsx tests/codex-quit.test.js tests/ipc.test.js --maxWorkers=4` in `apps/desktop`. The tests simulate failed termination, repeated quit requests, disconnect and sign-in, and manual recovery without using a live account.
 
+### P3.11.7 Workspace verification
+
+[Workspace verification](plan.md#p311--workspace-separation) is complete. Switching between Ask Redstein and Coding kept drafts and replies separate. Stopping Coding left Ask Redstein running. Stop restored the draft before the first text and kept visible partial text afterward. A simulated unexpected Codex exit discarded incomplete output and restored the Coding draft while Redstein stayed open.
+
+The [regression tests](../apps/desktop/tests/codex-mode.test.tsx) remount React. A separate temporary, offscreen Electron fixture restarted the process and reopened both chats from simulated storage. Only completed exchanges returned. Neither chat sent a prompt or saved another turn on reopen.
+
+The fixture used the real renderer with simulated providers and input events. It did not exercise live provider access, an actual Codex process failure, native keyboard input or the FastAPI and SQLite storage path. No live prompts were sent.
+
 ### Finance with sample data
 
 Select **Finance → Overview**, choose a month and open a category to compare the total with its expenses. The [Finance guide](guides/finance.md) covers sample groups, budgets, recurring expenses, billing and file imports. [Most changes last only for this session](#local-data).
@@ -311,7 +319,7 @@ New chats remember the selected speed by model and ChatGPT account, separately f
 
 #### Planned speed verification
 
-Immediately after P3.11.7, [P3.11.8](plan.md#response-speed-and-statistics) verifies Fast and Ultrafast availability. [P3.11.9](design/ask-redstein.md#planned-response-statistics) then adds token statistics and speed reporting before Canvas export.
+Next, [P3.11.8](plan.md#response-speed-and-statistics) verifies Fast and Ultrafast availability. [P3.11.9](design/ask-redstein.md#planned-response-statistics) then adds token statistics and speed reporting before Canvas export.
 
 The [Codex CLI supports Fast and Ultrafast](https://learn.chatgpt.com/docs/agent-configuration/speed) for eligible models and accounts. Redstein runs its bundled Codex App Server in an isolated profile. A disabled speed can mean that the catalog omitted the tier. A listed tier still needs an access check at send time.
 

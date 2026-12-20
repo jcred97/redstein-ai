@@ -1,8 +1,8 @@
 # Redstein desktop plan
 
-**Next · [P3.11.7, verify workspace behavior](#p311--workspace-separation).** Check navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply).
+**Next · [P3.11.8, verify Fast and Ultrafast availability](#response-speed-and-statistics).** Compare direct ChatGPT, bundled Codex and the OpenAI API in Ask Redstein and Coding.
 
-**Then** · [P3.11.8 and P3.11.9](#response-speed-and-statistics) verify Fast and Ultrafast availability and add token statistics to completed replies before Canvas export.
+**Then** · [P3.11.9](#response-speed-and-statistics) adds token statistics to completed replies before Canvas export.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -169,11 +169,11 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 | P3.11.5 · Complete | Start new Codex conversations in Coding. Verify the selected Coding project before sending and enforce membership in FastAPI. Simplify the Ask Redstein picker. | With no project, preserve the draft and send nothing. Reject missing or foreign project assignments. Send a text-only message with a valid project. Never fall back to another provider. Reopen legacy Codex chats in Ask Redstein. |
 | P3.11.6 · Complete | Group chats under Coding projects. Separate Recents, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
 | P3.11.6.1 · Complete | Preload configured Codex and API catalogs once at startup. Restore the saved Codex model when available. Offer plan, API and local-only Uncensored choices in Coding. | [Check model selection](setup.md#choose-a-codex-connection) across drafts, restarts, refreshes and account changes. Verify both API lists use Codex order for shared models and keep each saved chat on its original connection. |
-| P3.11.7 | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
+| [P3.11.7 · Complete](setup.md#p3117-workspace-verification) | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
 
 ### Response speed and statistics
 
-Immediately after P3.11.7, complete both steps in Ask Redstein and Coding.
+With [workspace verification](setup.md#p3117-workspace-verification) complete, check speed availability in both workspaces before adding reply statistics.
 
 | Step | What to verify |
 |---|---|
