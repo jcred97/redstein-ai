@@ -11,15 +11,14 @@ export function useSpeed(connection: string | undefined, accountKey: string | un
     : undefined
   const storage = api ? sessionStorage : localStorage
   const [selections, setSelections] = useState<Record<string, Speed>>({})
-  const speeds: Speed[] = []
+  const speeds: Speed[] = ['normal']
   if (key && supported?.length) {
-    speeds.push('normal')
     if (supported.includes('fast')) speeds.push('fast')
     if (supported.includes('ultrafast')) speeds.push('ultrafast')
   }
   const saved = key && (selections[key] ?? storage.getItem(key))
   const speed = speeds.find(value => value === saved) ?? 'normal'
-  if (key && speeds.length && selections[key] !== speed) {
+  if (key && speeds.length > 1 && selections[key] !== speed) {
     setSelections({ ...selections, [key]: speed })
   }
 
@@ -31,7 +30,7 @@ export function useSpeed(connection: string | undefined, accountKey: string | un
   }), [])
 
   function chooseSpeed(value: Speed) {
-    if (!key || !speeds.includes(value)) return
+    if (!key || speeds.length === 1 || !speeds.includes(value)) return
     setSelections({ ...selections, [key]: value })
     storage.setItem(key, value)
   }

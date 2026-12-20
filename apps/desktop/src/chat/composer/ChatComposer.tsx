@@ -105,7 +105,7 @@ export function ChatComposer({
   const plan = !!localChoice || isChatGPT
   const codex = isChatGPT && planMode === 'codex'
   const connectionLabel = localChoice ? 'Ollama' : 'ChatGPT'
-  const visibleConnection = checkingConnection ? 'Checking connection…' : plan && !codex ? connectionLabel : null
+  const visibleConnection = checkingConnection ? 'Checking connection…' : localChoice ? 'Ollama' : null
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan

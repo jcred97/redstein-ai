@@ -201,7 +201,7 @@ test('new Ask Redstein chats offer direct ChatGPT without a Codex mode switch', 
   expect(menu.queryByRole('group', { name: 'Mode' })).toBeNull()
   expect(menu.queryByRole('button', { name: 'Codex' })).toBeNull()
   await user.click(menu.getByRole('button', { name: 'Direct model' }))
-  expect(screen.getByLabelText('Chat connection')).toHaveTextContent(/^ChatGPT$/)
+  expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(screen.getByRole('button', { name: 'Intelligence level, High' })).toBeVisible()
   expect(saveChat).toHaveBeenCalledWith(accountKey, 'shared')
   expect(saveCodex).not.toHaveBeenCalled()

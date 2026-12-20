@@ -185,7 +185,7 @@ test('a saved project reply reopens after restart without a signed-in account or
   await user.click(await screen.findByRole('button', { name: 'Travel' }))
   await user.click(await screen.findByRole('button', { name: 'Plan trip' }))
   expect(await reply()).toHaveTextContent('Cebu')
-  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('ChatGPT')
+  expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(screen.getByText(/GPT-6.2 Sol/)).toBeVisible()
   expect(screen.queryByRole('button', { name: /Regenerate reply|Edit message/ })).toBeNull()
   await user.type(composer(), 'Continue{Enter}')

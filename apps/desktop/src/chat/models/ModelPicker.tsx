@@ -29,7 +29,7 @@ const effortHints: Record<string, string> = {
 function navigateOptions(event: KeyboardEvent<HTMLDivElement>) {
   if (event.nativeEvent.isComposing || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
   const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(
-    ':scope > button[aria-pressed], .model-options > button[aria-pressed]'
+    ':scope > button[aria-pressed]:enabled, .model-options > button[aria-pressed]:enabled'
   ))
   if (!options.length) return
   event.preventDefault()
@@ -398,10 +398,11 @@ export function IntelligencePicker({ choices, effort, onChoose, disabled }: Inte
     value={effort} labels={effortLabels} hints={effortHints} onChoose={onChoose} disabled={disabled} />
 }
 
-export function OptionPicker<T extends string>({ title, className, choices, value: selected, labels, hints, onChoose, disabled }: {
+export function OptionPicker<T extends string>({ title, className, choices, available = choices, value: selected, labels, hints, onChoose, disabled }: {
   title: string
   className: string
   choices: T[]
+  available?: T[]
   value: T
   labels: Record<T, string>
   hints: Record<T, string>
@@ -422,17 +423,22 @@ export function OptionPicker<T extends string>({ title, className, choices, valu
           if (event.newState === 'open') menu.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
         }}>
         <div className="model-menu-header"><strong>{title}</strong></div>
-        {choices.map(value => (
-          <button key={value} type="button" aria-pressed={selected === value} aria-description={hints[value]} onClick={() => {
-            onChoose(value)
-            menu.current?.hidePopover()
-          }}>
-            <span>{labels[value] ?? value}
-              {hints[value] && <small aria-hidden="true">{hints[value]}</small>}
-            </span>
-            {selected === value && <span aria-hidden="true">✓</span>}
-          </button>
-        ))}
+        {choices.map(value => {
+          const enabled = available.includes(value)
+          const hint = enabled ? hints[value] : 'Unavailable for this model or connection'
+          return (
+            <button key={value} type="button" disabled={disabled || !enabled}
+              aria-pressed={selected === value} aria-description={hint} onClick={() => {
+                onChoose(value)
+                menu.current?.hidePopover()
+              }}>
+              <span>{labels[value] ?? value}
+                {hint && <small aria-hidden="true">{hint}</small>}
+              </span>
+              {selected === value && <span aria-hidden="true">✓</span>}
+            </button>
+          )
+        })}
       </div>
     </div>
   )

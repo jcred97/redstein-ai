@@ -205,6 +205,8 @@
   cursor: default;
 }
 
+.speed-picker button:disabled small { color: inherit; }
+
 .model-menu-header {
   display: flex;
   justify-content: space-between;

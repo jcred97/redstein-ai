@@ -127,17 +127,6 @@
 }
 
 @container (width < 700px) {
-  .composer-actions:has(.speed-picker) { flex-wrap: wrap; }
-  .composer-actions:has(.speed-picker) .composer-connection {
-    order: -1;
-    flex-basis: 100%;
-    padding-inline-start: 4px;
-    font-size: 12px;
-    box-sizing: border-box;
-  }
-}
-
-@container (width < 480px) {
   .composer-actions { flex-wrap: wrap; }
   .composer-connection {
     order: -1;

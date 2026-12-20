@@ -234,14 +234,6 @@
   text-align: start;
 }
 
-@container (480px <= width < 580px) {
-  .coding-composer .composer-actions:has(.intelligence-picker):not(:has(.speed-picker)) .composer-connection {
-    flex-shrink: 1;
-    max-width: 7em;
-    text-align: center;
-  }
-}
-
 .coding-project-bar {
   display: flex;
   margin: 0 13px -20px;

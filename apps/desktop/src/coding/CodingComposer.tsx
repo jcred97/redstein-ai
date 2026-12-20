@@ -39,9 +39,7 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
             <IntelligencePicker choices={session.levels} effort={session.effort}
               disabled={busy} onChoose={session.chooseEffort} />
           )}
-          {session.speeds.length > 0 && (
-            <SpeedPicker choices={session.speeds} speed={session.speed} disabled={busy} onChoose={session.chooseSpeed} />
-          )}
+          <SpeedPicker choices={session.speeds} speed={session.speed} disabled={busy} onChoose={session.chooseSpeed} />
           {(session.localModel || session.apiModel) && (
             <span className="composer-connection" role="group" aria-label="Chat connection">
               {session.localModel ? 'Uncensored · Local' : 'OpenAI API · Codex'}

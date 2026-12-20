@@ -234,7 +234,7 @@ To check [warning placement](design/ask-redstein.md#warnings-and-recovery) witho
 
 To check **ChatGPT** streaming, use an account with plan access. Each prompt consumes plan allowance.
 
-1. Start a new chat, select a ChatGPT model and choose a level if offered. Confirm the connection label reads **ChatGPT**.
+1. Start a new chat, select a ChatGPT model and choose a level if offered. Reopen the model picker to confirm **ChatGPT** is selected.
 2. Enter a text prompt such as “Describe thirty common trees, one paragraph each.” Send it and watch the reply appear incrementally.
 3. While text is streaming, select **Stop response**. Switch chats and return. Confirm the visible text stays unchanged and the status reads **Stopped**. To check draft recovery in a new chat, stop before the first text appears.
 4. Choose **New chat**, send a short question and let the reply finish saving. If saving fails, use **Retry saving reply** to retry the local write without resending the prompt.
@@ -246,7 +246,7 @@ Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projec
 
 ### Default ChatGPT selection
 
-To check automatic selection, use a fresh test profile with the API key disconnected. [Sign in with ChatGPT](#sign-in-with-chatgpt) and verify that plan access is **Granted**. Choose **New chat** without selecting a model. Check the **ChatGPT** connection label and the first available model in the picker. If the account already has a saved ChatGPT model, expect that model instead. [Intelligence levels](#how-redstein-chooses-intelligence-levels) follow the usual per-model preferences.
+To check automatic selection, use a fresh test profile with the API key disconnected. [Sign in with ChatGPT](#sign-in-with-chatgpt) and verify that plan access is **Granted**. Choose **New chat** without selecting a model. Open the model picker and check that **ChatGPT** and the first available model are selected. If the account already has a saved ChatGPT model, expect that model instead. [Intelligence levels](#how-redstein-chooses-intelligence-levels) follow the usual per-model preferences.
 
 Checking the selection sends no prompt. To verify a reply, send a short test message using plan allowance. On a profile with an explicit **OpenAI API** choice or a previously saved API model, check that new chats retain that connection. Reopen a saved chat and verify its original connection and model.
 
@@ -305,7 +305,7 @@ If the API picker is missing after an update, restart FastAPI and choose **Refre
 
 The lightning bolt beside the model controls opens **Speed**. **Normal** uses standard processing. **Fast** and **Ultrafast** can use more plan allowance or cost more per API token. Changing speed keeps your intelligence level. Choosing a speed sends no prompt.
 
-ChatGPT and Codex show faster options only when the connected model catalog reports them. The direct ChatGPT catalog may omit speed information. The API picker uses [supported model IDs](../services/api/app/ai/openai_client.py) for [Fast](https://developers.openai.com/api/docs/guides/fast-mode) and [Ultrafast](https://developers.openai.com/api/docs/guides/ultrafast-mode). Access depends on your account. If a request fails, select Normal and send again manually. Local models have no speed menu.
+Both workspaces always show the speed picker. Unavailable options are disabled. Local models and models without speed information use **Normal**. ChatGPT and Codex enable faster options when the connected model catalog reports them. The API picker uses [supported model IDs](../services/api/app/ai/openai_client.py) for [Fast](https://developers.openai.com/api/docs/guides/fast-mode) and [Ultrafast](https://developers.openai.com/api/docs/guides/ultrafast-mode). Access depends on your account. If a request fails, select Normal and send again manually.
 
 New chats remember the selected speed by model and ChatGPT account, separately for direct ChatGPT and Codex. API speed choices are shared by model in the current window and reset when the API connection changes. Existing drafts keep their own selections.
 

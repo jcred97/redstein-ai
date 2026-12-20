@@ -59,7 +59,7 @@ The picker shortens model names but keeps **Uncensored** or **Abliterated** visi
 
 In a linked ChatGPT chat, opening **API** shows a reminder to start a new chat. In an existing API chat, you can browse ChatGPT models, but selecting one requires a new chat.
 
-In a linked ChatGPT chat, select the model name beside the **ChatGPT** label to choose another model for this conversation. Your draft and new-chat default stay unchanged. When you send, the new model receives the completed exchanges from this chat. A notice above your message shows which model changed. The notice remains when you reopen the saved conversation.
+In a linked ChatGPT chat, select the model name to check the connection or choose another model for this conversation. Your draft and new-chat default stay unchanged. When you send, the new model receives the completed exchanges from this chat. A notice above your message shows which model changed. The notice remains when you reopen the saved conversation.
 
 Search by name or model ID. Search filters the loaded list locally. **Refresh** updates only the displayed list. Switching lists clears the search and keeps your draft.
 
