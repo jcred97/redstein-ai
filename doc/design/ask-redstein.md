@@ -57,7 +57,9 @@ Selecting an **Uncensored** or **Abliterated** model displays a warning. You can
 
 The picker shortens model names but keeps **Uncensored** or **Abliterated** visible when the tag contains that word. Hover over a model or open **Settings → AI connections → Local** to see its full tag. You can search by the short name or the full tag.
 
-In a linked ChatGPT chat, opening **API** shows a reminder to start a new chat. In an existing API chat, you can browse ChatGPT models, but selecting one requires a new chat.
+To switch connections in a text conversation, open the model picker, choose **ChatGPT** or **API**, then select a model. Browsing a tab leaves the current selection and draft intact. ChatGPT receives the saved exchanges that have replies. Unanswered API questions stay visible in the chat and are left out of ChatGPT requests. Chats with attachments still require the API.
+
+Selecting a ChatGPT model in an API chat leaves the chat unlinked until you save your first ChatGPT exchange. If you disconnect or change accounts before then, you can select an API model again and keep your draft.
 
 In a linked ChatGPT chat, select the model name to check the connection or choose another model for this conversation. Your draft and new-chat default stay unchanged. When you send, the new model receives the completed exchanges from this chat. A notice above your message shows which model changed. The notice remains when you reopen the saved conversation.
 
@@ -71,7 +73,7 @@ You can switch chats while a reply streams. If the stream fails, Redstein restor
 
 You can read saved chats offline. To continue, sign in with the linked ChatGPT account and plan access. For older chats that have no account link, check the account shown before choosing **Continue with this account**. Linking saves the association locally. Your next message shares the saved history with that account.
 
-Choose **ChatGPT → API** in a new chat to use your API key. The composer shows the model name without an **OpenAI API** label. Open the model picker to confirm that **API** is selected. Saved conversations reopen with their original connection and last recorded model. Start a new chat to switch between ChatGPT and API.
+**API** uses your API key and may incur charges. In a chat linked to ChatGPT, the composer shows **API** beside the model when you choose API billing. The chat stays linked to the same account. Reopening restores the last saved connection and model. Redstein saves an API question before requesting the reply and saves a ChatGPT exchange when the reply completes.
 
 Press **Enter** to choose a single available match, or use the up and down arrows to focus an option and **Enter** to select it.
 
@@ -128,13 +130,13 @@ The setting applies throughout the desktop app. **Disabled** keeps the dots and 
 
 Hover over a message or use **Tab** to see its saved date and time alongside the actions. Touchscreens show both directly. Times use your device’s local time zone. In **Recents**, hover over a chat title to see when it was last updated. **Copy message** copies your question. **Copy reply** preserves Markdown, including tables and code. Neither includes the timestamp.
 
-In OpenAI API chats, **Edit message** opens the question in the composer. Select **Cancel edit** below the message box or press **Escape** to restore your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
+In API chats without a linked ChatGPT account, **Edit message** opens the question in the composer. While editing, you can select another API model. Select **Cancel edit** below the message box or press **Escape** to restore your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
 
 Both actions create a separate local conversation labeled **Branch ·** in Recents. It contains only the history before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
 
 If you switch chats or workspaces while Redstein creates a branch, the reply starts in the background. Open the branch in **Recents** to follow the reply or retry a failed request.
 
-For OpenAI API chats, **Retry** appears on the latest unanswered question after a failure or stop. It reuses that turn with the same model. Choosing a different model starts a separate chat. For a partial reply, use **Regenerate reply** to keep the partial answer in the original chat.
+For OpenAI API chats, **Retry** appears on the latest unanswered question after a failure or stop, even after reopening. It reuses that turn with the original model. If the chat is linked to ChatGPT, select the original API model to retry. Linked chats do not support branching. In unlinked chats, retrying with a different model starts a separate chat.
 
 If Redstein restores a saved question to the composer after a failed reply, pressing **Enter** or choosing **Send message** with the text unchanged works like **Retry**. Changing the text in the composer or adding a file sends a new message in the original chat.
 

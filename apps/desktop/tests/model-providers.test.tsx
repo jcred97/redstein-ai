@@ -373,8 +373,7 @@ test('a saved API chat keeps its last model while another draft uses ChatGPT wit
   await user.click(await screen.findByRole('button', { name: /current model GPT-6.2 Astra/ }))
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
   await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
-  expect(await screen.findByRole('button', { name: 'Shared model' })).toBeDisabled()
-  await user.type(screen.getByRole('searchbox'), 'shared{Enter}')
+  expect(await screen.findByRole('button', { name: 'Shared model' })).toBeEnabled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: /current model GPT-6.2 Astra/ }))
   await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Follow up{Enter}')
@@ -385,6 +384,104 @@ test('a saved API chat keeps its last model while another draft uses ChatGPT wit
   expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Plan draft')
   expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
   expect(requests).toHaveLength(1)
+})
+
+async function openApiConversation(withAttachment = false) {
+  const plan = setupChatGPT()
+  const desktop = setupDesktop()
+  desktop.chats.set('saved', {
+    id: 'saved', title: 'API conversation', connection: 'openai-api', mode: 'chat',
+    exchanges: [{
+      id: 'first', question: 'Hello', reply: 'Hi', model: 'gpt-6.2-astra', connection: 'openai-api',
+      attachments: withAttachment ? [{ name: 'notes.txt', mime: 'text/plain', size: 23 }] : undefined,
+    }],
+  })
+  const reopen = async () => {
+    desktop.remount()
+    await desktop.user.click(await screen.findByRole('button', { name: 'API conversation' }))
+    return screen.findByRole('button', { name: /current model GPT-6.2 Astra/ })
+  }
+  return { ...desktop, ...plan, reopen, trigger: await reopen() }
+}
+
+test.each(['account change', 'disconnect'])('an unsent plan selection in an API chat allows explicit API recovery after %s', async reason => {
+  const { user, bridge, trigger, account, switchAccount, requests } = await openApiConversation()
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Keep this draft')
+  await user.click(trigger)
+  await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await screen.findByRole('button', { name: 'Shared model' }))
+  await user.click(screen.getByRole('button', { name: 'My desk' }))
+  if (reason === 'disconnect') {
+    account.mockResolvedValue(null)
+    vi.mocked(window.chatGPTModelPreference.read).mockResolvedValue({ error: 'Disconnected' })
+  } else switchAccount('account-b')
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  const notice = reason === 'disconnect' ? /Check your ChatGPT sign-in/ : /This draft uses another ChatGPT account/
+  expect(await screen.findByText(notice)).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: /current model Shared model/ }))
+  await user.click(connections().getByRole('button', { name: 'API' }))
+  await user.click(await screen.findByRole('button', { name: 'GPT-6.2 Astra' }))
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep this draft')
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(bridge.askRedstein).toHaveBeenCalledWith('Keep this draft', 'saved', requests[0].id, 'gpt-6.2-astra', requests[0].effort)
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+})
+
+test('editing an API message with a saved file allows a different API model and keeps other connections out of the picker', async () => {
+  const { user } = await openApiConversation(true)
+  await user.click(screen.getByRole('button', { name: 'Edit message' }))
+  expect(screen.getByText(/shares the original files/)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: /current model GPT-6.2 Astra/ }))
+  expect(screen.queryByRole('group', { name: 'AI providers' })).toBeNull()
+  expect(screen.queryByRole('group', { name: 'ChatGPT connection' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'GPT-6.2 Sol' }))
+  expect(screen.getByRole('button', { name: 'Send in new chat' })).toBeEnabled()
+  await user.click(screen.getByRole('button', { name: 'Cancel edit' }))
+  await user.click(screen.getByRole('button', { name: /current model GPT-6.2 Sol/ }))
+  expect(connections().getByRole('button', { name: 'ChatGPT' })).toBeEnabled()
+})
+
+test('a saved API chat switches to ChatGPT and back on the same model without losing its history or account', async () => {
+  const { user, bridge, chats, requests, planRequests, reopen, finish, save, switchAccount, trigger } = await openApiConversation()
+  const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.click(trigger)
+  await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await screen.findByRole('button', { name: 'Shared model' }))
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  await user.type(composer(), 'Continue{Enter}')
+  expect(bridge.askChatGPT).toHaveBeenCalledWith(planRequests[0].id, expect.objectContaining({
+    chatId: 'saved', previousTurnId: 'first', accountKey: 'account-a', model: 'gpt-6.2-astra',
+  }))
+  expect(requests).toHaveLength(0)
+  await act(async () => planRequests[0].resolve({ reply: 'Plan answer' }))
+  await waitFor(() => expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false'))
+  await user.type(composer(), 'Back to API')
+  await user.click(await screen.findByRole('button', { name: /current model Shared model/ }))
+  await user.click(connections().getByRole('button', { name: 'API' }))
+  expect(screen.getByText(/API charges may apply/)).toBeVisible()
+  await user.click(await screen.findByRole('button', { name: 'GPT-6.2 Astra' }))
+  expect(screen.getByRole('button', { name: /current model GPT-6.2 Astra/ })).toHaveTextContent('API · GPT-6.2 Astra')
+  expect(composer()).toHaveValue('Back to API')
+  expect(requests).toHaveLength(0)
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(bridge.desktopChats.save).toHaveBeenLastCalledWith(
+    'saved', requests[0].id, 'Back to API', '', 'gpt-6.2-astra', undefined, undefined,
+    expect.objectContaining({ connection: 'openai-api', previousTurnId: planRequests[0].id, accountKey: 'account-a' }),
+  )
+  expect(bridge.askRedstein).toHaveBeenCalledWith('Back to API', 'saved', requests[0].id, 'gpt-6.2-astra', requests[0].effort, 'account-a')
+  await act(async () => finish(0, 'API answer'))
+  await waitFor(() => expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false'))
+  expect(chats.get('saved')?.exchanges.map(turn => turn.connection)).toEqual(['openai-api', 'chatgpt', 'openai-api'])
+  expect(save).not.toHaveBeenCalled()
+  switchAccount('account-b')
+  await user.click(await reopen())
+  await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
+  expect(await screen.findByText(/another ChatGPT account/)).toBeVisible()
+  expect(planRequests).toHaveLength(1)
 })
 
 test.each(['switching tabs', 'reopening the picker'])('ChatGPT shows cached models immediately after %s', async action => {
@@ -814,7 +911,7 @@ test.each(['chatgpt', 'openai-api'] as const)('selecting Uncensored in a saved %
   await user.click(screen.getByRole('button', { name: /current model Qwen 3 Abliterated/ }))
   await user.click(within(menu.getByRole('group', { name: 'AI providers' })).getByRole('button', { name: 'ChatGPT' }))
   await user.click(connections().getByRole('button', { name: plan ? 'API' : 'ChatGPT' }))
-  expect(menu.getByText(/Start a new chat to select/)).toBeVisible()
+  expect(await menu.findByRole('button', { name: plan ? 'GPT-6.2 Astra' : 'Plan model' })).toBeEnabled()
   await user.click(connections().getByRole('button', { name: plan ? 'ChatGPT' : 'API' }))
   await waitFor(() => expect(menu.getByRole('button', { name: original })).toBeEnabled())
   await user.click(menu.getByRole('button', { name: original }))

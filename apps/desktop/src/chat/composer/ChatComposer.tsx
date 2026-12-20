@@ -212,7 +212,7 @@ export function ChatComposer({
               disabled={attachmentsBlocked || reading} onClick={() => picker.current?.click()} />
           </div>
         )}
-        <ModelPicker selection={selection} model={model} onChoose={onModelChange}
+        <ModelPicker key={editing ? 'edit' : 'chat'} apiOnly={editing} selection={selection} model={model} onChoose={onModelChange}
           disabled={pending || modelLocked} linkedAccountKey={linkedAccountKey}
           localOnly={localOnly} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
           planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}

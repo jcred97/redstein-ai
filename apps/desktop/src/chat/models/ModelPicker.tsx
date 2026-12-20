@@ -53,13 +53,14 @@ export type PlanPickerProps = {
 }
 
 type ModelPickerProps = PlanPickerProps & {
+  apiOnly: boolean
   selection: ChatModelSelection
   model: string
   onChoose: (value: string) => void
   disabled: boolean
 }
 
-export function ModelPicker({ selection, model, onChoose, disabled, planModel, isChatGPT, localOnly, apiAllowed, localChoice, onLocalModelChange,
+export function ModelPicker({ selection, model, onChoose, disabled, planModel, isChatGPT, localOnly, apiAllowed, apiOnly, localChoice, onLocalModelChange,
   planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
@@ -83,6 +84,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const { error, loading } = blocked ? { error: '', loading: false } : catalog
   const label = localChoice?.model ? ollamaModelName(localChoice.model)
     : planModel?.displayName ?? (model ? modelName(model) : 'Select model')
+  const linkedApi = !!linkedAccountKey && !localChoice && !isChatGPT && !!model
   const selected = local ? localChoice?.model : browsingPlan ? planModel?.slug : model
   const readOnly = preview || blocked || (local && !onLocalModelChange) ||
     (browsingPlan && (!chatGPT.preference || !onPlanModelChange))
@@ -141,9 +143,9 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           setConnection(connection ? undefined : currentConnection)
         }}
         aria-label={model || planModel || localChoice?.model ? `Select model, current model ${label}` : label}
-        title={localChoice?.model || label}>
+        title={linkedApi ? `OpenAI API · ${label}` : localChoice?.model || label}>
         <ProviderIcon provider={localChoice ? localProvider : 'OpenAI'} />
-        {label}
+        {linkedApi && 'API · '}{label}
       </button>
       <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Select model"
         style={{ '--model-rows': Math.max(3, models?.length ?? 0) } as React.CSSProperties}
@@ -157,22 +159,22 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           }
         }}>
         <div className="model-menu-header">
-          <strong>Select model</strong>
+          <strong>{apiOnly ? 'Select API model' : 'Select model'}</strong>
           {preview ? <small className="preview-label">Preview only</small> : (
             <button type="button" disabled={blocked || loading} onClick={refreshModels}>
               {loading ? 'Loading…' : error ? 'Retry' : 'Refresh'}
             </button>
           )}
         </div>
-        <ProviderStrip variant="models" selected={provider} onSelect={next => {
+        {!apiOnly && <ProviderStrip variant="models" selected={provider} onSelect={next => {
           if (next === provider) return
           if (next === 'Local' || next === 'Uncensored') setLocalRequested(true)
           if (next === 'OpenAI' && localChoice && apiAllowed && !selection.list && !selection.loading) void selection.loadModels()
           setProvider(next)
           setConnection(currentConnection)
           setQuery('')
-        }} />
-        {provider === 'OpenAI' && (
+        }} />}
+        {!apiOnly && provider === 'OpenAI' && (
           <div className="model-connections" role="group" aria-label="ChatGPT connection">
             {connections.map(name => (
               <button key={name} type="button" aria-pressed={connection === name}
@@ -186,7 +188,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           disabledModel={disabledModel} choose={choose} />
         {cloudLocked ? (
           <p className="plan-chat-note" role="status">This chat is local only because it used an Uncensored or Abliterated model. Start a new chat to use cloud models.</p>
-        ) : (blockedApi || blockedPlan) && (
+        ) : (blockedApi || blockedPlan) ? (
           <p className="plan-chat-note" role="status">
             <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" aria-hidden="true">
               <circle cx="8" cy="8" r="7" />
@@ -194,6 +196,8 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
             </svg>
             {blockedApi ? 'Start a new chat to select an OpenAI API model.' : 'Start a new chat to select a ChatGPT model.'}
           </p>
+        ) : provider === 'OpenAI' && connection === 'API' && (
+          <p className="plan-chat-note">Sending uses your API key. API charges may apply.</p>
         )}
       </div>
     </div>

@@ -35,7 +35,7 @@ Ask Redstein keeps projects optional and still supports existing Codex chats. Ea
 
 The first completed turn links the chat to the opaque UUID in `accountKey`. For a follow-up, Electron reads the chat from `GET /api/desktop/chats/{chat_id}` and includes the latest saved turn ID as `previousTurnId` on the next save. SQLite checks the account and latest turn under the same write lock as the insert. A stale append or account mismatch returns HTTP 409. Retrying the same completed turn with the same account and content does not add a duplicate.
 
-Older ChatGPT chats load with `accountKey: null`. After user confirmation, Electron calls `POST /api/desktop/chats/{chat_id}/bind-chatgpt` with `accountKey` and `previousTurnId`. Binding checks the last turn and cannot replace an existing account. Chat lists and API chats omit the key.
+Older ChatGPT chats load with `accountKey: null`. After user confirmation, Electron calls `POST /api/desktop/chats/{chat_id}/bind-chatgpt` with `accountKey` and `previousTurnId`. Binding checks the last turn and cannot replace an existing account. Chat lists omit the key. A chat that switches to API retains its account key for verification on subsequent requests and saves.
 
 **Direct OpenAI API chat in Ask Redstein** follows these steps.
 

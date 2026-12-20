@@ -433,7 +433,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     const local = isOllamaConnection(connection)
     if (!chat || chat.mode !== 'chat' || !Array.isArray(chat.exchanges)
         || chat.provider !== (isOllamaConnection(chat.connection) ? 'ollama' : 'openai')
-        || (!local && chat.connection !== 'chatgpt' && chat.connection !== 'ollama')
+        || (!local && !['chatgpt', 'openai-api', 'ollama'].includes(chat.connection))
         || (!local && chat.accountKey != null && chat.accountKey !== accountKey)
         || chat.exchanges.at(-1)?.id !== previousTurnId) return null
     const history = []
@@ -447,8 +447,12 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       } else if (source !== 'openai-api') return null
       if (!isChatId(turn?.id) || seen.has(turn.id) || turn.attachments?.length
           || typeof turn.question !== 'string' || !turn.question.trim()
-          || typeof turn.reply !== 'string' || !turn.reply.trim()) return null
+          || typeof turn.reply !== 'string') return null
       seen.add(turn.id)
+      if (!turn.reply.trim()) {
+        if (connection === 'chatgpt' && source === 'openai-api') continue
+        return null
+      }
       history.push({ role: 'user', content: turn.question }, { role: 'assistant', content: turn.reply })
     }
     return history

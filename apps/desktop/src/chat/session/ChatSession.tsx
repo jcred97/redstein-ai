@@ -2,6 +2,7 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useSt
 import type { Attachment } from '../../bridge/attachments'
 import type { ChatMetadata, Exchange, MessageTimes } from '../../bridge/chat'
 import type { Project } from '../../bridge/projects'
+import { modelName } from '../../shared/modelName'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { playComposerTransition } from '../../shared/motion'
 import { ChatComposer } from '../composer/ChatComposer'
@@ -85,8 +86,11 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
   const saving = historyBusy || !!retrySave || branching
-  const canBranch = !localOnly && !binding.linkedAccountKey && (!connection || connection === 'openai-api')
+  const apiChat = !localOnly && (!connection || connection === 'openai-api')
+  const canBranch = apiChat && !binding.linkedAccountKey
+  const canRetry = apiChat && !!request && !pending && !saving && !edit
   const canAct = canBranch && !planTurn && !pending && !saving && !edit
+  useEffect(() => { setBranchError('') }, [request?.model])
   useImperativeHandle(insertRef, () => (text: string) => {
     if (pending || saving || planTurn) return
     const draft = edit?.text ?? question
@@ -118,6 +122,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   }
 
   function submit(exchange?: Exchange) {
+    setBranchError('')
     if (planRequest && !exchange && !attachments.length) {
       followLatest.current = true
       void sendPlan(planRequest, onPlanFailure)
@@ -127,10 +132,13 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     const { model, effort } = request
     const saved = exchange ?? (attachments.length ? undefined : savedRetryForDraft())
     if (saved?.model && saved.model !== model) {
+      if (!canBranch) {
+        setBranchError(`Select ${modelName(saved.model)} in API to retry this message. To use another model, change the text and send it as a new message.`)
+        return
+      }
       void branch(saved.id, saved.question)
       return
     }
-    setBranchError('')
     followLatest.current = true
     void send(request, () => {
       if (!exchanges.some(turn => turn.connection?.startsWith('ollama'))) selection.rememberModel(model, effort)
@@ -190,7 +198,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
           setEdit({ id: exchange.id, text: exchange.question, files: [], keepOriginalFiles: !!exchange.attachments?.length })
           input.current?.focus()
         } : undefined}
-        onRetry={canAct && request ? submit : undefined}
+        onRetry={canRetry ? submit : undefined}
         onRegenerate={canAct && request ? exchange => void branch(exchange.id, exchange.question) : undefined}
         onOpenSource={window.openChatSource}
         onScroll={event => {

@@ -393,15 +393,18 @@ def chat_route(chat_id: UUID, *, workspace: Workspace = "chat", project_id: UUID
         return route
 
 
-def _check_local_history(connection, conversation_id: int):
+def _check_text_history(connection, conversation_id: int, *, allow_unanswered_api: bool = False):
     unsupported = connection.execute(
         """SELECT 1 FROM messages q WHERE q.conversation_id = ? AND q.role = 'user' AND (
              EXISTS (SELECT 1 FROM desktop_attachments WHERE message_id = q.id)
-             OR NOT EXISTS (SELECT 1 FROM messages r WHERE r.conversation_id = q.conversation_id
-                AND r.desktop_turn_id = q.desktop_turn_id AND r.role = 'assistant' AND trim(r.content) != '')
-           ) LIMIT 1""", (conversation_id,)
+             OR ((NOT ? OR COALESCE(q.turn_connection, 'openai-api') != 'openai-api')
+                 AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.conversation_id = q.conversation_id
+                    AND r.desktop_turn_id = q.desktop_turn_id AND r.role = 'assistant' AND trim(r.content) != ''))
+           ) LIMIT 1""", (conversation_id, allow_unanswered_api)
     ).fetchone()
     if unsupported:
+        if allow_unanswered_api:
+            raise TurnConflict("This history cannot be used with ChatGPT. Check for attachments or incomplete non-API replies.")
         raise TurnConflict("Local models require completed text exchanges without attachments.")
 
 
@@ -428,7 +431,7 @@ def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID |
             raise TurnConflict("Start a new chat in Ask Redstein to use a local model.")
         if chat:
             _check_previous_turn(connection, chat["id"], previous_turn_id)
-            _check_local_history(connection, chat["id"])
+            _check_text_history(connection, chat["id"])
             if chat["connection"] == "chatgpt" and not chat["desktop_account_key"]:
                 raise TurnConflict("Link the ChatGPT account before continuing.")
             if account_key and chat["desktop_account_key"] != str(account_key):
@@ -522,7 +525,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if not local and is_local_only(connection, chat_id):
             raise TurnConflict("This conversation is local only.")
         switching = chat is not None and chat["connection"] != chat_connection
-        if switching and chat["provider"] == "openai" and not local:
+        if switching and chat["provider"] == "openai" and not local and (workspace != "chat" or codex):
             raise TurnConflict("Start a new chat to switch OpenAI connections.")
         bound_account = chat["desktop_account_key"] if chat else None
         if chat and chat["connection"] == "chatgpt" and not bound_account:
@@ -559,8 +562,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                               codex_thread_id, previous_turn_id, previous_codex_thread_id)
         elif not user and (completed_only or switching or previous_turn_id):
             _check_previous_turn(connection, chat["id"], previous_turn_id)
-        if switching and local:
-            _check_local_history(connection, chat["id"])
+        if switching and (local or plan):
+            _check_text_history(connection, chat["id"], allow_unanswered_api=plan)
         if chat_connection == "ollama-uncensored":
             _mark_local_only(connection, chat_id, workspace)
         if switching:

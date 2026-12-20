@@ -75,7 +75,7 @@ P2.7 uses the existing [SQLite database](backend.md#sqlite-ownership-and-migrati
 | Turn | Model | Preserve the model ID used for that exchange in `messages.desktop_model`. |
 | Turn | Intelligence | Record the selected reasoning effort in `messages.desktop_effort` when available. Leave unknown values unset. |
 
-Treat desktop chats created before schema version 9 as OpenAI → OpenAI API → Chat. Reopen each chat using its stored settings, even if another connection offers the same model ID. Reject writes that change the conversation’s connection or mode. Keep credentials and tokens out of conversation records.
+Treat desktop chats created before schema version 9 as OpenAI → OpenAI API → Chat. Reopen each chat using its stored settings, even if another connection offers the same model ID. Ask Redstein supports explicit switches between ChatGPT and API in ordinary text chats. Verify the latest saved turn on each switch, retain the linked account and preserve each turn’s connection. Codex keeps its saved connection. Reject mode changes. Keep credentials and tokens out of conversation records.
 
 FastAPI saves the question and completed ChatGPT reply together. A manual retry uses the same turn ID without another inference request. Stopped partials and failed streams stay out of persistent history. ChatGPT saves never trigger API-key title generation.
 
@@ -328,7 +328,7 @@ These regression checks cover three issues fixed in the desktop chat flow.
 
 ### Retrying a failed message can repeat the question
 
-Fail a text-only request before any reply appears. Resend the restored question with the same model and verify that the transcript and provider request contain it once. Editing the question or changing the model starts a new turn. Two intentional sends of identical text should remain distinct. Interrupt a reply after some text appears and verify the visible portion survives reopening.
+Fail a text-only request before any reply appears. Resend the restored question with the same model and verify that the transcript and provider request contain it once. In a linked chat, check that retrying with a different API model prompts you to select the original model. Reopen the chat and retry the last unanswered API question. Verify ChatGPT skips unanswered API questions while checking the latest saved turn ID. Two intentional sends of identical text should remain distinct. Interrupt a reply after some text appears and verify the visible portion survives reopening.
 
 ### A delayed save can recreate a deleted chat
 

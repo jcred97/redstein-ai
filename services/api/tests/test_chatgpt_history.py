@@ -183,14 +183,46 @@ class ChatGPTHistoryTests(unittest.TestCase):
         next_turn = f"{self.chat}/turns/{uuid4()}"
         self.assertEqual(self.client.put(next_turn, json={**self.body, "previousTurnId": self.turn_id}).status_code, 409)
 
+    def test_openai_switches_preserve_history_account_and_turn_routes(self):
+        self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 200)
+        second, third = str(uuid4()), str(uuid4())
+        plan_path = f"{self.chat}/turns/{second}/chatgpt"
+        plan = {**self.message, "question": "Continue", "reply": "Done", "previousTurnId": self.turn_id}
+        self.assertEqual(self.client.put(plan_path, json=self.message).status_code, 409)
+        self.assertEqual(self.client.put(plan_path, json=plan).status_code, 200)
+        self.assertEqual(self.client.get(self.chat).json()["connection"], "chatgpt")
+
+        api_path = f"{self.chat}/turns/{third}"
+        draft = {**self.body, "question": "Recall", "reply": "", "previousTurnId": second,
+                 "accountKey": plan["accountKey"]}
+        for change in [{"accountKey": None}, {"accountKey": str(uuid4())}, {"previousTurnId": self.turn_id}]:
+            self.assertEqual(self.client.put(api_path, json={**draft, **change}).status_code, 409)
+        self.assertEqual(self.client.put(f"{self.chat}/turns/{second}", json=draft).status_code, 409)
+        self.assertEqual(self.client.put(api_path, json=draft).status_code, 200)
+        request = ask.AskRequest(question="Recall", model=draft["model"], chat_id=self.chat_id,
+                                 turn_id=third, account_key=plan["accountKey"])
+        self.assertEqual(ask.active_history(request, "Recall"), [
+            {"role": "user", "content": "Plan"}, {"role": "assistant", "content": "Reply"},
+            {"role": "user", "content": "Continue"}, {"role": "assistant", "content": "Done"},
+        ])
+        self.assertEqual(self.client.put(api_path, json={**draft, "reply": "Remembered"}).status_code, 200)
+        session.init_db()
+        loaded = self.client.get(self.chat).json()
+        self.assertEqual(loaded["accountKey"], plan["accountKey"])
+        self.assertEqual(loaded["connection"], "openai-api")
+        self.assertEqual([turn["connection"] for turn in loaded["exchanges"]],
+                         ["openai-api", "chatgpt", "openai-api"])
+        next_plan = f"{self.chat}/turns/{uuid4()}/chatgpt"
+        follow_up = {**plan, "previousTurnId": third}
+        self.assertEqual(self.client.put(next_plan, json={**follow_up, "accountKey": str(uuid4())}).status_code, 409)
+        self.assertEqual(self.client.put(next_plan, json=follow_up).status_code, 200)
+
     def test_mixed_chat_preserves_account_and_turn_routes(self):
         first = {**self.body, "connection": "ollama", "model": "llama3.1"}
         self.assertEqual(self.client.put(self.turn + "/ollama", json=first).status_code, 200)
         second, third, fourth = [str(uuid4()) for _ in range(3)]
         plan = {**self.message, "previousTurnId": self.turn_id}
         self.assertEqual(self.client.put(f"{self.chat}/turns/{second}/chatgpt", json=plan).status_code, 200)
-        direct = {**self.body, "previousTurnId": second, "accountKey": plan["accountKey"]}
-        self.assertEqual(self.client.put(f"{self.chat}/turns/{third}", json=direct).status_code, 409)
         self.assertEqual(self.client.put(f"{self.chat}/turns/{third}/ollama",
                                         json={**first, "previousTurnId": second}).status_code, 200)
         next_turn = f"{self.chat}/turns/{fourth}"
@@ -210,9 +242,33 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(self.client.post("/api/ask", json=request).status_code, 409)
         self.assertEqual(len(ask.active_history(ask.AskRequest(**request, account_key=api["accountKey"]), api["question"])), 6)
 
-    def test_ollama_rejects_unsupported_history_without_changing_the_chat(self):
+    def test_chatgpt_resumes_after_unanswered_api_turns_without_removing_them(self):
+        self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 200)
+        gap, answered, latest = [str(uuid4()) for _ in range(3)]
+        api = {**self.body, "accountKey": self.message["accountKey"]}
+        for turn_id, previous, question, reply in [
+            (gap, self.turn_id, "First attempt", ""),
+            (answered, gap, "Next attempt", "Done"),
+            (latest, answered, "Stopped", ""),
+        ]:
+            payload = {**api, "question": question, "reply": reply, "previousTurnId": previous}
+            self.assertEqual(self.client.put(f"{self.chat}/turns/{turn_id}", json=payload).status_code, 200)
+        session.init_db()
+        saved = self.client.get(self.chat).json()["exchanges"]
+        self.assertEqual([turn["reply"] for turn in saved], ["Reply", "", "Done", ""])
+        route = f"{self.chat}/turns/{uuid4()}/chatgpt"
+        plan = {**self.message, "question": "Continue"}
+        self.assertEqual(self.client.put(route, json={**plan, "previousTurnId": answered}).status_code, 409)
+        self.assertEqual(self.client.put(route, json={**plan, "previousTurnId": latest}).status_code, 200)
+        session.init_db()
+        loaded = self.client.get(self.chat).json()
+        self.assertEqual(loaded["connection"], "chatgpt")
+        self.assertEqual(loaded["exchanges"][:-1], saved)
+
+    def test_text_only_connections_reject_unsupported_history_without_changing_the_chat(self):
         histories = {
             "attachment": {"attachments": [{"name": "a.txt", "mime": "text/plain", "data": "YQ=="}]},
+            "unanswered_attachment": {"reply": "", "attachments": [{"name": "a.txt", "mime": "text/plain", "data": "YQ=="}]},
             "unanswered": {"reply": ""},
         }
         for history, changes in histories.items():
@@ -227,7 +283,10 @@ class ChatGPTHistoryTests(unittest.TestCase):
                     previous = {"previousTurnId": turn_id}
                     follow_up = {**previous, "connection": connection, "model": model,
                                  "question": "Continue", "reply": "Done"}
-                    for path, body in [("/local-only", previous), (f"/turns/{uuid4()}/ollama", follow_up)]:
+                    blocked = [("/local-only", previous), (f"/turns/{uuid4()}/ollama", follow_up)]
+                    if "attachments" in changes:
+                        blocked.append((f"/turns/{uuid4()}/chatgpt", {**self.message, **previous}))
+                    for path, body in blocked:
                         self.assertEqual(self.client.put(chat + path, json=body).status_code, 409)
                         self.assertEqual(self.client.get(chat).json(), original)
                         self.assertEqual(self.client.get(chat + "/route").json(), {"exists": True, "localOnly": False})

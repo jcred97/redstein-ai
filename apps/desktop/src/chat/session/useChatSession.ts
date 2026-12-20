@@ -283,7 +283,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     try {
       const { questionAt } = saved ?? await saveTurn({
         chatId, id: requestId, question: submitted, model, files, reply: '', connection: 'openai-api', effort,
-        accountKey: linkedAccount, previousTurnId: connection === 'ollama' ? lastSavedId.current : undefined,
+        accountKey: linkedAccount,
+        previousTurnId: connection === 'ollama' || connection === 'chatgpt' ? lastSavedId.current : undefined,
       })
       lastSavedId.current = requestId
       setConnection('openai-api')

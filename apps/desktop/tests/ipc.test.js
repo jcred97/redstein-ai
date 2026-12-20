@@ -760,7 +760,6 @@ test('ChatGPT accepts mixed text history only when unlocked and the original acc
     accountKey: projectId, exchanges: [first, second] }
   const input = { chatId: chat, accountKey: projectId, previousTurnId: fileId, model, prompt: 'Next' }
   for (const change of [{ localOnly: true }, { accountKey: null }, { accountKey: chat },
-    { provider: 'openai', connection: 'openai-api', exchanges: [{ ...second, connection: 'openai-api' }] },
     { exchanges: [{ ...first, connection: 'ollama-uncensored', model: qwen }, second] }]) {
     apiRequest.mockResolvedValueOnce({ data: { ...chatData, ...change } })
     expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
@@ -779,6 +778,61 @@ test('ChatGPT accepts mixed text history only when unlocked and the original acc
   apiRequest.mockResolvedValueOnce({ data: { ...chatData, accountKey: null,
     exchanges: [{ ...first, connection: 'openai-api' }, second] } })
   expect(await bridge.askChatGPT(documentId, input)).toEqual({ reply: 'OK' })
+})
+
+test('ChatGPT replays API text chats on first switch and when returning with the linked account', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const apiTurn = { connection: 'openai-api', id: fileId, question: 'X', reply: 'Y', model }
+  const chatData = { provider: 'openai', connection: 'openai-api', mode: 'chat', localOnly: false,
+    accountKey: null, exchanges: [apiTurn] }
+  const input = { chatId: chat, accountKey: projectId, previousTurnId: fileId, model, prompt: 'Next' }
+  for (const change of [{ localOnly: true }, { accountKey: chat }, { mode: 'codex' },
+    { exchanges: [{ ...apiTurn, id: turn }] }, { exchanges: [{ ...apiTurn, attachments: [projectFile] }] }]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...chatData, ...change } })
+    expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
+  }
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  chatGPTSignIn.requestText.mockResolvedValue({ text: 'OK' })
+  apiRequest.mockResolvedValueOnce({ data: chatData })
+  expect(await bridge.askChatGPT(documentId, input)).toEqual({ reply: 'OK' })
+  const apiHistory = [{ role: 'user', content: 'X' }, { role: 'assistant', content: 'Y' }]
+  expect(chatGPTSignIn.requestText.mock.calls[0][1].history).toEqual(apiHistory)
+  const earlier = { connection: 'chatgpt', id: turn, question: 'Q', reply: 'A', model }
+  apiRequest.mockResolvedValueOnce({ data: { ...chatData, accountKey: projectId, exchanges: [earlier, apiTurn] } })
+  expect(await bridge.askChatGPT(documentId, input)).toEqual({ reply: 'OK' })
+  expect(chatGPTSignIn.requestText.mock.calls[1][1].history).toEqual([
+    { role: 'user', content: 'Q' }, { role: 'assistant', content: 'A' }, ...apiHistory,
+  ])
+})
+
+test('ChatGPT skips unanswered API questions but verifies their IDs, account and attachments', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const completed = { connection: 'chatgpt', id: turn, question: 'Remember', reply: 'Saved', model }
+  const unanswered = { connection: 'openai-api', id: fileId, question: 'Failed', reply: '', model }
+  const saved = { provider: 'openai', connection: 'openai-api', mode: 'chat', localOnly: false,
+    accountKey: projectId, exchanges: [completed, unanswered] }
+  const input = { chatId: chat, accountKey: projectId, previousTurnId: fileId, model, prompt: 'Next' }
+  for (const change of [
+    { accountKey: chat }, { exchanges: [completed] }, { exchanges: [unanswered, unanswered] },
+    { exchanges: [{ ...unanswered, attachments: [projectFile] }] },
+    { exchanges: [{ ...unanswered, reply: null }] },
+  ]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...saved, ...change } })
+    expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
+  }
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  chatGPTSignIn.requestText.mockResolvedValue({ text: 'OK' })
+  apiRequest.mockResolvedValueOnce({ data: saved })
+  expect(await bridge.askChatGPT(documentId, input)).toEqual({ reply: 'OK' })
+  const history = [{ role: 'user', content: 'Remember' }, { role: 'assistant', content: 'Saved' }]
+  expect(chatGPTSignIn.requestText.mock.calls[0][1].history).toEqual(history)
+
+  const later = { ...completed, id: projectId, question: 'Later', reply: 'Done' }
+  apiRequest.mockResolvedValueOnce({ data: { ...saved, connection: 'chatgpt', exchanges: [...saved.exchanges, later] } })
+  expect(await bridge.askChatGPT(documentId, { ...input, previousTurnId: later.id })).toEqual({ reply: 'OK' })
+  expect(chatGPTSignIn.requestText.mock.calls[1][1].history).toEqual([
+    ...history, { role: 'user', content: 'Later' }, { role: 'assistant', content: 'Done' },
+  ])
 })
 
 test('OpenAI API verifies the signed-in ChatGPT account before forwarding a linked request', async () => {
