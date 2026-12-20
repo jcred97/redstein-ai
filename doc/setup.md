@@ -112,7 +112,7 @@ An empty catalog has its own message. If loading fails, select **Load models** a
 
 ### Choose a Codex connection
 
-In a new Coding chat, choose a project and open **Select model → Codex**. Select **Codex** for your ChatGPT plan or **API** for the OpenAI API key saved in **Settings → AI connections → OpenAI**. Redstein preloads each configured list at startup and updates it when the connection changes. The plan shows the model name alone. API models also show **OpenAI API · Codex**. A saved chat keeps its original connection on reopen.
+In a new Coding chat, choose a project and open **Select model → Codex**. Select **Codex** for your ChatGPT plan or **API** for the OpenAI API key saved in **Settings → AI connections → OpenAI**. Redstein preloads each configured list at startup and updates it when the connection changes. Both tabs can list the same model. Reopen the picker before sending to confirm which tab is selected. **API** uses API billing. A saved chat keeps its original connection on reopen.
 
 ### Check Uncensored in Coding
 

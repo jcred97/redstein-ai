@@ -120,21 +120,8 @@
   align-items: center;
 }
 
-.composer-connection {
-  flex: none;
-  color: var(--muted);
-  font: 500 13px/18px "Segoe UI", sans-serif;
-}
-
 @container (width < 700px) {
   .composer-actions { flex-wrap: wrap; }
-  .composer-connection {
-    order: -1;
-    flex-basis: 100%;
-    padding-inline-start: 4px;
-    box-sizing: border-box;
-    font-size: 12px;
-  }
 }
 
 .composer-actions > button {

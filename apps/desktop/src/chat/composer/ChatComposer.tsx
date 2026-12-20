@@ -105,7 +105,6 @@ export function ChatComposer({
   const plan = !!localChoice || isChatGPT
   const codex = isChatGPT && planMode === 'codex'
   const connectionLabel = localChoice ? 'Ollama' : 'ChatGPT'
-  const visibleConnection = checkingConnection ? 'Checking connection…' : localChoice ? 'Ollama' : null
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
@@ -218,11 +217,6 @@ export function ChatComposer({
           localOnly={localOnly} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
           planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
-        {visibleConnection && (
-          <span className="composer-connection" role="group" aria-label="Chat connection">
-            {visibleConnection}
-          </span>
-        )}
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
         )}

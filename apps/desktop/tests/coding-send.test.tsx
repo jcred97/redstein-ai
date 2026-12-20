@@ -18,6 +18,7 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   await user.click(button('Select model'))
   await user.click(button('API'))
   await user.click(await screen.findByRole('button', { name: 'GPT-6.2 Sol' }))
+  expect(screen.queryByLabelText('Chat connection')).toBeNull()
   await user.click(button('Intelligence level, Medium'))
   await user.click(button('High'))
   const input = screen.getByRole('textbox', { name: 'Coding message' })
@@ -38,7 +39,7 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   await user.click(button('Coding'))
   await user.click(await screen.findByRole('button', { name: 'API task' }))
   await screen.findByText('API reply')
-  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('OpenAI API · Codex')
+  expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(button('Intelligence level, High')).toBeEnabled()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
   await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
@@ -102,6 +103,7 @@ async function openUncensored() {
 
 test('Uncensored uses the Coding project and resumes locally after a restart without ChatGPT', async () => {
   const { bridge, user, remount, codex, codingChats, chats } = await openUncensored()
+  expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(screen.queryByRole('button', { name: /^Intelligence level,/ })).toBeNull()
   await user.click(button('Speed, Normal'))
   expect(button('Normal')).toHaveAttribute('aria-pressed', 'true')
@@ -122,6 +124,7 @@ test('Uncensored uses the Coding project and resumes locally after a restart wit
   await user.click(await screen.findByRole('button', { name: 'Local task' }))
   await screen.findByText('Local result')
   expect(screen.getByRole('button', { name: /Select model, current model Qwen/ })).toBeDisabled()
+  expect(screen.queryByLabelText('Chat connection')).toBeNull()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
   await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
   expect(bridge.askOllama).toHaveBeenLastCalledWith(expect.any(String), {

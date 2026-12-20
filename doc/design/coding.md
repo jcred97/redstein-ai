@@ -29,9 +29,11 @@ Renaming a project preserves your draft and the selected project, even when you 
 Redstein loads the Codex and API model lists once at startup for connected accounts. This sends no prompt. Choose a project and open **Select model**. Switching tabs, chats or workspaces reuses those lists. Choose **Refresh** to check for changes or **Retry** after a failed lookup.
 
 - **Codex** (OpenAI logo) has two connections. Both use names like **GPT-6.2 Astra**. Shared models appear in Codex order, followed by API-only models on the API tab. If the Codex list is unavailable, the API tab keeps its own order.
-  - **Codex** uses your ChatGPT plan. The composer shows the model name without a separate **ChatGPT · Codex** label.
-  - **API** lists models available through your saved OpenAI API key. Selecting a model shows **OpenAI API · Codex** in the composer. Sending uses API billing. Redstein never switches between connections on failure.
-- **Uncensored** (devil icon) lists [installed local Ollama models](../setup.md#installed-ollama-models) in this category. The composer shows **Uncensored · Local**. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
+  - **Codex** uses your ChatGPT plan.
+  - **API** lists models available through your saved OpenAI API key. Sending uses API billing. Redstein never switches between connections on failure.
+- **Uncensored** (devil icon) lists [installed local Ollama models](../setup.md#installed-ollama-models) in this category. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
+
+The composer shows the model, intelligence level when supported, and speed. To check which connection a new chat will use, reopen the model picker before sending.
 
 New drafts use the last model you chose under **Codex → Codex** for this account if it is still listed. Ask Redstein remembers its own ChatGPT model separately. Changing the default leaves other drafts and saved chats on their own models. After a restart, Redstein restores your choice when the startup lookup finishes. If a draft’s model disappears or you switch accounts, choose an available model before sending.
 

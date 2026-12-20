@@ -686,7 +686,7 @@ test.each([
   await user.type(menu.getByRole('searchbox'), tag + '{Enter}')
   expect(trigger).toHaveAccessibleName(`Select model, current model ${label}`)
   expect(trigger).toHaveAttribute('title', tag)
-  expect(screen.getByRole('group', { name: 'Chat connection' })).toHaveTextContent('Ollama')
+  expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep this draft')
   expect(screen.getByRole('button', { name: 'Send message' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Attach files' })).toBeDisabled()
@@ -800,7 +800,8 @@ test('a saved Local chat with a prior ChatGPT account cannot switch to another a
   await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
   expect(await menu.findByText(/This chat uses another ChatGPT account/)).toBeVisible()
   expect(discover).not.toHaveBeenCalled()
-  expect(screen.getByLabelText('Chat connection')).toHaveTextContent('Ollama')
+  expect(screen.getByRole('button', { name: /current model Qwen 3/ })).toHaveAttribute('title', 'qwen3:8b')
+  expect(screen.queryByLabelText('Chat connection')).toBeNull()
 })
 
 test('a local-only chat keeps both local groups available and blocks both cloud catalogs', async () => {

@@ -40,11 +40,6 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
               disabled={busy} onChoose={session.chooseEffort} />
           )}
           <SpeedPicker choices={session.speeds} speed={session.speed} disabled={busy} onChoose={session.chooseSpeed} />
-          {(session.localModel || session.apiModel) && (
-            <span className="composer-connection" role="group" aria-label="Chat connection">
-              {session.localModel ? 'Uncensored · Local' : 'OpenAI API · Codex'}
-            </span>
-          )}
           {pending ? (
             <button type="button" aria-label={stopLabel} title={stopLabel} onClick={session.stop}>
               <span className="stop-icon" aria-hidden="true" />
