@@ -4,7 +4,7 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 0;
-  padding-block: 22px;
+  padding-block: 14px;
   background: #18191c;
 }
 
@@ -48,15 +48,11 @@
 }
 
 @media (max-height: 500px) {
-  .chat-layout > .chat-screen:not(.new-chat-screen) { padding-block: 8px; }
   .conversation-header { margin-bottom: 6px; }
 }
 
 .chat-layout > .new-chat-screen {
-  align-content: start;
-  grid-template-rows: auto auto;
-  padding-block-start: clamp(20px, 6vh, 56px);
-  gap: clamp(16px, 3.5vh, 32px);
+  grid-template-rows: minmax(min-content, 1fr) auto;
   overflow-y: auto;
 }
 
@@ -70,7 +66,7 @@
   letter-spacing: -0.025em;
 }
 
-.chat-screen.new-chat-screen .model-menu {
-  position-area: bottom span-right;
-  align-self: start;
+@container (height < 210px) {
+  .chat-screen.new-chat-screen h1 { display: none; }
+  .chat-screen.new-chat-screen .composer-area { grid-row: 2; }
 }
