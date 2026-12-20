@@ -480,6 +480,21 @@ test('Codex exposes only recognized speed IDs and prefers current catalog data o
   ] })
 })
 
+test.each([
+  ['missing tiers', {}, {}],
+  ['empty current tiers overriding legacy speeds', { serviceTiers: [], additionalSpeedTiers: ['fast', 'ultrafast'] }, {}],
+  ['priority alone', { serviceTiers: [{ id: 'priority' }] }, { speeds: ['fast'], fastTier: 'priority' }],
+  ['both Fast IDs', { serviceTiers: [{ id: 'priority' }, { id: 'fast' }] }, { speeds: ['fast'] }],
+  ['legacy priority', { additionalSpeedTiers: ['priority'] }, { speeds: ['fast'], fastTier: 'priority' }],
+  ['both supported tiers', { serviceTiers: [{ id: 'ultrafast' }, { id: 'fast' }] }, { speeds: ['fast', 'ultrafast'] }],
+])('Codex catalog speed availability with %s', async (_, tiers, expected) => {
+  const { pending, child, send } = await startCatalog()
+  const model = { id: 'a', model: 'alpha', displayName: 'Alpha' }
+  send(3, { data: [{ ...model, ...tiers }] })
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', models: [{ ...model, ...expected }] })
+})
+
 test('the Codex catalog keeps supported intelligence levels and a valid default only', async () => {
   const { pending, child, send } = await startCatalog()
   const model = { id: 'a', model: 'alpha', displayName: 'Alpha' }

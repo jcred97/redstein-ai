@@ -1,4 +1,4 @@
-const { displayReasoning, displaySpeeds } = require('../auth/chatgpt-models.cjs')
+const { displayReasoning, planSpeeds } = require('../auth/chatgpt-models.cjs')
 
 const pageSize = 100
 
@@ -28,7 +28,7 @@ function createModelCatalog() {
         models.set(id, {
           id, model, displayName,
           ...displayReasoning(efforts, item.defaultReasoningEffort),
-          ...displaySpeeds(tiers),
+          ...planSpeeds(tiers),
         })
       }
     }

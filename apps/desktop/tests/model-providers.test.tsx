@@ -128,6 +128,35 @@ test('Ask enables only advertised ChatGPT speeds and sends speed separately from
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
+test('Ask keeps the ChatGPT draft and effort when an advertised speed is rejected and removed', async () => {
+  const { discover } = setupChatGPT()
+  discover.mockResolvedValue({ models: [{ ...sharedPlanModel, speeds: ['fast', 'ultrafast'] }] })
+  const { user, menu, bridge, planRequests, trigger } = await openPicker('Keep my draft')
+  await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await menu.findByRole('button', { name: 'Shared model' }))
+  await user.click(screen.getByRole('button', { name: 'Speed, Normal' }))
+  await user.click(screen.getByRole('button', { name: 'Ultrafast' }))
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(planRequests).toHaveLength(1))
+  expect(bridge.askChatGPT).toHaveBeenCalledWith(expect.any(String),
+    expect.objectContaining({ model: sharedPlanModel.slug, effort: 'high', speed: 'ultrafast' }))
+  const failure = { reason: 'speed-unavailable', error: 'This speed is unavailable.' }
+  await act(async () => planRequests[0].resolve(failure))
+  expect(await screen.findByText(failure.error)).toBeVisible()
+
+  discover.mockResolvedValue({ models: [{ ...sharedPlanModel, speeds: ['fast'] }] })
+  await user.click(screen.getByRole('button', { name: 'Refresh models' }))
+  await user.click(await screen.findByRole('button', { name: 'Speed, Normal' }))
+  expect(screen.getByRole('button', { name: 'Ultrafast' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Fast' })).toBeEnabled()
+  expect(trigger).toHaveAccessibleName('Select model, current model Shared model')
+  expect(screen.getByRole('button', { name: 'Intelligence level, High' })).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep my draft')
+  expect(bridge.askChatGPT).toHaveBeenCalledOnce()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
 test('Ask sends Ultrafast on the explicit API connection and remembers it for that model', async () => {
   const { user, bridge, remount } = setupDesktop()
   bridge.listOpenAIModels.mockResolvedValue({

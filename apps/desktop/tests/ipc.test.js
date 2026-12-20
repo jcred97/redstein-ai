@@ -7,6 +7,8 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 import { createChatGPTSignIn } from '../electron/auth/chatgpt-sign-in.cjs'
 import { registerChatHandlers } from '../electron/ipc/chat-handlers.cjs'
 import { registerProviderHandlers } from '../electron/ipc/provider-handlers.cjs'
+import { createModelCatalog } from '../electron/codex/models.cjs'
+import { createTextTurn } from '../electron/codex/turn.cjs'
 import { createApiClient } from '../electron/ipc/api-client.cjs'
 
 const preload = readFileSync('electron/preload.cjs', 'utf8')
@@ -128,6 +130,24 @@ test('Coding validates API speed before issuing a grant and passes the same spee
   expect(await send('fast')).toEqual({ status: 'success', text: 'OK' })
   expect(JSON.parse(apiRequest.mock.calls.at(-2)[1].body).speed).toBe('fast')
   expect(sendCodexTurn.mock.lastCall[1].speed).toBe('fast')
+})
+
+test.each([
+  ['failed', { cancelled: true, speedRejected: true }, 'speed-unavailable'],
+  ['failed', { cancelled: true }, 'failed'],
+  ['failed', { cancelled: true, speedRejected: 'true' }, 'failed'],
+  ['interrupted', { cancelled: true, speedRejected: true }, 'interrupted'],
+])('Coding maps a %s API turn with grant cleanup %j to %s', async (status, cleanup, expected) => {
+  const { bridge, apiRequest, sendCodexTurn } = setupBridge()
+  apiRequest.mockResolvedValueOnce({ data: { ...models, speed_tiers: { [model]: ['fast'] } } })
+  await bridge.listOpenAIModels()
+  apiRequest.mockResolvedValueOnce({ data: { token: 'synthetic-grant' } })
+    .mockResolvedValueOnce({ data: { ...cleanup, message: 'private' } })
+  sendCodexTurn.mockResolvedValueOnce({ status, message: 'private' })
+  const result = await bridge.sendCodexMessage(documentId, { ...apiCodex, speed: 'fast' })
+  expect(result).toStrictEqual({ status: expected })
+  expect(sendCodexTurn).toHaveBeenCalledOnce()
+  expect(apiRequest.mock.lastCall).toEqual([grantRoute, releaseGrant])
 })
 
 test('Coding checks API effort against the cached model, scopes the grant and verifies the saved effort', async () => {
@@ -977,7 +997,7 @@ test('preload subscriptions forward only renderer data and stop independently', 
   expect(modelsChanged.mock.calls).toEqual([[]])
 })
 
-test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored plan token with API key suffix %s', async suffix => {
+function restoredPlan(fetchImpl) {
   const directory = mkdtempSync(join(tmpdir(), 'redstein-models-'))
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
   const hostId = 'urn:uuid:00000000-0000-4000-8000-000000000001'
@@ -993,10 +1013,53 @@ test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored
       [JSON.stringify(['https://auth.openai.com', 'user'])]: { accountKey: chat, model: 'plan-only' },
     }) },
   }
+  return createChatGPTSignIn({ directory, storage, fetchImpl })
+}
+
+test('Codex shows Fast but sends the selected model’s current tier ID after refresh', async () => {
+  const { bridge, listCodexModels, sendCodexTurn } = setupBridge(vi.fn(), restoredPlan(vi.fn()))
+  const entry = { id: 'a', model, displayName: 'Shared' }
+  const other = { id: 'b', model: 'other', displayName: 'Other' }
+  const catalog = id => createModelCatalog().readPage({ data: [
+    { ...entry, serviceTiers: [{ id }, { id: 'ultrafast' }], additionalSpeedTiers: ['fast'] },
+    { ...other, serviceTiers: [{ id: 'fast' }] },
+  ] })
+  listCodexModels.mockResolvedValueOnce({ status: 'success', ...catalog('priority') })
+    .mockResolvedValueOnce({ status: 'success', ...catalog('fast') })
+  const rows = [{ ...entry, speeds: ['fast', 'ultrafast'] }, { ...other, speeds: ['fast'] }]
+  expect(await bridge.listCodexModels()).toStrictEqual({ status: 'success', models: rows })
+  expect((await bridge.codexModelPreference.read()).models).toStrictEqual(rows)
+  const send = (speed, selected = model) => bridge.sendCodexMessage(documentId, {
+    ...codexInput, accountKey: chat, model: selected, speed,
+  })
+  expect(await send('priority')).toEqual({ status: 'invalid' })
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  sendCodexTurn.mockResolvedValue({ status: 'success', text: 'OK', threadId: projectId })
+  async function checkTier(speed, expected, selected = model) {
+    expect(await send(speed, selected)).toEqual({ status: 'success', text: 'OK' })
+    const turn = createTextTurn(sendCodexTurn.mock.lastCall[1], 'openai_chatgpt_plan')
+    const result = {
+      model: selected, modelProvider: 'openai_chatgpt_plan', isolatedDynamicTools: true,
+      thread: { id: 'isolated', ephemeral: true, environments: [] },
+      runtimeWorkspaceRoots: [], instructionSources: [], approvalPolicy: 'never',
+      sandbox: { type: 'readOnly', networkAccess: false },
+    }
+    expect(turn.handle({ id: 3, result }).request.params.serviceTier).toBe(expected)
+  }
+  await checkTier('fast', 'priority')
+  await checkTier('fast', 'fast', other.model)
+  await checkTier('ultrafast', 'ultrafast')
+  await checkTier(undefined, null)
+  expect(await bridge.listCodexModels(true)).toStrictEqual({ status: 'success', models: rows })
+  await checkTier('fast', 'fast')
+  expect(listCodexModels).toHaveBeenCalledTimes(2)
+})
+
+test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored plan token with API key suffix %s', async suffix => {
   const fetchImpl = vi.fn(async () => Response.json({
     models: [{ slug: 'plan-only', display_name: 'Plan model', visibility: 'list' }],
   }))
-  const signIn = createChatGPTSignIn({ directory, storage, fetchImpl })
+  const signIn = restoredPlan(fetchImpl)
   const apiRequest = vi.fn(async () => ({ data: { key_suffix: suffix } }))
   const { bridge } = setupBridge(apiRequest, signIn)
   expect(await bridge.openAISettings.status()).toEqual({ suffix })
@@ -1242,9 +1305,10 @@ test('ChatGPT models expose only display fields and safe failures to the main fr
   const { bridge, chatGPTSignIn, event, apiRequest } = setupBridge()
   const model = {
     slug: 'example', displayName: 'Example', reasoningEfforts: ['low', 'high'], defaultReasoningEffort: 'low',
+    speeds: ['fast', 'ultrafast'],
   }
   chatGPTSignIn.listModels
-    .mockResolvedValueOnce({ models: [{ ...model, token: 'private' }], secret: 'private' })
+    .mockResolvedValueOnce({ models: [{ ...model, fastTier: 'priority', token: 'private' }], secret: 'private' })
     .mockResolvedValueOnce({ models: [{ ...model, slug: ' ' }] })
     .mockResolvedValueOnce({ error: 'private' })
     .mockRejectedValueOnce(new Error('private'))

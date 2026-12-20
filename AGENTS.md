@@ -54,9 +54,12 @@ Use this file as the operating guide for coding sessions. Follow
    API-style names, followed by API-only models in their original order.
    [P3.11.7 workspace verification](doc/setup.md#p3117-workspace-verification)
    is complete. The isolated Electron checks used simulated providers,
-   storage and input events. Live connections and native typing remain unverified.
-   Next, [verify Fast and Ultrafast availability in P3.11.8](doc/plan.md#response-speed-and-statistics).
-   In P3.11.9, show token statistics and requested versus provider-reported
+   storage and input events. Those checks excluded live connections and native typing.
+   [P3.11.8 speed verification](doc/setup.md#p3118-speed-verification) is complete.
+   Both GPT-6.2 Sol Fast requests succeeded. Direct ChatGPT reported Standard.
+   Coding returned no tier (Unreported). Neither plan catalog advertised Ultrafast.
+   Next, in [P3.11.9](doc/plan.md#response-speed-and-statistics), show token
+   statistics and requested versus provider-reported
    speed beneath completed replies in both workspaces. Then resume Canvas
    export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore

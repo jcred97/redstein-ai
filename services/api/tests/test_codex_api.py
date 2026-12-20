@@ -33,8 +33,12 @@ class CodexApiTests(unittest.TestCase):
             self.requests.append(request)
             return self.reply
 
-        client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
-        self.enterContext(patch.object(codex_api.httpx, "AsyncClient", return_value=client))
+        client_type = httpx.AsyncClient
+
+        def mock_client(**options):
+            return client_type(transport=httpx.MockTransport(upstream), **options)
+
+        self.enterContext(patch.object(codex_api.httpx, "AsyncClient", side_effect=mock_client))
 
     def authorize(self):
         result = self.client.post(self.turns, json=self.turn)
@@ -69,6 +73,43 @@ class CodexApiTests(unittest.TestCase):
         result = self.send(self.authorize(), service_tier="ultrafast")
         self.assertEqual(result.status_code, 200)
         self.assertEqual(json.loads(self.requests[0].content)["service_tier"], "fast")
+
+    def rejected_fast_request(self):
+        self.turn.update(speed="fast", effort="high")
+        error = {"param": "service_tier", "message": "private details"}
+        self.reply = httpx.Response(400, json={"error": error})
+        self.headers = self.authorize()
+        return self.send(self.headers)
+
+    def test_rejected_fast_request_stays_private_without_fallback(self):
+        result = self.rejected_fast_request()
+        self.assertEqual(len(self.requests), 1)
+        payload = json.loads(self.requests[0].content)
+        self.assertEqual(payload["service_tier"], "fast")
+        self.assertEqual(payload["reasoning"], {"effort": "high"})
+        self.assertIn("event: error", result.text)
+        self.assertNotIn("private details", result.text)
+
+    def test_rejected_fast_request_identifies_speed_in_stream_error(self):
+        result = self.rejected_fast_request()
+        self.assertIn("rejected this speed", result.text)
+        self.assertEqual(self.send(self.headers).status_code, 401)
+        self.assertEqual(len(self.requests), 1)
+        self.assertEqual(self.client.delete(self.turns, headers=self.authorize()).json(), {"cancelled": True})
+        cleanup = self.client.delete(self.turns, headers=self.headers)
+        self.assertEqual(cleanup.json(), {"cancelled": True, "speedRejected": True})
+        self.assertEqual(self.client.delete(self.turns, headers=self.headers).json(), {"cancelled": True})
+
+    def test_other_bad_requests_do_not_report_speed_rejection(self):
+        self.turn["speed"] = "fast"
+        for body in (b"private details", b'{"error":{"param":"reasoning.effort"}}'):
+            with self.subTest(body=body):
+                headers = self.authorize()
+                self.reply = httpx.Response(400, content=body)
+                result = self.send(headers)
+                self.assertIn("OpenAI API request failed.", result.text)
+                self.assertNotIn("private details", result.text)
+                self.assertEqual(self.client.delete(self.turns, headers=headers).json(), {"cancelled": True})
 
     def test_only_the_authorized_intelligence_level_reaches_the_api(self):
         self.turn["effort"] = "high"

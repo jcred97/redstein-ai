@@ -122,6 +122,11 @@ class OpenAIError(Exception):
         self.status = status
 
 
+class SpeedRejected(OpenAIError):
+    def __init__(self):
+        super().__init__(400, "OpenAI rejected this speed. Choose another speed or model and try again.")
+
+
 def check_openai_status(status: int, error_code: str | None = None):
     if error_code == "context_length_exceeded":
         raise OpenAIError(413, "This message and the latest exchange exceed the model's limit. Shorten the message or start a new chat.")
@@ -135,7 +140,7 @@ def check_openai_status(status: int, error_code: str | None = None):
 
 def check_model_option_error(error: dict):
     if error.get("param") == "service_tier":
-        raise OpenAIError(400, "OpenAI rejected this speed. Choose another speed or model and try again.")
+        raise SpeedRejected()
     if error.get("param") in ("reasoning.effort", "reasoning_effort"):
         raise OpenAIError(400, "OpenAI rejected this intelligence level. Choose another level or model and try again.")
 

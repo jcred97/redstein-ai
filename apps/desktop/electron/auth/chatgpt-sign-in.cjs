@@ -55,7 +55,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let pendingRefresh
   let pendingDisconnect
   let catalog
-  let codexModels
+  let codexCatalog
   let onCatalogExpired
   let sessionRequests = new AbortController()
   let preferenceQueue = Promise.resolve()
@@ -84,7 +84,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     sessionRequests = new AbortController()
     catalog?.controller.abort()
     catalog = undefined
-    codexModels = undefined
+    codexCatalog = undefined
   }
 
   async function withCodexAccess(run, { includeModels = false, refresh = false, turn, loadModels } = {}) {
@@ -108,28 +108,31 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       if (turn) {
         const preference = await modelPreference(undefined, 'codex')
         if (stale() || preference.accountKey !== turn.accountKey) return unauthorized
-        if (!codexModels && loadModels) {
+        if (!codexCatalog && loadModels) {
           const result = await withCodexAccess(loadModels, { includeModels: true })
           if (stale()) return unauthorized
           if (result.status !== 'success') return { status: result.status }
         }
-        const selected = codexModels?.find(item => item.model === turn.model)
+        const selected = codexCatalog?.models.find(item => item.model === turn.model)
         if (!selected || (turn.effort !== undefined && !selected.reasoningEfforts?.includes(turn.effort)) ||
             (turn.speed !== undefined && !selected.speeds?.includes(turn.speed))) {
           return { status: 'invalid' }
         }
-        const { status, text, threadId } = await run(plan)
+        const serviceTier = turn.speed === 'fast' && codexCatalog.priorityIds.has(selected.id)
+          ? 'priority' : turn.speed
+        const { status, text, threadId } = await run(plan, serviceTier)
         if (stale()) return unauthorized
         return status === 'success' ? { status, text, threadId } : { status }
       }
-      if (includeModels && codexModels && !refresh) return { status: 'success', models: codexModels }
-      if (includeModels) codexModels = undefined
+      if (includeModels && codexCatalog && !refresh) return { status: 'success', models: codexCatalog.models }
+      if (includeModels) codexCatalog = undefined
       const { status, models } = await run(plan)
       if (stale()) return unauthorized
       if (!includeModels || status !== 'success') return { status }
       const rows = displayCodexModels(models)
       if (!rows) return { status: 'invalid' }
-      codexModels = rows
+      const priorityIds = new Set(models.filter(item => item.fastTier === 'priority').map(item => item.id))
+      codexCatalog = { models: rows, priorityIds }
       return { status, models: rows }
     } catch {
       return stale() ? unauthorized : { status: 'failed' }
@@ -166,10 +169,10 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     if (!current?.planAccess || !session || pendingDisconnect) throw new Error('Plan unavailable')
     const owner = session
     const codex = mode === 'codex'
-    const source = codex ? codexModels : catalog
+    const source = codex ? codexCatalog : catalog
     function checkCurrent() {
       if (session !== owner || pendingDisconnect || storageError || owner.expiresAt <= Date.now() ||
-          (change && source !== (codex ? codexModels : catalog))) throw new Error('ChatGPT connection changed')
+          (change && source !== (codex ? codexCatalog : catalog))) throw new Error('ChatGPT connection changed')
     }
 
     const operation = preferenceQueue.then(async () => {
@@ -179,7 +182,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       const entry = records[id] ?? { accountKey: randomUUID(), model: null }
       if (change && (change.accountKey !== entry.accountKey || !source)) throw new Error('Invalid model preference')
       if (change && codex) {
-        const selected = source.find(item => item.model === change.model)
+        const selected = source.models.find(item => item.model === change.model)
         if (!selected) throw new Error('Unavailable Codex model')
         if (change.effort !== undefined) {
           if (!selected.reasoningEfforts?.includes(change.effort)) throw new Error('Unavailable effort')
@@ -205,7 +208,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       if (codex) return {
         accountKey: entry.accountKey, model: entry.codexModel ?? null,
         ...(entry.codexEfforts && { efforts: entry.codexEfforts }),
-        ...(!change && codexModels && { models: codexModels }),
+        ...(!change && codexCatalog && { models: codexCatalog.models }),
       }
       const preference = { accountKey: entry.accountKey, model: entry.model }
       if (entry.efforts) preference.efforts = entry.efforts
@@ -241,7 +244,8 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
         return { error: 'effort-unavailable' }
       }
       if (speed !== undefined && !selected.speeds?.includes(speed)) return { error: 'speed-unavailable' }
-      const serviceTier = speed ?? (selected.speeds?.length ? 'default' : undefined)
+      const requestedTier = speed === 'fast' ? selected.fastTier ?? 'fast' : speed
+      const serviceTier = requestedTier ?? (selected.speeds?.length ? 'default' : undefined)
       const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, serviceTier, prompt, history }, fetchImpl, signal, onDelta)
       if (owner !== session || pendingDisconnect || signal.aborted) {
         return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
@@ -280,7 +284,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     if (storageError) return { status: 'storage-error' }
     if (!session) return null
     if (session.expiresAt > Date.now()) return displayAccount()
-    const hadCatalog = !!codexModels
+    const hadCatalog = !!codexCatalog
     invalidateSessionRequests()
     if (hadCatalog) onCatalogExpired?.()
     if (pendingRefresh) return pendingRefresh

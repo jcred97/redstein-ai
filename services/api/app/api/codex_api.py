@@ -10,7 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.ai.openai_client import RESPONSES_URL, is_supported_chat_model, reasoning_efforts, speed_tiers
+from app.ai.openai_client import (
+    RESPONSES_URL, OpenAIError, SpeedRejected, check_response, is_supported_chat_model, reasoning_efforts, speed_tiers,
+)
 from app.api.providers import available_models, read_openai_key
 from app.db import conversation_repository as chats
 from app.db.project_repository import ProjectNotFound
@@ -42,6 +44,11 @@ class Grant:
     expires: float
 
 
+@dataclass
+class RejectedSpeedReceipt:
+    expires: float
+
+
 def verify_chat(turn: Turn):
     try:
         route = chats.chat_route(turn.chat_id, workspace="coding", project_id=turn.project_id)
@@ -58,7 +65,7 @@ def verify_chat(turn: Turn):
         raise HTTPException(409, "Reopen the Coding conversation before sending.") from None
 
 
-def grants(request: Request) -> dict[str, Grant]:
+def grants(request: Request) -> dict[str, Grant | RejectedSpeedReceipt]:
     if not hasattr(request.app.state, "codex_grants"):
         request.app.state.codex_grants = {}
     pending = request.app.state.codex_grants
@@ -87,15 +94,16 @@ async def authorize(turn: Turn, request: Request, response: Response):
     return {"token": token}
 
 
-def consume(request: Request):
+def bearer_token(request: Request):
     scheme, _, token = request.headers.get("authorization", "").partition(" ")
-    if scheme.lower() == "bearer":
-        return grants(request).pop(token, None)
+    return token if scheme.lower() == "bearer" else ""
 
 
 @router.delete("/turns")
 async def cancel(request: Request):
-    consume(request)
+    entry = grants(request).pop(bearer_token(request), None)
+    if isinstance(entry, RejectedSpeedReceipt):
+        return {"cancelled": True, "speedRejected": True}
     return {"cancelled": True}
 
 
@@ -131,9 +139,12 @@ async def text_payload(request: Request, model: str):
 
 @router.post("/v1/responses")
 async def respond(request: Request):
-    grant = consume(request)
-    if not grant:
+    token = bearer_token(request)
+    pending = grants(request)
+    grant = pending.get(token)
+    if not isinstance(grant, Grant):
         raise HTTPException(401, "Codex authorization expired.")
+    del pending[token]
     payload = await text_payload(request, grant.turn.model)
     payload["service_tier"] = grant.turn.speed or "default"
     if grant.turn.effort is not None:
@@ -148,11 +159,18 @@ async def respond(request: Request):
             async with httpx.AsyncClient(timeout=115, trust_env=False) as client:
                 async with client.stream("POST", RESPONSES_URL, json=payload,
                                          headers={"Authorization": f"Bearer {key}"}) as upstream:
+                    if upstream.status_code == 400:
+                        await check_response(upstream)
                     if upstream.status_code == 200 and upstream.headers.get("content-type", "").startswith("text/event-stream"):
                         async for chunk in upstream.aiter_bytes():
                             yield chunk
                         return
-        except httpx.HTTPError:
+        except SpeedRejected as error:
+            grants(request)[token] = RejectedSpeedReceipt(monotonic() + 120)
+            data = json.dumps({"type": "error", "message": str(error)})
+            yield f"event: error\ndata: {data}\n\n"
+            return
+        except (httpx.HTTPError, OpenAIError):
             pass
         yield b'event: error\ndata: {"type":"error","message":"OpenAI API request failed."}\n\n'
 

@@ -35,7 +35,9 @@ ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/en
 
 In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). Open the model picker to check the connection. Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. You can [stop a ChatGPT reply](doc/design/ask-redstein.md#step-816--reply-activity) and keep the visible text. [Follow-ups](doc/setup.md#verify-chatgpt-follow-ups) include completed exchanges from the same chat. Stopped replies stay in memory until exit. Redstein creates [ChatGPT titles locally](doc/setup.md#verify-local-chatgpt-titles) without an extra AI request.
 
-**Response speed.** [Choose a speed](doc/setup.md#response-speed-in-ask-redstein-and-coding) in either workspace. Next, [P3.11.8 will verify Fast and Ultrafast availability](doc/plan.md#response-speed-and-statistics). P3.11.9 will show tokens per second, output token counts, timing and the requested and provider-reported speeds beneath each completed reply.
+**Response speed.** [Choose a speed](doc/setup.md#response-speed-in-ask-redstein-and-coding) in either workspace. [P3.11.8 speed verification](doc/setup.md#p3118-speed-verification) is complete. Both GPT-6.2 Sol Fast requests succeeded. Direct ChatGPT reported Standard. Coding returned no tier (Unreported). Neither plan catalog advertised Ultrafast for the tested account.
+
+**Next · [P3.11.9](doc/plan.md#response-speed-and-statistics).** Before Canvas export, both workspaces will show tokens per second, output token counts, timing and the requested and provider-reported speeds beneath each completed reply.
 
 Redstein saves completed replies quietly. [Warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 

@@ -133,6 +133,72 @@ test('ChatGPT accepts only catalog speeds and sends the selected tier independen
   }
 })
 
+test.each([{ id: 'priority' }, 'priority'])('ChatGPT shows Fast and sends %j using the current model catalog', async tier => {
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  async function refresh(tiers) {
+    fetchImpl.mockResolvedValueOnce(Response.json({ models: [{
+      ...planModels.models[0], service_tiers: tiers, additional_speed_tiers: ['fast'],
+    }] }))
+    return (await signIn.listModels(true)).models[0].speeds
+  }
+  async function checkFast(expected) {
+    fetchImpl.mockResolvedValueOnce(new Response(hello + completed, { headers: { 'Content-Type': 'text/event-stream' } }))
+    expect(await signIn.requestText({ ...request, speed: 'fast' })).toEqual({ text: 'Hello' })
+    expect(JSON.parse(fetchImpl.mock.lastCall[1].body).service_tier).toBe(expected)
+  }
+
+  expect(await refresh([tier])).toEqual(['fast'])
+  expect(await signIn.requestText({ ...request, speed: 'priority' })).toEqual({ error: 'speed-unavailable' })
+  expect(fetchImpl).toHaveBeenCalledOnce()
+  await checkFast('priority')
+  expect(await refresh(['fast'])).toEqual(['fast'])
+  await checkFast('fast')
+  expect(await refresh([])).toBeUndefined()
+  fetchImpl.mockClear()
+  expect(await signIn.requestText({ ...request, speed: 'fast' })).toEqual({ error: 'speed-unavailable' })
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+test('ChatGPT offers only Normal for empty current tiers with legacy speeds', async () => {
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [{
+    ...planModels.models[0], service_tiers: [], additional_speed_tiers: ['fast', 'ultrafast'],
+  }] }))
+  expect((await signIn.listModels(true)).models[0].speeds).toBeUndefined()
+  fetchImpl.mockClear()
+  for (const speed of ['fast', 'ultrafast']) {
+    expect(await signIn.requestText({ ...request, speed })).toEqual({ error: 'speed-unavailable' })
+  }
+  expect(fetchImpl).not.toHaveBeenCalled()
+})
+
+test('ChatGPT sends Ultrafast from legacy tiers when current tiers are absent', async () => {
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [{
+    ...planModels.models[0], additional_speed_tiers: ['fast', 'ultrafast'],
+    supported_reasoning_levels: [{ effort: 'high' }],
+  }] }))
+  expect((await signIn.listModels(true)).models[0].speeds).toEqual(['fast', 'ultrafast'])
+  fetchImpl.mockResolvedValueOnce(new Response(hello + completed, { headers: { 'Content-Type': 'text/event-stream' } }))
+  expect(await signIn.requestText({ ...request, speed: 'ultrafast', effort: 'high' })).toEqual({ text: 'Hello' })
+  expect(JSON.parse(fetchImpl.mock.lastCall[1].body)).toMatchObject({
+    model: request.model, service_tier: 'ultrafast', reasoning: { effort: 'high' },
+  })
+})
+
+test('ChatGPT reports rejection of an advertised speed without retrying at Normal', async () => {
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [{
+    ...planModels.models[0], service_tiers: [{ id: 'fast' }],
+  }] }))
+  expect((await signIn.listModels(true)).models[0].speeds).toEqual(['fast'])
+  fetchImpl.mockClear()
+  fetchImpl.mockResolvedValueOnce(Response.json({ error: { param: 'service_tier' } }, { status: 400 }))
+  expect(await signIn.requestText({ ...request, speed: 'fast' })).toEqual({ error: 'speed-unavailable' })
+  expect(fetchImpl).toHaveBeenCalledOnce()
+  expect(JSON.parse(fetchImpl.mock.calls[0][1].body).service_tier).toBe('fast')
+})
+
 test('invalid text requests, lost plan access and disconnect never send a prompt', async () => {
   const { signIn, request, launch, storage, fetchImpl } = await setupTextRequest()
   for (const [change, error] of [

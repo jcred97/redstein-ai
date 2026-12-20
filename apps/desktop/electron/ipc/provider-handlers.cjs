@@ -171,12 +171,19 @@ function registerProviderHandlers({
     if (result.error || typeof token !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(token)) {
       return { status: 'api-unavailable' }
     }
+    let turn
+    let release
     try {
       signal.throwIfAborted()
-      return await run({ connection: 'openai-api', accessToken: token, signal })
+      turn = await run({ connection: 'openai-api', accessToken: token, signal })
     } finally {
-      await apiRequest(endpoint, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
+      release = await apiRequest(endpoint, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })
     }
+    if (turn.status === 'failed' && !signal.aborted && !release?.error &&
+        release?.data?.cancelled === true && release.data.speedRejected === true) {
+      return { status: 'speed-unavailable' }
+    }
+    return turn
   }
 
   async function requestCodexTurn({ requestId, input, signal, onDelta }) {
@@ -213,16 +220,16 @@ function registerProviderHandlers({
     const details = JSON.stringify({ connection: api ? 'Codex via OpenAI API' : 'Codex via ChatGPT', model })
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
     signal.throwIfAborted()
-    const options = { ...(effort && { effort }), ...(speed && { speed }) }
     const access = {
-      turn: { accountKey, model, ...options },
+      turn: { accountKey, model, ...(effort && { effort }), ...(speed && { speed }) },
       loadModels: plan => listCodexModels({ ...plan, signal: AbortSignal.any([signal, plan.signal]) }),
     }
-    function run(plan) {
+    function run(plan, serviceTier = speed) {
       signal.throwIfAborted()
       const combined = AbortSignal.any([signal, plan.signal])
       return sendCodexTurn({ ...plan, signal: combined }, {
-        model, prompt, instructions, ...options, ...context,
+        model, prompt, instructions, ...context,
+        ...(effort && { effort }), ...(serviceTier && { speed: serviceTier }),
         onDelta: delta => { if (!combined.aborted) onDelta(delta) },
       })
     }
@@ -253,6 +260,7 @@ function registerProviderHandlers({
       if (controller.signal.aborted) return { status: 'unauthorized' }
       const { status, models } = result
       if (operation === 'turn') {
+        if (api && status === 'speed-unavailable') return { status }
         if (['blocked', 'project-required', 'context-limit', 'conflict', 'interrupted', 'api-unavailable'].includes(status)) return { status }
         if (status === 'success') return result
       }

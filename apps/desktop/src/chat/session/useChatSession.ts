@@ -26,6 +26,7 @@ async function askPlan(id: string, request: SessionRequest, input: {
       .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
   }
   const errors = {
+    'speed-unavailable': 'OpenAI rejected this speed. Choose another speed or model and try again.',
     'api-unavailable': 'Check your OpenAI API key and model access in AI connections.',
     unauthorized: 'Check your ChatGPT sign-in and plan access in AI connections.',
     unverified: 'Codex requires the verified CLI bundled with Redstein.',

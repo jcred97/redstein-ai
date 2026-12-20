@@ -317,15 +317,24 @@ Both workspaces always show the speed picker. Unavailable options are disabled. 
 
 New chats remember the selected speed by model and ChatGPT account, separately for direct ChatGPT and Codex. API speed choices are shared by model in the current window and reset when the API connection changes. Existing drafts keep their own selections.
 
-#### Planned speed verification
+<a id="planned-speed-verification"></a>
 
-Next, [P3.11.8](plan.md#response-speed-and-statistics) verifies Fast and Ultrafast availability. [P3.11.9](design/ask-redstein.md#planned-response-statistics) then adds token statistics and speed reporting before Canvas export.
+#### P3.11.8 speed verification
 
-The [Codex CLI supports Fast and Ultrafast](https://learn.chatgpt.com/docs/agent-configuration/speed) for eligible models and accounts. Redstein runs its bundled Codex App Server in an isolated profile. A disabled speed can mean that the catalog omitted the tier. A listed tier still needs an access check at send time.
+**Complete.** The connected ChatGPT account listed nine models in each workspace. All nine advertised **Fast** as `priority`. Neither catalog advertised **Ultrafast**. Redstein displays **Fast** for either `priority` or `fast` and sends the identifier advertised for the selected model. If both appear, it prefers `fast`.
 
-The planned checks will compare the same model across direct ChatGPT, bundled Codex with plan access and the separately billed API. Check for missing or empty tier lists and unrecognized IDs. OpenAI documents `priority` as an alias for [API Fast mode](https://developers.openai.com/api/docs/guides/fast-mode). Verify the identifiers each plan connection accepts separately.
+Two isolated live requests used GPT-6.2 Sol on the ChatGPT plan. Both asked for the exact reply `FAST_OK` and received it.
 
-Run live checks only on user request, with an isolated test prompt. Show the requested speed and the tier the provider actually reports for that response. If the provider omits the tier, mark it **Unreported**. Never infer it from reply time, retry automatically or switch connections.
+| Workspace and connection | Requested | Provider report |
+|---|---|---|
+| Ask Redstein · direct ChatGPT | Fast (`priority`) | HTTP 200 and a completed response with `service_tier: "default"` ([Standard](https://developers.openai.com/api/docs/guides/fast-mode)) |
+| Coding · bundled Codex 0.179.0 | Fast (`priority`) | Completed turn. **Unreported** because the App Server did not expose the applied tier. |
+
+Both paths accepted the request. Neither result confirmed Fast processing. The checks used Electron handlers with an in-memory test project and no saved history. They did not exercise the native UI, compare the official app, send an Ultrafast prompt or use a separately billed API key. [Availability varies by model and account](https://learn.chatgpt.com/docs/agent-configuration/speed). Codex can return a bundled catalog.
+
+Offline tests cover catalog refresh, missing and empty tiers, provider identifiers and speed rejections. For an HTTP 400 rejection of `service_tier`, Coding's API connection now preserves the draft and offers a manual retry without exposing provider details. Errors inside an already-open stream were outside this fix.
+
+Run live checks only on user request, with an isolated test prompt. In [P3.11.9](design/ask-redstein.md#planned-response-statistics), show the requested speed and the tier the provider actually reports for that response. If the provider omits the tier, mark it **Unreported**. Never infer it from reply time, retry automatically or switch connections.
 
 ## Manual API startup
 

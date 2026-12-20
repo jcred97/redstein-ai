@@ -1,8 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P3.11.8, verify Fast and Ultrafast availability](#response-speed-and-statistics).** Compare direct ChatGPT, bundled Codex and the OpenAI API in Ask Redstein and Coding.
-
-**Then** · [P3.11.9](#response-speed-and-statistics) adds token statistics to completed replies before Canvas export.
+**Next · [P3.11.9, completed reply statistics](#response-speed-and-statistics).** Show output tokens, tokens per second, timing and requested versus reported speeds in Ask Redstein and Coding. Then resume Canvas export.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -76,7 +74,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | [Chat reliability](#chat-reliability) · Complete | Protect saved replies, conversation routing, drafts and project access. | Run the regression checks above. |
 | [P3 · Codex chat](#p3--codex-chat) · Complete | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
 | [P3.11 · Workspace separation](#p311--workspace-separation) | Give Ask Redstein and Coding independent conversations and projects using shared chat components. | Switch during a reply and reopen the app. Verify each workspace shows only its own saved chats. |
-| [P3.11.8 · Fast and Ultrafast](#response-speed-and-statistics) | Verify speed availability in both workspaces. | Compare the same model across ChatGPT, bundled Codex and the OpenAI API. |
+| [P3.11.8 · Fast and Ultrafast](setup.md#p3118-speed-verification) · Complete | Verify speed availability in both workspaces. | GPT-6.2 Sol accepted both Fast requests. Direct ChatGPT reported Standard. Codex did not report a tier. |
 | [P3.11.9 · Reply statistics](#response-speed-and-statistics) | Show token counts, tokens per second, timing and requested versus reported speed. | Check simultaneous replies and missing provider data. |
 | **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
@@ -173,11 +171,11 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 
 ### Response speed and statistics
 
-With [workspace verification](setup.md#p3117-workspace-verification) complete, check speed availability in both workspaces before adding reply statistics.
+Use the two [live verification results](setup.md#p3118-speed-verification) as examples for reply statistics in both workspaces.
 
 | Step | What to verify |
 |---|---|
-| P3.11.8 · [Check Fast and Ultrafast availability](setup.md#planned-speed-verification) | Compare the same account and model in the official app and Redstein. Distinguish missing catalog data, a disabled control and a rejected request. Keep the selected connection and intelligence level unchanged. |
+| P3.11.8 · Complete · [Fast and Ultrafast availability](setup.md#p3118-speed-verification) | Both plan catalogs offered Fast for nine models. Neither offered Ultrafast. Separately billed API coverage used simulated responses. |
 | P3.11.9 · [Show statistics for completed replies](design/ask-redstein.md#planned-response-statistics) | Check tokens per second, output tokens, time to first token and total duration with recorded test data. Verify that simultaneous chats keep their own measurements and missing data stays blank. Test a Fast request that returns Standard. Show the requested and reported speeds separately. Leave the actual speed unknown if the provider omits it. |
 
 **After P3.11.9** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.

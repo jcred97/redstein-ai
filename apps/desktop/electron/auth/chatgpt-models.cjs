@@ -10,6 +10,14 @@ function displaySpeeds(values) {
   return speeds.length ? { speeds } : {}
 }
 
+function planSpeeds(tiers) {
+  if (!Array.isArray(tiers)) return {}
+  if (tiers.includes('priority') && !tiers.includes('fast')) {
+    return { ...displaySpeeds([...tiers, 'fast']), fastTier: 'priority' }
+  }
+  return displaySpeeds(tiers)
+}
+
 function displayChatGPTModel({ slug, displayName, reasoningEfforts, defaultReasoningEffort, speeds }) {
   if (typeof slug !== 'string' || !slug.trim() || typeof displayName !== 'string' || !displayName.trim()) {
     throw new Error('Invalid ChatGPT model')
@@ -42,13 +50,14 @@ async function fetchChatGPTModels(accessToken, fetchImpl, signal) {
     if (model.visibility !== 'list') continue
     const levels = model.supported_reasoning_levels
     const tiers = model.service_tiers ?? model.supported_service_tiers ?? model.additional_speed_tiers
-    models.push(displayChatGPTModel({
+    const tierIds = Array.isArray(tiers) ? tiers.map(tier => tier?.id ?? tier) : undefined
+    const row = displayChatGPTModel({
       slug: model.slug,
       displayName: model.display_name,
-      speeds: Array.isArray(tiers) ? tiers.map(tier => tier?.id ?? tier) : undefined,
       reasoningEfforts: Array.isArray(levels) ? levels.map(level => level?.effort) : undefined,
       defaultReasoningEffort: model.default_reasoning_level,
-    }))
+    })
+    models.push({ ...row, ...planSpeeds(tierIds) })
   }
   return models
 }
@@ -62,4 +71,4 @@ function displayCodexModels(models) {
   }))
 }
 
-module.exports = { displayCodexModels, fetchChatGPTModels, displayChatGPTModel, displayReasoning, displaySpeeds, isReasoningEffort }
+module.exports = { displayCodexModels, fetchChatGPTModels, displayChatGPTModel, displayReasoning, displaySpeeds, planSpeeds, isReasoningEffort }

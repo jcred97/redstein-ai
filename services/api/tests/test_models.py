@@ -115,6 +115,20 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(result.status_code, 400)
             answer.assert_awaited_once()
 
+    async def test_provider_rejects_supported_ultrafast_without_fallback(self):
+        error = {"param": "service_tier", "message": "private details"}
+        response = httpx.Response(400, json={"error": error})
+        body = {"question": "Hi", "model": "gpt-6.2-sol", "speed": "ultrafast", "reasoning_effort": "high"}
+        with patch.object(httpx.AsyncClient, "post", return_value=response) as post:
+            result = await self.client.request("POST", "/api/ask", json=body)
+        post.assert_awaited_once()
+        payload = post.await_args.kwargs["json"]
+        self.assertEqual(payload["service_tier"], "ultrafast")
+        self.assertEqual(payload["reasoning"], {"effort": "high"})
+        self.assertEqual(result.status_code, 400)
+        self.assertIn("rejected this speed", result.json()["detail"])
+        self.assertNotIn("private details", result.text)
+
     async def test_reasoning_is_validated_per_model_including_snapshots(self):
         with patch.object(openai_client, "request_text", return_value="OK") as answer:
             valid = [

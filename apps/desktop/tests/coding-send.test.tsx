@@ -48,7 +48,7 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
 })
 
-test('Coding API uses the chosen speed independently of intelligence and can return to Normal', async () => {
+async function selectCodingUltrafast() {
   const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: 'API reply' })
   vi.stubGlobal('sendCodexMessage', send)
   vi.stubGlobal('openAISettings', { status: async () => ({ suffix: '1234' }) })
@@ -68,6 +68,31 @@ test('Coding API uses the chosen speed independently of intelligence and can ret
   await user.click(button('Ultrafast'))
   expect(send).not.toHaveBeenCalled()
   const input = screen.getByRole('textbox', { name: 'Coding message' })
+  return { user, bridge, send, input }
+}
+
+test('Coding API explains a speed rejection and waits for a manual retry with the draft intact', async () => {
+  const { user, bridge, send, input } = await selectCodingUltrafast()
+  send.mockResolvedValueOnce({ status: 'speed-unavailable' })
+  await user.type(input, 'Keep my draft{Enter}')
+  expect(await screen.findByText('OpenAI rejected this speed. Choose another speed or model and try again.')).toBeVisible()
+  expect(input).toHaveValue('Keep my draft')
+  expect(button('Speed, Ultrafast')).toBeEnabled()
+  expect(button('Intelligence level, Medium')).toBeEnabled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(send).toHaveBeenCalledOnce()
+  await user.click(button('Speed, Ultrafast'))
+  await user.click(button('Normal'))
+  expect(send).toHaveBeenCalledOnce()
+  await user.click(button('Send message'))
+  await screen.findByText('API reply')
+  expect(send.mock.calls[1][1]).toMatchObject({ connection: 'openai-api', prompt: 'Keep my draft', effort: 'medium' })
+  expect(send.mock.calls[1][1].speed).toBeUndefined()
+})
+
+test('Coding API uses the chosen speed independently of intelligence and can return to Normal', async () => {
+  const { user, send, input } = await selectCodingUltrafast()
   await user.type(input, 'First{Enter}')
   await screen.findByText('API reply')
   expect(send.mock.calls[0][1]).toMatchObject({ connection: 'openai-api', effort: 'medium', speed: 'ultrafast' })

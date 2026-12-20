@@ -107,7 +107,7 @@ For ChatGPT, select **Stop response** before any text appears to restore your dr
 
 ### Planned response statistics
 
-[P3.11.9](../plan.md#response-speed-and-statistics) adds token statistics and shows the requested and reported speeds immediately after [P3.11.8 speed verification](../setup.md#planned-speed-verification), before Canvas export.
+[P3.11.9](../plan.md#response-speed-and-statistics) follows the [completed speed checks](../setup.md#p3118-speed-verification). Direct ChatGPT reported Standard for a Fast request. Codex omitted the tier. Both cases need distinct labels.
 
 Ask Redstein and [Coding](coding.md) will show a compact summary beneath each completed reply. An example API reply might show **≈24 tokens/s · 120 output tokens · 2.0 s to first token · 5.0 s total · Fast requested · Standard used**. Show **Unreported** when the provider omits the processing tier.
 

@@ -24,7 +24,7 @@ export type CodexCatalogResult =
 
 export type CodexTurnResult =
   | { status: 'success'; text: string }
-  | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' | 'project-required' | 'context-limit' | 'conflict' | 'interrupted' | 'api-unavailable' }
+  | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' | 'project-required' | 'context-limit' | 'conflict' | 'interrupted' | 'api-unavailable' | 'speed-unavailable' }
 
 export interface ProviderBridge {
   sendCodexMessage(requestId: string, input: {
