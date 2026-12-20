@@ -311,6 +311,8 @@ New chats remember the selected speed by model and ChatGPT account, separately f
 
 #### Planned speed verification
 
+Immediately after P3.11.7, [P3.11.8](plan.md#response-speed-and-statistics) verifies Fast and Ultrafast availability. [P3.11.9](design/ask-redstein.md#planned-response-statistics) then adds token statistics and speed reporting before Canvas export.
+
 The [Codex CLI supports Fast and Ultrafast](https://learn.chatgpt.com/docs/agent-configuration/speed) for eligible models and accounts. Redstein runs its bundled Codex App Server in an isolated profile. A disabled speed can mean that the catalog omitted the tier. A listed tier still needs an access check at send time.
 
 The planned checks will compare the same model across direct ChatGPT, bundled Codex with plan access and the separately billed API. Check for missing or empty tier lists and unrecognized IDs. OpenAI documents `priority` as an alias for [API Fast mode](https://developers.openai.com/api/docs/guides/fast-mode). Verify the identifiers each plan connection accepts separately.

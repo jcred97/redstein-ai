@@ -13,7 +13,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **… → New chat** beside a project. | Use the search icon beside **Projects** to find [recent chats, archives and drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
-**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export follows workspace separation](doc/plan.md#build-order).
+**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export follows P3.11.9](doc/plan.md#build-order).
 
 ## Legacy browser app
 
@@ -35,7 +35,7 @@ ChatGPT, OpenAI API and Ollama use the [same Redstein assistant identity](doc/en
 
 In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). Open the model picker to check the connection. Redstein remembers each ChatGPT account’s model and intelligence preferences. The [live ChatGPT check](doc/setup.md#live-chatgpt-connection-check) sends one test prompt using plan access. You can [stop a ChatGPT reply](doc/design/ask-redstein.md#step-816--reply-activity) and keep the visible text. [Follow-ups](doc/setup.md#verify-chatgpt-follow-ups) include completed exchanges from the same chat. Stopped replies stay in memory until exit. Redstein creates [ChatGPT titles locally](doc/setup.md#verify-local-chatgpt-titles) without an extra AI request.
 
-**Response speed.** [Choose a speed](doc/setup.md#response-speed-in-ask-redstein-and-coding) in either workspace. The [response speed and statistics plan](doc/plan.md#response-speed-and-statistics) covers Fast and Ultrafast availability, tokens per second and how to confirm the speed a provider actually used.
+**Response speed.** [Choose a speed](doc/setup.md#response-speed-in-ask-redstein-and-coding) in either workspace. Immediately after P3.11.7, [P3.11.8 will verify Fast and Ultrafast availability](doc/plan.md#response-speed-and-statistics). P3.11.9 will show tokens per second, output token counts, timing and the requested and provider-reported speeds beneath each completed reply.
 
 Redstein saves completed replies quietly. [Warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 

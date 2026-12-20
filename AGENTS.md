@@ -54,7 +54,10 @@ Use this file as the operating guide for coding sessions. Follow
    API-style names, followed by API-only models in their original order.
    Next is [P3.11.7](doc/plan.md#p311--workspace-separation), verifying
    navigation, background replies, restart and interruption recovery.
-   Finish P3.11 before Canvas export. Keep the document milestones ahead of P4.
+   Immediately afterward, [verify Fast and Ultrafast availability in P3.11.8](doc/plan.md#response-speed-and-statistics).
+   In P3.11.9, show token statistics and requested versus provider-reported
+   speed beneath completed replies in both workspaces. Then resume Canvas
+   export. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text
