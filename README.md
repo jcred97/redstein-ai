@@ -13,7 +13,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **… → New chat** beside a project. | Use the search icon beside **Projects** to find [recent chats, archives and drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
-**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export is next](doc/plan.md#build-order).
+**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. In [Canvas](doc/design/ask-redstein.md#step-81132--canvas-export), choose **Export document** to download a copy with unsaved edits. Use **Ctrl+S** to save those edits in the project.
 
 ## Legacy browser app
 
@@ -39,7 +39,7 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 **[P3.11.9 · Reply statistics](doc/setup.md#p3119-reply-statistics-verification) is complete.** Completed replies show available token counts, rates and timing in both workspaces. OpenAI replies also show requested and reported speeds. Statistics stay in memory until restart.
 
-**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Next is [8.1.13.2 · Canvas export](doc/plan.md#build-order).
+**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. [8.1.13.2 · Canvas export](doc/setup.md#canvas-export-verification) is complete. Next is [8.1.13.3 · AI-generated documents](doc/plan.md#build-order).
 
 Redstein saves completed replies quietly. [Warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 

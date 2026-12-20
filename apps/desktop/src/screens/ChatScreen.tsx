@@ -435,7 +435,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
         const visible = active && activeProject === project.id && panel.visible
         return (
           <div key={project.id} className="canvas-dock" hidden={!visible}>
-            <CanvasPanel project={project} seed={panel.seed}
+            <CanvasPanel visible={visible} project={project} seed={panel.seed}
               onHide={() => canvas.open(project.id)}
               onClose={() => canvas.close(project.id)} onDirtyChange={panel.onDirtyChange}
               canInsert={visible && (!selected?.connection || selected.connection === 'openai-api') && !currentSession?.replying && !currentSession?.saving && !updating && !deleting}

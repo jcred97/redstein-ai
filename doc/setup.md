@@ -372,6 +372,20 @@ Both rates matched Ollama’s final records. These short replies verify the disp
 
 **Coverage limits.** The automated check used an isolated Electron profile, FastAPI’s desktop project and chat routes and a temporary SQLite database. It excluded native typing and personal chats. Ollama stayed running. Cloud connections were simulated as disconnected. An empty model list simulated a missing model without uninstalling Llama. The draft stayed editable and Redstein made no cloud request.
 
+## Canvas export verification
+
+**[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) is complete.** An automated Electron check opened a sample reply in Canvas, changed the title to **Weekend in Cebu**, struck out Friday, added Saturday and a footnote, then exported from Preview. All three downloads completed offline. The edits remained unsaved. No document save or AI request occurred.
+
+| File | Verified in the downloaded copy |
+|---|---|
+| Word | The document XML contained the edited title, revised text, strikethrough formatting and a numbered note. |
+| PDF | Extracted text included the edited title, revised text, numbered note and standard Redstein page footer. |
+| Markdown | The file matched the title heading and edited source, including the strikethrough and footnote syntax. |
+
+All three files excluded the question and chat speaker labels. The format choices and Cancel button remained accessible after resizing the window from 1280 to 600 pixels wide. The desktop suite passed all 874 tests and the production build succeeded. A focused rerun passed all 46 Canvas and export tests, including checks for unfinished Markdown fences, nested link destinations and duplicate footnote definitions.
+
+**Coverage limits.** The check used an isolated Electron profile, simulated chat data and a test bridge with external network access blocked. Electron wrote files to a temporary directory. The check excluded the packaged installer, personal chats and the native save dialog. File inspection verified content programmatically. Visual layout in Microsoft Word and a PDF viewer remains unverified.
+
 ## Manual API startup
 
 For backend development, start FastAPI in a separate terminal before opening Electron or the browser app. Skip this command if the API is already running.

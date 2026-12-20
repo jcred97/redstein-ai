@@ -69,7 +69,16 @@ function renameLabels(section: string, shared: Set<string>, nextName: () => stri
   return result + section.slice(cursor)
 }
 
+function closeOpenFence(section: string) {
+  if (!section.includes('```') && !section.includes('~~~')) return section
+  const last = markdown.parse(section + separator + '## Next').children.at(-1)
+  if (last?.type !== 'code') return section
+  const fence = section.slice(last.position!.start.offset!).match(/^`{3,}|^~{3,}/)?.[0]
+  return fence ? section + '\n' + fence : section
+}
+
 function joinSections(sections: string[]) {
+  sections = sections.map((section, i) => i === sections.length - 1 ? section : closeOpenFence(section))
   let source = sections.join(separator)
   if (!source.includes(']:') || sections.filter(section => section.includes('[')).length < 2) return source
 

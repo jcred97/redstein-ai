@@ -6,7 +6,8 @@ import type { ExportBlock, ExportRun, ExportText } from './exportTypes'
 
 export const markdown = unified().use(remarkParse).use(remarkGfm, { singleTilde: false })
 
-function inlineText(node: Nodes, noteNumber: (id: string) => number, prefix = ''): ExportText {
+function inlineText(node: Nodes, noteNumber: (id: string) => number,
+  nestedLinks: Map<string, string | undefined>, prefix: string): ExportText {
   const runs: ExportRun[] = []
 
   function append(text: string, strike = false) {
@@ -39,10 +40,12 @@ function inlineText(node: Nodes, noteNumber: (id: string) => number, prefix = ''
       if (index && part.type === 'tableRow') append(' | ', strike)
       visit(child, strike || part.type === 'delete')
     })
-    if (part.type === 'link' && /^https?:\/\//i.test(part.url)) {
+    const url = part.type === 'link' ? part.url
+      : part.type === 'linkReference' ? nestedLinks.get(part.identifier) : undefined
+    if (url && /^https?:\/\//i.test(url)) {
       const [first] = part.children
-      if (part.children.length !== 1 || first.type !== 'text' || first.value !== part.url) {
-        append(' (' + part.url + ')', strike)
+      if (part.children.length !== 1 || first.type !== 'text' || first.value !== url) {
+        append(' (' + url + ')', strike)
       }
     }
   }
@@ -54,27 +57,39 @@ function inlineText(node: Nodes, noteNumber: (id: string) => number, prefix = ''
 
 export function markdownBlocks(body: string): ExportBlock[] {
   const root = markdown.parse(body)
-  const definitions: FootnoteDefinition[] = []
+  const notes = new Map<string, FootnoteDefinition>()
+  const nestedLinks = new Map<string, string | undefined>()
   const numbers = new Map<string, number>()
+
+  function text(node: Nodes, prefix = '') {
+    return inlineText(node, noteNumber, nestedLinks, prefix)
+  }
 
   function noteNumber(id: string) {
     if (!numbers.has(id)) numbers.set(id, numbers.size + 1)
     return numbers.get(id)!
   }
 
-  function collectNotes(node: Nodes) {
+  function collectDefinitions(node: Nodes) {
     if (!('children' in node)) return
     for (const child of node.children) {
-      if (child.type === 'footnoteDefinition') definitions.push(child)
-      collectNotes(child)
+      if (child.type === 'footnoteDefinition' && !notes.has(child.identifier)) {
+        notes.set(child.identifier, child)
+      }
+      if (child.type === 'definition' && !nestedLinks.has(child.identifier)) {
+        nestedLinks.set(child.identifier, node === root ? undefined : child.url)
+      }
+      collectDefinitions(child)
     }
-    node.children = node.children.filter(child => child.type !== 'footnoteDefinition')
+    node.children = node.children.filter(child =>
+      child.type !== 'footnoteDefinition' && (node === root || child.type !== 'definition')
+    )
   }
 
   function tableRows(node: Table) {
     const width = node.children[0].children.length
     return node.children.map(row =>
-      Array.from({ length: width }, (_, i) => row.children[i] ? inlineText(row.children[i], noteNumber) : '')
+      Array.from({ length: width }, (_, i) => row.children[i] ? text(row.children[i]) : '')
     )
   }
 
@@ -92,29 +107,30 @@ export function markdownBlocks(body: string): ExportBlock[] {
     collect(quote)
     return parts.map(part => part.type === 'table'
       ? { kind: 'table', rows: tableRows(part), quoted: true }
-      : { kind: 'quote', text: inlineText(part, noteNumber) })
+      : { kind: 'quote', text: text(part) })
   }
 
-  collectNotes(root)
+  collectDefinitions(root)
   const blocks = root.children.flatMap((node): ExportBlock | ExportBlock[] => {
     switch (node.type) {
       case 'table': return { kind: 'table', rows: tableRows(node) }
-      case 'heading': return { kind: 'heading', text: inlineText(node, noteNumber) }
+      case 'heading': return { kind: 'heading', text: text(node) }
       case 'code': return { kind: 'code', text: node.value }
       case 'blockquote': return quoteBlocks(node)
       case 'thematicBreak': return { kind: 'paragraph', text: '———' }
       case 'definition': return { kind: 'paragraph', text: node.identifier + ': ' + node.url }
-      default: return { kind: 'paragraph', text: inlineText(node, noteNumber) }
+      default: return { kind: 'paragraph', text: text(node) }
     }
   })
 
-  if (definitions.length) {
+  if (notes.size) {
+    const definitions = [...notes.values()]
     blocks.push({ kind: 'heading', text: 'Notes' })
     for (const note of definitions) noteNumber(note.identifier)
     definitions.sort((a, b) => noteNumber(a.identifier) - noteNumber(b.identifier))
     for (const note of definitions) {
       const prefix = '[' + noteNumber(note.identifier) + '] '
-      blocks.push({ kind: 'paragraph', text: inlineText(note, noteNumber, prefix) })
+      blocks.push({ kind: 'paragraph', text: text(note, prefix) })
     }
   }
   return blocks

@@ -4,42 +4,6 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-### BUG-023
-
-**Medium · An unfinished code block can absorb later messages in a whole-chat Markdown export.**
-
-**Reproduce** · Give the [Markdown exporter](../../apps/desktop/src/documents/exportMarkdown.ts) a reply starting with `~~~js` followed by a line of code and no closing fence. Add another question and a reply containing a link. Render the transcript with React Markdown and remark-gfm.
-
-**Observed** · The code block included both later speaker headings, the question and the reply. The link appeared as literal Markdown.
-
-**Expected** · The code block ends with its message. Subsequent messages retain their headings and formatting.
-
-### BUG-024
-
-**Medium · Word and PDF exports can lose link destinations defined inside quotes or lists.**
-
-**Reproduce** · Pass the following reply through the [shared export parser](../../apps/desktop/src/documents/markdownBlocks.ts) and generate Word and PDF files. Repeat the parser check with the link and definition inside one list item.
-
-```markdown
-> [Price list][r]
->
-> [r]: https://example.org/prices
-```
-
-**Observed** · React Markdown resolved the link. The generated DOCX and PDF retained `Price list` but omitted the URL. The list example also lost its destination during parsing.
-
-**Expected** · Each exported link retains its destination even when its definition appears inside a quote or list.
-
-### BUG-025
-
-**Low · Word and PDF exports can assign the same footnote number to conflicting definitions.**
-
-**Reproduce** · Export a reply containing `A[^one] and B[^ONE]` with separate definitions `[^one]: alpha` and `[^ONE]: beta`. Compare the rendered Markdown with the generated Word and PDF files.
-
-**Observed** · React Markdown resolved both references to `alpha`. The [shared export parser](../../apps/desktop/src/documents/markdownBlocks.ts) numbered both references `[1]` and included both definitions. Both files showed `[1] alpha` and `[1] beta` under **Notes**.
-
-**Expected** · Both references point to one numbered note using the first definition, consistent with the rendered reply.
-
 ### BUG-027
 
 **Low · Finance group controls share a React key on the Categories tab.**
@@ -81,6 +45,48 @@ If web development resumes, allow the page to scroll and Memory to expand on sta
 **Expected** · The retry includes the failed question once and preserves earlier successful exchanges.
 
 ## Fixed
+
+### BUG-023
+
+**Fixed in 8.1.13.2.** Close an unfinished fence before the next message. Leave the final section intact.
+
+**Medium · An unfinished code block can absorb later messages in a whole-chat Markdown export.**
+
+**Reproduce** · Give the [Markdown exporter](../../apps/desktop/src/documents/exportMarkdown.ts) a reply starting with `~~~js` followed by a line of code and no closing fence. Add another question and a reply containing a link. Render the transcript with React Markdown and remark-gfm.
+
+**Observed** · The code block included both later speaker headings, the question and the reply. The link appeared as literal Markdown.
+
+**Expected** · The code block ends with its message. Subsequent messages retain their headings and formatting.
+
+### BUG-024
+
+**Fixed in 8.1.13.2.** Resolve nested HTTP and HTTPS definitions when writing linked text.
+
+**Medium · Word and PDF exports can lose link destinations defined inside quotes or lists.**
+
+**Reproduce** · Pass the following reply through the [shared export parser](../../apps/desktop/src/documents/markdownBlocks.ts) and generate Word and PDF files. Repeat the parser check with the link and definition inside one list item.
+
+```markdown
+> [Price list][r]
+>
+> [r]: https://example.org/prices
+```
+
+**Observed** · React Markdown resolved the link. The generated DOCX and PDF retained `Price list` but omitted the URL. The list example also lost its destination during parsing.
+
+**Expected** · Each exported link retains its destination even when its definition appears inside a quote or list.
+
+### BUG-025
+
+**Fixed in 8.1.13.2.** Keep the first definition for each normalized footnote identifier.
+
+**Low · Word and PDF exports can assign the same footnote number to conflicting definitions.**
+
+**Reproduce** · Export a reply containing `A[^one] and B[^ONE]` with separate definitions `[^one]: alpha` and `[^ONE]: beta`. Compare the rendered Markdown with the generated Word and PDF files.
+
+**Observed** · React Markdown resolved both references to `alpha`. The [shared export parser](../../apps/desktop/src/documents/markdownBlocks.ts) numbered both references `[1]` and included both definitions. Both files showed `[1] alpha` and `[1] beta` under **Notes**.
+
+**Expected** · Both references point to one numbered note using the first definition, consistent with the rendered reply.
 
 ### BUG-001
 

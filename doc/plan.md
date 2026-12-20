@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [8.1.13.2, Canvas export](#build-order).** Export the current document locally as Word, PDF or Markdown. [P3.11.10, Standard Local in Coding](#standard-local-in-coding), is complete.
+**Next · [8.1.13.3, AI-generated documents](#build-order).** On request, turn a discussion into a draft for review in Canvas. [8.1.13.2, Canvas export](setup.md#canvas-export-verification), is complete.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -21,7 +21,7 @@ The desktop regression suite covers these four issues.
 | 3 · Verified | [BUG-020 · Retry and separate drafts](bugs/README.md#bug-020) | With and without Retry, switch chats and return. Verify the draft displays and sends its original model and intelligence level. |
 | 4 · Fixed | [BUG-021 · Project creation during startup](bugs/README.md#bug-021) | Delay the initial project list, create a project and release the list. Verify both projects and the existing chat’s Canvas controls. |
 
-Revisit [Markdown fences](bugs/README.md#bug-023), [link destinations](bugs/README.md#bug-024) and [footnote numbering](bugs/README.md#bug-025) with Canvas export. Track the [Finance key warning](bugs/README.md#bug-027) separately.
+Canvas export includes regression coverage for [Markdown fences](bugs/README.md#bug-023), [link destinations](bugs/README.md#bug-024) and [footnote numbering](bugs/README.md#bug-025). Track the [Finance key warning](bugs/README.md#bug-027) separately.
 
 ## Completed desktop milestones
 
@@ -33,6 +33,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | 8.1.10–8.1.12 | Projects, reusable instructions and files, and workspace and project selectors |
 | 8.1.13 | Editable Markdown documents in [project Canvas](design/ask-redstein.md#step-8113--project-canvas) |
 | 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
+| 8.1.13.2 | [Canvas export](design/ask-redstein.md#step-81132--canvas-export) includes the current title and unsaved edits in Word, PDF and Markdown. |
 | Provider selector | OpenAI, Local and Uncensored offer live chat. Anthropic and Google show preview lists. |
 | L1.1 | The [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) adds **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
 | L1.2 | Benchmarked Qwen on the local PC. |
@@ -77,7 +78,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | [P3.11.8 · Fast and Ultrafast](setup.md#p3118-speed-verification) · Complete | Verify speed availability in both workspaces. | GPT-6.2 Sol accepted both Fast requests. Direct ChatGPT reported Standard. Codex did not report a tier. |
 | [P3.11.9 · Reply statistics](#response-speed-and-statistics) · Complete | Show token counts, tokens per second, timing and requested versus reported speed. | Check simultaneous replies and missing provider data. |
 | [P3.11.10 · Standard Local in Coding](#standard-local-in-coding) · Complete | Add installed standard Ollama models to the Coding picker under **Local**. | Verify project ownership, local processing, reply statistics and reopening with the original model. |
-| **8.1.13.2 · Canvas export** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
+| **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
 | **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents)** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
@@ -186,7 +187,7 @@ Use the two [live verification results](setup.md#p3118-speed-verification) as ex
 
 The [live Llama 3.1 check](setup.md#p31110-standard-local-verification) verified the project, fixed model, local history and [Ollama statistics](design/ask-redstein.md#reply-statistics) across a restart. A simulated missing model preserved the draft without cloud fallback. Uncensored chats retain their separate local-only lock.
 
-**Next** resume [Canvas export at 8.1.13.2](#build-order). Complete the document milestones before P4.
+[Canvas export](setup.md#canvas-export-verification) is complete. Next is [8.1.13.3, AI-generated documents](#build-order). Complete the document milestones before P4.
 
 ### P4 · Local repositories and coding agents
 

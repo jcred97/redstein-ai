@@ -208,15 +208,26 @@ Word and PDF preserve strikethrough in replies, including table cells. Numbered 
 
 Both formats style headings, tables and code for reading. Tables in block quotes keep their rows and columns and follow the quote’s indentation. PDF tables wider than six columns use text rows.
 
+## Step 8.1.13.2 · Canvas export
+
+**Complete.** See the [verification results and limitations](../setup.md#canvas-export-verification).
+
+Open a project document or choose **Open reply in canvas**. Give the document a title and enter some text. In **Edit** or **Preview**, choose **Export document** and select **Word**, **PDF** or **Markdown**.
+
+The download includes the current title and text, including unsaved edits. It leaves the saved version and original conversation unchanged. It excludes chat labels, questions and other turns. Export runs locally without an AI request.
+
+Markdown keeps the document source beneath the title. Word and PDF format strikethrough and collect numbered footnotes under **Notes**. PDF includes a Redstein page footer.
+
 ## Which action saves my work?
 
 | Goal | Action | Result |
 |---|---|---|
 | Keep an editable draft in Redstein | Open a project, use **Canvas** and press **Ctrl+S**. | A local project document shared across its chats. |
+| Download an edited copy | Choose **Export document** in Canvas. | A Word, PDF or Markdown file with your latest edits. |
 | Keep the full discussion as a file | Choose **Export chat**. | A transcript of saved messages in order. |
 | Keep just the answer | Choose **Export reply**. | One reply without the question or chat title. |
 
-Canvas currently edits internal Markdown documents. Attaching a Word file or PDF to a chat does not open it in Canvas. Exporting an edited Canvas document is [planned for Step 8.1.13.2](../plan.md#build-order).
+Canvas currently edits internal Markdown documents. Attaching a Word file or PDF to a chat does not open it in Canvas.
 
 ## Working on a project
 

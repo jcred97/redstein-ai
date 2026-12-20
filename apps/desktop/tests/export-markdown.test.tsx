@@ -28,6 +28,25 @@ function renderMarkdown(text: string) {
   return render(<Markdown skipHtml remarkPlugins={[[remarkGfm, { singleTilde: false }]]}>{text}</Markdown>)
 }
 
+test.each(['~~~js\nlet x = 1', '````js\nlet x = 1\n```'])(
+  'an unfinished fence in %s ends before the next message', async reply => {
+    const text = await downloadChat([reply, first])
+    const { getAllByRole, getByRole, container } = renderMarkdown(text)
+    expect(getAllByRole('heading', { name: 'You' })).toHaveLength(2)
+    expect(getAllByRole('heading', { name: 'Redstein' })).toHaveLength(2)
+    expect(container.querySelector('code')?.textContent).toBe(reply.slice(reply.indexOf('\n') + 1) + '\n')
+    expect(getByRole('link', { name: 'A' })).toHaveAttribute('href', 'https://example.org/a')
+  },
+)
+
+test('closed fences and the last message keep their original Markdown', async () => {
+  const closed = '~~~js\nlet x = 1\n~~~~'
+  const last = '~~~js\nlet x = 2'
+  const text = await downloadChat([closed, last])
+  expect(text).toContain(closed + '\n\n## You')
+  expect(text.endsWith(last + '\n')).toBe(true)
+})
+
 test('whole-chat Markdown resolves a shared link label to the source in each reply', async () => {
   const { getByRole } = renderMarkdown(await downloadChat([first, second]))
   expect(getByRole('link', { name: 'A' })).toHaveAttribute('href', 'https://example.org/a')

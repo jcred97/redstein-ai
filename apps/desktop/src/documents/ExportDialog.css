@@ -17,11 +17,11 @@
   font-size: 13px;
 }
 
-.export-chat-dialog footer {
+.export-dialog footer {
   align-items: center;
   margin-top: 16px;
 }
 
-.export-chat-dialog footer p {
+.export-dialog footer p {
   margin-right: auto;
 }

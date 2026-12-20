@@ -1,5 +1,6 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { afterEach, expect, test, vi } from 'vitest'
+import { downloadDocument } from '../src/documents/downloadDocument'
 import { exportChat } from '../src/chat/history/exportChat'
 import { markdownBlocks } from '../src/documents/markdownBlocks'
 import { formatChatTime } from '../src/chat/transcript/chatTime'
@@ -64,6 +65,21 @@ test.each(['docx', 'pdf'] as const)('%s includes only the selected conversation 
   expect(full).not.toContain('secret bytes')
 })
 
+test.each(['docx', 'pdf'] as const)('%s exports Canvas edits without chat metadata', async format => {
+  const { load, bytes } = setup()
+  const body = [
+    'Edited ~~Friday~~ Saturday[^day] and plan[^DAY].',
+    '> [Times][t]\n>\n> [t]: https://example.org/times',
+    '[^day]: Confirmed', '[^DAY]: Ignored',
+  ].join('\n\n')
+  await downloadDocument({ title: 'Weekend', sections: [{ body }] }, format)
+  const text = await documentText(format, await bytes(0))
+  expect(text).toMatch(/Weekend.*Edited.*Friday.*Saturday.*Times.*example\.org\/times.*Notes.*Confirmed/s)
+  const bodyText = text.replace(/Redstein\s*·\s*1\s*\/\s*1$/, '')
+  expect(bodyText).not.toMatch(/You|Redstein|Ignored/)
+  expect(load).not.toHaveBeenCalled()
+})
+
 test('exports all saved messages in order with local times, file names and safe filenames', async () => {
   const { load, click, read } = setup()
   await exportChat({ chat }, 'md')
@@ -113,6 +129,24 @@ test('printable blocks retain links, task state, table cells and literal code', 
     { kind: 'paragraph', text: '• [x] Book\n• [ ] Go' },
     { kind: 'table', rows: [['Item', 'Price'], ['Hotel', '₱500'], ['Unknown', '']] },
     { kind: 'code', text: '  const a = 2 * 3' },
+  ])
+})
+
+test('quoted and listed references keep their nested link destinations', () => {
+  expect(markdownBlocks([
+    '> [Price list][r]\n>\n> [R]: https://example.org/prices',
+    '- [Hours][h]\n\n  [h]: https://example.org/hours',
+  ].join('\n\n'))).toEqual([
+    { kind: 'quote', text: 'Price list (https://example.org/prices)' },
+    { kind: 'paragraph', text: '• Hours (https://example.org/hours)' },
+  ])
+})
+
+test('the first definition wins for repeated normalized footnote labels', () => {
+  expect(markdownBlocks('A[^one] and B[^ONE]\n\n[^one]: alpha\n\n[^ONE]: beta')).toEqual([
+    { kind: 'paragraph', text: 'A[1] and B[1]' },
+    { kind: 'heading', text: 'Notes' },
+    { kind: 'paragraph', text: '[1] alpha' },
   ])
 })
 

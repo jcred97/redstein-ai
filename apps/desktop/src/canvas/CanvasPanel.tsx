@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { Dialog } from '../shared/ui/Dialog'
+import { ExportDialog } from '../documents/ExportDialog'
+import { downloadDocument, type DocumentSource } from '../documents/downloadDocument'
 import { MarkdownContent } from '../documents/MarkdownContent'
 import type { CanvasDocument, DocumentSummary } from '../bridge/canvas'
 import type { Project } from '../bridge/projects'
@@ -7,6 +9,7 @@ import type { CanvasSeed } from './canvasTypes'
 import './CanvasPanel.css'
 
 type CanvasProps = {
+  visible: boolean
   project: Project
   seed?: CanvasSeed
   canInsert: boolean
@@ -35,7 +38,7 @@ function ConfirmAction({ action, cancel }: { action: Confirmation; cancel: () =>
   )
 }
 
-export function CanvasPanel({ project, seed, canInsert, onInsert, onClose, onHide, onDirtyChange }: CanvasProps) {
+export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClose, onHide, onDirtyChange }: CanvasProps) {
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [saved, setSaved] = useState<CanvasDocument | null>(null)
   const [title, setTitle] = useState(seed?.title ?? '')
@@ -44,6 +47,10 @@ export function CanvasPanel({ project, seed, canInsert, onInsert, onClose, onHid
   const [busy, setBusy] = useState('Loading…')
   const [error, setError] = useState('')
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
+  const [exportTarget, setExportTarget] = useState<DocumentSource | null>(null)
+  useLayoutEffect(() => {
+    if (!visible) setExportTarget(null)
+  }, [visible])
   const dirty = title !== (saved?.title ?? '') || content !== (saved?.content ?? '')
   const name = title.trim()
   const validTitle = !!name && Array.from(name).length <= 100
@@ -147,7 +154,7 @@ export function CanvasPanel({ project, seed, canInsert, onInsert, onClose, onHid
     <aside className="canvas-panel" aria-label="Canvas" onKeyDown={event => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
         event.preventDefault()
-        if (!confirmation && !event.repeat) save()
+        if (!confirmation && !exportTarget && !event.repeat) save()
       }
     }}>
       <header className="canvas-header">
@@ -192,16 +199,23 @@ export function CanvasPanel({ project, seed, canInsert, onInsert, onClose, onHid
           readOnly={!!busy} aria-invalid={tooLong} onChange={event => setContent(event.target.value)} />
       )}
       {error && <p role="alert">{error}</p>}
-      {dirty && !validTitle && <p>Enter a title of 1 to 100 characters to save.</p>}
+      {dirty && !validTitle && <p>Enter a title of 1 to 100 characters to save or export.</p>}
       {tooLong && <p role="alert">Shorten the document to 200,000 characters or fewer.</p>}
       <footer className="canvas-footer">
         <button type="button" disabled={!!busy || !canInsert || !content.trim() || tooLong}
           title="Copy the document into your draft for review" onClick={() => onInsert(content)}>
           Insert into message
         </button>
+        <button type="button" disabled={!!busy || !validTitle || !content.trim() || tooLong}
+          onClick={() => setExportTarget({ title: name, sections: [{ body: content }] })}>
+          Export document
+        </button>
         <button type="button" className="canvas-save" title="Save locally (Ctrl+S)" disabled={!canSave}
           onClick={save}>Save document</button>
       </footer>
+      {visible && exportTarget && <ExportDialog target={exportTarget} heading="Export document"
+        summary="Download a copy with your current edits. Your saved document stays unchanged."
+        onExport={downloadDocument} onClose={() => setExportTarget(null)} />}
       {confirmation && <ConfirmAction action={confirmation} cancel={() => setConfirmation(null)} />}
     </aside>
   )
