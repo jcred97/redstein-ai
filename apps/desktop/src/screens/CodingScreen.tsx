@@ -68,7 +68,7 @@ function Conversation({ chat, active, history, projectList, onCreate }: Conversa
 
   if (!active) return null
   return (
-    <main className="coding-screen" aria-label="Coding">
+    <main className={exchanges.length ? 'coding-screen chat-column' : 'coding-screen chat-column new-chat-screen'} aria-label="Coding">
       {summary && (
         <header className="conversation-header">
           <h1 title={summary.title}>{summary.title}</h1>

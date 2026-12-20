@@ -94,8 +94,8 @@ Use this file as the operating guide for coding sessions. Follow
   while reusing the composer, transcript and session logic. Enforce workspace
   ownership in FastAPI independently of provider and mode. Keep existing desktop
   chats in Ask Redstein unless the user explicitly moves a Codex conversation.
-  In [Coding](doc/design/coding.md), allow a blank draft from New chat and
-  preselect the project from its shortcut. Require a Coding project before
+  In [Coding](doc/design/coding.md), allow an initial blank draft and
+  preselect the project from its **… → New chat** menu. Require a Coding project before
   sending or moving a chat into Coding. Keep Ask Redstein projects optional.
   Keep Codex text-only through P3.11. In P4, place development tools in
   `apps/desktop/src/coding/` and enforce repository permissions outside React.

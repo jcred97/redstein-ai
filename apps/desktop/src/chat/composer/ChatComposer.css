@@ -1,3 +1,8 @@
+.chat-column {
+  --chat-column-width: min(864px, 100cqw - 2 * var(--inset));
+  container-type: size;
+}
+
 .composer-area { min-width: 0; }
 
 .composer-tools {
@@ -20,8 +25,8 @@
   gap: 12px;
   padding: 16px;
   border: 1px solid var(--border);
-  border-radius: 22px;
-  background: var(--surface);
+  border-radius: 20px;
+  background: #34353c;
 }
 
 .chat-composer textarea::placeholder {
@@ -95,7 +100,8 @@
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  max-height: 40vh;
+  min-height: clamp(30px, 100cqh - 270px, 70px);
+  max-height: clamp(30px, 100cqh - 240px, 34cqh);
   overflow-y: auto;
   scrollbar-width: none;
   padding: 4px;
@@ -103,7 +109,7 @@
   outline: none;
   background: transparent;
   color: inherit;
-  font: 400 1rem/1.5 "Segoe UI", sans-serif;
+  font: 400 14px/1.5 "Segoe UI", sans-serif;
   resize: none;
 }
 
@@ -136,8 +142,8 @@
   flex: none;
   place-items: center;
   margin-inline-start: auto;
-  width: 44px;
-  height: 44px;
+  width: 34px;
+  height: 34px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -168,17 +174,8 @@
 }
 
 @container (width <= 640px) {
-  .chat-composer {
-    padding: 12px;
-    border-radius: 18px;
-  }
-
+  .chat-composer { padding: 12px; }
   .composer-actions { gap: 3px; }
-
-  .composer-actions > button {
-    width: 36px;
-    height: 36px;
-  }
 }
 
 .canvas-trigger {

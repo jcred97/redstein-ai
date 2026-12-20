@@ -4,7 +4,7 @@ import { setupDesktop } from './desktop'
 
 const button = (name: string) => screen.getByRole('button', { name })
 const input = () => screen.getByRole('textbox', { name: 'Coding message' })
-const filter = () => screen.getByRole('combobox', { name: 'Filter chats' })
+const filter = () => screen.getByRole('combobox', { name: 'Search in' })
 const sidebar = () => within(screen.getByRole('navigation', { name: 'Coding sidebar' }))
 
 async function setup() {
@@ -33,12 +33,12 @@ test('Coding groups chats, searches all active titles and archives only in its o
   expect(within(screen.getByRole('list', { name: 'Project a chats' })).getByText('API task')).toBeVisible()
   await user.click(button('Collapse Project a'))
   expect(screen.queryByText('API task')).toBeNull()
+  await user.click(button('Search projects'))
   await user.selectOptions(filter(), 'recent')
   expect(button('API task')).toBeVisible()
   expect(button('Desktop task')).toBeVisible()
   expect(screen.queryByText('Private chat')).toBeNull()
   expect(screen.queryByText('Old task')).toBeNull()
-  await user.click(button('Search chats'))
   await user.type(screen.getByRole('searchbox', { name: 'Search chats' }), 'task api')
   expect(screen.queryByText('Desktop task')).toBeNull()
   await user.click(button('API task'))
@@ -47,6 +47,7 @@ test('Coding groups chats, searches all active titles and archives only in its o
   expect(sidebar().queryByText('API task')).toBeNull()
   remount()
   await user.click(button('Coding'))
+  await user.click(button('Search projects'))
   await user.selectOptions(filter(), 'archived')
   expect(button('Old task')).toBeVisible()
   await user.click(button('API task'))
@@ -69,6 +70,7 @@ test('Coding restores retained drafts, locks saved bindings and resumes from the
   expect(await screen.findByText(/original ChatGPT account/)).toBeVisible()
   await user.type(input(), 'Blocked{Enter}')
   expect(send).not.toHaveBeenCalled()
+  await user.click(button('Search projects'))
   await user.selectOptions(filter(), 'drafts')
   await user.click(button('Draft · Keep draft'))
   expect(input()).toHaveValue('Keep draft')

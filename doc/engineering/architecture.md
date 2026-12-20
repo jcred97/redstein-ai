@@ -188,7 +188,9 @@ FastAPI validates the `workspace` query parameter on [chat](../../services/api/a
 
 **[P3.11.4.4 Coding drafts](../plan.md#p311--workspace-separation).** [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) reuses the shared composer controls and transcript. The renderer keeps the draft text and project selection in memory across workspace switches. Selecting or creating a project updates the selection without replacing the draft. Neither drafting nor project selection saves a conversation or starts inference.
 
-Both **New chat** shortcuts ask before discarding a nonempty draft. Starting a new draft from the sidebar’s top action clears the selection. Starting one from a project's **…** menu preselects it.
+The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) groups conversations under **Projects**. The search button reveals the project, recent chat, archive and draft filters. A project's **… → New chat** action preselects that project and asks before discarding a nonempty draft.
+
+Both screens use the [shared composer styles](../../apps/desktop/src/chat/composer/ChatComposer.css) for column width, input height and send controls. The Coding project picker sits above the form. Coding reuses the disabled attachment button without mounting a file input.
 
 App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` mounted and inactive while away to preserve drafts, background replies and unsaved Canvas edits. Opening Coding starts no inference or repository operation.
 

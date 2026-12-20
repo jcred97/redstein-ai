@@ -24,7 +24,7 @@
 }
 
 .model-picker .model-trigger {
-  font-size: clamp(14px, 1.4cqw, 16px);
+  font-size: 14px;
   font-weight: 500;
 }
 
@@ -282,7 +282,6 @@
 
 @container (width <= 640px) {
   .model-picker .model-trigger {
-    font-size: 13px;
     padding-inline: 4px 20px;
   }
 

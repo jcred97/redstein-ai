@@ -97,8 +97,9 @@ export function ChatComposer({
   const [fileError, setFileError] = useState('')
   const editing = !!onCancelEdit
   const plan = !!localChoice || isChatGPT
-  const connectionLabel = localChoice ? 'Ollama' : plan ? 'ChatGPT' : 'OpenAI API'
   const codex = isChatGPT && planMode === 'codex'
+  const connectionLabel = localChoice ? 'Ollama' : 'ChatGPT'
+  const visibleConnection = checkingConnection ? 'Checking connection…' : plan && !codex ? connectionLabel : null
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
@@ -211,9 +212,9 @@ export function ChatComposer({
           localOnly={localOnly} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
           planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
-        {(checkingConnection || !codex) && (
+        {visibleConnection && (
           <span className="composer-connection" role="group" aria-label="Chat connection">
-            {checkingConnection ? 'Checking connection…' : connectionLabel}
+            {visibleConnection}
           </span>
         )}
         {(planModel || model) && effort && efforts.includes(effort) && (

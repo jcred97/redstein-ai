@@ -37,7 +37,7 @@ npm.cmd run build
 npm.cmd start
 ```
 
-The build checks TypeScript and bundles the renderer into `apps/desktop/out`. The built preview uses the same local API launcher.
+The build checks TypeScript and bundles the renderer into `apps/desktop/out`. The built preview uses the same local API launcher. If the preview still shows an older interface, close it and repeat both commands. `npm.cmd start` loads the last build. For a standalone `Redstein.exe`, [create a new Windows package](#windows-codex-cli-bundle) and launch it from the new folder.
 
 ### Verify Codex CLI detection
 
@@ -112,7 +112,7 @@ An empty catalog has its own message. If loading fails, select **Load models** a
 
 ### Choose a Codex connection
 
-In a new Coding chat, choose a project and open **Select model → Codex**. Select **Codex** for your ChatGPT plan or **API** for the OpenAI API key saved in **Settings → AI connections → OpenAI**. Redstein preloads each configured list at startup and updates it when the connection changes. After selecting a model, check that the composer shows **ChatGPT · Codex** for plan usage or **OpenAI API · Codex** for API billing. A saved chat keeps its original connection on reopen.
+In a new Coding chat, choose a project and open **Select model → Codex**. Select **Codex** for your ChatGPT plan or **API** for the OpenAI API key saved in **Settings → AI connections → OpenAI**. Redstein preloads each configured list at startup and updates it when the connection changes. The plan shows the model name alone. API models also show **OpenAI API · Codex**. A saved chat keeps its original connection on reopen.
 
 ### Check Uncensored in Coding
 
@@ -122,7 +122,7 @@ Choose a Coding project and open **Select model → Uncensored**. Only installed
 
 This live check uses ChatGPT plan allowance. Use a test profile without an OpenAI API key to verify the ChatGPT connection independently.
 
-1. [Choose a Coding project and model](#choose-chat-or-codex). Enter “Explain recursion in five steps with a short Python example” and press **Send** or **Enter**.
+1. [Choose a Coding project and model](#choose-a-codex-connection). Enter “Explain recursion in five steps with a short Python example” and press **Send** or **Enter**.
 2. While the answer streams, open **Ask Redstein** and type a draft. Return to **Coding** and verify the answer appears once. Switch back and confirm the other draft is intact.
 3. If the request fails, check that the partial answer disappears and the draft returns. Redstein never retries through your API key.
 4. Verify the model and project stay fixed after saving. Codex receives the current message and completed exchanges from this chat. Attachments, project files and commands remain unavailable.
@@ -132,8 +132,8 @@ This live check uses ChatGPT plan allowance. Use a test profile without an OpenA
 Restart Redstein and any separately running FastAPI server to load the SQLite changes. The following live checks use ChatGPT plan allowance.
 
 1. In **Coding**, ask Codex to remember the word “blue”. After the reply saves, switch to Ask Redstein and back. Ask “What word did I give you?” in the same Coding chat.
-2. In **Ask Redstein**, reopen an existing Codex conversation from **Recents**. Verify **ChatGPT · Codex**, its original model and its own history. Repeat after restarting Redstein.
-3. Restart Redstein and open **Coding**. Reopen the chat under its project, check the original model and history, then archive and restore it. Verify it never appears in Ask Redstein.
+2. In **Ask Redstein**, reopen an existing Codex conversation from **Recents**. Verify its original model and saved history. Repeat after restarting Redstein.
+3. Restart Redstein and open **Coding**. Reopen the chat under its project, check the original model and history, then archive it. Select the search icon beside **Projects**, choose **Archived**, reopen the chat and select **Unarchive chat**. Verify it returns to its project and stays out of Ask Redstein.
 4. With a test Codex chat in Ask Redstein, [select a destination](design/coding.md#moving-an-existing-codex-chat) and cancel. Verify the chat stays in place. Confirm the move and check its saved replies in Coding. The source project and its files should stay in Ask Redstein.
 
 Completed messages are stored in the shared local SQLite database. Sending a follow-up shares the saved exchanges from that chat with Codex. Stopped partial replies stay in memory and are excluded from future requests. If a save fails, retry saving without resending the question. A different signed-in account cannot continue the chat. If the conversation exceeds the 64,000-character limit, the draft stays intact and you can start a new chat.
@@ -194,6 +194,8 @@ The [Ollama client](../apps/desktop/electron/ipc/ollama.cjs) uses 12 GPU layers,
 3. After **Signed in to Redstein** appears, return to Settings. Check the account details and **ChatGPT plan access**. Both **Granted** and **Not granted** can appear for a verified account. You need **Granted** access to send a ChatGPT prompt.
 4. With **Granted** access, check **Available models**. Redstein loads the account’s model count without an API key. **None available** means the catalog returned no visible models. If discovery fails, select **Retry**.
 5. Close and reopen Redstein. A valid saved connection should show **Signed in** without opening a browser.
+
+Redstein’s local sign-in result page displays the desktop logo on the card and in the browser tab. The same logo appears on cancellation and error pages. These pages embed the image so the browser can display it after the local sign-in server closes.
 
 Redstein checks your session when you open **Settings → AI connections → OpenAI**. While you're signed in and that screen stays open, it checks again every minute and when the window regains focus. If the session has expired, Redstein tries to renew it automatically and encrypts the replacement credentials on this PC.
 
@@ -333,7 +335,13 @@ Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides
 
 ### Windows profile
 
-Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. The encrypted file `chatgpt-session.enc` holds the verified account, registration, tokens, granted permissions and expiry. The separate encrypted file `chatgpt-model-preferences.enc` remembers model choices and per-model intelligence levels by account. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI. Other apps running as your Windows user may be able to decrypt these files.
+Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-host-id` identifies this installation. [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage) uses Windows DPAPI to protect the following files. Other apps running as your Windows user may be able to decrypt them.
+
+| File | Contents | After local disconnect |
+|---|---|---|
+| `chatgpt-registration.enc` | Installation ID and issued client ID only | Kept for sign-in on the same installation |
+| `chatgpt-session.enc` | Verified account, client and installation IDs, tokens, granted permissions and expiry | Removed |
+| `chatgpt-model-preferences.enc` | Model choices and intelligence levels by account | Kept |
 
 Keep the profile private and out of Git. A SQLite backup includes saved ChatGPT conversations, their connection labels and opaque account identifiers. ChatGPT credentials and model preferences stay in the Windows profile. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
 

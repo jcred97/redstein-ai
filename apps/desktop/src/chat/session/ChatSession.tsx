@@ -164,7 +164,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
   if (!active) return null
   const title = isNewChat ? project?.name ?? 'Ask Redstein' : chatTitle ?? provisionalTitle
   return (
-    <main className={isNewChat ? 'chat-screen new-chat-screen' : 'chat-screen'} aria-labelledby="chat-title">
+    <main className={isNewChat ? 'chat-screen chat-column new-chat-screen' : 'chat-screen chat-column'} aria-labelledby="chat-title">
       {isNewChat ? <h1 id="chat-title">{title}</h1> : (
         <header className="conversation-header">
           {project && <span className="project-label" title={project.name}>{project.name}</span>}

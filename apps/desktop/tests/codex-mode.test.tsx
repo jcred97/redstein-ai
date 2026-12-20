@@ -106,13 +106,18 @@ test('Coding offers only Codex and Uncensored with matching provider icons and s
 })
 
 test('Coding preloads both catalogs and keeps them across tab, workspace and chat changes', async () => {
-  const { user, list, bridge, read } = setupModes()
+  const { user, list, bridge, read, codingProjects } = setupModes()
+  codingProjects.set('project', 'Example')
   await waitFor(() => expect(list).toHaveBeenCalledOnce())
   await waitFor(() => expect(bridge.listOpenAIModels).toHaveBeenCalledWith(false))
   for (let visit = 0; visit < 2; visit++) {
     await user.click(screen.getByRole('button', { name: 'Coding' }))
     bridge.listOpenAIModels.mockClear()
-    if (visit) await user.click(screen.getByRole('button', { name: 'New chat' }))
+    if (visit) {
+      await user.click(screen.getByRole('button', { name: 'Project options for Example' }))
+      await user.click(screen.getByRole('button', { name: 'New chat' }))
+      expect(screen.getByRole('button', { name: 'Choose project' })).toHaveTextContent('Example')
+    }
     const trigger = screen.getByRole('button', { name: 'Select model' })
     await user.click(trigger)
     const menu = within(screen.getByRole('group', { name: 'Select model' }))

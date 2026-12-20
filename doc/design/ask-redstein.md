@@ -29,6 +29,8 @@ Use the navigation rail to open **Ask Redstein**. The sidebar highlights the sel
 
 Choose **New chat** and type in the multiline message box, called the composer. The heading shows **Ask Redstein** or the selected project. The prompt reads “What would you like to work on?”
 
+Ask Redstein uses the same compact composer as [Coding](coding.md). In new and ongoing conversations, the box grows to 864 px wide. The message and model name use 14 px text, and the send and stop buttons are 34 px across. The input grows as you type and scrolls when it reaches the available height.
+
 ## Step 8.1.2.1 · Model intelligence levels
 
 Available [intelligence levels](../setup.md#how-redstein-chooses-intelligence-levels) depend on the connection and model. For ChatGPT, choosing a level saves it immediately for that account and model. The control stays hidden when the catalog lists no recognized levels. For OpenAI API, Redstein remembers the level you last used to send a message with that model.
@@ -61,7 +63,7 @@ In a linked ChatGPT chat, select the model name beside the **ChatGPT** label to 
 
 Search by name or model ID. Search filters the loaded list locally. **Refresh** updates only the displayed list. Switching lists clears the search and keeps your draft.
 
-In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). The connection label changes when you select a model. Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection. If you explicitly chose ChatGPT and then switch to an account without a saved model, select a model for that account before sending.
+In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection. If you explicitly chose ChatGPT and then switch to an account without a saved model, select a model for that account before sending.
 
 **ChatGPT** supports text follow-ups. Continue in the same chat or reopen it from **Recents**. Each message includes that chat’s saved questions and completed replies. Choose **New chat** for a fresh conversation. Attachments, branching and regeneration are unavailable for ChatGPT.
 
@@ -69,7 +71,7 @@ You can switch chats while a reply streams. If the stream fails, Redstein restor
 
 You can read saved chats offline. To continue, sign in with the linked ChatGPT account and plan access. For older chats that have no account link, check the account shown before choosing **Continue with this account**. Linking saves the association locally. Your next message shares the saved history with that account.
 
-Choose **ChatGPT → API** in a new chat to use your API key. The composer shows **OpenAI API** after you select a model. Saved conversations reopen with their original connection and last recorded model. Start a new chat to switch between ChatGPT and API.
+Choose **ChatGPT → API** in a new chat to use your API key. The composer shows the model name without an **OpenAI API** label. Open the model picker to confirm that **API** is selected. Saved conversations reopen with their original connection and last recorded model. Start a new chat to switch between ChatGPT and API.
 
 Press **Enter** to choose a single available match, or use the up and down arrows to focus an option and **Enter** to select it.
 
@@ -79,7 +81,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 In a new Ask Redstein chat, choose **ChatGPT → ChatGPT** for direct plan replies. Start new text-only Codex conversations in [Coding](coding.md#sending-a-message). Both workspaces share your ChatGPT sign-in and remember separate model choices.
 
-Older Codex chats remain in Ask Redstein. Reopen one from **Recents** to continue with **ChatGPT · Codex**, its original model and its saved exchanges. Use **… → Move to Coding** to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat).
+Older Codex chats remain in Ask Redstein. Reopen one from **Recents** to continue with its original model and saved exchanges. The composer omits the **ChatGPT · Codex** label in both workspaces. Use **… → Move to Coding** to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat).
 
 ## Step 8.1.5 · Active conversations
 
@@ -136,6 +138,8 @@ Once the reply finishes saving, open **More** (…) beside the chat heading or i
 Archiving keeps the conversation available in **Archived**. The open chat and draft stay in place. Choose **Restore chat** to return it to Recents with its pin preserved. In narrow windows, the conversation dropdown includes an Archived group and the menu acts on the selected chat.
 
 ## Step 8.1.9 · Chat attachments
+
+The **+** to the left of the model picker accepts files only in OpenAI API chats in Ask Redstein. It stays disabled for ChatGPT, Ollama and all Coding chats.
 
 Choose **+** beside the model picker, drop files into the composer or paste a screenshot. Select a file to preview images or UTF-8 text. PDF and DOCX cards show the name and size only. Use **×** to remove a file before sending.
 

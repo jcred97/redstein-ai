@@ -10,6 +10,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 |---|---|---|
 | Chat with an API key and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for multi-turn conversations. Projects, chats and saved Canvas documents stay in local SQLite. |
 | Chat with your ChatGPT plan | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | Reopen a chat from **Recents** to read it offline or continue with the linked account and plan access. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
+| Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **… → New chat** beside a project. | Use the search icon beside **Projects** to find [recent chats, archives and drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export follows workspace separation](doc/plan.md#build-order).
@@ -22,7 +23,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Complete · [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat).** Redstein retries a stalled shutdown once and lets you retry manually if Codex stays open. If the server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again.
 
-The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Ask Redstein and Coding share a ChatGPT sign-in and remember separate model choices. Existing Codex conversations remain in Ask Redstein.
+The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electron. Ask Redstein and Coding share a compact composer and a ChatGPT sign-in while remembering separate model choices. [Disconnecting this PC](doc/setup.md#disconnect-chatgpt) removes the session and keeps the installation’s client ID for the next sign-in. Existing Codex conversations remain in Ask Redstein.
 
 **Complete · [P3.11.6.1, model selection](doc/plan.md#p311--workspace-separation).** Redstein loads the configured Codex and API model lists once at startup. Both workspaces show shared API models in Codex order with matching names. New Coding drafts restore your account’s saved Codex model when it appears in the [session catalog](doc/setup.md#load-the-codex-model-catalog).
 

@@ -29,12 +29,11 @@ export function CodingSidebar({
   const [target, setTarget] = useState<Project | null>(null)
   const [filter, setFilter] = useState<string | null>(null)
   const [view, setView] = useState('projects')
-  const [search, setSearch] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
-  const words = search?.trim().toLocaleLowerCase().split(/\s+/) ?? []
+  const grouped = view === 'projects'
+  const words = filter?.trim().toLocaleLowerCase().split(/\s+/) ?? []
   const items = view === 'drafts' ? history.drafts : history.chats.filter(chat => !!chat.archived === (view === 'archived'))
-  const matches = items.filter(chat => words.every(word => chat.title.toLocaleLowerCase().includes(word)))
-  const grouped = view === 'projects' && search === null
+  const matches = grouped ? [] : items.filter(chat => words.every(word => chat.title.toLocaleLowerCase().includes(word)))
   const query = filter?.trim().toLowerCase()
   const visible = query ? projects.filter(project => project.name.toLowerCase().includes(query)) : projects
 
@@ -52,39 +51,13 @@ export function CodingSidebar({
 
   return (
     <nav className={open ? 'coding-sidebar' : 'coding-sidebar collapsed'} aria-label="Coding sidebar">
-      <div className="coding-sidebar-header">
-        <strong>Coding</strong>
-      </div>
-      <button type="button" className="coding-new-chat" disabled={busy} onClick={() => onNewChat(null)}>
-        <span aria-hidden="true">{'\uE70F'}</span>
-        New chat
-      </button>
-      <div className="coding-history-tools">
-        <select aria-label="Filter chats" value={view} onChange={event => setView(event.target.value)}>
-          <option value="projects">By project</option>
-          <option value="recent">Recents</option>
-          <option value="archived">Archived</option>
-          <option value="drafts">Drafts{history.drafts.length ? ' (' + history.drafts.length + ')' : ''}</option>
-        </select>
-        <button type="button" aria-label="Search chats" title="Search chats" aria-expanded={search !== null}
-          onClick={() => setSearch(search === null ? '' : null)}><span aria-hidden="true">{'\uE721'}</span></button>
-      </div>
-      {search !== null && <input type="search" aria-label="Search chats" className="coding-project-filter"
-        autoFocus placeholder="Filter by title" value={search} onChange={event => setSearch(event.target.value)}
-        onKeyDown={event => { if (event.key === 'Escape') setSearch(null) }} />}
-      {history.error && <div className="coding-history-error" role="alert">{history.error}
-        <button type="button" onClick={history.retry}>Refresh chats</button>
-      </div>}
-      {history.opening && <span role="status">Opening chat…</span>}
-      {!grouped && <div className="coding-projects coding-history-results">
-        {matches.length ? <ul aria-label="Coding chats">{chatRows(matches)}</ul>
-          : <p role="status">{search ? 'No matching chats' : view === 'drafts' ? 'No drafts' :
-            view === 'archived' ? 'No archived chats' : 'No recent chats'}</p>}
-      </div>}
       <div className="coding-projects-header">
         <strong>Projects</strong>
         <button type="button" ref={searchButton} aria-label="Search projects" title="Search projects"
-          aria-expanded={filter !== null} onClick={() => setFilter(filter === null ? '' : null)}>
+          aria-expanded={filter !== null} onClick={() => {
+            setView('projects')
+            setFilter(filter === null ? '' : null)
+          }}>
           <span aria-hidden="true">{'\uE721'}</span>
         </button>
         <button type="button" disabled={busy || bound} onClick={onCreate} aria-label="New project" title="New project">
@@ -92,16 +65,35 @@ export function CodingSidebar({
         </button>
       </div>
       {filter !== null && (
-        <input type="search" className="coding-project-filter" autoFocus aria-label="Filter projects"
-          placeholder="Filter projects" value={filter} onChange={event => setFilter(event.target.value)}
-          onKeyDown={event => {
-            if (event.key !== 'Escape') return
-            event.preventDefault()
-            setFilter(null)
-            searchButton.current?.focus()
-          }} />
+        <div className="coding-search">
+          <select aria-label="Search in" value={view} onChange={event => setView(event.target.value)}>
+            <option value="projects">Projects</option>
+            <option value="recent">Recents</option>
+            <option value="archived">Archived</option>
+            <option value="drafts">Drafts{history.drafts.length ? ' (' + history.drafts.length + ')' : ''}</option>
+          </select>
+          <input type="search" className="coding-project-filter" autoFocus
+            aria-label={grouped ? 'Filter projects' : 'Search chats'}
+            placeholder={grouped ? 'Filter projects' : 'Filter by title'} value={filter}
+            onChange={event => setFilter(event.target.value)}
+            onKeyDown={event => {
+              if (event.key !== 'Escape') return
+              event.preventDefault()
+              setView('projects')
+              setFilter(null)
+              searchButton.current?.focus()
+            }} />
+        </div>
       )}
-      <div className="coding-projects">
+      {history.error && <div className="coding-history-error" role="alert">{history.error}
+        <button type="button" onClick={history.retry}>Refresh chats</button>
+      </div>}
+      {history.opening && <span role="status">Opening chat…</span>}
+      {!grouped ? <div className="coding-projects">
+        {matches.length ? <ul aria-label="Coding chats">{chatRows(matches)}</ul>
+          : <p role="status">{query ? 'No matching chats' : view === 'drafts' ? 'No drafts' :
+            view === 'archived' ? 'No archived chats' : 'No recent chats'}</p>}
+      </div> : <div className="coding-projects">
         {loading && !projects.length && <p role="status">Loading projects…</p>}
         {error && (
           <div role="alert">
@@ -114,7 +106,7 @@ export function CodingSidebar({
         {!!visible.length && (
           <ul aria-label="Coding projects">
             {visible.map(project => {
-              const children = grouped ? matches.filter(chat => chat.projectId === project.id) : []
+              const children = items.filter(chat => chat.projectId === project.id)
               const expanded = !collapsed[project.id]
               return (
                 <li key={project.id}>
@@ -137,7 +129,7 @@ export function CodingSidebar({
             })}
           </ul>
         )}
-      </div>
+      </div>}
       <div id={menuId} ref={menu} className="chat-menu" popover="auto" role="group" aria-label="Project actions">
         {target && <>
           <button type="button" disabled={busy} onClick={() => {
