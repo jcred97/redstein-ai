@@ -12,7 +12,7 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
   const { question, changeQuestion, busy, bound, pending, historyBusy, error, retrySave, canSend, model } = session
   const stopLabel = session.canSkipAnimation ? 'Skip animation' : 'Stop response'
   const notice = !hasProject ? 'Choose a Coding project before sending.'
-    : !model && !session.localModel && !session.apiModel ? 'Select a model before sending.' : undefined
+    : !model && !session.localChoice && !session.apiModel ? 'Select a model before sending.' : undefined
 
   return (
     <>
@@ -33,7 +33,7 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
           </div>
           <CodexModelPicker model={model} disabled={busy || bound}
             apiModel={session.apiModel} onChooseApi={session.chooseApi}
-            localModel={session.localModel} localOnly={session.localOnly} onChooseLocal={session.chooseLocal}
+            localChoice={session.localChoice} localOnly={session.localOnly} onChooseLocal={session.chooseLocal}
             onChoose={session.choose} onCatalog={session.onCatalog} />
           {session.effort && (
             <IntelligencePicker choices={session.levels} effort={session.effort}

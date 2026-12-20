@@ -262,21 +262,21 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
   )
 }
 
-type CodingSource = 'Codex' | 'API' | 'Uncensored'
+type CodingSource = 'Codex' | 'API' | 'Local' | 'Uncensored'
 
 type CodexModelPickerProps = {
   onCatalog: (accountKey: string, saved: string | null, models: ChatGPTModel[]) => void
   model?: ChatGPTModel
-  localModel?: string
+  localChoice?: LocalChoice
   localOnly?: boolean
   apiModel?: string
   onChooseApi?: (model: string) => void
-  onChooseLocal?: (model: string) => void
+  onChooseLocal?: (choice: LocalChoice) => void
   disabled: boolean
   onChoose: (model: ChatGPTModel, accountKey: string) => void
 }
 
-export function CodexModelPicker({ model, localModel, localOnly, apiModel, disabled,
+export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disabled,
   onChoose, onChooseLocal, onChooseApi, onCatalog }: CodexModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
@@ -285,9 +285,12 @@ export function CodexModelPicker({ model, localModel, localOnly, apiModel, disab
   const [query, setQuery] = useState('')
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
-  const localSelected = !!(localModel || localOnly)
-  const initial = localSelected ? 'Uncensored' : apiModel ? 'API' : 'Codex'
-  const local = source === 'Uncensored' || (!!source && !!localOnly)
+  const localModel = localChoice?.model
+  const localProvider = localOnly || localChoice?.connection === 'ollama-uncensored'
+    ? 'Uncensored' : localChoice ? 'Local' : undefined
+  const initial = localProvider ?? (apiModel ? 'API' : 'Codex')
+  const local = source === 'Local' || source === 'Uncensored'
+  const category = source === 'Local' ? 'standard' : 'uncensored'
   const browsingApi = !local && source === 'API'
   const codex = useCodexModels(disabled || initial !== 'Codex', onCatalog)
   const ollama = useOllamaModels(local)
@@ -295,7 +298,7 @@ export function CodexModelPicker({ model, localModel, localOnly, apiModel, disab
   const apiModels = useOrderedApiModels(api.list?.models)
   const catalog = local ? ollama : browsingApi ? api : codex
   const models = local
-    ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === 'uncensored'))
+    ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === category))
     : browsingApi ? apiModels : codex.models
   const label = localModel ? ollamaModelName(localModel) : apiModel ? modelName(apiModel) : model?.displayName ?? 'Select model'
 
@@ -316,7 +319,7 @@ export function CodexModelPicker({ model, localModel, localOnly, apiModel, disab
   async function choose(value: ChatGPTModel) {
     if (disabledModel(value.slug)) return
     if (local || browsingApi) {
-      if (local) onChooseLocal?.(value.slug)
+      if (local) onChooseLocal?.({ connection: source === 'Local' ? 'ollama' : 'ollama-uncensored', model: value.slug })
       else onChooseApi?.(value.slug)
       menu.current?.hidePopover()
       browse()
@@ -344,7 +347,7 @@ export function CodexModelPicker({ model, localModel, localOnly, apiModel, disab
       <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled || saving}
         aria-label={model || localModel || apiModel ? `Select model, current model ${label}` : label} title={localModel || label}
         onClick={() => browse(source ? undefined : initial)}>
-        <ProviderIcon provider={localSelected ? 'Uncensored' : 'OpenAI'} />
+        <ProviderIcon provider={localProvider ?? 'OpenAI'} />
         {label}
       </button>
       <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Select model"
@@ -369,9 +372,12 @@ export function CodexModelPicker({ model, localModel, localOnly, apiModel, disab
           }}>
             <ProviderIcon provider="OpenAI" />Codex
           </button>
-          <button type="button" className="provider-tab" disabled={saving} aria-pressed={local} onClick={() => browse('Uncensored')}>
-            <ProviderIcon provider="Uncensored" />Uncensored
-          </button>
+          {(['Local', 'Uncensored'] as const).map(provider => (
+            <button key={provider} type="button" className="provider-tab" disabled={saving || (localOnly && provider === 'Local')}
+              aria-pressed={source === provider} onClick={() => browse(provider)}>
+              <ProviderIcon provider={provider} />{provider}
+            </button>
+          ))}
         </div>
         {!local && (
           <div className="model-connections" role="group" aria-label="Codex connection">
@@ -382,7 +388,7 @@ export function CodexModelPicker({ model, localModel, localOnly, apiModel, disab
         <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
           selected={local ? localModel : browsingApi ? apiModel : model?.slug}
           saved={source === 'Codex' ? codex.preference?.model : undefined}
-          blocked={disabled} localCategory={local ? 'uncensored' : undefined}
+          blocked={disabled} localCategory={local ? category : undefined}
           loading={catalog.loading} error={catalog.error || saveError}
           disabledModel={disabledModel} choose={choose} />
       </div>

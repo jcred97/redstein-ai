@@ -13,7 +13,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **… → New chat** beside a project. | Use the search icon beside **Projects** to find [recent chats, archives and drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
-**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export follows P3.11.10](doc/plan.md#build-order).
+**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. To keep changes made in [Canvas](doc/design/ask-redstein.md#step-8113--project-canvas), save the document locally. [Canvas export is next](doc/plan.md#build-order).
 
 ## Legacy browser app
 
@@ -27,7 +27,7 @@ The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electro
 
 **Complete · [P3.11.6.1, model selection](doc/plan.md#p311--workspace-separation).** Redstein loads the configured Codex and API model lists once at startup. Both workspaces show shared API models in Codex order with matching names. New Coding drafts restore your account’s saved Codex model when it appears in the [session catalog](doc/setup.md#load-the-codex-model-catalog).
 
-In [Coding](doc/design/coding.md#sending-a-message), choose or create a project. Under **Codex**, choose **Codex** for your ChatGPT plan or **API** for your saved OpenAI API key. Choose **Uncensored** for installed Uncensored or Abliterated Ollama models. Press **Enter** to send or **Shift+Enter** for a new line. Completed replies save locally. Reopen them [under their projects](doc/design/coding.md#finding-a-conversation) or from Recents. You can also [move a saved Codex chat](doc/design/coding.md#moving-an-existing-codex-chat) from Ask Redstein.
+In [Coding](doc/design/coding.md#sending-a-message), choose or create a project. Under **Codex**, choose **Codex** for your ChatGPT plan or **API** for your saved OpenAI API key. Choose **Local** for standard Ollama models or **Uncensored** for Uncensored or Abliterated models. Coding keeps the model fixed after the first saved reply. Press **Enter** to send or **Shift+Enter** for a new line. Completed replies save locally. Reopen them [under their projects](doc/design/coding.md#finding-a-conversation) or from Recents. You can also [move a saved Codex chat](doc/design/coding.md#moving-an-existing-codex-chat) from Ask Redstein.
 
 **[P3.11.7 workspace verification](doc/setup.md#p3117-workspace-verification) is complete.** Navigation, background replies, restart and interruption recovery passed in isolated Electron tests with simulated providers, storage and input events.
 
@@ -39,13 +39,13 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 **[P3.11.9 · Reply statistics](doc/setup.md#p3119-reply-statistics-verification) is complete.** Completed replies show available token counts, rates and timing in both workspaces. OpenAI replies also show requested and reported speeds. Statistics stay in memory until restart.
 
-**Next · [P3.11.10](doc/plan.md#standard-local-in-coding).** Add Standard Local Ollama models to Coding before Canvas export.
+**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Next is [8.1.13.2 · Canvas export](doc/plan.md#build-order).
 
 Redstein saves completed replies quietly. [Warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 
 [New chats default to ChatGPT](doc/setup.md#default-chatgpt-selection) when you have plan access and no previous connection choice or saved API model. You can [switch ChatGPT models mid-conversation](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) while keeping the saved history and linked account.
 
-For [local text chat](doc/setup.md#installed-ollama-models), choose an installed Ollama model under **Local** or **Uncensored**. Switch between standard Local and cloud models in a text conversation to keep its history. Sending with an **Uncensored** or **Abliterated** model permanently limits that conversation to local models, even if you stop the reply. Choose **New chat** to use cloud models again.
+For [local text chat](doc/setup.md#installed-ollama-models), choose an installed Ollama model under **Local** or **Uncensored**. In Ask Redstein, switch between standard Local and cloud models in a text conversation to keep its history. Sending with an **Uncensored** or **Abliterated** model permanently limits that conversation to local models, even if you stop the reply. Choose **New chat** to use cloud models again.
 
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 

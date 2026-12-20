@@ -3,6 +3,7 @@ import type { ChatSummary, ReplyStatistics } from '../bridge/chat'
 import { modelName } from '../shared/modelName'
 import { chatGPTTitle } from '../chat/session/chatGPTTitle'
 import type { CodingChat, CodingStatus } from './useCodingHistory'
+import type { LocalChoice } from '../chat/models/useChatBinding'
 import type { ChatGPTModel } from '../bridge/models'
 import { useChatSession } from '../chat/session/useChatSession'
 import { resolveEffort, savedEffort, saveEffort } from '../chat/models/useChatModel'
@@ -13,7 +14,7 @@ import { useSpeed } from '../chat/models/useSpeed'
 type CodingChoice =
   | { connection: 'chatgpt'; model: ChatGPTModel; accountKey: string; effort?: string; effortError?: string }
   | { connection: 'openai-api'; model: string; effort?: string }
-  | { connection: 'ollama-uncensored'; model: string }
+  | LocalChoice
 
 export function useCodingSession(
   chat: CodingChat, active: boolean, projectId: string | undefined,
@@ -40,7 +41,7 @@ export function useCodingSession(
     chatId, initialExchanges: saved?.exchanges ?? [],
     initialConnection: saved?.connection, initialAccountKey: saved?.accountKey,
     async saveTurn(turn) {
-      const local = turn.connection === 'ollama-uncensored'
+      const local = turn.connection === 'ollama' || turn.connection === 'ollama-uncensored'
       const api = turn.connection === 'openai-api' && !turn.accountKey
       const plan = turn.connection === 'chatgpt' && !!turn.accountKey
       if (!projectId || (!local && (turn.mode !== 'codex' || (!api && !plan)))) {
@@ -48,14 +49,14 @@ export function useCodingSession(
       }
       const result = await window.desktopChats.save(
         chatId, turn.id, turn.question, turn.reply, turn.model, undefined, projectId,
-        local ? { workspace: 'coding', connection: 'ollama-uncensored', previousTurnId: turn.previousTurnId }
+        local ? { workspace: 'coding', connection: turn.connection, previousTurnId: turn.previousTurnId }
           : { workspace: 'coding', connection: turn.connection, mode: 'codex', previousTurnId: turn.previousTurnId,
             ...(turn.effort && { effort: turn.effort }),
             ...(plan && { accountKey: turn.accountKey }) }
       )
       if ('error' in result) throw new Error(result.error)
       onSaved({ id: chatId, projectId, title: result.title, updatedAt: result.updatedAt,
-        ...(local ? { provider: 'ollama', connection: 'ollama-uncensored', mode: 'chat', localOnly: true }
+        ...(local ? { provider: 'ollama', connection: turn.connection, mode: 'chat', localOnly: turn.connection === 'ollama-uncensored' }
           : { provider: 'openai', connection: turn.connection, mode: 'codex' }) }, turn.id, turn.statistics)
       return result
     },
@@ -90,12 +91,12 @@ export function useCodingSession(
   }, [active, bound, busy, choice, catalog])
 
   const model = choice?.connection === 'chatgpt' && (bound || available) ? choice.model : undefined
-  const localModel = choice?.connection === 'ollama-uncensored' ? choice.model : undefined
+  const localChoice = choice?.connection === 'ollama' || choice?.connection === 'ollama-uncensored' ? choice : undefined
   const apiModel = choice?.connection === 'openai-api' ? choice.model : undefined
   const planModel = choice?.connection === 'chatgpt' && catalog?.preference.accountKey === choice.accountKey
     ? catalog.models.find(item => item.slug === model?.slug) : undefined
   const levels = apiModel ? api.list?.reasoning_efforts?.[apiModel] ?? [] : planModel?.reasoningEfforts ?? []
-  const effort = resolveEffort(levels, choice?.connection === 'ollama-uncensored' ? undefined : choice?.effort,
+  const effort = resolveEffort(levels, choice?.effort,
     planModel?.defaultReasoningEffort)
   const { speeds, speed, chooseSpeed } = useSpeed(
     apiModel ? 'openai-api' : planModel ? 'codex' : undefined,
@@ -103,7 +104,8 @@ export function useCodingSession(
     apiModel ?? planModel?.slug,
     apiModel ? api.list?.speed_tiers?.[apiModel] : planModel?.speeds,
   )
-  const ready = !!localModel || (!session.localOnly && (!!apiModel || (!!model && (!bound || verified === true))))
+  const ready = session.localOnly ? localChoice?.connection === 'ollama-uncensored'
+    : !!localChoice || !!apiModel || (!!model && (!bound || verified === true))
   const canSend = !busy && ready && !!projectId && !!session.question.trim()
 
   const draft = chatGPTTitle(session.question)
@@ -116,11 +118,12 @@ export function useCodingSession(
   }, [chatId, chat.projectId, busy, bound, draft, temporary, stopped, updateStatus])
 
   async function chooseEffort(value: string) {
-    if (busy || !levels.includes(value) || !choice || choice.connection === 'ollama-uncensored') return
+    if (busy || !levels.includes(value) || !choice) return
     if (choice.connection === 'openai-api') {
       setChoice({ ...choice, effort: value })
       return
     }
+    if (choice.connection !== 'chatgpt') return
     const next = { ...choice, effort: value, effortError: undefined }
     setChoice(next)
     if (bound) return
@@ -139,7 +142,7 @@ export function useCodingSession(
       void session.sendPlan({ ...choice, effort, ...tier, projectId, mode: 'codex' })
       return
     }
-    if (choice.connection === 'ollama-uncensored') {
+    if (choice.connection !== 'chatgpt') {
       void session.sendPlan({ ...choice, projectId })
       return
     }
@@ -156,7 +159,7 @@ export function useCodingSession(
     error: session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
       : choice?.connection === 'chatgpt' && choice.effortError),
     levels, effort, chooseEffort, speeds, speed, chooseSpeed,
-    busy, bound, canSend, send, model, apiModel, localModel, localOnly: session.localOnly, onCatalog,
+    busy, bound, canSend, send, model, apiModel, localChoice, localOnly: session.localOnly, onCatalog,
     chooseApi(model: string) {
       if (!busy && !bound && !session.localOnly) setChoice({ connection: 'openai-api', model, effort: savedEffort(model) })
     },
@@ -165,8 +168,8 @@ export function useCodingSession(
       setChoice({ connection: 'chatgpt', model, accountKey, effort: catalog?.preference.efforts?.[model.slug] })
       setAvailable(true)
     },
-    chooseLocal(model: string) {
-      if (!busy && !bound) setChoice({ connection: 'ollama-uncensored', model })
+    chooseLocal(next: LocalChoice) {
+      if (!busy && !bound && (!session.localOnly || next.connection === 'ollama-uncensored')) setChoice(next)
     },
   }
 }

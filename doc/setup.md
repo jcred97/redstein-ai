@@ -114,6 +114,10 @@ An empty catalog has its own message. If loading fails, select **Load models** a
 
 In a new Coding chat, choose a project and open **Select model → Codex**. Select **Codex** for your ChatGPT plan or **API** for the OpenAI API key saved in **Settings → AI connections → OpenAI**. Redstein preloads each configured list at startup and updates it when the connection changes. Both tabs can list the same model. Reopen the picker before sending to confirm which tab is selected. **API** uses API billing. A saved chat keeps its original connection on reopen.
 
+### Check Standard Local in Coding
+
+Open **Coding → Select model → Local** and choose an installed standard Ollama chat model. Verify that **Send** requires a Coding project. Select a project and send a short prompt. Check the reply statistics, then restart Redstein and reopen the chat under the same project. The original model should remain fixed, the earlier statistics should be gone and a follow-up should use the saved conversation locally. If the model is unavailable, verify that the draft remains editable and no cloud request is made.
+
 ### Check Uncensored in Coding
 
 Choose a Coding project and open **Select model → Uncensored**. Only installed Uncensored Ollama models should appear. Choose a model and send a short test message. Restart Redstein and reopen the chat under its project. Verify that the model stays fixed and a follow-up uses the previous exchange locally. Start a new chat to return to Codex.
@@ -301,7 +305,7 @@ Electron uses the current Windows profile and the saved ChatGPT model and option
 
 ### How Redstein chooses intelligence levels
 
-In **Coding**, choose a supported model and use the intelligence picker beside its name. New ChatGPT plan chats remember your Coding preference by account and model, separately from Ask Redstein. API chats share the last level sent for that model with Ask Redstein. Reopening a Coding chat restores the last completed turn’s level when supported. You can change it before the next message. Local Uncensored chats have no intelligence picker.
+In **Coding**, choose a supported model and use the intelligence picker beside its name. New ChatGPT plan chats remember your Coding preference by account and model, separately from Ask Redstein. API chats share the last level sent for that model with Ask Redstein. Reopening a Coding chat restores the last completed turn’s level when supported. You can change it before the next message. Local and Uncensored chats have no intelligence picker.
 
 **ChatGPT** uses only recognized levels reported by the selected model. Redstein prefers your saved level when supported, then the model default, then **Medium**, then the first available level. If none are reported, the picker stays hidden. Choose **Refresh** in the ChatGPT model menu to recheck support.
 
@@ -354,6 +358,19 @@ All three ChatGPT plan requests used GPT-6.2 Sol with Fast (`priority`). Direct 
 Qwen initially failed during CUDA initialization. Redstein now enables [memory mapping](#installed-ollama-models) only for the affected Q4_K_M tag. Both Qwen rows show cold starts with Ollama 0.40.22 after the fix. The checks verified `use_mmap=true` in the original requests, unloaded the model between runs and confirmed the local-only lock in both workspaces.
 
 **Coverage limits.** Isolated Electron windows used temporary chat storage, a synthetic prior exchange for Ask Codex and a test Coding project. The checks excluded native typing and the user's saved conversations. Direct OpenAI API and API-backed Codex used simulated responses only. No live Ultrafast request was sent. Offline tests covered simultaneous replies, missing measurements, stopped replies and restart. Statistics stay in memory across chat switches and clear on restart.
+
+#### P3.11.10 Standard Local verification
+
+**Complete.** The [Coding check](#check-standard-local-in-coding) used the installed `llama3.1:latest` on Ollama 0.40.22. Send required a Coding project. After Electron and FastAPI restarted, the chat reopened under the same project with the same fixed model and saved history. Earlier statistics cleared and Redstein sent nothing automatically. The follow-up recalled the code word from the first exchange. The chat stayed out of Ask Redstein.
+
+| Coding turn | Reply | Output tokens | Tokens/s | First text | Total |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Remember the code word | `ORANGE.` | 4 | 69 | 4.9 s | 5.0 s |
+| Recall it after restart | `ORANGE` | 3 | 102 | <0.1 s | 0.1 s |
+
+Both rates matched Ollama’s final records. These short replies verify the display only.
+
+**Coverage limits.** The automated check used an isolated Electron profile, FastAPI’s desktop project and chat routes and a temporary SQLite database. It excluded native typing and personal chats. Ollama stayed running. Cloud connections were simulated as disconnected. An empty model list simulated a missing model without uninstalling Llama. The draft stayed editable and Redstein made no cloud request.
 
 ## Manual API startup
 

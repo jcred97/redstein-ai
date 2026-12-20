@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ChatSummary, Exchange, ReplyStatistics } from '../bridge/chat'
+import type { ChatSummary, Exchange, OllamaConnection, ReplyStatistics } from '../bridge/chat'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 
 export type CodingChat = {
   id: string
   projectId: string | null
   saved?: { exchanges: Exchange[]; model: string } & (
-    { connection: 'chatgpt'; accountKey: string } | { connection: 'ollama-uncensored' | 'openai-api'; accountKey?: never }
+    { connection: 'chatgpt'; accountKey: string } | { connection: OllamaConnection | 'openai-api'; accountKey?: never }
   )
 }
 
@@ -104,8 +104,9 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     } else if (result.connection === 'openai-api' && result.provider === 'openai' &&
         result.mode === 'codex' && result.localOnly === false && !accountKey) {
       binding = { connection: result.connection }
-    } else if (result.connection === 'ollama-uncensored' && result.provider === 'ollama' &&
-        result.mode === 'chat' && result.localOnly && !accountKey) {
+    } else if ((result.connection === 'ollama' || result.connection === 'ollama-uncensored') &&
+        result.provider === 'ollama' && result.mode === 'chat' && !accountKey &&
+        result.localOnly === (result.connection === 'ollama-uncensored')) {
       binding = { connection: result.connection }
     }
     if (!projectId || projectId !== chat.projectId || !model || !binding || !exchanges?.length ||

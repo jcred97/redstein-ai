@@ -306,7 +306,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     const body = { question, reply, model, attachments, projectId }
     const completed = completedCodex.get(chatId)
-    const codingLocal = options?.workspace === 'coding' && options.connection === 'ollama-uncensored'
+    const codingLocal = options?.workspace === 'coding' && isOllamaConnection(options.connection)
     if ((options?.workspace !== undefined && !codingLocal) || options?.mode === 'codex' || completed?.turnId === turnId) {
       if (!completed || completed.turnId !== turnId || completed.question !== question ||
           completed.workspace !== options?.workspace || completed.projectId !== projectId ||
@@ -511,7 +511,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
-        || (coding ? connection !== 'ollama-uncensored' || !isChatId(projectId) : workspace !== undefined || projectId !== undefined)
+        || (coding ? !local || !isChatId(projectId) : workspace !== undefined || projectId !== undefined)
         || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
         || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()) {
       return { error: local ? 'Invalid local model request.' : 'Invalid ChatGPT request.' }
@@ -538,12 +538,15 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       if (!local && (route.localOnly || route.connection === 'ollama-uncensored')) {
         return { error: 'This conversation is local only. Start a new chat to use OpenAI.' }
       }
+      if (coding && connection === 'ollama' && route.localOnly) {
+        return { error: 'This Coding chat requires an Uncensored model. Start a new chat to use Local.' }
+      }
       if (connection === 'ollama-uncensored' && route.localOnly !== true) {
         return { error: 'Mark this chat as local only before using an Uncensored model.' }
       }
       if (previousTurnId) {
         history = textHistory(route, connection, accountKey, previousTurnId, requestId)
-        if (coding && (!history || route.connection !== connection || route.model !== model ||
+        if (coding && (!history || route.accountKey != null || route.connection !== connection || route.model !== model ||
             route.exchanges.some(turn => turn.connection !== connection || turn.model !== model))) {
           return { error: 'Could not verify the local Coding conversation. Reopen it and try again.' }
         }

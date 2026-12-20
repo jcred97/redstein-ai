@@ -2,7 +2,7 @@
 
 Open **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Each time you open Coding, the sidebar loads only Coding projects. Each workspace remembers its own sidebar visibility during the session.
 
-Coding supports text-only conversations through Codex with your ChatGPT sign-in or saved OpenAI API key, and through Uncensored with local Ollama. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
+Coding supports text-only conversations through Codex with your ChatGPT sign-in or saved OpenAI API key, and through Local or Uncensored with Ollama. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
 
 ## Starting a coding conversation
 
@@ -31,11 +31,12 @@ Redstein loads the Codex and API model lists once at startup for connected accou
 - **Codex** (OpenAI logo) has two connections. Both use names like **GPT-6.2 Astra**. Shared models appear in Codex order, followed by API-only models on the API tab. If the Codex list is unavailable, the API tab keeps its own order.
   - **Codex** uses your ChatGPT plan.
   - **API** lists models available through your saved OpenAI API key. Sending uses API billing. Redstein never switches between connections on failure.
+- **Local** lists installed standard Ollama models. Embedding models are disabled.
 - **Uncensored** (devil icon) lists [installed local Ollama models](../setup.md#installed-ollama-models) in this category. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
 
 The composer shows the model, intelligence level when supported, and speed. To check which connection a new chat will use, reopen the model picker before sending.
 
-[Reply statistics](ask-redstein.md#reply-statistics) appear under completed replies and stay in memory until restart. In the [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification), Codex showed **Fast requested · Unreported** because it omitted the applied tier. Uncensored replies show Ollama generation speed, output tokens and timing when available.
+[Reply statistics](ask-redstein.md#reply-statistics) appear under completed replies and stay in memory until restart. In the [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification), Codex showed **Fast requested · Unreported** because it omitted the applied tier. Local and Uncensored replies show Ollama generation speed, output tokens and timing when available.
 
 New drafts use the last model you chose under **Codex → Codex** for this account if it is still listed. Ask Redstein remembers its own ChatGPT model separately. Changing the default leaves other drafts and saved chats on their own models. After a restart, Redstein restores your choice when the startup lookup finishes. If a draft’s model disappears or you switch accounts, choose an available model before sending.
 
@@ -43,15 +44,13 @@ New drafts use the last model you chose under **Codex → Codex** for this accou
 
 After the first saved reply, the project, connection and model stay fixed. Follow-ups use this chat’s completed exchanges. Use **New chat** to change projects or models. [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
 
-## Planned Standard Local support
+## Standard Local support
 
-**Next · [P3.11.10](../plan.md#standard-local-in-coding).** Standard Local support comes before Canvas export. **Select model → Local** will list installed Standard Ollama models separately from **Uncensored**.
-
-Redstein will verify the Coding project before sending and saving. Each chat will keep its selected model across restarts and process follow-ups locally without cloud fallback. Completed replies will show Ollama token counts, generation speed and timing in memory. The existing Uncensored local-only lock will remain in effect.
+**[P3.11.10](../plan.md#standard-local-in-coding) · Complete.** See the [live Llama 3.1 results](../setup.md#p31110-standard-local-verification). Choose **Select model → Local** and [check the conversation after restart](../setup.md#check-standard-local-in-coding). Redstein verifies the Coding project before sending and saving. If the selected model is unavailable, the draft stays in the composer. Redstein never switches to a cloud provider automatically.
 
 ## Finding a conversation
 
-The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. Uncensored chats require the selected model to be installed locally in Ollama.
+The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. Local and Uncensored chats require the selected model to be installed locally in Ollama.
 
 Select the magnifying glass beside **Projects**. The **Search in** dropdown defaults to **Projects** for filtering project names. Choose a chat list to search by title. Press **Escape** in the search box to return to the project list.
 

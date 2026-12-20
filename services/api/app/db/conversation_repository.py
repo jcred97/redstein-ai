@@ -206,7 +206,7 @@ def load_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
         }
         if workspace == "coding" and chat["project_id"]:
             result["projectId"] = require_project(connection, UUID(chat["project_id"]), workspace=workspace)
-            if chat["connection"] == "ollama-uncensored" and result["exchanges"]:
+            if chat["connection"] in ("ollama", "ollama-uncensored") and result["exchanges"]:
                 result["model"] = result["exchanges"][-1]["model"]
         if chat["connection"] == "chatgpt" or chat["desktop_account_key"]:
             result["accountKey"] = chat["desktop_account_key"]
@@ -515,8 +515,10 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if chat is None and _deleted(connection, chat_id, workspace):
             raise ChatDeleted("This chat has been deleted.")
         if workspace == "coding" and not codex:
-            if chat_connection != "ollama-uncensored" or not is_local_only(connection, chat_id):
-                raise TurnConflict("Coding requires Codex or a local-only Uncensored chat.")
+            if not local:
+                raise TurnConflict("Coding requires Codex or an Ollama chat.")
+            if is_local_only(connection, chat_id) != (chat_connection == "ollama-uncensored"):
+                raise TurnConflict("The local-only lock does not match this Coding connection.")
             if chat and connection.execute(
                 "SELECT 1 FROM messages WHERE conversation_id = ? AND role = 'user' AND desktop_model IS NOT ?",
                 (chat["id"], model),
@@ -525,7 +527,9 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if not local and is_local_only(connection, chat_id):
             raise TurnConflict("This conversation is local only.")
         switching = chat is not None and chat["connection"] != chat_connection
-        if switching and chat["provider"] == "openai" and not local and (workspace != "chat" or codex):
+        if switching and workspace == "coding":
+            raise TurnConflict("Start a new Coding chat to change connections.")
+        if switching and chat["provider"] == "openai" and not local and codex:
             raise TurnConflict("Start a new chat to switch OpenAI connections.")
         bound_account = chat["desktop_account_key"] if chat else None
         if chat and chat["connection"] == "chatgpt" and not bound_account:

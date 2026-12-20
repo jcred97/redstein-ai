@@ -233,6 +233,43 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.put(turn, params=self.coding, json=self.codex).status_code, 404)
         self.assertEqual(self.client.get(chat + "/route").json(), {"exists": False, "localOnly": True})
 
+    def test_coding_standard_local_reopens_without_an_uncensored_lock_and_keeps_its_project_and_model(self):
+        project = self.coding_project("Work")
+        other = self.coding_project("Other")
+        home = self.client.post("/api/desktop/projects", json={"name": "Home"}).json()["id"]
+        chat, turn = f"{self.chats}/{uuid4()}", str(uuid4())
+        first = f"{chat}/turns/{turn}/ollama"
+        body = {**self.body, "connection": "ollama", "projectId": project, "model": "llama3.1:latest"}
+        for change, status in (({"projectId": None}, 409), ({"projectId": home}, 404),
+                               ({"model": "example-abliterated"}, 409), ({"reply": ""}, 409)):
+            result = self.client.put(first, params=self.coding, json={**body, **change})
+            self.assertEqual(result.status_code, status)
+        saved = self.client.put(first, params=self.coding, json=body).json()
+        self.assertFalse(saved["needs_title"])
+        self.client.put(first, params=self.coding, json=body).raise_for_status()
+        session.init_db()
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        loaded = self.client.get(chat, params=self.coding).json()
+        self.assertEqual(loaded["model"], body["model"])
+        self.assertEqual(loaded["projectId"], project)
+        self.assertEqual(loaded["connection"], "ollama")
+        self.assertFalse(loaded["localOnly"])
+        self.assertNotIn("accountKey", loaded)
+        next_turn = f"{chat}/turns/{uuid4()}"
+        follow = {**body, "question": "More", "reply": "Second", "previousTurnId": turn}
+        for change in ({"model": "other"}, {"previousTurnId": str(uuid4())}, {"projectId": other},
+                       {"connection": "ollama-uncensored", "model": "example-uncensored"}):
+            result = self.client.put(next_turn + "/ollama", params=self.coding, json={**follow, **change})
+            self.assertEqual(result.status_code, 409)
+        lock = {"connection": "ollama-uncensored", "projectId": project, "previousTurnId": turn}
+        self.assertEqual(self.client.put(chat + "/local-only", params=self.coding, json=lock).status_code, 409)
+        cloud = {**self.codex, "projectId": project, "previousTurnId": turn}
+        self.assertEqual(self.client.put(next_turn + "/chatgpt", params=self.coding, json=cloud).status_code, 409)
+        self.assertEqual(self.client.get(chat, params=self.coding).json(), loaded)
+        self.client.put(next_turn + "/ollama", params=self.coding, json=follow).raise_for_status()
+        history = self.client.get(chat, params=self.coding).json()["exchanges"]
+        self.assertEqual([item["reply"] for item in history], ["First", "Second"])
+
     def test_coding_uncensored_lock_saves_and_history_are_local_and_project_bound(self):
         work = self.coding_project("Work")
         other = self.coding_project("Other")

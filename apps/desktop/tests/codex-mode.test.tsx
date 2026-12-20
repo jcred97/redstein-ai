@@ -65,7 +65,7 @@ async function selectCodex() {
   return desktop
 }
 
-test('Coding offers only Codex and Uncensored with matching provider icons and separate catalogs', async () => {
+test('Coding offers Codex, Local and Uncensored with matching provider icons and separate catalogs', async () => {
   const { user, trigger, draft, list, saveCodex } = await openCoding()
   const installed = vi.fn().mockResolvedValue({ models: [
     { name: 'standard', category: 'standard' },
@@ -76,12 +76,16 @@ test('Coding offers only Codex and Uncensored with matching provider icons and s
   await user.click(trigger)
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   const tabs = within(menu.getByRole('group', { name: 'AI providers' }))
-  expect(tabs.getAllByRole('button')).toHaveLength(2)
+  expect(tabs.getAllByRole('button')).toHaveLength(3)
+  const standard = tabs.getByRole('button', { name: 'Local' })
   const codex = tabs.getByRole('button', { name: 'Codex', pressed: true })
   const local = tabs.getByRole('button', { name: 'Uncensored' })
   expect(codex.querySelector('svg g')).toBeTruthy()
   expect(local.querySelector('svg path[fill-rule="evenodd"]')).toBeTruthy()
   expect(installed).not.toHaveBeenCalled()
+  await user.click(standard)
+  expect(await menu.findByRole('button', { name: 'Standard' })).toBeEnabled()
+  expect(menu.queryByRole('button', { name: 'Example Abliterated' })).toBeNull()
   await user.type(menu.getByRole('searchbox'), 'xyz')
   await user.click(local)
   expect(menu.queryByRole('group', { name: 'Codex connection' })).toBeNull()

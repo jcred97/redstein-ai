@@ -109,11 +109,14 @@ test('Coding API uses the chosen speed independently of intelligence and can ret
 
 const uncensored = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
 
-async function openUncensored() {
+const standard = 'llama3.1:latest'
+
+async function openOllama(tab: 'Local' | 'Uncensored') {
   const codex = vi.fn()
   vi.stubGlobal('sendCodexMessage', codex)
   vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
   vi.stubGlobal('listOllamaModels', async () => ({ models: [
+    { name: standard, category: 'standard', size: 4_900_000_000 },
     { name: uncensored, category: 'uncensored', size: 22_000_000_000 },
   ] }))
   const desktop = setupDesktop()
@@ -121,8 +124,8 @@ async function openUncensored() {
   const { user } = desktop
   await user.click(button('Coding'))
   await user.click(button('Select model'))
-  await user.click(button('Uncensored'))
-  await user.click(await screen.findByRole('button', { name: /Qwen 3.6/ }))
+  await user.click(button(tab))
+  await user.click(await screen.findByRole('button', { name: tab === 'Local' ? 'Llama 3.1' : /Qwen 3.6/ }))
   const input = screen.getByRole('textbox', { name: 'Coding message' })
   await user.type(input, 'Local task')
   expect(button('Send message')).toBeDisabled()
@@ -130,8 +133,8 @@ async function openUncensored() {
   return { ...desktop, codex, input }
 }
 
-test('Uncensored uses the Coding project and resumes locally after a restart without ChatGPT', async () => {
-  const { bridge, user, remount, codex, codingChats, chats } = await openUncensored()
+test.each(['Local', 'Uncensored'] as const)('%s uses the Coding project and resumes locally after a restart without ChatGPT', async tab => {
+  const { bridge, user, remount, codex, codingChats, chats } = await openOllama(tab)
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(screen.queryByRole('button', { name: /^Intelligence level,/ })).toBeNull()
   await user.click(button('Speed, Normal'))
@@ -144,31 +147,49 @@ test('Uncensored uses the Coding project and resumes locally after a restart wit
   expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(/^20 tokens\/s · 40 output tokens · <?[\d.]+ s total$/)
   const [id, { chatId }] = bridge.askOllama.mock.calls[0]
   const scope = { workspace: 'coding', projectId: 'app' }
-  const route = { ...scope, chatId, connection: 'ollama-uncensored', model: uncensored }
-  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined, scope)
+  const locked = tab === 'Uncensored'
+  const route = { ...scope, chatId, connection: locked ? 'ollama-uncensored' : 'ollama', model: locked ? uncensored : standard }
+  if (locked) expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined, scope)
   expect(bridge.askOllama).toHaveBeenCalledWith(id, { ...route, prompt: 'Local task' })
-  expect(codingChats.get(chatId)).toMatchObject({ projectId: 'app', localOnly: true, connection: route.connection })
+  expect(codingChats.get(chatId)).toMatchObject({ projectId: 'app', connection: route.connection })
+  expect(!!codingChats.get(chatId)?.localOnly).toBe(locked)
+  expect(button('Choose project')).toBeDisabled()
   expect(chats.has(chatId)).toBe(false)
   remount()
   await user.click(button('Coding'))
   await user.click(await screen.findByRole('button', { name: 'Local task' }))
   await screen.findByText('Local result')
   expect(screen.queryByLabelText('Reply statistics')).toBeNull()
-  expect(screen.getByRole('button', { name: /Select model, current model Qwen/ })).toBeDisabled()
+  expect(screen.getByRole('button', { name: locked ? /Select model, current model Qwen/ : /Select model, current model Llama/ })).toBeDisabled()
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
   await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
   expect(bridge.askOllama).toHaveBeenLastCalledWith(expect.any(String), {
     ...route, previousTurnId: id, prompt: 'Continue',
   })
-  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledTimes(locked ? 1 : 0)
+  expect(codex).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('an unavailable standard Local model keeps the Coding draft without cloud fallback', async () => {
+  const { bridge, user, input, codex } = await openOllama('Local')
+  const error = 'This model is not installed locally. Refresh the Ollama model list.'
+  bridge.askOllama.mockResolvedValue({ error })
+  await user.click(button('Send message'))
+  expect(await screen.findByText(error)).toBeVisible()
+  expect(input).toHaveValue('Local task')
+  expect(bridge.askOllama).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   expect(codex).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
 test('a failed Uncensored request preserves the draft and keeps Codex locked out', async () => {
-  const { bridge, user, input, codex } = await openUncensored()
+  const { bridge, user, input, codex } = await openOllama('Uncensored')
   bridge.askOllama.mockResolvedValue({ error: 'Ollama offline' })
   await user.click(button('Send message'))
   await screen.findByText('Ollama offline')

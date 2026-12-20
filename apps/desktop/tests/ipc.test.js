@@ -708,15 +708,61 @@ test('Coding locks, verifies and saves Uncensored replies in the selected projec
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
 })
 
+test('Coding verifies Standard Local without a lock and keeps its project and model for follow-ups', async () => {
+  const { bridge, apiRequest, routeRequest, chatGPTSignIn } = setupBridge()
+  const model = 'standard'
+  const connection = 'ollama'
+  const options = { workspace: 'coding', connection }
+  const input = { ...localInput, ...options, model, projectId }
+  const path = `desktop/chats/${chat}`
+  const reply = () => new Response('{"message":{"content":"OK"},"done":true,"eval_count":4,"eval_duration":500000000}')
+  const result = { reply: 'OK', outputTokens: 4, generationNs: 500000000 }
+  routeRequest.mockResolvedValueOnce({ data: { localOnly: false, projectId, exists: false } })
+  mockOllama(model).mockResolvedValueOnce(reply())
+  expect(await bridge.askOllama(turn, input)).toEqual(result)
+  expect(routeRequest.mock.calls[0][0]).toBe(`${path}/route?workspace=coding&project_id=${projectId}`)
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Q' } })
+  expect(await bridge.desktopChats.save(chat, turn, 'Q', 'OK', model, undefined, projectId, options)).toEqual({ title: 'Q' })
+  expect(apiRequest.mock.calls[0][0]).toBe(`${path}/turns/${turn}/ollama?workspace=coding`)
+  expect(JSON.parse(apiRequest.mock.calls[0][1].body)).toEqual({ question: 'Q', reply: 'OK', model, connection, projectId })
+  apiRequest.mockResolvedValueOnce({ data: {
+    provider: 'ollama', connection, mode: 'chat', model, projectId, localOnly: false,
+    exchanges: [{ id: turn, question: 'Q', reply: 'OK', connection, model }],
+  } })
+  const fetch = mockOllama(model).mockResolvedValueOnce(reply())
+  expect(await bridge.askOllama(fileId, { ...input, previousTurnId: turn })).toEqual(result)
+  expect(apiRequest.mock.calls[1][0]).toBe(`${path}?workspace=coding`)
+  expect(JSON.parse(fetch.mock.calls[2][1].body).messages[2]).toEqual({ role: 'assistant', content: 'OK' })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('Standard Local refuses locked, mixed or changed Coding chats before sending to Ollama', async () => {
+  const { bridge, apiRequest, routeRequest } = setupBridge()
+  const input = { ...localInput, workspace: 'coding', projectId, model: 'standard', connection: 'ollama' }
+  const fetch = mockOllama(input.model)
+  routeRequest.mockResolvedValueOnce({ data: { localOnly: true, projectId, exists: false } })
+  expect(await bridge.askOllama(turn, input)).toHaveProperty('error')
+  const exchange = { id: turn, question: 'Q', reply: 'OK', model: input.model, connection: input.connection }
+  for (const change of [{ localOnly: true }, { projectId: fileId }, { accountKey: projectId }, { model: 'other' },
+    { connection: 'ollama-uncensored' }, { exchanges: [{ ...exchange, model: 'other' }] },
+    { exchanges: [{ ...exchange, connection: 'openai-api' }] }]) {
+    apiRequest.mockResolvedValueOnce({ data: { provider: 'ollama', connection: input.connection, mode: 'chat',
+      model: input.model, projectId, localOnly: false, exchanges: [exchange], ...change } })
+    expect(await bridge.askOllama(fileId, { ...input, previousTurnId: turn })).toHaveProperty('error')
+  }
+  expect(fetch).not.toHaveBeenCalled()
+})
+
 test('Coding refuses invalid local scope, mixed history and project or model changes before inference', async () => {
   const { bridge, apiRequest, routeRequest } = setupBridge()
   const input = { ...localInput, workspace: 'coding', projectId }
   const fetch = mockOllama()
-  for (const change of [{ projectId: undefined }, { workspace: 'other' }, { connection: 'ollama', model: 'standard' }]) {
+  for (const change of [{ projectId: undefined }, { workspace: 'other' }, { connection: 'ollama' }, { model: 'standard' }]) {
     expect(await bridge.askOllama(turn, { ...input, ...change })).toHaveProperty('error')
   }
   expect(await bridge.desktopChats.lockLocal(chat, undefined, { workspace: 'coding' })).toHaveProperty('error')
-  expect(await bridge.desktopChats.save(chat, turn, 'Q', 'A', 'standard', undefined, projectId,
+  expect(await bridge.desktopChats.save(chat, turn, 'Q', 'A', 'standard', undefined, undefined,
     { connection: 'ollama', workspace: 'coding' })).toHaveProperty('error')
   expect(apiRequest).not.toHaveBeenCalled()
   expect(routeRequest).not.toHaveBeenCalled()

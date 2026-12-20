@@ -46,7 +46,7 @@ Use this file as the operating guide for coding sessions. Follow
    is complete. Coding now lists and creates projects through Electron.
    [P3.11.4.5, Coding workflow verification](doc/plan.md#p311--workspace-separation) is complete.
    P3.11.5 is complete. Coding supports text-only Codex through the ChatGPT
-   plan or explicit API selection, plus local-only Uncensored chats. Require a
+   plan or explicit API selection, plus Local and Uncensored Ollama chats. Require a
    verified Coding project before sending and on every save. Keep legacy Codex chats in Ask
    Redstein until explicitly moved. P3.11.6, chat lists and moves, is complete.
    P3.11.6.1 is complete. Restore the account’s saved Codex model only when
@@ -61,9 +61,10 @@ Use this file as the operating guide for coding sessions. Follow
    [P3.11.9 reply statistics](doc/setup.md#p3119-reply-statistics-verification)
    is complete. Keep statistics in memory per chat and turn. Preserve the
    distinction between Ollama generation rates and estimated OpenAI averages.
-   Next, add [Standard Local in Coding](doc/plan.md#standard-local-in-coding)
-   in P3.11.10. Keep the project requirement, fixed model and local processing.
-   Then resume Canvas export at 8.1.13.2. Keep the document milestones ahead of P4.
+   [P3.11.10, Standard Local in Coding](doc/setup.md#p31110-standard-local-verification),
+   is complete. Keep the project requirement, fixed model and local processing.
+   Next, [8.1.13.2, Canvas export](doc/plan.md#build-order), exports the current
+   document locally as Word, PDF or Markdown. Keep document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text
