@@ -302,10 +302,6 @@
     justify-self: end;
   }
 
-  .new-chat-screen .intelligence-picker .model-menu {
-    position-area: bottom span-left;
-  }
-
   .intelligence-picker .model-menu button {
     padding-block: 6px;
   }

@@ -233,6 +233,26 @@ export function ChatComposer({
 
   return (
     <div className="composer-area">
+      <div className="composer-tools">
+        <ComposerSelectors {...selectors} disabled={selectors.disabled || blocked || reading || editing} />
+        {project && <button type="button" className="canvas-trigger" onClick={onCanvas}
+          aria-label={canvasOpen ? 'Hide canvas' : 'Open canvas'} aria-expanded={canvasOpen}
+          disabled={selectors.disabled} title={canvasOpen ? 'Hide canvas' : 'Open canvas'}>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="2" y="3" width="16" height="14" rx="2" />
+            <path d="M8 3v14m3-10h4m-4 3h4" />
+          </svg>
+          Canvas
+        </button>}
+        {project && <ProjectContextBar key={project.id} project={project} disabled={attachmentsBlocked || reading || selectors.disabled}
+          attachments={attachments} onAdd={(instructions, files) => {
+            setFileError('')
+            onAttachmentsChange(files)
+            if (instructions) onQuestionChange(question.trim() ? `${question.trimEnd()}\n\n${instructions}` : instructions)
+            requestAnimationFrame(() => picker.current?.form?.querySelector('textarea')?.focus())
+          }} />}
+      </div>
       {form}
       <div className="composer-notices">
         {!localOnly && !pending && localChoice?.connection === 'ollama-uncensored' && (
@@ -271,26 +291,6 @@ export function ChatComposer({
             )}
           </div>
         )}
-      </div>
-      <div className="composer-tools">
-        <ComposerSelectors {...selectors} disabled={selectors.disabled || blocked || reading || editing} />
-        {project && <button type="button" className="canvas-trigger" onClick={onCanvas}
-          aria-label={canvasOpen ? 'Hide canvas' : 'Open canvas'} aria-expanded={canvasOpen}
-          disabled={selectors.disabled} title={canvasOpen ? 'Hide canvas' : 'Open canvas'}>
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
-            stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="2" y="3" width="16" height="14" rx="2" />
-            <path d="M8 3v14m3-10h4m-4 3h4" />
-          </svg>
-          Canvas
-        </button>}
-        {project && <ProjectContextBar key={project.id} project={project} disabled={attachmentsBlocked || reading || selectors.disabled}
-          attachments={attachments} onAdd={(instructions, files) => {
-            setFileError('')
-            onAttachmentsChange(files)
-            if (instructions) onQuestionChange(question.trim() ? `${question.trimEnd()}\n\n${instructions}` : instructions)
-            requestAnimationFrame(() => picker.current?.form?.querySelector('textarea')?.focus())
-          }} />}
       </div>
     </div>
   )
