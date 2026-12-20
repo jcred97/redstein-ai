@@ -11,9 +11,10 @@ const send = () => screen.getByRole('button', { name: 'Send message' })
 const idle = () => waitFor(() => expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false'))
 
 function expectBelowComposer(element: HTMLElement) {
-  const notices = composer().closest('form')!.nextElementSibling
-  expect(notices).toContainElement(element)
-  expect(notices?.nextElementSibling).toHaveClass('composer-tools')
+  const form = composer().closest('form')!
+  expect(form.previousElementSibling).toHaveClass('composer-tools')
+  expect(form.nextElementSibling).toHaveClass('composer-notices')
+  expect(form.nextElementSibling).toContainElement(element)
 }
 
 async function openChatGPT() {
