@@ -43,4 +43,4 @@
   border-top: 1px solid var(--border);
 }
 
-.chat-menu button:last-child { color: #ffaaaa; }
+.chat-menu > button:last-child { color: #ffaaaa; }

@@ -40,7 +40,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
   const [chats, setChats] = useState<ChatSummary[]>([])
   const [projects, setProjects] = useState<Project[]>([])
   const [projectId, setProjectId] = useState<string | null>(null)
-  const [creatingForComposer, setCreatingForComposer] = useState(false)
+  const [projectTarget, setProjectTarget] = useState<'composer' | { chatId: string } | null>(null)
   const projectChangesDuringLoad = useRef<Set<string> | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
@@ -177,19 +177,20 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
     resumeProjectDraft(id)
   }
 
-  async function createProject(name: string, forComposer = false) {
+  async function createProject(name: string, target: typeof projectTarget = null) {
     const result = await window.desktopChats.createProject(name)
     if ('error' in result) throw new Error(result.error)
     projectChangesDuringLoad.current?.add(result.id)
     setProjects(previous => [...previous.filter(project => project.id !== result.id), result].sort(byProjectName))
-    if (forComposer) await assignProject(result.id)
+    if (target === 'composer') await assignProject(result.id)
+    else if (target) await updateChat(target.chatId, { projectId: result.id })
     else selectProject(result.id)
   }
 
   async function assignProject(destination: string | null) {
     navigation.current++
     if (destination === 'new') {
-      setCreatingForComposer(true)
+      setProjectTarget('composer')
       return
     }
     if (chats.some(chat => chat.id === current.id)) {
@@ -348,6 +349,10 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
   }
   const actions = {
     projects, onRename: openRename, onUpdate: updateChat, onDelete: confirmDelete,
+    onNewProject: (chatId: string) => {
+      navigation.current++
+      setProjectTarget({ chatId })
+    },
     onMoveToCoding: (chat: ChatSummary) => {
       navigation.current++
       setMove(chat)
@@ -380,8 +385,8 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
           onMovedToCoding?.(chat)
         }} />}
       {active && exportTarget && <ExportChatDialog target={exportTarget} onClose={() => setExportTarget(null)} />}
-      {active && creatingForComposer && <ProjectDialog action={{ kind: 'create' }}
-        close={() => setCreatingForComposer(false)} confirm={name => createProject(name, true)} />}
+      {active && projectTarget && <ProjectDialog action={{ kind: 'create' }}
+        close={() => setProjectTarget(null)} confirm={name => createProject(name, projectTarget)} />}
       {active && rename && <RenameChatDialog title={rename.title} busy={updating} error={renameError}
         onCancel={() => setRename(null)} onConfirm={title => void updateChat(rename.id, { title })} />}
       {active && chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={deleting} error={deleteError}

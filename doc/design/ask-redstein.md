@@ -155,7 +155,7 @@ Retrying, regenerating or sending an edit of that question shares the original f
 
 Choose **+** beside **Projects** to create a project. Give it a unique name of up to 80 characters. Select a folder to see its conversations and start a chat there. **New chat** uses the selected project. When you switch projects, Redstein keeps unsent drafts in memory for the current session. **All projects** clears the filter. Narrow windows use a dropdown.
 
-Use **More → Move to project** beside a saved chat to change its folder. Edits and regenerated replies inherit the original chat’s project. Redstein stores names and assignments in local SQLite. Grouping chats gives the model no access to other threads.
+Open **…** beside a saved chat or its title. Hover over **Move to project**, click it or press the right arrow to see the project list. Choose a project to move the chat, or choose **New project** to create one and move the chat there. A checkmark identifies the current project. Choose **No project** to remove the assignment. Edits and regenerated replies inherit the original chat’s project. Redstein stores names and assignments in local SQLite. Grouping chats gives the model no access to other threads.
 
 Use the project’s **…** menu to rename or delete it. **Deleting a project removes its instructions, library files and Canvas documents.** Redstein keeps the conversations, their attachments and any project content already copied into drafts and messages.
 
