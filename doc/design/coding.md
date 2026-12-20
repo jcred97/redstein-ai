@@ -35,6 +35,8 @@ Redstein loads the Codex and API model lists once at startup for connected accou
 
 The composer shows the model, intelligence level when supported, and speed. To check which connection a new chat will use, reopen the model picker before sending.
 
+The [planned speed checks](../setup.md#planned-speed-verification) cover differences between the official Codex app and Redstein’s bundled CLI. [Planned response statistics](ask-redstein.md#planned-response-statistics) would show throughput and timing for Codex and local Uncensored replies.
+
 New drafts use the last model you chose under **Codex → Codex** for this account if it is still listed. Ask Redstein remembers its own ChatGPT model separately. Changing the default leaves other drafts and saved chats on their own models. After a restart, Redstein restores your choice when the startup lookup finishes. If a draft’s model disappears or you switch accounts, choose an available model before sending.
 
 **Send** requires a project, a model and a nonempty message. Press **Enter** or **Send** to use the selected model. Redstein verifies the project before sending. If the project is unavailable, your draft stays in the composer.

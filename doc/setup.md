@@ -309,6 +309,14 @@ Both workspaces always show the speed picker. Unavailable options are disabled. 
 
 New chats remember the selected speed by model and ChatGPT account, separately for direct ChatGPT and Codex. API speed choices are shared by model in the current window and reset when the API connection changes. Existing drafts keep their own selections.
 
+#### Planned speed verification
+
+The [Codex CLI supports Fast and Ultrafast](https://learn.chatgpt.com/docs/agent-configuration/speed) for eligible models and accounts. Redstein runs its bundled Codex App Server in an isolated profile. A disabled speed can mean that the catalog omitted the tier. A listed tier still needs an access check at send time.
+
+The planned checks will compare the same model across direct ChatGPT, bundled Codex with plan access and the separately billed API. Check for missing or empty tier lists and unrecognized IDs. OpenAI documents `priority` as an alias for [API Fast mode](https://developers.openai.com/api/docs/guides/fast-mode). Verify the identifiers each plan connection accepts separately.
+
+Run live checks only on user request, with an isolated test prompt. Show the requested speed and the tier the provider actually reports for that response. If the provider omits the tier, mark it **Unreported**. Never infer it from reply time, retry automatically or switch connections.
+
 ## Manual API startup
 
 For backend development, start FastAPI in a separate terminal before opening Electron or the browser app. Skip this command if the API is already running.

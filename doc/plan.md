@@ -188,6 +188,16 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 | P4.11 | Enable subagents where supported. | Delegate a small task and verify the same access limits apply. |
 | P4.12 | Display progress per subagent. | Track two tasks independently through completion, failure or cancellation. |
 
+## Response speed and statistics
+
+Planned for Ask Redstein and Coding. These steps are unscheduled and leave the [build order](#build-order) unchanged.
+
+| Step | What to verify |
+|---|---|
+| [Check Fast and Ultrafast availability](setup.md#planned-speed-verification) | Compare the same account and model in the official app and Redstein. Distinguish missing catalog data, a disabled control and a rejected request. Keep the selected connection and intelligence level unchanged. |
+| [Show statistics for completed replies](design/ask-redstein.md#planned-response-statistics) | Check tokens per second, output tokens, time to first token and total duration with recorded test data. Verify that simultaneous chats keep their own measurements and missing data stays blank. |
+| Confirm the processing tier | Test a Fast request that returns Standard. Show the requested and reported speeds separately. Leave the actual speed unknown if the provider omits it. |
+
 ## Ideas to revisit
 
 These questions can wait. They do not change the [build order](#build-order).
