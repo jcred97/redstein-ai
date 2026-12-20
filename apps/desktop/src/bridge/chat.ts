@@ -5,6 +5,21 @@ import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace } from './pr
 
 export type ReplyStatus = 'thinking' | 'compacting' | 'searching'
 export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received' | 'stopped'; at: number }
+export type ReplyUsage = {
+  outputTokens?: number
+  reportedSpeed?: 'standard' | 'fast' | 'ultrafast'
+}
+
+export type OllamaUsage = {
+  outputTokens?: number
+  generationNs?: number
+}
+
+export type ReplyStatistics = {
+  firstTokenMs?: number
+  totalMs: number
+} & (OllamaUsage | (ReplyUsage & { requestedSpeed: Speed }))
+
 export type MessageTimes = { questionAt?: string; replyAt?: string }
 export type Exchange = MessageTimes & {
   id: string
@@ -15,6 +30,7 @@ export type Exchange = MessageTimes & {
   effort?: string | null
   attachments?: AttachmentInfo[]
   activity?: ActivityEvent[]
+  statistics?: ReplyStatistics
 }
 
 export type OllamaConnection = 'ollama' | 'ollama-uncensored'
@@ -63,7 +79,7 @@ export interface ChatBridge {
     connection: OllamaConnection
     model: string
     prompt: string
-  } & (CodingScope | { workspace?: never; projectId?: never })): Result<{ reply: string }>
+  } & (CodingScope | { workspace?: never; projectId?: never })): Result<{ reply: string } & OllamaUsage>
   askChatGPT(requestId: string, input: {
     chatId: string
     previousTurnId?: string
@@ -72,8 +88,8 @@ export interface ChatBridge {
     effort?: string
     speed?: Speed
     prompt: string
-  }): Promise<{ reply: string } | { error: string; reason?: ChatGPTFailureReason }>
-  askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined, accountKey?: string, speed?: Speed): Result<{ reply: string }>
+  }): Promise<({ reply: string } & ReplyUsage) | { error: string; reason?: ChatGPTFailureReason }>
+  askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined, accountKey?: string, speed?: Speed): Result<{ reply: string } & ReplyUsage>
   onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
   stopRedstein(requestId: string): Promise<void>
   openChatSource(href: string): Promise<boolean>

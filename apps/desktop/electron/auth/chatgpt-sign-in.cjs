@@ -120,9 +120,10 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
         }
         const serviceTier = turn.speed === 'fast' && codexCatalog.priorityIds.has(selected.id)
           ? 'priority' : turn.speed
-        const { status, text, threadId } = await run(plan, serviceTier)
+        const { status, text, threadId, outputTokens } = await run(plan, serviceTier)
         if (stale()) return unauthorized
-        return status === 'success' ? { status, text, threadId } : { status }
+        if (status !== 'success') return { status }
+        return { status, text, threadId, ...(Number.isSafeInteger(outputTokens) && outputTokens >= 0 && { outputTokens }) }
       }
       if (includeModels && codexCatalog && !refresh) return { status: 'success', models: codexCatalog.models }
       if (includeModels) codexCatalog = undefined

@@ -1,3 +1,4 @@
+import type { ReplyUsage } from './chat'
 import type { CodexModel, Speed } from './models'
 
 export type ProviderResult = { suffix: string | null } | { error: string }
@@ -23,7 +24,7 @@ export type CodexCatalogResult =
   | { status: Exclude<CodexPlanResult['status'], 'success'> }
 
 export type CodexTurnResult =
-  | { status: 'success'; text: string }
+  | ({ status: 'success'; text: string } & ReplyUsage)
   | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' | 'project-required' | 'context-limit' | 'conflict' | 'interrupted' | 'api-unavailable' | 'speed-unavailable' }
 
 export interface ProviderBridge {

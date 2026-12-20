@@ -58,10 +58,12 @@ Use this file as the operating guide for coding sessions. Follow
    [P3.11.8 speed verification](doc/setup.md#p3118-speed-verification) is complete.
    Both GPT-6.2 Sol Fast requests succeeded. Direct ChatGPT reported Standard.
    Coding returned no tier (Unreported). Neither plan catalog advertised Ultrafast.
-   Next, in [P3.11.9](doc/plan.md#response-speed-and-statistics), show token
-   statistics and requested versus provider-reported
-   speed beneath completed replies in both workspaces. Then resume Canvas
-   export. Keep the document milestones ahead of P4.
+   [P3.11.9 reply statistics](doc/setup.md#p3119-reply-statistics-verification)
+   is complete. Keep statistics in memory per chat and turn. Preserve the
+   distinction between Ollama generation rates and estimated OpenAI averages.
+   Next, add [Standard Local in Coding](doc/plan.md#standard-local-in-coding)
+   in P3.11.10. Keep the project requirement, fixed model and local processing.
+   Then resume Canvas export at 8.1.13.2. Keep the document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text

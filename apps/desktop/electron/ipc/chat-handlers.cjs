@@ -27,6 +27,14 @@ function chatGPTContextError(prompt, history = []) {
   if (length > remaining) return 'This message and the conversation are too long. Shorten your message or start a new chat.'
 }
 
+function completedReply(reply, { outputTokens, reportedSpeed }) {
+  return {
+    reply,
+    ...(Number.isSafeInteger(outputTokens) && outputTokens >= 0 && { outputTokens }),
+    ...(['standard', 'fast', 'ultrafast'].includes(reportedSpeed) && { reportedSpeed }),
+  }
+}
+
 function chatGPTFailure(reason) {
   switch (reason) {
     case 'model-unavailable': return { reason, error: 'This ChatGPT model is currently unavailable.' }
@@ -483,7 +491,11 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         accountKey: input.accountKey, previousTurnId: input.previousTurnId, effort: input.effort,
         threadId: result.threadId, previousThreadId: result.previousThreadId,
       })
-      return { status: 'success', text: result.text }
+      const { outputTokens } = result
+      return {
+        status: 'success', text: result.text,
+        ...(Number.isSafeInteger(outputTokens) && outputTokens >= 0 && { outputTokens }),
+      }
     } finally {
       if (activeAsks.get(requestId) === ask) activeAsks.delete(requestId)
     }
@@ -558,7 +570,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       if (!current()) return interrupted
       if (result.error) return chatGPTFailure(result.error)
       if (typeof result.text !== 'string' || !result.text.trim()) return interrupted
-      return { reply: result.text }
+      return completedReply(result.text, result)
     } catch {
       return interrupted
     } finally {
@@ -604,7 +616,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     if (result.error) return result
     const reply = result.data?.reply
     return typeof reply === 'string' && reply.trim()
-      ? { reply }
+      ? completedReply(reply, result.data)
       : { error: 'No reply was received. Try again.' }
   })
 }

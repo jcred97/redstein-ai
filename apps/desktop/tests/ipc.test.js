@@ -86,10 +86,10 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
   const plan = { accessToken: 'synthetic', signal: new AbortController().signal }
   const withCodexAccess = vi.fn(run => run(plan))
   const { bridge, sendCodexTurn, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
-  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', threadId: projectId, private: true })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', threadId: projectId, outputTokens: 12, private: true })
   const result = bridge.sendCodexMessage(documentId, { ...codexInput, effort: 'high', speed: 'fast', instructions: 'override', token: 'fake', cwd: 'private' })
   expect(await bridge.listCodexModels()).toEqual({ status: 'busy' })
-  expect(await result).toStrictEqual({ status: 'success', text: 'Answer' })
+  expect(await result).toStrictEqual({ status: 'success', text: 'Answer', outputTokens: 12 })
   expect(routeRequest).toHaveBeenCalledExactlyOnceWith(`desktop/chats/${chat}/route?workspace=coding&project_id=${projectId}`, { signal: expect.any(AbortSignal) })
   expect(withCodexAccess).toHaveBeenCalledWith(expect.any(Function), {
     turn: { accountKey: turn, model, effort: 'high', speed: 'fast' }, loadModels: expect.any(Function),
@@ -180,9 +180,9 @@ test.each([undefined, fileId])('Codex API grants one isolated turn and verifies 
     ...savedCodex, projectId, connection, accountKey: null, exchanges: [{ ...savedCodex.exchanges[0], connection }],
   } })
   apiRequest.mockResolvedValueOnce({ data: { token: 'synthetic-grant' } }).mockResolvedValueOnce({ data: {} })
-  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat, token: 'ignored' })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat, outputTokens: 22, token: 'ignored' })
   expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, previousTurnId, token: 'ignored' }))
-    .toStrictEqual({ status: 'success', text: 'OK' })
+    .toStrictEqual({ status: 'success', text: 'OK', outputTokens: 22 })
   expect(apiRequest.mock.calls.at(-2)).toEqual([grantRoute, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ chatId: chat, projectId, model, previousTurnId }),
@@ -855,17 +855,18 @@ test('Ollama sends verified local history, streams only visible text and saves t
     exchanges: [{ id: turn, model: 'cloud-model', connection: 'chatgpt', question: 'Q', reply: 'A' }],
   } })
   const fetch = mockOllama().mockResolvedValueOnce(new Response(
-    '{"message":{"thinking":"private","content":"Hi"}}\n{"message":{"content":"!"},"done":true}'
+    '{"message":{"thinking":"private","content":"Hi"}}\n' +
+    '{"message":{"content":"!"},"done":true,"eval_count":12,"eval_duration":500000000,"total_duration":900000000}'
   ))
   expect(await bridge.askOllama(fileId, { ...localInput, previousTurnId: turn, history: ['ignored'] }))
-    .toEqual({ reply: 'Hi!' })
+    .toStrictEqual({ reply: 'Hi!', outputTokens: 12, generationNs: 500000000 })
   expect(updates.mock.calls).toEqual([[fileId, { delta: 'Hi' }], [fileId, { delta: '!' }]])
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(['tags', 'show', 'chat'].map(route =>
     `http://127.0.0.1:11434/api/${route}`))
   for (const [, options] of fetch.mock.calls) expect(options.redirect).toBe('error')
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ model })
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
-    model, stream: true, truncate: false, think: false, options: { num_gpu: 12, num_batch: 128, num_ctx: 4096 },
+    model, stream: true, truncate: false, think: false, options: { num_gpu: 12, num_batch: 128, num_ctx: 4096, use_mmap: true },
     messages: [
       { role: 'system', content: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()) },
       { role: 'user', content: 'Q' }, { role: 'assistant', content: 'A' }, { role: 'user', content: prompt },
@@ -900,6 +901,26 @@ test('Ollama refuses invalid history, stale turns, invalid senders and invalid l
   expect(fetch).not.toHaveBeenCalled()
 })
 
+test.each([
+  [24, 1500000000, { outputTokens: 24, generationNs: 1500000000 }],
+  [0, 0, { outputTokens: 0 }],
+  [4, undefined, { outputTokens: 4 }],
+  [undefined, 1000, { generationNs: 1000 }],
+  [-1, -2, {}],
+  [1.5, 2.5, {}],
+  ['3', '4', {}],
+  [Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER + 1, {}],
+])('Ollama only exposes validated final eval_count %j and eval_duration %j', async (eval_count, eval_duration, expected) => {
+  const { bridge } = setupBridge()
+  const records = [
+    { message: { content: 'OK' }, eval_count: 99, eval_duration: 999 },
+    { done: true, eval_count, eval_duration, prompt_eval_count: 10, load_duration: 50, context: ['private'] },
+  ]
+  mockOllama('standard').mockResolvedValueOnce(new Response(records.map(record => JSON.stringify(record)).join('\n')))
+  expect(await bridge.askOllama(turn, { ...localInput, model: 'standard', connection: 'ollama' }))
+    .toStrictEqual({ reply: 'OK', ...expected })
+})
+
 test('Ollama verifies local chat capability before sending any messages', async () => {
   const { bridge, routeRequest } = setupBridge()
   routeRequest.mockResolvedValue({ data: { exists: false, localOnly: true } })
@@ -911,6 +932,17 @@ test('Ollama verifies local chat capability before sending any messages', async 
   const missing = mockOllama('other')
   expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
   expect(missing).toHaveBeenCalledTimes(1)
+})
+
+test('Ollama keeps the defaults for a different quantization of the Uncensored Qwen model', async () => {
+  const { bridge, routeRequest } = setupBridge()
+  routeRequest.mockResolvedValue({ data: { exists: false, localOnly: true } })
+  const model = qwen.replace(':Q4_K_M', ':Q5_K_M')
+  const fetch = mockOllama(model).mockResolvedValueOnce(new Response('{"message":{"content":"OK"},"done":true}'))
+  expect(await bridge.askOllama(turn, { ...localInput, model })).toEqual({ reply: 'OK' })
+  const body = JSON.parse(fetch.mock.calls[2][1].body)
+  expect(body).not.toHaveProperty('options')
+  expect(body).not.toHaveProperty('think')
 })
 
 test('Ollama preserves standard model defaults and reports context overflow without retrying', async () => {
@@ -967,6 +999,15 @@ test.each([
   expect(result).toEqual({ error: expect.stringContaining(message), ...(actionable && { reason }) })
   expect(chatGPTSignIn.requestText).toHaveBeenCalledTimes(1)
   expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('ChatGPT IPC omits invalid statistics and private provider fields', async () => {
+  const { bridge, chatGPTSignIn } = setupBridge()
+  chatGPTSignIn.requestText.mockResolvedValueOnce({
+    text: 'OK', outputTokens: -1, reportedSpeed: 'private', usage: { private: true },
+  })
+  expect(await bridge.askChatGPT(turn, { chatId: chat, accountKey: projectId, model, prompt: 'Hi' }))
+    .toStrictEqual({ reply: 'OK' })
 })
 
 test('Codex preferences validate the main frame and keep the mode fixed outside the renderer', async () => {
@@ -1137,9 +1178,11 @@ test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored
   push({ type: 'response.output_text.delta', delta: 'Hi' })
   await vi.waitFor(() => expect(updates).toHaveBeenCalledWith(turn, { delta: 'Hi' }))
   push({ type: 'response.output_text.delta', delta: '!' })
-  push({ type: 'response.completed' })
+  push({ type: 'response.completed', response: {
+    service_tier: 'default', usage: { output_tokens: 12, total_tokens: 99 }, id: 'private',
+  } })
   stream.close()
-  expect(await pending).toStrictEqual({ reply: 'Hi!' })
+  expect(await pending).toStrictEqual({ reply: 'Hi!', outputTokens: 12, reportedSpeed: 'standard' })
   expect(updates.mock.calls).toEqual([[turn, { delta: 'Hi' }], [turn, { delta: '!' }]])
   expect(new Headers(fetchImpl.mock.calls[2][1].headers).get('authorization')).toBe('Bearer test-plan')
   expect(apiRequest).not.toHaveBeenCalled()
@@ -2068,6 +2111,32 @@ test('the preload bridge forwards saved turns and streamed updates with the corr
     question: 'Hi', chat_id: chat, turn_id: turn, model, reasoning_effort: 'medium', speed: 'fast',
   })
   expect(updates.mock.calls).toEqual([[turn, { status: 'thinking' }], [turn, { delta: 'Hello' }]])
+  unsubscribe()
+})
+
+test.each([
+  [120, 'standard', { outputTokens: 120, reportedSpeed: 'standard' }],
+  [0, 'fast', { outputTokens: 0, reportedSpeed: 'fast' }],
+  [undefined, 'ultrafast', { reportedSpeed: 'ultrafast' }],
+  [23, 'unknown', { outputTokens: 23 }],
+  [-1, 'private', {}],
+  [Number.MAX_SAFE_INTEGER + 1, null, {}],
+  ['42', undefined, {}],
+])('direct API exposes only validated final usage %j and tier %j', async (outputTokens, reportedSpeed, expected) => {
+  const { apiRequest } = createApiClient({ ensureReady: async () => {} })
+  const { bridge } = setupBridge(apiRequest)
+  const records = [
+    { delta: 'Draft', outputTokens: 99, reportedSpeed: 'fast' },
+    { done: true, reply: 'Final', outputTokens, reportedSpeed, usage: { private: true }, id: 'private' },
+  ]
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(records.map(row => JSON.stringify(row) + '\n').join(''), {
+    headers: { 'Content-Type': 'application/x-ndjson' },
+  })))
+  const updates = vi.fn()
+  const unsubscribe = bridge.onRedsteinUpdate(updates)
+  expect(await bridge.askRedstein('Hi', chat, turn, model, undefined, undefined, 'fast'))
+    .toStrictEqual({ reply: 'Final', ...expected })
+  expect(updates.mock.calls).toEqual([[turn, { delta: 'Draft' }]])
   unsubscribe()
 })
 

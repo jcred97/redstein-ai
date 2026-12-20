@@ -141,7 +141,7 @@ function exchange(child, version, signal, timeoutMs, operation, turn, cleanup, p
             continue
           }
           if (outcome.status !== 'success') return fail(outcome.status)
-          payload = { text: outcome.text, threadId: outcome.threadId }
+          payload = outcome
           status = 'success'
           child.stdin.end()
           return

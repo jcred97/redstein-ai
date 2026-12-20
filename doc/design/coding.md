@@ -35,13 +35,19 @@ Redstein loads the Codex and API model lists once at startup for connected accou
 
 The composer shows the model, intelligence level when supported, and speed. To check which connection a new chat will use, reopen the model picker before sending.
 
-The [live Codex check](../setup.md#p3118-speed-verification) completed a Fast request without reporting the applied tier. [P3.11.9](ask-redstein.md#planned-response-statistics) will show **Unreported** in that case and add token counts and timing where available.
+[Reply statistics](ask-redstein.md#reply-statistics) appear under completed replies and stay in memory until restart. In the [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification), Codex showed **Fast requested · Unreported** because it omitted the applied tier. Uncensored replies show Ollama generation speed, output tokens and timing when available.
 
 New drafts use the last model you chose under **Codex → Codex** for this account if it is still listed. Ask Redstein remembers its own ChatGPT model separately. Changing the default leaves other drafts and saved chats on their own models. After a restart, Redstein restores your choice when the startup lookup finishes. If a draft’s model disappears or you switch accounts, choose an available model before sending.
 
 **Send** requires a project, a model and a nonempty message. Press **Enter** or **Send** to use the selected model. Redstein verifies the project before sending. If the project is unavailable, your draft stays in the composer.
 
 After the first saved reply, the project, connection and model stay fixed. Follow-ups use this chat’s completed exchanges. Use **New chat** to change projects or models. [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
+
+## Planned Standard Local support
+
+**Next · [P3.11.10](../plan.md#standard-local-in-coding).** Standard Local support comes before Canvas export. **Select model → Local** will list installed Standard Ollama models separately from **Uncensored**.
+
+Redstein will verify the Coding project before sending and saving. Each chat will keep its selected model across restarts and process follow-ups locally without cloud fallback. Completed replies will show Ollama token counts, generation speed and timing in memory. The existing Uncensored local-only lock will remain in effect.
 
 ## Finding a conversation
 

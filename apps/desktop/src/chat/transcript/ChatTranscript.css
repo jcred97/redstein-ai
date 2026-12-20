@@ -28,6 +28,16 @@
   white-space: normal;
 }
 
+.reply-statistics {
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  text-wrap: pretty;
+}
+
 .transcript .user-message {
   width: fit-content;
   max-width: 85%;

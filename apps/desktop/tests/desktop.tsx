@@ -7,7 +7,7 @@ import type { ChatBridge, ChatSummary, Exchange, ReplyStatus } from '../src/brid
 type Turn = Exchange & { model: string }
 type Chat = ChatSummary & { exchanges: Turn[]; accountKey?: string | null }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
-type Result = Awaited<ReturnType<Window['askRedstein']>>
+type Result = Awaited<ReturnType<Window['askRedstein'] | Window['askOllama']>>
 type Request = {
   id: string
   chatId: string

@@ -44,6 +44,7 @@ function createTextTurn(input, provider) {
   let expectedId = 3
   let threadId
   let turnId
+  let outputTokens
   let answerId
   let text
 
@@ -83,6 +84,13 @@ function createTextTurn(input, provider) {
       return
     }
 
+    if (method === 'thread/tokenUsage/updated') {
+      if (!turnId || params?.threadId !== threadId || params.turnId !== turnId) return
+      const usage = params.tokenUsage
+      const count = usage?.total?.outputTokens ?? usage?.last?.outputTokens
+      if (Number.isSafeInteger(count) && count >= 0) outputTokens = count
+      return
+    }
     if (method === 'item/agentMessage/delta') {
       if (!answerId || text || params?.threadId !== threadId || params.turnId !== turnId ||
           params.itemId !== answerId) return
@@ -112,7 +120,8 @@ function createTextTurn(input, provider) {
     if (method === 'turn/completed') {
       if (!turnId || params?.threadId !== threadId || params.turn?.id !== turnId) return { status: 'invalid' }
       if (params.turn.status !== 'completed' || params.turn.error) return { status: 'failed' }
-      return text ? { status: 'success', text, threadId } : { status: 'invalid' }
+      if (!text) return { status: 'invalid' }
+      return { status: 'success', text, threadId, ...(outputTokens !== undefined && { outputTokens }) }
     }
     if (method === 'error' && !params?.willRetry) return { status: 'failed' }
   }

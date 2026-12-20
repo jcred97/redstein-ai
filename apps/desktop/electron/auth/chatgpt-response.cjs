@@ -15,6 +15,17 @@ function failure(code, status) {
   return { error: 'failed' }
 }
 
+function replyStatistics(response) {
+  const stats = {}
+  const count = response?.usage?.output_tokens
+  if (Number.isSafeInteger(count) && count >= 0) stats.outputTokens = count
+  const tier = response?.service_tier
+  if (tier === 'default' || tier === 'standard') stats.reportedSpeed = 'standard'
+  if (tier === 'priority' || tier === 'fast') stats.reportedSpeed = 'fast'
+  if (tier === 'ultrafast') stats.reportedSpeed = 'ultrafast'
+  return stats
+}
+
 async function* responseEvents(body) {
   const decoder = new TextDecoder('utf-8', { fatal: true })
   let buffer = ''
@@ -73,7 +84,7 @@ async function fetchChatGPTResponse(accessToken, { model, effort, serviceTier, p
           if (event.delta) onDelta?.(event.delta)
           break
         case 'response.completed':
-          return text.trim() ? { text } : { error: 'incomplete' }
+          return text.trim() ? { text, ...replyStatistics(event.response) } : { error: 'incomplete' }
         case 'response.incomplete':
           return { error: 'incomplete' }
         case 'response.failed':

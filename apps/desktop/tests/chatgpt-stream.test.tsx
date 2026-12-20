@@ -17,13 +17,13 @@ function expectBelowComposer(element: HTMLElement) {
   expect(form.nextElementSibling).toContainElement(element)
 }
 
-async function openChatGPT() {
+async function openChatGPT(speeds: string[] = []) {
   localStorage.setItem('chat.connection', 'chatgpt')
   vi.stubGlobal('chatGPTModelPreference', {
     read: async () => ({ accountKey: 'account-a', model: 'gpt-6.2-sol', efforts: { 'gpt-6.2-sol': 'high' } }),
   })
   vi.stubGlobal('listChatGPTModels', async () => ({
-    models: [{ slug: 'gpt-6.2-sol', displayName: 'Plan model', reasoningEfforts: ['medium', 'high'] }],
+    models: [{ slug: 'gpt-6.2-sol', displayName: 'Plan model', reasoningEfforts: ['medium', 'high'], speeds }],
   }))
   const desktop = setupDesktop()
   await model()
@@ -569,6 +569,58 @@ test('interrupted ChatGPT text is removed and a manual retry ignores late deltas
   expectIsolated(desktop, 1)
 })
 
+test('direct ChatGPT measures through completion before animation and keeps statistics in memory', async () => {
+  localStorage.setItem('redstein.motion', 'enabled')
+  const { user, planRequests, emitPlan, remount } = await openChatGPT(['fast'])
+  await user.click(screen.getByRole('button', { name: 'Speed, Normal' }))
+  await user.click(screen.getByRole('button', { name: 'Fast' }))
+  const clock = vi.spyOn(performance, 'now').mockReturnValue(1000)
+  try {
+    await user.type(composer(), 'Measure{Enter}')
+    act(() => emitPlan(0, ''))
+    clock.mockReturnValue(3000)
+    act(() => emitPlan(0, 'Hello'))
+    clock.mockReturnValue(6000)
+    const result = { reply: 'Hello'.repeat(100), outputTokens: 120, reportedSpeed: 'standard' as const }
+    await act(async () => planRequests[0].resolve(result))
+    expect(screen.queryByLabelText('Reply statistics')).toBeNull()
+    clock.mockReturnValue(12000)
+    fireEvent.click(screen.getByRole('button', { name: 'Skip animation' }))
+  } finally {
+    clock.mockRestore()
+  }
+  await idle()
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(
+    '≈24 tokens/s · 120 output tokens · 2.0 s to first token · 5.0 s total · Fast requested · Standard used',
+  )
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Measure' }))
+  expect(await reply()).toHaveTextContent('Hello')
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
+})
+
+test('simultaneous ChatGPT replies keep their own statistics across navigation', async () => {
+  const { user, planRequests, emitPlan } = await openChatGPT()
+  await user.type(composer(), 'First chat{Enter}')
+  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  await model()
+  await user.type(composer(), 'Second chat{Enter}')
+  act(() => { emitPlan(0, 'One'); emitPlan(1, 'Two') })
+  const first = { reply: 'One', outputTokens: 31, reportedSpeed: 'standard' as const }
+  const second = { reply: 'Two', outputTokens: 72, reportedSpeed: 'fast' as const }
+  await act(async () => planRequests[1].resolve(second))
+  await idle()
+  await act(async () => planRequests[0].resolve(first))
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(/72 output tokens .* Fast used/)
+  await user.click(await screen.findByRole('button', { name: 'First chat' }))
+  await idle()
+  expect(await reply()).toHaveTextContent(/^One$/)
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(/31 output tokens .* Standard used/)
+  await user.click(await screen.findByRole('button', { name: 'Second chat' }))
+  expect(await reply()).toHaveTextContent(/^Two$/)
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(/72 output tokens .* Fast used/)
+})
+
 test('stopping one chat keeps it temporary while the completed background reply persists', async () => {
   const desktop = await openChatGPT()
   const { user, planRequests, emitPlan, remount } = desktop
@@ -590,14 +642,19 @@ test('stopping one chat keeps it temporary while the completed background reply 
   expectIsolated(desktop)
   expect(await reply()).toHaveTextContent(/^Two$/)
   act(() => emitPlan(1, 'late'))
-  await act(async () => planRequests[0].resolve({ reply: 'One' }))
+  const completed = { reply: 'One', outputTokens: 42 }
+  await act(async () => planRequests[0].resolve(completed))
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   await user.click(await screen.findByRole('button', { name: 'First prompt' }))
   await idle()
   expect(await reply()).toHaveTextContent(/^One$/)
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent('42 output tokens')
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent('Normal requested · Unreported')
   await act(async () => planRequests[1].resolve({ reply: 'Two buffered and late' }))
   await user.click(await screen.findByRole('button', { name: /Second prompt/ }))
   expect(await reply()).toHaveTextContent(/^Two$/)
   expect(screen.getByText('Stopped')).toBeVisible()
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   remount()
   await model()
   expect(await screen.findByRole('button', { name: 'First prompt' })).toBeVisible()

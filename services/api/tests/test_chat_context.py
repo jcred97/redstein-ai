@@ -470,6 +470,35 @@ class ActiveChatTests(unittest.IsolatedAsyncioTestCase):
         self.provider.assert_awaited_once()
         self.assertEqual(json.loads(self.provider.await_args.args[0].content)["input"], expected)
 
+    async def test_stream_only_returns_validated_statistics_with_the_completed_reply(self):
+        chat = uuid4()
+        turn = self.save(chat, "Hi")
+        body = {"question": "Hi", "chat_id": str(chat), "turn_id": str(turn), "speed": "fast"}
+        transcript = desktop_chats.open_chat(chat)
+        answer = self.provider.return_value.json()
+        for tier, count, expected in [
+            ("default", 120, {"outputTokens": 120, "reportedSpeed": "standard"}),
+            ("standard", 0, {"outputTokens": 0, "reportedSpeed": "standard"}),
+            ("priority", None, {"reportedSpeed": "fast"}),
+            ("fast", False, {"reportedSpeed": "fast"}),
+            ("ultrafast", -1, {"reportedSpeed": "ultrafast"}),
+            ("other", 7, {"outputTokens": 7}),
+            (None, "7", {}),
+            ([], 2**53, {}),
+            (None, 2.5, {}),
+        ]:
+            with self.subTest(tier=tier, count=count):
+                completed = {"type": "response.completed", "response": {
+                    **answer, "id": "private", "service_tier": tier,
+                    "usage": {"output_tokens": count, "total_tokens": 500, "output_tokens_details": {"reasoning_tokens": 3}},
+                }}
+                self.provider.return_value = httpx.Response(200, text=f"data: {json.dumps(completed)}\n\n")
+                result = await self.client.post("/api/ask", json=body, headers={"Accept": ask.STREAM_TYPE})
+                self.assertEqual([json.loads(line) for line in result.text.splitlines()], [
+                    {"delta": "Verified"}, {"done": True, "reply": "Verified", **expected},
+                ])
+        self.assertEqual(desktop_chats.open_chat(chat), transcript)
+
     async def test_exact_context_limit_reaches_provider_intact_with_or_without_history(self):
         previous = [{"role": "user", "content": "Q"}, {"role": "assistant", "content": "A" * 50_000}]
         for accept in ("application/json", ask.STREAM_TYPE):

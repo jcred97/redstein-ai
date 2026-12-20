@@ -158,7 +158,7 @@ test('Ask keeps the ChatGPT draft and effort when an advertised speed is rejecte
 })
 
 test('Ask sends Ultrafast on the explicit API connection and remembers it for that model', async () => {
-  const { user, bridge, remount } = setupDesktop()
+  const { user, bridge, remount, emit, requests } = setupDesktop()
   bridge.listOpenAIModels.mockResolvedValue({
     models: ['gpt-6.2-sol'], reasoning_efforts: { 'gpt-6.2-sol': ['medium'] },
     speed_tiers: { 'gpt-6.2-sol': ['fast', 'ultrafast'] },
@@ -171,6 +171,14 @@ test('Ask sends Ultrafast on the explicit API connection and remembers it for th
   await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Go{Enter}')
   await waitFor(() => expect(bridge.askRedstein).toHaveBeenCalledWith('Go', expect.any(String), expect.any(String),
     'gpt-6.2-sol', 'medium', undefined, 'ultrafast'))
+  act(() => emit(0, 'API'))
+  await screen.findByText('API')
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
+  await act(async () => requests[0].resolve({ reply: 'API answer', outputTokens: 35, reportedSpeed: 'standard' }))
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(
+    /tokens\/s · 35 output tokens .* to first token .* total · Ultrafast requested · Standard used/,
+  )
+  expect(bridge.desktopChats.save.mock.lastCall?.[7]).toEqual({ connection: 'openai-api', effort: 'medium' })
 })
 
 test('switching an attached API draft to ChatGPT requires removing files before sending', async () => {

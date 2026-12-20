@@ -115,6 +115,26 @@ test.each([undefined, 'synthetic-api-key'])('plan text uses only the refreshed a
   expect(readdirSync(directory).sort()).toEqual(['chatgpt-host-id', 'chatgpt-model-preferences.enc', 'chatgpt-session.enc'])
 })
 
+test.each([
+  ['default', 120, { outputTokens: 120, reportedSpeed: 'standard' }],
+  ['standard', 0, { outputTokens: 0, reportedSpeed: 'standard' }],
+  ['priority', undefined, { reportedSpeed: 'fast' }],
+  ['fast', -1, { reportedSpeed: 'fast' }],
+  ['ultrafast', 1.5, { reportedSpeed: 'ultrafast' }],
+  ['unknown', 42, { outputTokens: 42 }],
+  [undefined, '42', {}],
+  [null, Number.MAX_SAFE_INTEGER + 1, {}],
+])('ChatGPT returns only validated completion statistics for tier %j and output %j', async (tier, count, expected) => {
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  const response = {
+    service_tier: tier, id: 'private',
+    usage: { output_tokens: count, total_tokens: 500, output_tokens_details: { reasoning_tokens: 10 } },
+  }
+  const event = JSON.stringify({ type: 'response.completed', response })
+  fetchImpl.mockResolvedValueOnce(new Response(hello + 'data: ' + event + '\n\n'))
+  expect(await signIn.requestText(request)).toStrictEqual({ text: 'Hello', ...expected })
+})
+
 test('ChatGPT accepts only catalog speeds and sends the selected tier independently of effort', async () => {
   const { signIn, request, fetchImpl } = await setupTextRequest()
   fetchImpl.mockResolvedValueOnce(Response.json({ models: [{
@@ -343,13 +363,13 @@ test('Codex turns require a current catalog and matching account and discard rep
   const signIn = launch()
   const { accountKey } = await signIn.modelPreference(undefined, 'codex')
   const turn = { accountKey, model: 'code' }
-  const run = vi.fn().mockResolvedValue({ status: 'success', text: 'Answer', threadId: 'thread', private: true })
+  const run = vi.fn().mockResolvedValue({ status: 'success', text: 'Answer', threadId: 'thread', outputTokens: 17, private: true })
   expect(await signIn.withCodexAccess(run, { turn })).toEqual({ status: 'invalid' })
   await signIn.withCodexAccess(async () => ({ status: 'success', models: [codeModel] }), { includeModels: true })
   expect(await signIn.withCodexAccess(run, { turn: { ...turn, accountKey: 'other' } })).toEqual({ status: 'unauthorized' })
   expect(await signIn.withCodexAccess(run, { turn: { ...turn, model: 'other' } })).toEqual({ status: 'invalid' })
   expect(run).not.toHaveBeenCalled()
-  const answer = { status: 'success', text: 'Answer', threadId: 'thread' }
+  const answer = { status: 'success', text: 'Answer', threadId: 'thread', outputTokens: 17 }
   expect(await signIn.withCodexAccess(run, { turn })).toStrictEqual(answer)
   const reopened = launch()
   const loadModels = vi.fn(async () => ({ status: 'success', models: [codeModel] }))

@@ -17,7 +17,10 @@ async function readReplyStream(response, onUpdate) {
         onUpdate({ status: record.status })
         continue
       }
-      if (record?.done === true) return { data: { reply: record.reply ?? reply } }
+      if (record?.done === true) {
+        const { outputTokens, reportedSpeed } = record
+        return { data: { reply: record.reply ?? reply, outputTokens, reportedSpeed } }
+      }
       if (typeof record?.delta !== 'string') return { error: 'Unexpected reply from the local API.' }
       reply += record.delta
       onUpdate({ delta: record.delta })

@@ -91,7 +91,7 @@ test('background Coding replies save once while the other chat keeps its own dra
   const { user, send, bridge } = await setup()
   let finish!: () => void
   send.mockImplementationOnce(() => new Promise(resolve => {
-    finish = () => resolve({ status: 'success', text: 'Finished A' })
+    finish = () => resolve({ status: 'success', text: 'Finished A', outputTokens: 43 })
   }))
   await user.click(button('API task'))
   await screen.findByText('Answer a')
@@ -102,9 +102,12 @@ test('background Coding replies save once while the other chat keeps its own dra
   await act(async () => finish())
   await waitFor(() => expect(bridge.desktopChats.save).toHaveBeenCalledOnce())
   expect(screen.queryByText('Finished A')).toBeNull()
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
+  await waitFor(() => expect(sidebar().queryByLabelText('Reply in progress')).toBeNull())
   expect(input()).toHaveValue('Draft B')
   await user.click(button('API task'))
   expect(await screen.findByText('Finished A')).toBeVisible()
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(/43 output tokens .* Normal requested · Unreported/)
   await user.click(button('Desktop task'))
   expect(input()).toHaveValue('Draft B')
 })

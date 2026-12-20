@@ -193,7 +193,7 @@ To continue an existing chat with Ollama, use a history of completed text exchan
 
 **Stop response** keeps visible partial text in memory. Only completed exchanges are saved. If Ollama is unavailable, start it and resend your draft. If saving fails, **Retry saving reply** retries the local write without generating another reply.
 
-The [Ollama client](../apps/desktop/electron/ipc/ollama.cjs) uses 12 GPU layers, a batch size of 128, a 4,096-token context and thinking disabled for the benchmarked HauhauCS Qwen3.6 35B A3B Uncensored Aggressive Q4_K_M tag. This model can use most of the memory on a 32 GB PC. Other tags use Ollama’s model defaults.
+The [Ollama client](../apps/desktop/electron/ipc/ollama.cjs) enables memory mapping (`use_mmap=true`) for the HauhauCS Qwen3.6 35B A3B Uncensored Aggressive Q4_K_M tag to address a CUDA initialization failure on Windows. It uses 12 GPU layers, a batch size of 128 and a 4,096-token context with thinking disabled. This model can use most of the memory on a 32 GB PC. Other tags use Ollama’s model defaults.
 
 ### Sign in with ChatGPT
 
@@ -334,7 +334,26 @@ Both paths accepted the request. Neither result confirmed Fast processing. The c
 
 Offline tests cover catalog refresh, missing and empty tiers, provider identifiers and speed rejections. For an HTTP 400 rejection of `service_tier`, Coding's API connection now preserves the draft and offers a manual retry without exposing provider details. Errors inside an already-open stream were outside this fix.
 
-Run live checks only on user request, with an isolated test prompt. In [P3.11.9](design/ask-redstein.md#planned-response-statistics), show the requested speed and the tier the provider actually reports for that response. If the provider omits the tier, mark it **Unreported**. Never infer it from reply time, retry automatically or switch connections.
+Run live checks only on user request, with an isolated test prompt. Never infer the applied speed from reply time, retry automatically or switch connections.
+
+#### P3.11.9 reply statistics verification
+
+**Complete.** All six live checks returned `STATS_OK`. The displayed output counts and rates matched the provider records. The timings matched the observed first nonempty reply text and completion, measured from Send before display animation.
+
+| Workspace and connection | Output tokens | Tokens/s | First token | Total | Requested / reported speed |
+|---|---:|---:|---:|---:|---|
+| Ask Redstein · direct ChatGPT | 7 | ≈2 | 2.9 s | 3.0 s | Fast / Standard |
+| Ask Redstein · existing Codex chat | 7 | ≈1 | 3.6 s | 5.5 s | Fast / Unreported |
+| Coding · Codex | 7 | ≈1 | 4.3 s | 6.6 s | Fast / Unreported |
+| Ask Redstein · Local · Llama 3.1 | 4 | 62 | 5.2 s | 5.3 s | — |
+| Ask Redstein · Uncensored · Qwen 3.6 35B | 4 | 15 | 31.1 s | 31.4 s | — |
+| Coding · Uncensored · Qwen 3.6 35B | 4 | 13 | 29.8 s | 30.0 s | — |
+
+All three ChatGPT plan requests used GPT-6.2 Sol with Fast (`priority`). Direct ChatGPT reported `default`. Codex omitted the applied tier. None confirmed Fast processing. The estimated rates divide output tokens by total elapsed seconds, including network delays. Ollama uses `eval_count × 1,000,000,000 / eval_duration`, which excludes model loading and prompt evaluation. These short checks verify the display. Avoid comparing the two kinds of rates.
+
+Qwen initially failed during CUDA initialization. Redstein now enables [memory mapping](#installed-ollama-models) only for the affected Q4_K_M tag. Both Qwen rows show cold starts with Ollama 0.40.22 after the fix. The checks verified `use_mmap=true` in the original requests, unloaded the model between runs and confirmed the local-only lock in both workspaces.
+
+**Coverage limits.** Isolated Electron windows used temporary chat storage, a synthetic prior exchange for Ask Codex and a test Coding project. The checks excluded native typing and the user's saved conversations. Direct OpenAI API and API-backed Codex used simulated responses only. No live Ultrafast request was sent. Offline tests covered simultaneous replies, missing measurements, stopped replies and restart. Statistics stay in memory across chat switches and clear on restart.
 
 ## Manual API startup
 

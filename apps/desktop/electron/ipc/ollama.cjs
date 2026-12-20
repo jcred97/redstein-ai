@@ -92,7 +92,7 @@ async function requestOllama({ model, connection, prompt, history, signal, onDel
   const body = { model, messages, stream: true, truncate: false }
   if (model === benchmarkModel) {
     body.think = false
-    body.options = { num_gpu: 12, num_batch: 128, num_ctx: 4096 }
+    body.options = { num_gpu: 12, num_batch: 128, num_ctx: 4096, use_mmap: true }
   }
   const overflow = { error: 'This model cannot fit the conversation. Shorten your message or start a new chat.' }
   const failed = { error: 'Ollama did not finish the reply. Try again.' }
@@ -110,7 +110,15 @@ async function requestOllama({ model, connection, prompt, history, signal, onDel
       onDelta(delta)
     }
     if (record.done_reason === 'length') return overflow
-    if (record.done === true) return reply.trim() ? { reply } : failed
+    if (record.done === true) {
+      if (!reply.trim()) return failed
+      const { eval_count: outputTokens, eval_duration: generationNs } = record
+      return {
+        reply,
+        ...(Number.isSafeInteger(outputTokens) && outputTokens >= 0 && { outputTokens }),
+        ...(Number.isSafeInteger(generationNs) && generationNs > 0 && { generationNs }),
+      }
+    }
   }
   return failed
 }

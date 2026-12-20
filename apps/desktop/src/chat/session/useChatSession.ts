@@ -1,19 +1,33 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
-import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes } from '../../bridge/chat'
+import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes, OllamaUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
 export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
-type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean; plan: boolean; accountKey?: string }
+type IncomingReply = {
+  id: string
+  chatId: string
+  question: string
+  model: string
+  text: string
+  shown: number
+  complete: boolean
+  plan: boolean
+  accountKey?: string
+  startedAt: number
+  firstTokenMs?: number
+}
 const CHECKPOINT_INTERVAL_MS = 1500
 
 type SessionRequest = PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })
 
+type CompletedReply = { reply: string } & ReplyUsage & OllamaUsage
+
 async function askPlan(id: string, request: SessionRequest, input: {
   chatId: string; prompt: string; model: string; previousTurnId?: string
-}): ReturnType<Window['askChatGPT']> {
+}): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
     const local = { ...input, connection: request.connection }
     return window.askOllama(id, request.projectId
@@ -46,7 +60,8 @@ async function askPlan(id: string, request: SessionRequest, input: {
       ? { ...turn, connection: request.connection, workspace: 'coding', projectId: request.projectId }
       : { ...turn, accountKey: request.accountKey,
         ...(request.projectId && { workspace: 'coding', projectId: request.projectId }) })
-    return result.status === 'success' ? { reply: result.text } : { error: errors[result.status] }
+    if (result.status !== 'success') return { error: errors[result.status] }
+    return { reply: result.text, outputTokens: result.outputTokens, reportedSpeed: result.reportedSpeed }
   } catch {
     return { error: errors.failed }
   }
@@ -123,14 +138,14 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     ))
   }
 
-  function updateActivity(id: string, stage: ActivityEvent['stage'] | null) {
+  function updateActivity(id: string, stage: ActivityEvent['stage'] | null, statistics?: ReplyStatistics) {
     const at = Date.now()
     setExchanges(previous => previous.map(exchange => {
       if (exchange.id !== id) return exchange
       if (!stage) return { ...exchange, activity: undefined }
       const events = exchange.activity ?? []
       if (events.at(-1)?.stage === stage) return exchange
-      return { ...exchange, activity: [...events, { stage, at }] }
+      return { ...exchange, activity: [...events, { stage, at }], ...(statistics && { statistics }) }
     }))
   }
 
@@ -138,7 +153,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     const reply = incoming.current
     if (reply?.id !== requestId || reply.complete) return
     if ('delta' in update) {
-      if (!reply.text && update.delta) updateActivity(requestId, 'writing')
+      if (!reply.text && update.delta) {
+        reply.firstTokenMs = performance.now() - reply.startedAt
+        updateActivity(requestId, 'writing')
+      }
       reply.text += update.delta
     } else updateActivity(requestId, update.status)
   }), [])
@@ -190,7 +208,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     retryTurn.current = null
     const reply: IncomingReply = {
       id: requestId, chatId, question: plan ? question : submitted, model,
-      text: '', shown: 0, complete: false, plan,
+      text: '', shown: 0, complete: false, plan, startedAt: performance.now(),
     }
     setPending(requestId)
     const exchange: Exchange = {
@@ -206,14 +224,24 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     return reply
   }
 
-  function finishReply(reply: IncomingReply, text: string) {
+  function finishReply(reply: IncomingReply, request: PlanRequest | ApiChoice, result: CompletedReply) {
+    const measurements = {
+      outputTokens: result.outputTokens,
+      firstTokenMs: reply.firstTokenMs,
+      totalMs: performance.now() - reply.startedAt,
+    }
+    const statistics: ReplyStatistics = request.connection === 'chatgpt' || request.connection === 'openai-api'
+      ? { ...measurements, requestedSpeed: request.speed ?? 'normal', reportedSpeed: result.reportedSpeed }
+      : { ...measurements, generationNs: result.generationNs }
+    const text = result.reply
     if (reply.shown && !text.startsWith(reply.text.slice(0, reply.shown))) {
       reply.shown = text.length
       showReply(reply.id, text)
     }
     reply.text = text
     reply.complete = true
-    updateActivity(reply.id, 'received')
+    updateActivity(reply.id, 'received', statistics)
+    return statistics
   }
 
   async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void) {
@@ -258,10 +286,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       setError(result.error)
       return
     }
-    finishReply(reply, result.reply)
+    const statistics = finishReply(reply, request, result)
     void saveReply({
       ...('mode' in request && request.mode === 'codex' && { mode: request.mode }),
-      chatId, id: reply.id, question: prompt, reply: result.reply, completed: true,
+      chatId, id: reply.id, question: prompt, reply: result.reply, completed: true, statistics,
       connection: target, accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
     })
   }
@@ -312,9 +340,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       if ('error' in result) {
         throw new Error(result.error)
       }
-      finishReply(reply, result.reply)
+      const statistics = finishReply(reply, request, result)
       void saveReply({
-        chatId, id: requestId, question: submitted, model, reply: result.reply, completed: true,
+        chatId, id: requestId, question: submitted, model, reply: result.reply, completed: true, statistics,
         connection: 'openai-api', effort, accountKey: linkedAccount,
       })
     } catch (failure) {

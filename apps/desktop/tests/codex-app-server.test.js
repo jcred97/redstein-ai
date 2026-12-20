@@ -415,6 +415,42 @@ test.each([null, 'final_answer'])('streams only the matching answer before compl
   expect(onDelta.mock.calls).toEqual([['an'], ['sw']])
 })
 
+test('isolated turns use the latest matching output total without adding snapshots or reasoning twice', async () => {
+  const { pending, child, send } = await startTurn({}, undefined, { speed: 'priority' })
+  send(turnStart)
+  function usage(outputTokens, changes = {}) {
+    const total = { outputTokens, reasoningOutputTokens: 3, totalTokens: 500 }
+    const tokenUsage = { total, last: { outputTokens: 5 } }
+    send({ method: 'thread/tokenUsage/updated', params: { ...ids, tokenUsage, ...changes } })
+  }
+  usage(7)
+  usage(12)
+  usage(12)
+  usage(99, { threadId: 'other' })
+  usage(99, { turnId: 'other' })
+  usage(-1)
+  send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'reply' } } })
+  send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', text: 'reply', threadId: 't1', outputTokens: 12 })
+})
+
+test.each([
+  [{ last: { outputTokens: 4 } }, { outputTokens: 4 }],
+  [{ total: { outputTokens: 0 } }, { outputTokens: 0 }],
+  [{ total: { outputTokens: '4' } }, {}],
+  [{ total: { outputTokens: 3.5 } }, {}],
+  [{ total: { outputTokens: Number.MAX_SAFE_INTEGER + 1 } }, {}],
+])('Codex only exposes valid counts for usage %j', async (tokenUsage, expected) => {
+  const { pending, child, send } = await startTurn()
+  send(turnStart)
+  send({ method: 'thread/tokenUsage/updated', params: { ...ids, tokenUsage } })
+  send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'reply' } } })
+  send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', text: 'reply', threadId: 't1', ...expected })
+})
+
 test('a completed message without streamed text still supplies the answer', async () => {
   const { pending, child, send, onDelta } = await startTurn()
   send(turnStart)

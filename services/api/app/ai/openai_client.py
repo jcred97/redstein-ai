@@ -159,6 +159,24 @@ async def check_response(response: httpx.Response):
     check_openai_status(response.status_code, code)
 
 
+def reply_statistics(response: dict) -> dict:
+    statistics = {}
+    usage = response.get("usage")
+    if isinstance(usage, dict):
+        count = usage.get("output_tokens")
+        if type(count) is int and 0 <= count < 2**53:
+            statistics["outputTokens"] = count
+
+    tier = response.get("service_tier")
+    if tier in ("default", "standard"):
+        statistics["reportedSpeed"] = "standard"
+    elif tier in ("priority", "fast"):
+        statistics["reportedSpeed"] = "fast"
+    elif tier == "ultrafast":
+        statistics["reportedSpeed"] = "ultrafast"
+    return statistics
+
+
 async def stream_reply(client: httpx.AsyncClient, key: str, payload: dict):
     searching = False
     sent = ""
@@ -213,7 +231,7 @@ async def stream_reply(client: httpx.AsyncClient, key: str, payload: dict):
                         raise OpenAIError(502, "OpenAI returned inconsistent reply text. Try again.")
                     if len(reply) > len(sent):
                         yield {"delta": reply[len(sent):]}
-                    yield {"done": True, "reply": reply}
+                    yield {"done": True, "reply": reply, **reply_statistics(chunk["response"])}
                     return
             raise OpenAIError(502, "The reply ended early. Try again.")
     except httpx.TimeoutException:

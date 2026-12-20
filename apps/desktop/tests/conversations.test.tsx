@@ -88,7 +88,7 @@ test.each(['Finance', 'Coding', 'Settings'])('a reply finishes and saves once wh
 })
 
 test('a background reply finishes in its own chat while another reply is streaming', async () => {
-  const { user, requests, emit, finish, chats, bridge } = await startChat()
+  const { user, requests, emit, finish, chats, bridge, remount } = await startChat()
   const first = requests[0].chatId
   await user.click(newChat())
   await user.type(composer(), 'Second question{Enter}')
@@ -103,7 +103,7 @@ test('a background reply finishes in its own chat while another reply is streami
     emit(1, 'Beta')
   })
   await screen.findByText('Beta')
-  await act(async () => { finish(0, 'Alpha') })
+  await act(async () => requests[0].resolve({ reply: 'Alpha', outputTokens: 42, reportedSpeed: 'fast' }))
   await recents().findByRole('button', { name: 'More options for First question' })
   expect(chats.get(first)?.exchanges[0].reply).toBe('Alpha')
   expect(screen.queryByText('Alpha')).toBeNull()
@@ -112,6 +112,16 @@ test('a background reply finishes in its own chat while another reply is streami
   await act(async () => { finish(1, 'Beta') })
   await waitFor(() => expect(chats.get(second)?.exchanges[0].reply).toBe('Beta'))
   expect(bridge.stopRedstein).not.toHaveBeenCalled()
+  const summary = await screen.findByLabelText('Reply statistics')
+  expect(summary).toHaveTextContent('Normal requested · Unreported')
+  expect(summary).not.toHaveTextContent(/output tokens|tokens\/s/)
+  await user.click(recents().getByRole('button', { name: 'First question' }))
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(/42 output tokens .* Normal requested · Fast used/)
+  expect(chats.get(first)?.exchanges[0]).not.toHaveProperty('statistics')
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'First question' }))
+  await screen.findByText('Alpha')
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
 })
 
 test('switching back to a streaming chat and stopping it leaves the other stream active', async () => {
@@ -131,6 +141,7 @@ test('switching back to a streaming chat and stopping it leaves the other stream
   expect(screen.queryByText('Second part')).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Stop response' }))
   expect(bridge.stopRedstein).toHaveBeenCalledExactlyOnceWith(requests[0].id)
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   expect(recents().getByRole('status')).toHaveAccessibleName('Reply in progress for Other chat')
   await user.click(recents().getByRole('button', { name: 'Other chat' }))
   act(() => {

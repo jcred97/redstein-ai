@@ -333,6 +333,7 @@ test('stopping Coding while both workspaces stream leaves Ask Redstein running',
   await user.click(screen.getByRole('button', { name: 'Coding' }))
   expect(await screen.findByText('Coding partial')).toBeVisible()
   expect(screen.queryByText(/late text|Ask part/)).toBeNull()
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   expect(codingChats.size).toBe(0)
   const completed = bridge.desktopChats.save.mock.calls.filter(call => call[3] === 'Ask part continued.')
   expect(completed).toHaveLength(1)
@@ -448,6 +449,49 @@ test('retrying a Codex save keeps the same completed turn without resending', as
   await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
   expect(save.mock.calls[1]).toEqual(save.mock.calls[0])
   expect(send).toHaveBeenCalledOnce()
+})
+
+test('Ask and Coding keep simultaneous Codex measurements separate until restart', async () => {
+  const { chats, codingProjects, user, remount, emitUpdate, list } = setupModes({ saved: 'shared' })
+  list.mockResolvedValue({ status: 'success', models: [{ ...codexModel, speeds: ['fast'] }] })
+  chats.set('legacy', {
+    id: 'legacy', title: 'Ask history', mode: 'codex', connection: 'chatgpt', accountKey,
+    exchanges: [{ id: 'saved', model: 'shared', question: 'First', reply: 'Saved answer', connection: 'chatgpt' }],
+  })
+  codingProjects.set('project', 'Example')
+  const finish: ((text: string, outputTokens: number) => void)[] = []
+  const send = vi.fn<Window['sendCodexMessage']>(() => new Promise(resolve => {
+    finish.push((text, outputTokens) => resolve({ status: 'success', text, outputTokens }))
+  }))
+  vi.stubGlobal('sendCodexMessage', send)
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Ask history' }))
+  await screen.findByText('Saved answer')
+  await user.click(await screen.findByRole('button', { name: 'Speed, Normal' }))
+  await user.click(await screen.findByRole('button', { name: 'Fast' }))
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Continue{Enter}')
+  expect(send.mock.calls[0][1]).toMatchObject({ chatId: 'legacy', speed: 'fast' })
+  await user.click(screen.getByRole('button', { name: 'Coding' }))
+  await user.click(await screen.findByRole('button', { name: 'Example' }))
+  await screen.findByRole('button', { name: /current model Coding model/ })
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Code{Enter}')
+  act(() => {
+    emitUpdate(send.mock.calls[1][0], 'Coding')
+    emitUpdate(send.mock.calls[0][0], 'Ask')
+  })
+  await act(async () => finish[0]('Ask complete', 31))
+  expect(screen.queryByRole('group', { name: 'Reply statistics' })).toBeNull()
+  await act(async () => finish[1]('Coding complete', 72))
+  const summary = () => screen.findByRole('group', { name: 'Reply statistics' })
+  expect(await summary()).toHaveTextContent(/72 output tokens .* to first token/)
+  await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
+  expect(await summary()).toHaveTextContent(/31 output tokens .* to first token .* Fast requested · Unreported/)
+  expect(chats.get('legacy')?.exchanges.at(-1)).not.toHaveProperty('statistics')
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Ask history' }))
+  expect(await screen.findByText('Ask complete')).toBeVisible()
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
+  expect(send).toHaveBeenCalledTimes(2)
 })
 
 test('reopening two Codex chats keeps each model and prior turn separate, even after restart', async () => {

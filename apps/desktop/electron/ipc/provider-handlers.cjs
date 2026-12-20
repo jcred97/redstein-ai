@@ -237,7 +237,10 @@ function registerProviderHandlers({
     if (result.status !== 'success') return result
     if (!validThreadId(result.threadId) || result.threadId === context?.threadId ||
         typeof result.text !== 'string' || !result.text.trim()) return { status: 'invalid' }
-    return { status: 'success', text: result.text, threadId: result.threadId, previousThreadId: context?.threadId }
+    return {
+      status: 'success', text: result.text, threadId: result.threadId, previousThreadId: context?.threadId,
+      outputTokens: result.outputTokens,
+    }
   }
 
   let activeCodex

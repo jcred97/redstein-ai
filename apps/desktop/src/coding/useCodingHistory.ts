@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ChatSummary, Exchange } from '../bridge/chat'
+import type { ChatSummary, Exchange, ReplyStatistics } from '../bridge/chat'
+import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 
 export type CodingChat = {
   id: string
@@ -28,6 +29,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
   const [opening, setOpening] = useState('')
   const [updating, setUpdating] = useState('')
   const [revision, refresh] = useState(0)
+  const statistics = useReplyStatistics()
   const navigation = useRef(0)
   const changes = useRef(new Set<string>())
 
@@ -65,7 +67,8 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     })
   }, [])
 
-  function saved(chat: ChatSummary) {
+  function saved(chat: ChatSummary, turnId: string, measurements?: ReplyStatistics) {
+    statistics.remember(chat.id, turnId, measurements)
     changes.current.add(chat.id)
     setChats(previous => [
       { ...previous.find(item => item.id === chat.id), ...chat },
@@ -110,7 +113,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
           !turn.question.trim() || !turn.reply.trim() || turn.attachments?.length)) {
       return setError('Could not verify this Coding conversation. Refresh the list and try again.')
     }
-    setCurrent({ id: chat.id, projectId, saved: { exchanges, model, ...binding } })
+    setCurrent({ id: chat.id, projectId, saved: { exchanges: statistics.restore(chat.id, exchanges), model, ...binding } })
   }
 
   useEffect(() => {

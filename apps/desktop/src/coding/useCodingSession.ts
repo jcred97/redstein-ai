@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
-import type { ChatSummary } from '../bridge/chat'
+import type { ChatSummary, ReplyStatistics } from '../bridge/chat'
 import { modelName } from '../shared/modelName'
 import { chatGPTTitle } from '../chat/session/chatGPTTitle'
 import type { CodingChat, CodingStatus } from './useCodingHistory'
@@ -17,7 +17,7 @@ type CodingChoice =
 
 export function useCodingSession(
   chat: CodingChat, active: boolean, projectId: string | undefined,
-  onSaved: (summary: ChatSummary) => void,
+  onSaved: (summary: ChatSummary, turnId: string, statistics?: ReplyStatistics) => void,
   updateStatus: (id: string, status: CodingStatus | null) => void,
 ) {
   const { id: chatId, saved } = chat
@@ -56,7 +56,7 @@ export function useCodingSession(
       if ('error' in result) throw new Error(result.error)
       onSaved({ id: chatId, projectId, title: result.title, updatedAt: result.updatedAt,
         ...(local ? { provider: 'ollama', connection: 'ollama-uncensored', mode: 'chat', localOnly: true }
-          : { provider: 'openai', connection: turn.connection, mode: 'codex' }) })
+          : { provider: 'openai', connection: turn.connection, mode: 'codex' }) }, turn.id, turn.statistics)
       return result
     },
   })

@@ -107,16 +107,16 @@ Send a message and expand **Working…** to see elapsed time and the steps repor
 
 For ChatGPT, select **Stop response** before any text appears to restore your draft. Once text appears, stopping keeps the visible portion marked **Stopped** until you exit Redstein. Later messages skip the stopped question and partial reply. Other chats continue streaming.
 
-### Planned response statistics
+### Reply statistics
 
-[P3.11.9](../plan.md#response-speed-and-statistics) follows the [completed speed checks](../setup.md#p3118-speed-verification). Direct ChatGPT reported Standard for a Fast request. Codex omitted the tier. Both cases need distinct labels.
+**[P3.11.9 · Complete](../setup.md#p3119-reply-statistics-verification).** Ask Redstein and [Coding](coding.md) show a compact summary beneath each completed reply. Statistics stay in memory for the current session. They follow each reply when you switch chats and disappear after a restart. Stopped or failed replies have no summary.
 
-Ask Redstein and [Coding](coding.md) will show a compact summary beneath each completed reply. An example API reply might show **≈24 tokens/s · 120 output tokens · 2.0 s to first token · 5.0 s total · Fast requested · Standard used**. Show **Unreported** when the provider omits the processing tier.
+An API reply might show **≈24 tokens/s · 120 output tokens · 2.0 s to first token · 5.0 s total · Fast requested · Standard used**. **Unreported** means the provider omitted the applied speed.
 
-Measure from Send to the first nonempty reply text and to the end of the response, before display animation. Keep each measurement tied to the originating chat and turn. Omit missing metrics and skip rates when the duration is zero or unreliable.
+Both timers start when you send. The first stops at the first nonempty reply text and the second when the response finishes. Display animation adds no time to either measurement. Redstein omits missing measurements and skips the rate when its duration is zero or unreliable.
 
-- **Ollama Local and Uncensored** · Calculate generation tokens per second from the [final Ollama record](https://docs.ollama.com/api/chat) using `eval_count × 1,000,000,000 / eval_duration`. This excludes loading and prompt evaluation.
-- **Direct ChatGPT, OpenAI API and Codex** · Show an estimated average in tokens per second using the turn’s reported output tokens divided by total elapsed seconds. Use [Codex turn usage](https://github.com/openai/symphony/blob/main/elixir/docs/token_accounting.md) without double-counting cumulative updates. [Reported output](https://developers.openai.com/api/docs/guides/token-counting) can include hidden reasoning, and elapsed time includes network delays. This average cannot be compared directly with Ollama’s generation rate.
+- **Ollama Local and Uncensored** · Redstein calculates generation tokens per second from the [final Ollama record](https://docs.ollama.com/api/chat) using `eval_count × 1,000,000,000 / eval_duration`. This excludes loading and prompt evaluation. Ollama replies omit cloud speed labels.
+- **Direct ChatGPT, OpenAI API and Codex** · Redstein estimates average tokens per second using the turn’s reported output tokens divided by total elapsed seconds. It uses [Codex turn usage](https://github.com/openai/symphony/blob/main/elixir/docs/token_accounting.md) without double-counting cumulative updates. [Reported output](https://developers.openai.com/api/docs/guides/token-counting) can include hidden reasoning, and elapsed time includes network delays. This average cannot be compared directly with Ollama’s generation rate.
 
 ## Step 8.1.6.1 · Animation preferences
 

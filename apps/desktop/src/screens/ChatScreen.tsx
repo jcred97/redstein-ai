@@ -6,6 +6,7 @@ import { CanvasPanel } from '../canvas/CanvasPanel'
 import { useProjectCanvas } from '../canvas/useProjectCanvas'
 import { useChatModel } from '../chat/models/useChatModel'
 import type { ApiChoice } from '../chat/models/useChatBinding'
+import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 import type { SavedTurn } from '../chat/session/useChatSession'
 import { ChatHistory } from '../chat/history/ChatHistory'
 import { ChatActions } from '../chat/history/ChatActions'
@@ -51,6 +52,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
   const [renameError, setRenameError] = useState('')
   const [updating, setUpdating] = useState(false)
   const historyRevision = useRef(0)
+  const replyStatistics = useReplyStatistics()
   const deletedChats = useRef(new Set<string>())
   const titleRequests = useRef(new Set<string>())
 
@@ -122,6 +124,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
     if (turn.files && result.attachments?.length !== turn.files.length) {
       throw new Error('Attachments were not saved. Restart the local API and try again.')
     }
+    replyStatistics.remember(turn.chatId, turn.id, turn.statistics)
     const historyChanged = revision !== historyRevision.current
     historyRevision.current++
     setChats(current => {
@@ -147,7 +150,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
       }).catch(() => {}).finally(() => titleRequests.current.delete(turn.chatId))
     }
     return { questionAt: result.questionAt, replyAt: result.replyAt }
-  }, [])
+  }, [replyStatistics])
 
   const updateSession = useCallback((id: string, status: SessionStatus | null) => {
     setRetained(previous => {
@@ -240,8 +243,9 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
       if (revision !== navigation.current) return
       if ('error' in result) throw new Error(result.error)
       const summary = chats.find(chat => chat.id === id)
+      const exchanges = replyStatistics.restore(id, result.exchanges)
       setCurrent({
-        id, exchanges: result.exchanges, localOnly: result.localOnly, accountKey: result.accountKey,
+        id, exchanges, localOnly: result.localOnly, accountKey: result.accountKey,
         connection: result.connection ?? summary?.connection, mode: result.mode ?? summary?.mode,
       })
     } catch (failure) {
@@ -300,6 +304,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
 
   function removeChat(id: string) {
     historyRevision.current++
+    replyStatistics.remove(id)
     deletedChats.current.add(id)
     setChats(current => current.filter(item => item.id !== id))
     updateSession(id, null)

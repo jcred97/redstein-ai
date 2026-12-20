@@ -34,11 +34,13 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   expect(send.mock.calls[1][1]).toEqual({ ...route, prompt: 'API task' })
   expect(localStorage.getItem('openai.reasoningEffort.gpt-6.2-sol')).toBe('high')
   expect(codingChats.get(chatId)).toMatchObject({ connection: 'openai-api', mode: 'codex' })
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('Normal requested · Unreported')
   localStorage.setItem('openai.reasoningEffort.gpt-6.2-sol', 'low')
   remount()
   await user.click(button('Coding'))
   await user.click(await screen.findByRole('button', { name: 'API task' }))
   await screen.findByText('API reply')
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(button('Intelligence level, High')).toBeEnabled()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
@@ -93,9 +95,11 @@ test('Coding API explains a speed rejection and waits for a manual retry with th
 
 test('Coding API uses the chosen speed independently of intelligence and can return to Normal', async () => {
   const { user, send, input } = await selectCodingUltrafast()
+  send.mockResolvedValueOnce({ status: 'success', text: 'API reply', outputTokens: 35, reportedSpeed: 'fast' })
   await user.type(input, 'First{Enter}')
   await screen.findByText('API reply')
   expect(send.mock.calls[0][1]).toMatchObject({ connection: 'openai-api', effort: 'medium', speed: 'ultrafast' })
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(/35 output tokens .* Ultrafast requested · Fast used/)
   await user.click(button('Speed, Ultrafast'))
   await user.click(button('Normal'))
   await user.type(input, 'Continue{Enter}')
@@ -134,9 +138,10 @@ test('Uncensored uses the Coding project and resumes locally after a restart wit
   expect(button('Normal')).toHaveAttribute('aria-pressed', 'true')
   expect(button('Fast')).toBeDisabled()
   expect(button('Ultrafast')).toBeDisabled()
-  bridge.askOllama.mockResolvedValue({ reply: 'Local result' })
+  bridge.askOllama.mockResolvedValue({ reply: 'Local result', outputTokens: 40, generationNs: 2_000_000_000 })
   await user.click(button('Send message'))
   await screen.findByText('Local result')
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(/^20 tokens\/s · 40 output tokens · <?[\d.]+ s total$/)
   const [id, { chatId }] = bridge.askOllama.mock.calls[0]
   const scope = { workspace: 'coding', projectId: 'app' }
   const route = { ...scope, chatId, connection: 'ollama-uncensored', model: uncensored }
@@ -148,6 +153,7 @@ test('Uncensored uses the Coding project and resumes locally after a restart wit
   await user.click(button('Coding'))
   await user.click(await screen.findByRole('button', { name: 'Local task' }))
   await screen.findByText('Local result')
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   expect(screen.getByRole('button', { name: /Select model, current model Qwen/ })).toBeDisabled()
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
