@@ -18,6 +18,8 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   await user.click(button('Select model'))
   await user.click(button('API'))
   await user.click(await screen.findByRole('button', { name: 'GPT-6.2 Sol' }))
+  await user.click(button('Intelligence level, Medium'))
+  await user.click(button('High'))
   const input = screen.getByRole('textbox', { name: 'Coding message' })
   await user.type(input, 'API task{Enter}')
   await screen.findByText(/Check your OpenAI API key/)
@@ -27,14 +29,17 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   await user.click(button('Send message'))
   await screen.findByText('API reply')
   const [id, { chatId }] = send.mock.calls[1]
-  const route = { chatId, projectId: 'app', workspace: 'coding', model: 'gpt-6.2-sol', connection: 'openai-api' }
+  const route = { chatId, projectId: 'app', workspace: 'coding', model: 'gpt-6.2-sol', connection: 'openai-api', effort: 'high' }
   expect(send.mock.calls[1][1]).toEqual({ ...route, prompt: 'API task' })
+  expect(localStorage.getItem('openai.reasoningEffort.gpt-6.2-sol')).toBe('high')
   expect(codingChats.get(chatId)).toMatchObject({ connection: 'openai-api', mode: 'codex' })
+  localStorage.setItem('openai.reasoningEffort.gpt-6.2-sol', 'low')
   remount()
   await user.click(button('Coding'))
   await user.click(await screen.findByRole('button', { name: 'API task' }))
   await screen.findByText('API reply')
   expect(screen.getByLabelText('Chat connection')).toHaveTextContent('OpenAI API · Codex')
+  expect(button('Intelligence level, High')).toBeEnabled()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
   await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
   expect(send.mock.calls[2][1]).toEqual({ ...route, previousTurnId: id, prompt: 'Continue' })
@@ -67,6 +72,7 @@ async function openUncensored() {
 
 test('Uncensored uses the Coding project and resumes locally after a restart without ChatGPT', async () => {
   const { bridge, user, remount, codex, codingChats, chats } = await openUncensored()
+  expect(screen.queryByRole('button', { name: /^Intelligence level,/ })).toBeNull()
   bridge.askOllama.mockResolvedValue({ reply: 'Local result' })
   await user.click(button('Send message'))
   await screen.findByText('Local result')
@@ -186,6 +192,40 @@ const models = [
   { id: 'second', model: 'two', displayName: 'Model Two' },
 ]
 
+test('Coding restores the account’s intelligence level and sends the selected level with Codex', async () => {
+  const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: 'Done' })
+  const save = vi.fn().mockResolvedValue({ ok: true })
+  vi.stubGlobal('sendCodexMessage', send)
+  vi.stubGlobal('codexModelPreference', {
+    read: async () => ({
+      accountKey: 'current', model: 'one', efforts: { one: 'low' },
+      models: [{ ...models[0], reasoningEfforts: ['low', 'medium', 'high'], defaultReasoningEffort: 'medium' }],
+    }),
+    save,
+  })
+  const { user, codingProjects, remount } = setupDesktop()
+  codingProjects.set('project', 'Desktop')
+  await user.click(button('Coding'))
+  await user.click(button('Desktop'))
+  await user.click(await screen.findByRole('button', { name: 'Intelligence level, Low' }))
+  await user.click(button('High'))
+  await waitFor(() => expect(save).toHaveBeenCalledWith('current', 'one', 'high'))
+  expect(send).not.toHaveBeenCalled()
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Build{Enter}')
+  await screen.findByText('Done')
+  expect(send.mock.calls[0][1]).toMatchObject({ accountKey: 'current', model: 'one', effort: 'high' })
+  expect(localStorage.getItem('openai.reasoningEffort.one')).toBeNull()
+  remount()
+  await user.click(button('Coding'))
+  await user.click(await screen.findByRole('button', { name: 'Build' }))
+  await screen.findByText('Done')
+  await user.click(await screen.findByRole('button', { name: 'Intelligence level, High' }))
+  await user.click(button('Medium'))
+  await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
+  await waitFor(() => expect(send.mock.calls[1][1]).toMatchObject({ model: 'one', effort: 'medium' }))
+  expect(save).toHaveBeenCalledOnce()
+})
+
 test('new Coding drafts reuse the saved model from the session without launching Codex or saving again', async () => {
   const list = vi.fn()
   const save = vi.fn()
@@ -207,7 +247,9 @@ test('new Coding drafts reuse the saved model from the session without launching
   expect(list).not.toHaveBeenCalled()
   expect(save).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
+  expect(screen.queryByRole('button', { name: /^Intelligence level,/ })).toBeNull()
   await user.click(button('Send message'))
+  expect(send.mock.calls[0][1].effort).toBeUndefined()
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({
     projectId: 'project', model: 'two', accountKey: 'current', prompt: 'Hello',
   }))

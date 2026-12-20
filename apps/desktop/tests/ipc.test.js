@@ -85,16 +85,16 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
   const withCodexAccess = vi.fn(run => run(plan))
   const { bridge, sendCodexTurn, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', threadId: projectId, private: true })
-  const result = bridge.sendCodexMessage(documentId, { ...codexInput, instructions: 'override', token: 'fake', cwd: 'private' })
+  const result = bridge.sendCodexMessage(documentId, { ...codexInput, effort: 'high', instructions: 'override', token: 'fake', cwd: 'private' })
   expect(await bridge.listCodexModels()).toEqual({ status: 'busy' })
   expect(await result).toStrictEqual({ status: 'success', text: 'Answer' })
   expect(routeRequest).toHaveBeenCalledExactlyOnceWith(`desktop/chats/${chat}/route?workspace=coding&project_id=${projectId}`, { signal: expect.any(AbortSignal) })
   expect(withCodexAccess).toHaveBeenCalledWith(expect.any(Function), {
-    turn: { accountKey: turn, model }, loadModels: expect.any(Function),
+    turn: { accountKey: turn, model, effort: 'high' }, loadModels: expect.any(Function),
   })
   expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith({ ...plan, signal: expect.any(AbortSignal) }, {
     onDelta: expect.any(Function),
-    model, prompt: codexInput.prompt,
+    model, prompt: codexInput.prompt, effort: 'high',
     instructions: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()),
   })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: ' ' })
@@ -113,6 +113,28 @@ const savedCodex = {
 const apiCodex = { chatId: chat, projectId, workspace: 'coding', model, connection: 'openai-api', prompt: 'Hello' }
 const grantRoute = 'desktop/codex-api/turns'
 const releaseGrant = { method: 'DELETE', headers: { Authorization: 'Bearer synthetic-grant' } }
+
+test('Coding checks API effort against the cached model, scopes the grant and verifies the saved effort', async () => {
+  const { bridge, apiRequest, sendCodexTurn } = setupBridge()
+  const send = effort => bridge.sendCodexMessage(documentId, { ...apiCodex, effort })
+  expect(await send('high')).toEqual({ status: 'invalid' })
+  apiRequest.mockResolvedValueOnce({ data: { models: [model], reasoning_efforts: { [model]: ['high'] } } })
+  await bridge.listOpenAIModels()
+  expect(await send('low')).toEqual({ status: 'invalid' })
+  expect(await send('invalid')).toEqual({ status: 'invalid' })
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { token: 'synthetic-grant' } }).mockResolvedValueOnce({ data: {} })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+  expect(await send('high')).toEqual({ status: 'success', text: 'OK' })
+  expect(JSON.parse(apiRequest.mock.calls.at(-2)[1].body).effort).toBe('high')
+  expect(sendCodexTurn.mock.lastCall[1].effort).toBe('high')
+  const save = effort => bridge.desktopChats.save(chat, documentId, 'Hello', 'OK', model, [], projectId,
+    { workspace: 'coding', mode: 'codex', connection: 'openai-api', effort })
+  expect(await save('low')).toHaveProperty('error')
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Hello' } })
+  expect(await save('high')).toEqual({ title: 'Hello' })
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body).effort).toBe('high')
+})
 
 test.each([undefined, fileId])('Codex API grants one isolated turn and verifies its scoped save after %s', async previousTurnId => {
   const withCodexAccess = vi.fn()
@@ -868,8 +890,13 @@ test('Codex preferences validate the main frame and keep the mode fixed outside 
   expect(await preferences.read()).toStrictEqual({ ...record, models: [row] })
   request.mockResolvedValueOnce({ ...record, models: [{ model }] })
   expect(await preferences.read()).toStrictEqual(record)
-  expect(await preferences.save(chat, model, 'chat')).toStrictEqual({ ok: true })
+  expect(await preferences.save(chat, model, 'chat')).toHaveProperty('error')
+  expect(await preferences.save(chat, model)).toStrictEqual({ ok: true })
   expect(request).toHaveBeenLastCalledWith(record, 'codex')
+  expect(await preferences.save(chat, model, 'high')).toStrictEqual({ ok: true })
+  expect(request).toHaveBeenLastCalledWith({ ...record, effort: 'high' }, 'codex')
+  request.mockResolvedValueOnce({ ...record, efforts: { [model]: 'high', unknown: 'private' } })
+  expect(await preferences.read()).toStrictEqual({ ...record, efforts: { [model]: 'high' } })
   request.mockRejectedValueOnce(new Error('private'))
   expect(await preferences.save(chat, model)).toStrictEqual({ error: 'Could not save Codex model preference.' })
   request.mockResolvedValueOnce({ accountKey: 'private', model })

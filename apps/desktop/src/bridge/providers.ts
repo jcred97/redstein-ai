@@ -28,7 +28,7 @@ export type CodexTurnResult =
 
 export interface ProviderBridge {
   sendCodexMessage(requestId: string, input: {
-    chatId: string; model: string; prompt: string; previousTurnId?: string
+    chatId: string; model: string; prompt: string; previousTurnId?: string; effort?: string
   } & (
     { connection?: never; accountKey: string; workspace?: 'coding'; projectId?: string }
     | { connection: 'openai-api'; accountKey?: never; workspace: 'coding'; projectId: string }

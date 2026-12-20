@@ -293,6 +293,8 @@ Electron uses the current Windows profile and the saved ChatGPT model and option
 
 ### How Redstein chooses intelligence levels
 
+In **Coding**, choose a supported model and use the intelligence picker beside its name. New ChatGPT plan chats remember your Coding preference by account and model, separately from Ask Redstein. API chats share the last level sent for that model with Ask Redstein. Reopening a Coding chat restores the last completed turn’s level when supported. You can change it before the next message. Local Uncensored chats have no intelligence picker.
+
 **ChatGPT** uses only recognized levels reported by the selected model. Redstein prefers your saved level when supported, then the model default, then **Medium**, then the first available level. If none are reported, the picker stays hidden. Choose **Refresh** in the ChatGPT model menu to recheck support.
 
 **OpenAI API** uses FastAPI, which [maps model IDs to available levels](../services/api/app/ai/openai_client.py). GPT-6 Astra and Sol offer **Low**, **Medium**, **High**, **Extra High** and **Max**. Luna, Terra and the original GPT-6 Sol also offer **None**. Other eligible models use the provider default.

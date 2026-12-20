@@ -1,5 +1,5 @@
 import { AttachButton, ComposerInput, SendButton } from '../chat/composer/ChatComposer'
-import { CodexModelPicker } from '../chat/models/ModelPicker'
+import { CodexModelPicker, IntelligencePicker } from '../chat/models/ModelPicker'
 import type { useCodingSession } from './useCodingSession'
 
 type CodingComposerProps = {
@@ -34,6 +34,10 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
             apiModel={session.apiModel} onChooseApi={session.chooseApi}
             localModel={session.localModel} localOnly={session.localOnly} onChooseLocal={session.chooseLocal}
             onChoose={session.choose} onCatalog={session.onCatalog} />
+          {session.effort && (
+            <IntelligencePicker choices={session.levels} effort={session.effort}
+              disabled={busy} onChoose={session.chooseEffort} />
+          )}
           {(session.localModel || session.apiModel) && (
             <span className="composer-connection" role="group" aria-label="Chat connection">
               {session.localModel ? 'Uncensored · Local' : 'OpenAI API · Codex'}

@@ -490,8 +490,10 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
     codex = mode == "codex"
     if codex:
         api = workspace == "coding" and chat_connection == "openai-api" and account_key is None
-        if not (plan or api) or provider != "openai" or not codex_thread_id or effort is not None:
+        if not (plan or api) or provider != "openai" or not codex_thread_id:
             raise TurnConflict("Codex requires a supported OpenAI connection and a thread ID.")
+        if effort is not None and workspace != "coding":
+            raise TurnConflict("Codex intelligence levels require a Coding chat.")
     elif codex_thread_id or previous_codex_thread_id:
         raise TurnConflict("Only Codex chats can include a thread ID.")
     local = chat_connection in ("ollama", "ollama-uncensored")

@@ -190,7 +190,7 @@ const saved = {
 }
 
 test('restores only saved messages in a fresh isolated thread before sending the follow-up', async () => {
-  const { pending, messages, child, send } = await startTurn({}, undefined, saved)
+  const { pending, messages, child, send } = await startTurn({}, undefined, { ...saved, effort: 'high' })
   expect(messages.at(-1)).toEqual({ id: 4, method: 'thread/inject_items', params: {
     threadId: 't1', items: [
       { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'old question' }] },
@@ -200,7 +200,7 @@ test('restores only saved messages in a fresh isolated thread before sending the
   expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
   send({ id: 4, result: {} })
   expect(messages.at(-1)).toEqual({ id: 5, method: 'turn/start', params: {
-    threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [],
+    threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [], effort: 'high',
   } })
   send({ ...turnStart, id: 5 })
   send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'reply' } } })
@@ -465,6 +465,18 @@ async function startCatalog() {
   }
   return { pending, child, messages, send }
 }
+
+test('the Codex catalog keeps supported intelligence levels and a valid default only', async () => {
+  const { pending, child, send } = await startCatalog()
+  const model = { id: 'a', model: 'alpha', displayName: 'Alpha' }
+  send(3, { data: [{ ...model, defaultReasoningEffort: 'high',
+    supportedReasoningEfforts: ['low', 'high', 'high', 'private'].map(reasoningEffort => ({ reasoningEffort })),
+  }] })
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', models: [
+    { ...model, reasoningEfforts: ['low', 'high'], defaultReasoningEffort: 'high' },
+  ] })
+})
 
 test('the Codex catalog preserves page order, skips hidden and duplicate entries and drops private fields', async () => {
   const { pending, child, messages, send } = await startCatalog()

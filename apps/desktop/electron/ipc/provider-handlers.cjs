@@ -82,18 +82,19 @@ function registerProviderHandlers({
   const validKey = key => typeof key === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)
   const validModel = model => typeof model === 'string' && model.trim() !== ''
 
+  function displayEfforts(efforts) {
+    if (!efforts || typeof efforts !== 'object' || Array.isArray(efforts)) return {}
+    const entries = Object.entries(efforts).filter(([slug, effort]) => validModel(slug) && isReasoningEffort(effort))
+    return entries.length ? { efforts: Object.fromEntries(entries) } : {}
+  }
+
   ipcMain.handle('chatgpt-model-preference-read', async event => {
     const unavailable = { error: 'Could not read ChatGPT model preference.' }
     if (event.senderFrame !== window.webContents.mainFrame) return unavailable
     try {
       const { accountKey, model, efforts } = await chatGPTSignIn.modelPreference()
       if (!validKey(accountKey) || (model !== null && !validModel(model))) return unavailable
-      const preference = { accountKey, model }
-      if (efforts && typeof efforts === 'object' && !Array.isArray(efforts)) {
-        const entries = Object.entries(efforts).filter(([slug, effort]) => validModel(slug) && isReasoningEffort(effort))
-        if (entries.length) preference.efforts = Object.fromEntries(entries)
-      }
-      return preference
+      return { accountKey, model, ...displayEfforts(efforts) }
     } catch {
       return unavailable
     }
@@ -119,20 +120,21 @@ function registerProviderHandlers({
     const unavailable = { error: 'Could not read Codex model preference.' }
     if (event.senderFrame !== window.webContents.mainFrame) return unavailable
     try {
-      const { accountKey, model, models } = await chatGPTSignIn.modelPreference(undefined, 'codex')
+      const { accountKey, model, models, efforts } = await chatGPTSignIn.modelPreference(undefined, 'codex')
       if (!validKey(accountKey) || (model !== null && !validModel(model))) return unavailable
       const rows = displayCodexModels(models)
-      return { accountKey, model, ...(rows && { models: rows }) }
+      return { accountKey, model, ...displayEfforts(efforts), ...(rows && { models: rows }) }
     } catch {
       return unavailable
     }
   })
 
-  ipcMain.handle('codex-model-preference-save', async (event, accountKey, model) => {
+  ipcMain.handle('codex-model-preference-save', async (event, accountKey, model, effort) => {
     const unavailable = { error: 'Could not save Codex model preference.' }
     if (event.senderFrame !== window.webContents.mainFrame || !validKey(accountKey) || !validModel(model)) return unavailable
     try {
-      await chatGPTSignIn.modelPreference({ accountKey, model }, 'codex')
+      if (effort !== undefined && !isReasoningEffort(effort)) return unavailable
+      await chatGPTSignIn.modelPreference({ accountKey, model, ...(effort && { effort }) }, 'codex')
       return { ok: true }
     } catch {
       return unavailable
@@ -153,11 +155,15 @@ function registerProviderHandlers({
     return pendingDetection
   })
 
-  async function withCodexApiAccess({ chatId, projectId, model, previousTurnId }, signal, run) {
+  async function withCodexApiAccess({ chatId, projectId, model, previousTurnId, effort }, signal, run) {
+    if (effort !== undefined) {
+      const catalog = cachedModels.get('openai-models')
+      if (!catalog?.models.includes(model) || !catalog.reasoning_efforts[model].includes(effort)) return { status: 'invalid' }
+    }
     const endpoint = 'desktop/codex-api/turns'
     const result = await apiRequest(endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chatId, projectId, model, previousTurnId }),
+      body: JSON.stringify({ chatId, projectId, model, previousTurnId, effort }),
     })
     const token = result.data?.token
     if (result.error || typeof token !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(token)) {
@@ -181,6 +187,8 @@ function registerProviderHandlers({
         (previousTurnId !== undefined && !validKey(previousTurnId)) ||
         typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) return { status: 'invalid' }
     const coding = workspace === 'coding'
+    const { effort } = input
+    if (effort !== undefined && (!coding || !isReasoningEffort(effort))) return { status: 'invalid' }
     if (workspace !== undefined && !coding) return { status: 'invalid' }
     if (coding ? !validKey(projectId) : !previousTurnId || projectId !== undefined) {
       return { status: 'project-required' }
@@ -203,14 +211,14 @@ function registerProviderHandlers({
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
     signal.throwIfAborted()
     const access = {
-      turn: { accountKey, model },
+      turn: { accountKey, model, ...(effort && { effort }) },
       loadModels: plan => listCodexModels({ ...plan, signal: AbortSignal.any([signal, plan.signal]) }),
     }
     function run(plan) {
       signal.throwIfAborted()
       const combined = AbortSignal.any([signal, plan.signal])
       return sendCodexTurn({ ...plan, signal: combined }, {
-        model, prompt, instructions, ...context,
+        model, prompt, instructions, ...(effort && { effort }), ...context,
         onDelta: delta => { if (!combined.aborted) onDelta(delta) },
       })
     }

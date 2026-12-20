@@ -212,6 +212,25 @@ test('Codex caches only display rows for this session and a failed refresh drops
   expect(await preference()).toStrictEqual(choice)
 })
 
+test('Codex intelligence preferences stay separate and unsupported levels cannot run or be saved', async () => {
+  const { launch } = await setupExpiredProfile()
+  const signIn = launch()
+  const { accountKey } = await signIn.modelPreference(undefined, 'codex')
+  const models = [{ ...codeModel, reasoningEfforts: ['high'] }]
+  await signIn.withCodexAccess(async () => ({ status: 'success', models }), { includeModels: true })
+  const turn = { accountKey, model: codeModel.model, effort: 'low' }
+  await expect(signIn.modelPreference(turn, 'codex')).rejects.toThrow()
+  const run = vi.fn()
+  expect(await signIn.withCodexAccess(run, { turn })).toEqual({ status: 'invalid' })
+  expect(run).not.toHaveBeenCalled()
+  await signIn.modelPreference({ ...turn, effort: 'high' }, 'codex')
+  const reopened = launch()
+  expect(await reopened.modelPreference(undefined, 'codex')).toEqual({
+    accountKey, model: codeModel.model, efforts: { [codeModel.model]: 'high' },
+  })
+  expect(await reopened.modelPreference()).not.toHaveProperty('efforts')
+})
+
 test('renewing a ChatGPT session drops the Codex catalog while preserving the preference', async () => {
   const { launch, storage, fetchImpl } = await setupExpiredProfile()
   const signIn = launch()

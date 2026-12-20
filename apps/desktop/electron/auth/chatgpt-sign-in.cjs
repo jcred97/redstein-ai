@@ -113,7 +113,10 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
           if (stale()) return unauthorized
           if (result.status !== 'success') return { status: result.status }
         }
-        if (!codexModels?.some(item => item.model === turn.model)) return { status: 'invalid' }
+        const selected = codexModels?.find(item => item.model === turn.model)
+        if (!selected || (turn.effort !== undefined && !selected.reasoningEfforts?.includes(turn.effort))) {
+          return { status: 'invalid' }
+        }
         const { status, text, threadId } = await run(plan)
         if (stale()) return unauthorized
         return status === 'success' ? { status, text, threadId } : { status }
@@ -175,7 +178,12 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       const entry = records[id] ?? { accountKey: randomUUID(), model: null }
       if (change && (change.accountKey !== entry.accountKey || !source)) throw new Error('Invalid model preference')
       if (change && codex) {
-        if (!source.some(item => item.model === change.model)) throw new Error('Unavailable Codex model')
+        const selected = source.find(item => item.model === change.model)
+        if (!selected) throw new Error('Unavailable Codex model')
+        if (change.effort !== undefined) {
+          if (!selected.reasoningEfforts?.includes(change.effort)) throw new Error('Unavailable effort')
+          entry.codexEfforts = { ...entry.codexEfforts, [change.model]: change.effort }
+        }
         entry.codexModel = change.model
       } else if (change) {
         const { models } = await source.result
@@ -195,6 +203,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       checkCurrent()
       if (codex) return {
         accountKey: entry.accountKey, model: entry.codexModel ?? null,
+        ...(entry.codexEfforts && { efforts: entry.codexEfforts }),
         ...(!change && codexModels && { models: codexModels }),
       }
       const preference = { accountKey: entry.accountKey, model: entry.model }

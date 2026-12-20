@@ -1,3 +1,5 @@
+const { displayReasoning } = require('../auth/chatgpt-models.cjs')
+
 const pageSize = 100
 
 function modelListParams(cursor) {
@@ -19,7 +21,11 @@ function createModelCatalog() {
       if (!item || (item.hidden !== undefined && item.hidden !== false)) return null
       const { id, model, displayName } = item
       if (![id, model, displayName].every(nonempty)) return null
-      if (!models.has(id)) models.set(id, { id, model, displayName })
+      if (!models.has(id)) {
+        const levels = item.supportedReasoningEfforts
+        const efforts = Array.isArray(levels) ? levels.map(level => level?.reasoningEffort) : undefined
+        models.set(id, { id, model, displayName, ...displayReasoning(efforts, item.defaultReasoningEffort) })
+      }
     }
     const cursor = page.nextCursor
     if (cursor == null) return { models: [...models.values()] }

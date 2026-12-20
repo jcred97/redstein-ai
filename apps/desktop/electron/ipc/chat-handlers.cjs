@@ -303,7 +303,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
           completed.workspace !== options?.workspace || completed.projectId !== projectId ||
           completed.reply !== reply || completed.model !== model || completed.accountKey !== options?.accountKey ||
           completed.previousTurnId !== options?.previousTurnId || options?.connection !== completed.connection ||
-          options.mode !== 'codex' || attachments?.length || options.effort !== undefined) {
+          options.mode !== 'codex' || attachments?.length || options.effort !== completed.effort) {
         return { error: 'Could not verify this completed Codex reply.' }
       }
       const scope = completed.workspace === 'coding' ? '?workspace=coding' : ''
@@ -312,7 +312,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...body, provider: 'openai', connection: completed.connection, mode: 'codex',
-          accountKey: completed.accountKey, previousTurnId: completed.previousTurnId,
+          accountKey: completed.accountKey, previousTurnId: completed.previousTurnId, effort: completed.effort,
           codexThreadId: completed.threadId, previousCodexThreadId: completed.previousThreadId,
         })
       })
@@ -475,7 +475,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         connection: input.connection ?? 'chatgpt',
         workspace: input.workspace, projectId: input.projectId,
         turnId: requestId, question: input.prompt, reply: result.text, model: input.model,
-        accountKey: input.accountKey, previousTurnId: input.previousTurnId,
+        accountKey: input.accountKey, previousTurnId: input.previousTurnId, effort: input.effort,
         threadId: result.threadId, previousThreadId: result.previousThreadId,
       })
       return { status: 'success', text: result.text }

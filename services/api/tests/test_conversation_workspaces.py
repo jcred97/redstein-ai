@@ -36,7 +36,7 @@ class ConversationWorkspaceTests(unittest.TestCase):
         chat, turn = f"{self.chats}/{uuid4()}", str(uuid4())
         route = f"{chat}/turns/{turn}/codex-api"
         first = {**self.body, "projectId": project, "mode": "codex", "connection": "openai-api",
-                 "codexThreadId": str(uuid4())}
+                 "codexThreadId": str(uuid4()), "effort": "medium"}
         saved = self.client.put(route, params=self.coding, json=first).json()
         self.assertFalse(saved["needs_title"])
         self.assertEqual(saved["connection"], "openai-api")
@@ -47,7 +47,7 @@ class ConversationWorkspaceTests(unittest.TestCase):
             key.assert_not_called()
         next_turn = f"{chat}/turns/{uuid4()}"
         second = {**first, "previousTurnId": turn, "previousCodexThreadId": first["codexThreadId"],
-                  "codexThreadId": str(uuid4()), "reply": "Next"}
+                  "codexThreadId": str(uuid4()), "reply": "Next", "effort": "high"}
         for change in ({"model": "other"}, {"previousTurnId": str(uuid4())},
                        {"previousCodexThreadId": str(uuid4())}, {"codexThreadId": first["codexThreadId"]}):
             result = self.client.put(next_turn + "/codex-api", params=self.coding, json={**second, **change})
@@ -63,6 +63,7 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(loaded["mode"], "codex")
         self.assertNotIn("accountKey", loaded)
         self.assertEqual([item["reply"] for item in loaded["exchanges"]], ["First", "Next"])
+        self.assertEqual([item["effort"] for item in loaded["exchanges"]], ["medium", "high"])
 
     def test_codex_api_requires_coding_project_completed_turn_and_unlocked_chat(self):
         project = self.coding_project("API")

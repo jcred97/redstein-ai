@@ -5,10 +5,13 @@ import { chatGPTTitle } from '../chat/session/chatGPTTitle'
 import type { CodingChat, CodingStatus } from './useCodingHistory'
 import type { ChatGPTModel } from '../bridge/models'
 import { useChatSession } from '../chat/session/useChatSession'
+import { resolveEffort, savedEffort, saveEffort } from '../chat/models/useChatModel'
+import { useCodexCatalog, useRememberCodexModel } from '../chat/models/useCodexModels'
+import { useCodingApiModels } from '../chat/models/useCodingApiModels'
 
 type CodingChoice =
-  | { connection: 'chatgpt'; model: ChatGPTModel; accountKey: string }
-  | { connection: 'openai-api'; model: string }
+  | { connection: 'chatgpt'; model: ChatGPTModel; accountKey: string; effort?: string; effortError?: string }
+  | { connection: 'openai-api'; model: string; effort?: string }
   | { connection: 'ollama-uncensored'; model: string }
 
 export function useCodingSession(
@@ -17,11 +20,20 @@ export function useCodingSession(
   updateStatus: (id: string, status: CodingStatus | null) => void,
 ) {
   const { id: chatId, saved } = chat
+  const catalog = useCodexCatalog()
+  const remember = useRememberCodexModel()
+  const api = useCodingApiModels()
   const [choice, setChoice] = useState<CodingChoice | undefined>(() => {
     if (!saved) return
-    if (saved.connection !== 'chatgpt') return { connection: saved.connection, model: saved.model }
-    return { connection: saved.connection, model: { slug: saved.model, displayName: modelName(saved.model) },
-      accountKey: saved.accountKey }
+    const effort = saved.exchanges.at(-1)?.effort ?? undefined
+    if (saved.connection === 'chatgpt') {
+      return { connection: saved.connection, model: { slug: saved.model, displayName: modelName(saved.model) },
+        accountKey: saved.accountKey, effort }
+    }
+    if (saved.connection === 'openai-api') {
+      return { connection: saved.connection, model: saved.model, effort: effort ?? savedEffort(saved.model) }
+    }
+    return { connection: saved.connection, model: saved.model }
   })
   const session = useChatSession({
     chatId, initialExchanges: saved?.exchanges ?? [],
@@ -37,6 +49,7 @@ export function useCodingSession(
         chatId, turn.id, turn.question, turn.reply, turn.model, undefined, projectId,
         local ? { workspace: 'coding', connection: 'ollama-uncensored', previousTurnId: turn.previousTurnId }
           : { workspace: 'coding', connection: turn.connection, mode: 'codex', previousTurnId: turn.previousTurnId,
+            ...(turn.effort && { effort: turn.effort }),
             ...(plan && { accountKey: turn.accountKey }) }
       )
       if ('error' in result) throw new Error(result.error)
@@ -70,13 +83,19 @@ export function useCodingSession(
     const match = (!choice || choice.accountKey === owner) && models.find(item => item.slug === slug)
     setAvailable(!!match)
     if (match && (!choice || choice.model.displayName !== match.displayName)) {
-      setChoice({ connection: 'chatgpt', accountKey: owner, model: match })
+      setChoice({ connection: 'chatgpt', accountKey: owner, model: match,
+        effort: choice ? choice.effort : catalog?.preference.efforts?.[match.slug] })
     }
-  }, [active, bound, busy, choice])
+  }, [active, bound, busy, choice, catalog])
 
   const model = choice?.connection === 'chatgpt' && (bound || available) ? choice.model : undefined
   const localModel = choice?.connection === 'ollama-uncensored' ? choice.model : undefined
   const apiModel = choice?.connection === 'openai-api' ? choice.model : undefined
+  const planModel = choice?.connection === 'chatgpt' && catalog?.preference.accountKey === choice.accountKey
+    ? catalog.models.find(item => item.slug === model?.slug) : undefined
+  const levels = apiModel ? api.list?.reasoning_efforts?.[apiModel] ?? [] : planModel?.reasoningEfforts ?? []
+  const effort = resolveEffort(levels, choice?.connection === 'ollama-uncensored' ? undefined : choice?.effort,
+    planModel?.defaultReasoningEffort)
   const ready = !!localModel || (!session.localOnly && (!!apiModel || (!!model && (!bound || verified === true))))
   const canSend = !busy && ready && !!projectId && !!session.question.trim()
 
@@ -89,10 +108,27 @@ export function useCodingSession(
       : null)
   }, [chatId, chat.projectId, busy, bound, draft, temporary, stopped, updateStatus])
 
+  async function chooseEffort(value: string) {
+    if (busy || !levels.includes(value) || !choice || choice.connection === 'ollama-uncensored') return
+    if (choice.connection === 'openai-api') {
+      setChoice({ ...choice, effort: value })
+      return
+    }
+    const next = { ...choice, effort: value, effortError: undefined }
+    setChoice(next)
+    if (bound) return
+    const { accountKey, model } = choice
+    const result = await window.codexModelPreference.save(accountKey, model.slug, value).catch(() => null)
+    if (result && 'ok' in result) remember(accountKey, model.slug, value)
+    else setChoice(current => current === next
+      ? { ...choice, effortError: 'Could not save your Codex intelligence level. Try again.' } : current)
+  }
+
   function send() {
     if (!canSend || !choice || !projectId) return
     if (choice.connection === 'openai-api') {
-      void session.sendPlan({ ...choice, projectId, mode: 'codex' })
+      if (effort) saveEffort(choice.model, effort)
+      void session.sendPlan({ ...choice, effort, projectId, mode: 'codex' })
       return
     }
     if (choice.connection === 'ollama-uncensored') {
@@ -101,7 +137,7 @@ export function useCodingSession(
     }
     void session.sendPlan({
       connection: 'chatgpt', mode: 'codex', projectId,
-      model: choice.model.slug, accountKey: choice.accountKey,
+      model: choice.model.slug, accountKey: choice.accountKey, effort,
     })
   }
 
@@ -109,14 +145,16 @@ export function useCodingSession(
     question: session.question, changeQuestion: session.changeQuestion, exchanges: session.exchanges,
     pending: session.pending, historyBusy: session.historyBusy, canSkipAnimation: session.canSkipAnimation,
     stop: session.stop, retrySave: session.retrySave,
-    error: session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.' : ''),
+    error: session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
+      : choice?.connection === 'chatgpt' && choice.effortError),
+    levels, effort, chooseEffort,
     busy, bound, canSend, send, model, apiModel, localModel, localOnly: session.localOnly, onCatalog,
     chooseApi(model: string) {
-      if (!busy && !bound && !session.localOnly) setChoice({ connection: 'openai-api', model })
+      if (!busy && !bound && !session.localOnly) setChoice({ connection: 'openai-api', model, effort: savedEffort(model) })
     },
     choose(model: ChatGPTModel, accountKey: string) {
       if (busy || bound || session.localOnly) return
-      setChoice({ connection: 'chatgpt', model, accountKey })
+      setChoice({ connection: 'chatgpt', model, accountKey, effort: catalog?.preference.efforts?.[model.slug] })
       setAvailable(true)
     },
     chooseLocal(model: string) {

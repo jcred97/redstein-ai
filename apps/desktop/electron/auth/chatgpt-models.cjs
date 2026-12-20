@@ -8,7 +8,11 @@ function displayChatGPTModel({ slug, displayName, reasoningEfforts, defaultReaso
   if (typeof slug !== 'string' || !slug.trim() || typeof displayName !== 'string' || !displayName.trim()) {
     throw new Error('Invalid ChatGPT model')
   }
-  const model = { slug, displayName }
+  return { slug, displayName, ...displayReasoning(reasoningEfforts, defaultReasoningEffort) }
+}
+
+function displayReasoning(reasoningEfforts, defaultReasoningEffort) {
+  const model = {}
   if (Array.isArray(reasoningEfforts)) {
     const efforts = [...new Set(reasoningEfforts.filter(isReasoningEffort))]
     if (efforts.length) model.reasoningEfforts = efforts
@@ -45,7 +49,9 @@ function displayCodexModels(models) {
   if (!Array.isArray(models) || !models.every(item =>
     [item?.id, item?.model, item?.displayName].every(value => typeof value === 'string' && value.trim())
   )) return null
-  return models.map(({ id, model, displayName }) => ({ id, model, displayName }))
+  return models.map(({ id, model, displayName, reasoningEfforts, defaultReasoningEffort }) => ({
+    id, model, displayName, ...displayReasoning(reasoningEfforts, defaultReasoningEffort),
+  }))
 }
 
-module.exports = { displayCodexModels, fetchChatGPTModels, displayChatGPTModel, isReasoningEffort }
+module.exports = { displayCodexModels, fetchChatGPTModels, displayChatGPTModel, displayReasoning, isReasoningEffort }

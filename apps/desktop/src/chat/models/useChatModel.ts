@@ -9,6 +9,16 @@ export function savedEffort(model: string) {
   return localStorage.getItem(effortPreference(model)) ?? undefined
 }
 
+export function saveEffort(model: string, effort: string) {
+  localStorage.setItem(effortPreference(model), effort)
+}
+
+export function resolveEffort(levels: string[], selected?: string, fallback?: string) {
+  if (selected && levels.includes(selected)) return selected
+  if (fallback && levels.includes(fallback)) return fallback
+  return levels.includes('medium') ? 'medium' : levels[0]
+}
+
 export type ChatModelSelection = ReturnType<typeof useChatModel>
 
 export function useChatModel(active: boolean) {
@@ -27,9 +37,7 @@ export function useChatModel(active: boolean) {
       setLastSent(value)
       localStorage.setItem(preference, value)
     }
-    if (effort) {
-      localStorage.setItem(effortPreference(value), effort)
-    }
+    if (effort) saveEffort(value, effort)
   }
 
   return { lastSent, ...catalog, rememberModel }

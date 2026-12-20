@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { ChatGPTModel } from '../../bridge/models'
+import type { ChatGPTModel, ChatGPTModelPreference } from '../../bridge/models'
 import type { CodexCatalogResult } from '../../bridge/providers'
 import { codingModel, orderedApiModels } from './codingModels'
 
@@ -15,7 +15,7 @@ const errors = {
 
 type Catalog = {
   models: ChatGPTModel[]
-  preference: { accountKey: string; model: string | null }
+  preference: ChatGPTModelPreference
 }
 
 type CatalogChange = (accountKey: string, saved: string | null, models: ChatGPTModel[]) => void
@@ -23,7 +23,7 @@ type CatalogChange = (accountKey: string, saved: string | null, models: ChatGPTM
 type Snapshot = { catalog?: Catalog; error?: string; loading: boolean }
 type CatalogContext = Snapshot & {
   refresh: () => void
-  remember: (accountKey: string, model: string) => void
+  remember: (accountKey: string, model: string, effort?: string) => void
 }
 
 const CodingCodex = createContext<CatalogContext | null>(null)
@@ -43,7 +43,7 @@ export function CodingCodexProvider({ children }: { children: ReactNode }) {
       const preference = await window.codexModelPreference.read()
       if (generation.current !== current) return
       if ('error' in preference) return fail(errors.unauthorized)
-      const { accountKey, model } = preference
+      const { accountKey, model, efforts } = preference
       let rows = preference.models
       if (update && !rows) return fail(errors.invalid)
       if (refresh || !rows) {
@@ -52,8 +52,10 @@ export function CodingCodexProvider({ children }: { children: ReactNode }) {
         if (result.status !== 'success') return fail(errors[result.status])
         rows = result.models
       }
-      const models = rows.map(({ model, displayName }) => codingModel(model, displayName))
-      setSnapshot({ catalog: { models, preference: { accountKey, model } }, loading: false })
+      const models = rows.map(({ model, displayName, reasoningEfforts, defaultReasoningEffort }) => ({
+        ...codingModel(model, displayName), reasoningEfforts, defaultReasoningEffort,
+      }))
+      setSnapshot({ catalog: { models, preference: { accountKey, model, efforts } }, loading: false })
     } catch {
       fail(errors.failed)
     }
@@ -69,13 +71,15 @@ export function CodingCodexProvider({ children }: { children: ReactNode }) {
     }
   }, [reload])
 
-  function remember(accountKey: string, model: string) {
+  function remember(accountKey: string, model: string, effort?: string) {
     setSnapshot(current => {
       const catalog = current.catalog
       if (catalog?.preference.accountKey !== accountKey || !catalog.models.some(item => item.slug === model)) {
         return current
       }
-      return { ...current, catalog: { ...catalog, preference: { accountKey, model } } }
+      const saved = catalog.preference.efforts
+      const efforts = effort ? { ...saved, [model]: effort } : saved
+      return { ...current, catalog: { ...catalog, preference: { accountKey, model, efforts } } }
     })
   }
 
@@ -84,8 +88,18 @@ export function CodingCodexProvider({ children }: { children: ReactNode }) {
   </CodingCodex.Provider>
 }
 
+export function useCodexCatalog() {
+  return useContext(CodingCodex)?.catalog
+}
+
+export function useRememberCodexModel() {
+  const context = useContext(CodingCodex)
+  if (!context) throw new Error('Coding models require CodingCodexProvider.')
+  return context.remember
+}
+
 export function useOrderedApiModels(slugs?: string[]) {
-  const models = useContext(CodingCodex)?.catalog?.models
+  const models = useCodexCatalog()?.models
   return useMemo(() => slugs && orderedApiModels(slugs, models), [slugs, models])
 }
 

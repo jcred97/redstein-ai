@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ChatGPTFailureReason, ChatMetadata, Exchange, OllamaConnection } from '../../bridge/chat'
 import type { ChatGPTModel } from '../../bridge/models'
 import { modelName } from '../../shared/modelName'
-import { connectionPreference, savedEffort, type ChatModelSelection } from './useChatModel'
+import { connectionPreference, resolveEffort, savedEffort, type ChatModelSelection } from './useChatModel'
 
 const unavailable = 'This ChatGPT model is currently unavailable.'
 
@@ -27,11 +27,7 @@ type PlanChoice = {
 }
 
 function planEffort(plan: PlanChoice) {
-  const levels = plan.model?.reasoningEfforts ?? []
-  if (plan.effort && levels.includes(plan.effort)) return plan.effort
-  const fallback = plan.model?.defaultReasoningEffort
-  if (fallback && levels.includes(fallback)) return fallback
-  return levels.includes('medium') ? 'medium' : levels[0]
+  return resolveEffort(plan.model?.reasoningEfforts ?? [], plan.effort, plan.model?.defaultReasoningEffort)
 }
 
 function apiChoice(model: string): ApiChoice {
@@ -199,7 +195,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const model = choice.connection === 'openai-api' && list?.models.includes(choice.model) ? choice.model : ''
   const levels = list?.reasoning_efforts[model] ?? []
   const selected = choice.connection === 'openai-api' ? choice.effort : undefined
-  const effort = selected && levels.includes(selected) ? selected : levels.includes('medium') ? 'medium' : levels[0]
+  const effort = resolveEffort(levels, selected)
   const request: ApiChoice | undefined = model ? { connection: 'openai-api', model, effort } : undefined
   const selectedEffort = plan ? planEffort(plan) : request?.effort
   const planRequest: PlanRequest | undefined = localChoice?.model ? localChoice : !plan?.unbound && planModel && plan?.accountKey

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.ai.openai_client import RESPONSES_URL, is_supported_chat_model
+from app.ai.openai_client import RESPONSES_URL, is_supported_chat_model, reasoning_efforts
 from app.api.providers import available_models, read_openai_key
 from app.db import conversation_repository as chats
 from app.db.project_repository import ProjectNotFound
@@ -31,6 +31,7 @@ class Turn(BaseModel):
     project_id: UUID = Field(alias="projectId")
     previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
     model: str = Field(max_length=120)
+    effort: str | None = None
 
 
 @dataclass
@@ -69,6 +70,8 @@ def grants(request: Request) -> dict[str, Grant]:
 @router.post("/turns")
 async def authorize(turn: Turn, request: Request, response: Response):
     verify_chat(turn)
+    if turn.effort is not None and turn.effort not in reasoning_efforts(turn.model):
+        raise HTTPException(400, "Choose a supported intelligence level.")
     key = read_openai_key()
     if not is_supported_chat_model(turn.model) or turn.model not in await available_models(key):
         raise HTTPException(409, "Select an available OpenAI API model.")
@@ -129,6 +132,8 @@ async def respond(request: Request):
     if not grant:
         raise HTTPException(401, "Codex authorization expired.")
     payload = await text_payload(request, grant.turn.model)
+    if grant.turn.effort is not None:
+        payload["reasoning"] = {"effort": grant.turn.effort}
     verify_chat(grant.turn)
     key = read_openai_key()
     if grant.expires <= monotonic() or sha256(key.encode()).digest() != grant.key_digest:

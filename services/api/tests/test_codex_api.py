@@ -60,6 +60,18 @@ class CodexApiTests(unittest.TestCase):
             "model": self.model, "input": self.messages, "store": False, "stream": True,
         })
 
+    def test_only_the_authorized_intelligence_level_reaches_the_api(self):
+        self.turn["effort"] = "high"
+        result = self.send(self.authorize(), reasoning={"effort": "low", "summary": "auto"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(json.loads(self.requests[0].content)["reasoning"], {"effort": "high"})
+
+    def test_unsupported_intelligence_level_is_rejected_before_authorization(self):
+        self.turn["effort"] = "minimal"
+        self.assertEqual(self.client.post(self.turns, json=self.turn).status_code, 400)
+        self.models.assert_not_called()
+        self.assertFalse(self.requests)
+
     def test_cancellation_and_expiry_prevent_inference(self):
         headers = self.authorize()
         self.assertTrue(self.client.delete(self.turns, headers=headers).is_success)

@@ -10,7 +10,7 @@ type IncomingReply = { id: string; chatId: string; question: string; model: stri
 const CHECKPOINT_INTERVAL_MS = 1500
 
 type SessionRequest = PlanRequest | {
-  connection: 'openai-api'; mode: 'codex'; projectId: string; model: string; accountKey?: never; effort?: never
+  connection: 'openai-api'; mode: 'codex'; projectId: string; model: string; accountKey?: never; effort?: string
 }
 
 async function askPlan(id: string, request: SessionRequest, input: {
@@ -42,9 +42,10 @@ async function askPlan(id: string, request: SessionRequest, input: {
     failed: 'Codex could not complete the reply. Try again.',
   }
   try {
+    const turn = request.effort ? { ...input, effort: request.effort } : input
     const result = await window.sendCodexMessage(id, request.connection === 'openai-api'
-      ? { ...input, connection: request.connection, workspace: 'coding', projectId: request.projectId }
-      : { ...input, accountKey: request.accountKey,
+      ? { ...turn, connection: request.connection, workspace: 'coding', projectId: request.projectId }
+      : { ...turn, accountKey: request.accountKey,
         ...(request.projectId && { workspace: 'coding', projectId: request.projectId }) })
     return result.status === 'success' ? { reply: result.text } : { error: errors[result.status] }
   } catch {

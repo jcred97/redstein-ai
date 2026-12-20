@@ -7,7 +7,7 @@ export type OllamaModel = {
   category: 'standard' | 'uncensored'
 }
 
-export type CodexModel = { id: string; model: string; displayName: string }
+export type CodexModel = Omit<ChatGPTModel, 'slug'> & { id: string; model: string }
 
 export type ChatGPTModel = {
   slug: string
@@ -24,8 +24,8 @@ export type ChatGPTModelPreference = {
 
 export interface ModelBridge {
   codexModelPreference: {
-    read(): Promise<{ accountKey: string; model: string | null; models?: CodexModel[] } | { error: string }>
-    save(accountKey: string, model: string): Promise<{ ok: true } | { error: string }>
+    read(): Promise<(ChatGPTModelPreference & { models?: CodexModel[] }) | { error: string }>
+    save(accountKey: string, model: string, effort?: string): Promise<{ ok: true } | { error: string }>
   }
   listOllamaModels(): Promise<{ models: OllamaModel[] } | { error: string }>
   chatGPTModelPreference: {
