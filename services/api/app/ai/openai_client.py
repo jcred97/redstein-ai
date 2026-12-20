@@ -29,6 +29,14 @@ def is_supported_chat_model(model: str) -> bool:
     return CHAT_MODEL_ID.fullmatch(model) is not None
 
 
+def speed_tiers(model: str) -> tuple[str, ...]:
+    if model in {"gpt-6-astra", "gpt-6.2-astra", "gpt-6.1-sol", "gpt-6.2-sol"}:
+        return ("fast", "ultrafast")
+    if model in {"gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"}:
+        return ("fast",)
+    return ()
+
+
 def reasoning_efforts(model: str) -> tuple[str, ...]:
     match = CHAT_MODEL_ID.fullmatch(model)
     if not match or match["major"] != "6":
@@ -53,9 +61,11 @@ CHAT_INSTRUCTIONS = (
 
 def openai_payload(
     question: str, history: list[dict[str, str]], model: str = OPENAI_MODEL, reasoning_effort: str | None = None,
+    *, speed: str | None = None,
 ):
     payload = {
         "model": model,
+        "service_tier": speed or "default",
         "instructions": (
             f"{chat_identity('OpenAI API', model)}\n\n"
             f"{CHAT_INSTRUCTIONS} Today's UTC date is {datetime.now(timezone.utc).date()}."
@@ -123,7 +133,9 @@ def check_openai_status(status: int, error_code: str | None = None):
         raise OpenAIError(502, "OpenAI could not complete the request. Try again.")
 
 
-def check_reasoning_error(error: dict):
+def check_model_option_error(error: dict):
+    if error.get("param") == "service_tier":
+        raise OpenAIError(400, "OpenAI rejected this speed. Choose another speed or model and try again.")
     if error.get("param") in ("reasoning.effort", "reasoning_effort"):
         raise OpenAIError(400, "OpenAI rejected this intelligence level. Choose another level or model and try again.")
 
@@ -135,7 +147,7 @@ async def check_response(response: httpx.Response):
         try:
             error = response.json()["error"]
             if isinstance(error, dict):
-                check_reasoning_error(error)
+                check_model_option_error(error)
                 code = error.get("code")
         except (ValueError, KeyError, TypeError):
             pass
@@ -164,7 +176,7 @@ async def stream_reply(client: httpx.AsyncClient, key: str, payload: dict):
                 item = chunk.get("item", {})
                 if kind in ("response.failed", "response.incomplete", "error"):
                     error = chunk.get("response", {}).get("error") or chunk.get("error") or chunk
-                    check_reasoning_error(error)
+                    check_model_option_error(error)
                     if error.get("code") in ("rate_limit_exceeded", "insufficient_quota"):
                         check_openai_status(429)
                     if error.get("code") == "context_length_exceeded":
@@ -220,7 +232,7 @@ async def request_text(client: httpx.AsyncClient, key: str, payload: dict) -> st
     try:
         result = response.json()
         if result.get("status") != "completed":
-            check_reasoning_error(result.get("error") or {})
+            check_model_option_error(result.get("error") or {})
             raise OpenAIError(502, "OpenAI could not finish the reply. Try again.")
         reply = response_text(result)
     except (AttributeError, IndexError, KeyError, TypeError, ValueError):

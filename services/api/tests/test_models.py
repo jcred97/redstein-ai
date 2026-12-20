@@ -44,6 +44,10 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
                 "gpt-10.1-mini-2030-01-01", "gpt-7", "gpt-6.10-astra", "gpt-6.2-sol", "gpt-6-luna", "gpt-6",
             ],
             "default_model": "gpt-6-luna",
+            "speed_tiers": {
+                "gpt-10.1-mini-2030-01-01": [], "gpt-7": [], "gpt-6": [], "gpt-6.10-astra": [],
+                "gpt-6.2-sol": ["fast", "ultrafast"], "gpt-6-luna": ["fast"],
+            },
             "reasoning_efforts": {
                 "gpt-10.1-mini-2030-01-01": [], "gpt-7": [], "gpt-6": [],
                 "gpt-6.10-astra": ["low", "medium", "high", "xhigh", "max"],
@@ -90,12 +94,26 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
                 result = await self.client.post("/api/ask", json={"question": "Hi", **options})
                 self.assertEqual(result.json(), {"reply": "OK"})
                 self.assertEqual(answer.await_args.args[-1]["model"], model)
+                self.assertEqual(answer.await_args.args[-1]["service_tier"], "default")
                 self.assertNotIn("reasoning", answer.await_args.args[-1])
             for model in UNSUPPORTED_IDS:
                 with self.subTest(model=model):
                     result = await self.client.post("/api/ask", json={"question": "Hi", "model": model})
                     self.assertEqual(result.status_code, 400)
             self.assertEqual(answer.await_count, 2)
+
+    async def test_speed_requires_explicit_model_support(self):
+        with patch.object(openai_client, "request_text", return_value="OK") as answer:
+            body = {"question": "Hi", "model": "gpt-6-luna", "speed": "fast"}
+            self.assertEqual((await self.client.post("/api/ask", json=body)).status_code, 200)
+            self.assertEqual(answer.await_args.args[-1]["service_tier"], "fast")
+            for model, speed in [
+                ("gpt-6-luna", "ultrafast"), ("gpt-6.3-astra", "ultrafast"),
+                ("gpt-6.2-sol", "auto"), ("gpt-7-sol", "fast"),
+            ]:
+                result = await self.client.post("/api/ask", json={**body, "model": model, "speed": speed})
+                self.assertEqual(result.status_code, 400)
+            answer.assert_awaited_once()
 
     async def test_reasoning_is_validated_per_model_including_snapshots(self):
         with patch.object(openai_client, "request_text", return_value="OK") as answer:
@@ -159,12 +177,13 @@ class ModelSelectionTests(unittest.IsolatedAsyncioTestCase):
         async def answer(client, key, payload):
             self.assertEqual(payload["model"], "gpt-6.2-sol")
             self.assertEqual(payload["reasoning"], {"effort": "xhigh"})
+            self.assertEqual(payload["service_tier"], "ultrafast")
             self.assertEqual(payload["tools"], [{"type": "web_search"}])
             yield {"done": True, "reply": "OK"}
 
         with patch.object(openai_client, "stream_reply", answer):
             result = await self.client.post(
                 "/api/ask", headers={"Accept": ask.STREAM_TYPE},
-                json={"question": "Hi", "model": "gpt-6.2-sol", "reasoning_effort": "xhigh"},
+                json={"question": "Hi", "model": "gpt-6.2-sol", "reasoning_effort": "xhigh", "speed": "ultrafast"},
             )
         self.assertEqual(result.json(), {"done": True, "reply": "OK"})

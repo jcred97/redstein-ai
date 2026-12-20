@@ -1,5 +1,6 @@
 import { AttachButton, ComposerInput, SendButton } from '../chat/composer/ChatComposer'
 import { CodexModelPicker, IntelligencePicker } from '../chat/models/ModelPicker'
+import { SpeedPicker } from '../chat/models/SpeedPicker'
 import type { useCodingSession } from './useCodingSession'
 
 type CodingComposerProps = {
@@ -37,6 +38,9 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
           {session.effort && (
             <IntelligencePicker choices={session.levels} effort={session.effort}
               disabled={busy} onChoose={session.chooseEffort} />
+          )}
+          {session.speeds.length > 0 && (
+            <SpeedPicker choices={session.speeds} speed={session.speed} disabled={busy} onChoose={session.chooseSpeed} />
           )}
           {(session.localModel || session.apiModel) && (
             <span className="composer-connection" role="group" aria-label="Chat connection">

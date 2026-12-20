@@ -50,6 +50,7 @@ function createTextTurn(input, provider) {
   function startTurn() {
     return { request: { id: ++expectedId, method: 'turn/start', params: {
       threadId, input: [{ type: 'text', text: input.prompt }], environments: [],
+      serviceTier: input.speed ?? null,
       ...(input.effort && { effort: input.effort }),
     } } }
   }

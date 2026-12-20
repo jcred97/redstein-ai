@@ -6,7 +6,7 @@ from cryptography.fernet import Fernet, InvalidToken
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, SecretStr, ValidationError
 
-from app.ai.openai_client import OPENAI_MODEL, OpenAIError, is_supported_chat_model, reasoning_efforts
+from app.ai.openai_client import OPENAI_MODEL, OpenAIError, is_supported_chat_model, reasoning_efforts, speed_tiers
 from app.ai.receipts import MAX_REQUEST_BYTES, ReceiptScan, scan_receipt
 from app.db.session import get_connection
 
@@ -103,6 +103,7 @@ async def list_openai_models():
         "models": ordered,
         "default_model": OPENAI_MODEL,
         "reasoning_efforts": {model: reasoning_efforts(model) for model in ordered},
+        "speed_tiers": {model: speed_tiers(model) for model in ordered},
     }
 
 

@@ -1,4 +1,4 @@
-import type { CodexModel } from './models'
+import type { CodexModel, Speed } from './models'
 
 export type ProviderResult = { suffix: string | null } | { error: string }
 export type ChatGPTAccount = { email: string | null; name: string | null; planAccess: boolean }
@@ -28,7 +28,7 @@ export type CodexTurnResult =
 
 export interface ProviderBridge {
   sendCodexMessage(requestId: string, input: {
-    chatId: string; model: string; prompt: string; previousTurnId?: string; effort?: string
+    chatId: string; model: string; prompt: string; previousTurnId?: string; effort?: string; speed?: Speed
   } & (
     { connection?: never; accountKey: string; workspace?: 'coding'; projectId?: string }
     | { connection: 'openai-api'; accountKey?: never; workspace: 'coding'; projectId: string }

@@ -9,9 +9,7 @@ export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: st
 type IncomingReply = { id: string; chatId: string; question: string; model: string; text: string; shown: number; complete: boolean; plan: boolean; accountKey?: string }
 const CHECKPOINT_INTERVAL_MS = 1500
 
-type SessionRequest = PlanRequest | {
-  connection: 'openai-api'; mode: 'codex'; projectId: string; model: string; accountKey?: never; effort?: string
-}
+type SessionRequest = PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })
 
 async function askPlan(id: string, request: SessionRequest, input: {
   chatId: string; prompt: string; model: string; previousTurnId?: string
@@ -22,8 +20,9 @@ async function askPlan(id: string, request: SessionRequest, input: {
       ? { ...local, workspace: 'coding', projectId: request.projectId } : local)
       .catch(() => ({ error: 'Ollama could not complete the reply. Try again.' }))
   }
+  const turn = { ...input, ...(request.effort && { effort: request.effort }), ...(request.speed && { speed: request.speed }) }
   if (request.mode !== 'codex') {
-    return window.askChatGPT(id, { ...input, accountKey: request.accountKey, effort: request.effort })
+    return window.askChatGPT(id, { ...turn, accountKey: request.accountKey, effort: request.effort })
       .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
   }
   const errors = {
@@ -42,7 +41,6 @@ async function askPlan(id: string, request: SessionRequest, input: {
     failed: 'Codex could not complete the reply. Try again.',
   }
   try {
-    const turn = request.effort ? { ...input, effort: request.effort } : input
     const result = await window.sendCodexMessage(id, request.connection === 'openai-api'
       ? { ...turn, connection: request.connection, workspace: 'coding', projectId: request.projectId }
       : { ...turn, accountKey: request.accountKey,
@@ -305,7 +303,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     }
     try {
       onSent()
-      const result = await window.askRedstein(submitted, chatId, requestId, model, effort, ...(linkedAccount ? [linkedAccount] : []))
+      const result = request.speed
+        ? await window.askRedstein(submitted, chatId, requestId, model, effort, linkedAccount, request.speed)
+        : await window.askRedstein(submitted, chatId, requestId, model, effort, ...(linkedAccount ? [linkedAccount] : []))
       if (incoming.current !== reply) return
       if ('error' in result) {
         throw new Error(result.error)

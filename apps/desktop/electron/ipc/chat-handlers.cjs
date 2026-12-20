@@ -32,6 +32,7 @@ function chatGPTFailure(reason) {
     case 'model-unavailable': return { reason, error: 'This ChatGPT model is currently unavailable.' }
     case 'catalog-unavailable': return { reason, error: 'Could not load ChatGPT models.' }
     case 'effort-unavailable': return { reason, error: 'This intelligence level is unavailable. Refresh models to check the available levels.' }
+    case 'speed-unavailable': return { reason, error: 'This speed is unavailable. Refresh models to check the available speeds.' }
     case 'usage-limit': return { reason, error: 'You’ve reached a ChatGPT usage limit. Try again later.' }
     case 'usage-unavailable': return { error: 'ChatGPT could not check your usage. Try again later.' }
     case 'rate-limit': return { error: 'ChatGPT is busy. Try again shortly.' }
@@ -486,12 +487,13 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
   ipcMain.handle('ask-chatgpt', (event, requestId, input) => askText(event, requestId, input, false))
   ipcMain.handle('ask-ollama', (event, requestId, input) => askText(event, requestId, input, true))
   async function askText(event, requestId, input, local) {
-    const { accountKey, model, effort, prompt, chatId, previousTurnId, workspace, projectId } = input ?? {}
+    const { accountKey, model, effort, speed, prompt, chatId, previousTurnId, workspace, projectId } = input ?? {}
     const connection = local ? input?.connection : 'chatgpt'
     const coding = workspace === 'coding'
     const validSettings = local
-      ? isOllamaConnection(connection) && validOllamaModel(model, connection) && !accountKey && effort === undefined
+      ? isOllamaConnection(connection) && validOllamaModel(model, connection) && !accountKey && effort === undefined && speed === undefined
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
+        && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
         || (coding ? connection !== 'ollama-uncensored' || !isChatId(projectId) : workspace !== undefined || projectId !== undefined)
         || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
@@ -546,7 +548,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         const reply = await requestOllama({ connection, model, prompt: message, history: history ?? [], signal, onDelta })
         return current() ? reply : interrupted
       }
-      const result = await chatGPTSignIn.requestText({ accountKey, model, effort, prompt: message }, {
+      const result = await chatGPTSignIn.requestText({ accountKey, model, effort, ...(speed && { speed }), prompt: message }, {
         history, signal, onDelta,
       })
       if (!current()) return interrupted
@@ -559,7 +561,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
       if (current()) activeAsks.delete(requestId)
     }
   }
-  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort, accountKey) => {
+  ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort, accountKey, speed) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
         || !isChatId(chatId) || !isChatId(requestId)) {
       return { error: 'Enter a question to send.' }
@@ -569,6 +571,9 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     }
     if (reasoningEffort !== undefined && typeof reasoningEffort !== 'string') {
       return { error: 'Select a valid intelligence level.' }
+    }
+    if (speed !== undefined && speed !== 'fast' && speed !== 'ultrafast') {
+      return { error: 'Select a valid speed.' }
     }
     if (locking.has(chatId) || activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
     for (const ask of activeAsks.values()) {
@@ -583,7 +588,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
         body: JSON.stringify({
           question: question.trim(), chat_id: chatId, turn_id: requestId, model, reasoning_effort: reasoningEffort,
-          account_key: accountKey
+          account_key: accountKey, speed
         }),
         signal: controller.signal
       }, 300000, update => {

@@ -115,6 +115,24 @@ test.each([undefined, 'synthetic-api-key'])('plan text uses only the refreshed a
   expect(readdirSync(directory).sort()).toEqual(['chatgpt-host-id', 'chatgpt-model-preferences.enc', 'chatgpt-session.enc'])
 })
 
+test('ChatGPT accepts only catalog speeds and sends the selected tier independently of effort', async () => {
+  const { signIn, request, fetchImpl } = await setupTextRequest()
+  fetchImpl.mockResolvedValueOnce(Response.json({ models: [{
+    ...planModels.models[0], service_tiers: [{ id: 'fast' }, { id: 'private' }],
+    supported_reasoning_levels: [{ effort: 'high' }],
+  }] }))
+  expect((await signIn.listModels(true)).models[0].speeds).toEqual(['fast'])
+  expect(await signIn.requestText({ ...request, speed: 'ultrafast' })).toEqual({ error: 'speed-unavailable' })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  for (const speed of ['fast', undefined]) {
+    fetchImpl.mockResolvedValueOnce(new Response(hello + completed, { headers: { 'Content-Type': 'text/event-stream' } }))
+    expect(await signIn.requestText({ ...request, speed, effort: 'high' })).toEqual({ text: 'Hello' })
+    expect(JSON.parse(fetchImpl.mock.lastCall[1].body)).toMatchObject({
+      service_tier: speed ?? 'default', reasoning: { effort: 'high' },
+    })
+  }
+})
+
 test('invalid text requests, lost plan access and disconnect never send a prompt', async () => {
   const { signIn, request, launch, storage, fetchImpl } = await setupTextRequest()
   for (const [change, error] of [
@@ -216,12 +234,13 @@ test('Codex intelligence preferences stay separate and unsupported levels cannot
   const { launch } = await setupExpiredProfile()
   const signIn = launch()
   const { accountKey } = await signIn.modelPreference(undefined, 'codex')
-  const models = [{ ...codeModel, reasoningEfforts: ['high'] }]
+  const models = [{ ...codeModel, reasoningEfforts: ['high'], speeds: ['fast'] }]
   await signIn.withCodexAccess(async () => ({ status: 'success', models }), { includeModels: true })
   const turn = { accountKey, model: codeModel.model, effort: 'low' }
   await expect(signIn.modelPreference(turn, 'codex')).rejects.toThrow()
   const run = vi.fn()
   expect(await signIn.withCodexAccess(run, { turn })).toEqual({ status: 'invalid' })
+  expect(await signIn.withCodexAccess(run, { turn: { ...turn, effort: 'high', speed: 'ultrafast' } })).toEqual({ status: 'invalid' })
   expect(run).not.toHaveBeenCalled()
   await signIn.modelPreference({ ...turn, effort: 'high' }, 'codex')
   const reopened = launch()

@@ -5,6 +5,8 @@ import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
 import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
+import { SpeedPicker } from '../models/SpeedPicker'
+import type { Speed } from '../../bridge/models'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelectors'
 import './ChatComposer.css'
@@ -74,6 +76,9 @@ type ChatComposerProps = PlanPickerProps & {
   selection: ChatModelSelection
   model: string
   effort: string | undefined
+  speeds: Speed[]
+  speed: Speed
+  chooseSpeed: (speed: Speed) => void
   onQuestionChange: (value: string) => void
   onModelChange: (value: string) => void
   onEffortChange: (value: string) => void
@@ -88,6 +93,7 @@ export function ChatComposer({
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
+  speeds, speed, chooseSpeed,
   checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
   isChatGPT, planMode, localChoice, localOnly, apiAllowed, onLocalModelChange,
 }: ChatComposerProps) {
@@ -220,6 +226,7 @@ export function ChatComposer({
         {(planModel || model) && effort && efforts.includes(effort) && (
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
         )}
+        <SpeedPicker choices={speeds} speed={speed} disabled={pending || (plan && !planAccountKey)} onChoose={chooseSpeed} />
         {pending ? (
           <button type="button" aria-label={stopLabel} title={stopLabel} disabled={historyBusy && !canSkipAnimation} onClick={onStop}>
             <span className="stop-icon" aria-hidden="true" />

@@ -2,7 +2,7 @@ const { readFile } = require('node:fs/promises')
 const { join } = require('node:path')
 const { listOllamaModels } = require('./ollama.cjs')
 const { codexContext, validThreadId } = require('./codex-history.cjs')
-const { displayChatGPTModel, displayCodexModels, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
+const { displayChatGPTModel, displayCodexModels, displaySpeeds, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 
 const receiptFields = new Set(['title', 'merchant', 'amount', 'date', 'time', 'paymentMethod', 'bank'])
 const maxImageBytes = 8 * 1024 * 1024
@@ -155,15 +155,17 @@ function registerProviderHandlers({
     return pendingDetection
   })
 
-  async function withCodexApiAccess({ chatId, projectId, model, previousTurnId, effort }, signal, run) {
-    if (effort !== undefined) {
+  async function withCodexApiAccess({ chatId, projectId, model, previousTurnId, effort, speed }, signal, run) {
+    if (effort !== undefined || speed !== undefined) {
       const catalog = cachedModels.get('openai-models')
-      if (!catalog?.models.includes(model) || !catalog.reasoning_efforts[model].includes(effort)) return { status: 'invalid' }
+      if (!catalog?.models.includes(model) ||
+          (effort !== undefined && !catalog.reasoning_efforts[model].includes(effort)) ||
+          (speed !== undefined && !catalog.speed_tiers?.[model]?.includes(speed))) return { status: 'invalid' }
     }
     const endpoint = 'desktop/codex-api/turns'
     const result = await apiRequest(endpoint, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chatId, projectId, model, previousTurnId, effort }),
+      body: JSON.stringify({ chatId, projectId, model, previousTurnId, effort, speed }),
     })
     const token = result.data?.token
     if (result.error || typeof token !== 'string' || !/^[a-zA-Z0-9_-]+$/.test(token)) {
@@ -187,7 +189,8 @@ function registerProviderHandlers({
         (previousTurnId !== undefined && !validKey(previousTurnId)) ||
         typeof prompt !== 'string' || !prompt.trim() || prompt.length > 64000) return { status: 'invalid' }
     const coding = workspace === 'coding'
-    const { effort } = input
+    const { effort, speed } = input
+    if (speed !== undefined && speed !== 'fast' && speed !== 'ultrafast') return { status: 'invalid' }
     if (effort !== undefined && (!coding || !isReasoningEffort(effort))) return { status: 'invalid' }
     if (workspace !== undefined && !coding) return { status: 'invalid' }
     if (coding ? !validKey(projectId) : !previousTurnId || projectId !== undefined) {
@@ -210,15 +213,16 @@ function registerProviderHandlers({
     const details = JSON.stringify({ connection: api ? 'Codex via OpenAI API' : 'Codex via ChatGPT', model })
     const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
     signal.throwIfAborted()
+    const options = { ...(effort && { effort }), ...(speed && { speed }) }
     const access = {
-      turn: { accountKey, model, ...(effort && { effort }) },
+      turn: { accountKey, model, ...options },
       loadModels: plan => listCodexModels({ ...plan, signal: AbortSignal.any([signal, plan.signal]) }),
     }
     function run(plan) {
       signal.throwIfAborted()
       const combined = AbortSignal.any([signal, plan.signal])
       return sendCodexTurn({ ...plan, signal: combined }, {
-        model, prompt, instructions, ...(effort && { effort }), ...context,
+        model, prompt, instructions, ...options, ...context,
         onDelta: delta => { if (!combined.aborted) onDelta(delta) },
       })
     }
@@ -406,7 +410,10 @@ function registerProviderHandlers({
         && Array.isArray(reasoning_efforts?.[id]) && reasoning_efforts[id].every(level => typeof level === 'string'))) {
       return { error: 'Could not read the available models. Try again.' }
     }
-    return { models, reasoning_efforts }
+    const tiers = result.data.speed_tiers
+    if (!tiers) return { models, reasoning_efforts }
+    const speed_tiers = Object.fromEntries(models.map(id => [id, displaySpeeds(tiers[id]).speeds ?? []]))
+    return { models, reasoning_efforts, speed_tiers }
   }
 
   function registerModelList(channel, fetchList) {

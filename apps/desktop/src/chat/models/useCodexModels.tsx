@@ -52,8 +52,8 @@ export function CodingCodexProvider({ children }: { children: ReactNode }) {
         if (result.status !== 'success') return fail(errors[result.status])
         rows = result.models
       }
-      const models = rows.map(({ model, displayName, reasoningEfforts, defaultReasoningEffort }) => ({
-        ...codingModel(model, displayName), reasoningEfforts, defaultReasoningEffort,
+      const models = rows.map(({ model, displayName, reasoningEfforts, defaultReasoningEffort, speeds }) => ({
+        ...codingModel(model, displayName), reasoningEfforts, defaultReasoningEffort, speeds,
       }))
       setSnapshot({ catalog: { models, preference: { accountKey, model, efforts } }, loading: false })
     } catch {

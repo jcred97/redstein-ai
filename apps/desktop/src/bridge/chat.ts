@@ -1,4 +1,5 @@
 import type { Attachment, AttachmentInfo } from './attachments'
+import type { Speed } from './models'
 import type { CanvasBridge } from './canvas'
 import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace } from './projects'
 
@@ -53,7 +54,7 @@ type TurnSaveResult = MessageTimes & ChatMetadata & {
   updatedAt?: string
 }
 
-export type ChatGPTFailureReason = 'model-unavailable' | 'catalog-unavailable' | 'effort-unavailable' | 'usage-limit'
+export type ChatGPTFailureReason = 'model-unavailable' | 'catalog-unavailable' | 'effort-unavailable' | 'speed-unavailable' | 'usage-limit'
 
 export interface ChatBridge {
   askOllama(requestId: string, input: {
@@ -69,9 +70,10 @@ export interface ChatBridge {
     accountKey: string
     model: string
     effort?: string
+    speed?: Speed
     prompt: string
   }): Promise<{ reply: string } | { error: string; reason?: ChatGPTFailureReason }>
-  askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined, accountKey?: string): Result<{ reply: string }>
+  askRedstein(question: string, chatId: string, requestId: string, model: string, reasoningEffort: string | undefined, accountKey?: string, speed?: Speed): Result<{ reply: string }>
   onRedsteinUpdate(callback: (requestId: string, update: { delta: string } | { status: ReplyStatus }) => void): () => void
   stopRedstein(requestId: string): Promise<void>
   openChatSource(href: string): Promise<boolean>

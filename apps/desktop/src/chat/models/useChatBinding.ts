@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'react'
 import type { ChatGPTFailureReason, ChatMetadata, Exchange, OllamaConnection } from '../../bridge/chat'
-import type { ChatGPTModel } from '../../bridge/models'
+import type { ChatGPTModel, Speed } from '../../bridge/models'
+import { useSpeed } from './useSpeed'
+import { useCodexCatalog } from './useCodexModels'
 import { modelName } from '../../shared/modelName'
 import { connectionPreference, resolveEffort, savedEffort, type ChatModelSelection } from './useChatModel'
 
 const unavailable = 'This ChatGPT model is currently unavailable.'
 
-export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string }
+export type ApiChoice = { connection: 'openai-api'; model: string; effort?: string; speed?: Speed }
 export type LocalChoice = { connection: OllamaConnection; model: string; effort?: undefined; accountKey?: undefined }
-export type PlanRequest = (LocalChoice & { projectId?: string }) | { connection: 'chatgpt'; mode?: 'chat' | 'codex'; projectId?: string; accountKey: string; model: string; effort?: string }
+export type PlanRequest = (LocalChoice & { projectId?: string }) | {
+  connection: 'chatgpt'; mode?: 'chat' | 'codex'; projectId?: string; accountKey: string; model: string; effort?: string; speed?: Speed
+}
 type Choice = ApiChoice | PlanChoice | LocalChoice
 type PlanChoice = {
   connection: 'chatgpt'
@@ -196,10 +200,18 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const levels = list?.reasoning_efforts[model] ?? []
   const selected = choice.connection === 'openai-api' ? choice.effort : undefined
   const effort = resolveEffort(levels, selected)
-  const request: ApiChoice | undefined = model ? { connection: 'openai-api', model, effort } : undefined
+  const catalog = useCodexCatalog()
+  const codexModel = catalog && catalog.preference.accountKey === plan?.accountKey
+    ? catalog.models.find(item => item.slug === planModel?.slug) : undefined
+  const { speeds, speed, chooseSpeed } = useSpeed(
+    codex ? 'codex' : choice.connection, plan?.accountKey, planModel?.slug ?? model,
+    codex ? codexModel?.speeds : plan ? planModel?.speeds : list?.speed_tiers?.[model],
+  )
+  const tier = speed === 'normal' ? {} : { speed }
+  const request: ApiChoice | undefined = model ? { connection: 'openai-api', model, effort, ...tier } : undefined
   const selectedEffort = plan ? planEffort(plan) : request?.effort
   const planRequest: PlanRequest | undefined = localChoice?.model ? localChoice : !plan?.unbound && planModel && plan?.accountKey
-    ? { connection: 'chatgpt', mode: plan.mode, accountKey: plan.accountKey, model: planModel.slug, effort: selectedEffort } : undefined
+    ? { connection: 'chatgpt', mode: plan.mode, accountKey: plan.accountKey, model: planModel.slug, effort: selectedEffort, ...tier } : undefined
 
   async function bindAccount() {
     const lastId = exchanges.at(-1)?.id
@@ -238,6 +250,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
       }
     } : undefined,
     effort: selectedEffort,
+    speeds, speed, chooseSpeed,
     planModel: isNew ? planModel : plan?.model,
     planMode: plan?.mode ?? 'chat' as const,
     planAccountKey: planRequest?.accountKey,

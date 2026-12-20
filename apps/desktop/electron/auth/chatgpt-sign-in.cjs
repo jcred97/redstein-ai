@@ -114,7 +114,8 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
           if (result.status !== 'success') return { status: result.status }
         }
         const selected = codexModels?.find(item => item.model === turn.model)
-        if (!selected || (turn.effort !== undefined && !selected.reasoningEfforts?.includes(turn.effort))) {
+        if (!selected || (turn.effort !== undefined && !selected.reasoningEfforts?.includes(turn.effort)) ||
+            (turn.speed !== undefined && !selected.speeds?.includes(turn.speed))) {
           return { status: 'invalid' }
         }
         const { status, text, threadId } = await run(plan)
@@ -215,7 +216,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   }
 
   async function requestText(input, { signal: callerSignal, onDelta, history } = {}) {
-    const { accountKey, model, effort, prompt } = input ?? {}
+    const { accountKey, model, effort, speed, prompt } = input ?? {}
     if (typeof prompt !== 'string' || !prompt.trim() || typeof model !== 'string' || !model.trim() ||
         typeof accountKey !== 'string' || !accountKey) return { error: 'invalid-request' }
     try {
@@ -239,7 +240,9 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       if (effort !== undefined && !selected.reasoningEfforts?.includes(effort)) {
         return { error: 'effort-unavailable' }
       }
-      const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, prompt, history }, fetchImpl, signal, onDelta)
+      if (speed !== undefined && !selected.speeds?.includes(speed)) return { error: 'speed-unavailable' }
+      const serviceTier = speed ?? (selected.speeds?.length ? 'default' : undefined)
+      const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, serviceTier, prompt, history }, fetchImpl, signal, onDelta)
       if (owner !== session || pendingDisconnect || signal.aborted) {
         return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
       }

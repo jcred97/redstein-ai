@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from app.ai.attachments import Attachment, validate_attachments
 from app.ai.chat_context import plan_history
-from app.ai.openai_client import OPENAI_MODEL, OpenAIError, is_supported_chat_model, reasoning_efforts
+from app.ai.openai_client import OPENAI_MODEL, OpenAIError, is_supported_chat_model, reasoning_efforts, speed_tiers
 from app.api.providers import read_openai_key
 from app.db import conversation_repository as conversations
 from app.db.project_repository import Workspace
@@ -24,6 +24,7 @@ class AskRequest(BaseModel):
     workspace: Workspace = "chat"
     model: str = OPENAI_MODEL
     reasoning_effort: str | None = None
+    speed: str | None = None
     chat_id: UUID | None = None
     turn_id: UUID | None = None
     account_key: UUID | None = None
@@ -92,6 +93,8 @@ async def ask_redstein(body: AskRequest, request: Request, workspace: Workspace 
         raise HTTPException(400, "Choose a supported chat model.")
     if body.reasoning_effort is not None and body.reasoning_effort not in reasoning_efforts(body.model):
         raise HTTPException(400, "Choose a reasoning level supported by this model.")
+    if body.speed is not None and body.speed not in speed_tiers(body.model):
+        raise HTTPException(400, "Choose a speed supported by this model.")
 
     history = active_history(body, question)
     try:
@@ -110,7 +113,7 @@ async def ask_redstein(body: AskRequest, request: Request, workspace: Workspace 
     stream = STREAM_TYPE in request.headers.get("accept", "")
     events = chat_service.reply_events(
         body.chat_id, plan, question, key, body.model, body.reasoning_effort, stream=stream,
-        attachments=attachments,
+        attachments=attachments, speed=body.speed,
     )
     if stream:
         return StreamingResponse(stream_chat(events), media_type=STREAM_TYPE)

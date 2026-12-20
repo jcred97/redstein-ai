@@ -301,6 +301,14 @@ In **Coding**, choose a supported model and use the intelligence picker beside i
 
 If the API picker is missing after an update, restart FastAPI and choose **Refresh** in the model menu. If OpenAI rejects a level, choose another level or model and send again. Redstein never retries a rejected level automatically.
 
+### Response speed in Ask Redstein and Coding
+
+The lightning bolt beside the model controls opens **Speed**. **Normal** uses standard processing. **Fast** and **Ultrafast** can use more plan allowance or cost more per API token. Changing speed keeps your intelligence level. Choosing a speed sends no prompt.
+
+ChatGPT and Codex show faster options only when the connected model catalog reports them. The direct ChatGPT catalog may omit speed information. The API picker uses [supported model IDs](../services/api/app/ai/openai_client.py) for [Fast](https://developers.openai.com/api/docs/guides/fast-mode) and [Ultrafast](https://developers.openai.com/api/docs/guides/ultrafast-mode). Access depends on your account. If a request fails, select Normal and send again manually. Local models have no speed menu.
+
+New chats remember the selected speed by model and ChatGPT account, separately for direct ChatGPT and Codex. API speed choices are shared by model in the current window and reset when the API connection changes. Existing drafts keep their own selections.
+
 ## Manual API startup
 
 For backend development, start FastAPI in a separate terminal before opening Electron or the browser app. Skip this command if the API is already running.

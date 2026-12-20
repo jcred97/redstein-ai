@@ -85,16 +85,16 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
   const withCodexAccess = vi.fn(run => run(plan))
   const { bridge, sendCodexTurn, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', threadId: projectId, private: true })
-  const result = bridge.sendCodexMessage(documentId, { ...codexInput, effort: 'high', instructions: 'override', token: 'fake', cwd: 'private' })
+  const result = bridge.sendCodexMessage(documentId, { ...codexInput, effort: 'high', speed: 'fast', instructions: 'override', token: 'fake', cwd: 'private' })
   expect(await bridge.listCodexModels()).toEqual({ status: 'busy' })
   expect(await result).toStrictEqual({ status: 'success', text: 'Answer' })
   expect(routeRequest).toHaveBeenCalledExactlyOnceWith(`desktop/chats/${chat}/route?workspace=coding&project_id=${projectId}`, { signal: expect.any(AbortSignal) })
   expect(withCodexAccess).toHaveBeenCalledWith(expect.any(Function), {
-    turn: { accountKey: turn, model, effort: 'high' }, loadModels: expect.any(Function),
+    turn: { accountKey: turn, model, effort: 'high', speed: 'fast' }, loadModels: expect.any(Function),
   })
   expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith({ ...plan, signal: expect.any(AbortSignal) }, {
     onDelta: expect.any(Function),
-    model, prompt: codexInput.prompt, effort: 'high',
+    model, prompt: codexInput.prompt, effort: 'high', speed: 'fast',
     instructions: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()),
   })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: ' ' })
@@ -113,6 +113,22 @@ const savedCodex = {
 const apiCodex = { chatId: chat, projectId, workspace: 'coding', model, connection: 'openai-api', prompt: 'Hello' }
 const grantRoute = 'desktop/codex-api/turns'
 const releaseGrant = { method: 'DELETE', headers: { Authorization: 'Bearer synthetic-grant' } }
+
+test('Coding validates API speed before issuing a grant and passes the same speed to Codex', async () => {
+  const { bridge, apiRequest, sendCodexTurn } = setupBridge()
+  const send = speed => bridge.sendCodexMessage(documentId, { ...apiCodex, speed })
+  expect(await send('fast')).toEqual({ status: 'invalid' })
+  apiRequest.mockResolvedValueOnce({ data: { ...models, speed_tiers: { [model]: ['fast', 'other'], hidden: ['fast'] } } })
+  expect(await bridge.listOpenAIModels()).toEqual({ ...models, speed_tiers: { [model]: ['fast'] } })
+  expect(await send('ultrafast')).toEqual({ status: 'invalid' })
+  expect(await send('other')).toEqual({ status: 'invalid' })
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { token: 'synthetic-grant' } }).mockResolvedValueOnce({ data: {} })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+  expect(await send('fast')).toEqual({ status: 'success', text: 'OK' })
+  expect(JSON.parse(apiRequest.mock.calls.at(-2)[1].body).speed).toBe('fast')
+  expect(sendCodexTurn.mock.lastCall[1].speed).toBe('fast')
+})
 
 test('Coding checks API effort against the cached model, scopes the grant and verifies the saved effort', async () => {
   const { bridge, apiRequest, sendCodexTurn } = setupBridge()
@@ -863,6 +879,7 @@ test.each([
   ['model-unavailable', 'model is currently unavailable', true],
   ['catalog-unavailable', 'Could not load ChatGPT models', true],
   ['effort-unavailable', 'intelligence level is unavailable', true],
+  ['speed-unavailable', 'speed is unavailable', true],
   ['usage-limit', 'reached a ChatGPT usage limit', true],
   ['usage-unavailable', 'could not check your usage', false],
   ['rate-limit', 'busy', false],
@@ -1927,9 +1944,10 @@ test('the preload bridge forwards saved turns and streamed updates with the corr
   expect(fetch.mock.calls[0][0]).toMatch(`/desktop/chats/${chat}/turns/${turn}`)
   const updates = vi.fn()
   const unsubscribe = bridge.onRedsteinUpdate(updates)
-  expect(await bridge.askRedstein('Hi', chat, turn, model, 'medium')).toEqual({ reply: 'Hello' })
+  expect(await bridge.askRedstein('Hi', chat, turn, model, 'medium', undefined, 'unknown')).toHaveProperty('error')
+  expect(await bridge.askRedstein('Hi', chat, turn, model, 'medium', undefined, 'fast')).toEqual({ reply: 'Hello' })
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({
-    question: 'Hi', chat_id: chat, turn_id: turn, model, reasoning_effort: 'medium',
+    question: 'Hi', chat_id: chat, turn_id: turn, model, reasoning_effort: 'medium', speed: 'fast',
   })
   expect(updates.mock.calls).toEqual([[turn, { status: 'thinking' }], [turn, { delta: 'Hello' }]])
   unsubscribe()

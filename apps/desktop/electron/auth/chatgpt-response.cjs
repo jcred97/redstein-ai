@@ -38,7 +38,7 @@ async function* responseEvents(body) {
   }
 }
 
-async function fetchChatGPTResponse(accessToken, { model, effort, prompt, history = [] }, fetchImpl, signal, onDelta) {
+async function fetchChatGPTResponse(accessToken, { model, effort, serviceTier, prompt, history = [] }, fetchImpl, signal, onDelta) {
   try {
     const identity = (await readFile(identityPath, 'utf8')).trim()
     if (!identity) return { error: 'failed' }
@@ -47,6 +47,7 @@ async function fetchChatGPTResponse(accessToken, { model, effort, prompt, histor
     const input = [...history, { role: 'user', content: prompt }]
     const request = { model, instructions, input, store: false, stream: true }
     if (effort) request.reasoning = { effort }
+    if (serviceTier) request.service_tier = serviceTier
     signal.throwIfAborted()
     const response = await fetchImpl('https://api.openai.com/v1/responses', {
       method: 'POST',
@@ -58,6 +59,7 @@ async function fetchChatGPTResponse(accessToken, { model, effort, prompt, histor
     if (!response.ok) {
       const details = await response.json().catch(() => null)
       signal.throwIfAborted()
+      if (response.status === 400 && details?.error?.param === 'service_tier') return { error: 'speed-unavailable' }
       return failure(details?.error?.code, response.status)
     }
 

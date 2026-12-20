@@ -49,7 +49,7 @@ class CodexApiTests(unittest.TestCase):
 
     def test_single_use_text_stream_uses_saved_key_only_upstream(self):
         headers = self.authorize()
-        result = self.send(headers, store=True, tools=[{"type": "web_search"}])
+        result = self.send(headers, store=True, tools=[{"type": "web_search"}], service_tier="fast")
         self.assertEqual(result.content, b"data: ok\n\n")
         self.assertEqual(self.send(headers).status_code, 401)
         self.assertEqual(len(self.requests), 1)
@@ -58,7 +58,17 @@ class CodexApiTests(unittest.TestCase):
         self.assertEqual(request.headers["authorization"], "Bearer synthetic-key")
         self.assertEqual(json.loads(request.content), {
             "model": self.model, "input": self.messages, "store": False, "stream": True,
+            "service_tier": "default",
         })
+
+    def test_only_the_authorized_speed_reaches_the_api(self):
+        self.turn["speed"] = "ultrafast"
+        self.assertEqual(self.client.post(self.turns, json=self.turn).status_code, 400)
+        self.models.assert_not_called()
+        self.turn["speed"] = "fast"
+        result = self.send(self.authorize(), service_tier="ultrafast")
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(json.loads(self.requests[0].content)["service_tier"], "fast")
 
     def test_only_the_authorized_intelligence_level_reaches_the_api(self):
         self.turn["effort"] = "high"

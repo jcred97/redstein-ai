@@ -394,29 +394,43 @@ type IntelligencePickerProps = {
 }
 
 export function IntelligencePicker({ choices, effort, onChoose, disabled }: IntelligencePickerProps) {
+  return <OptionPicker title="Intelligence level" className="intelligence-picker" choices={choices}
+    value={effort} labels={effortLabels} hints={effortHints} onChoose={onChoose} disabled={disabled} />
+}
+
+export function OptionPicker<T extends string>({ title, className, choices, value: selected, labels, hints, onChoose, disabled }: {
+  title: string
+  className: string
+  choices: T[]
+  value: T
+  labels: Record<T, string>
+  hints: Record<T, string>
+  onChoose: (value: T) => void
+  disabled: boolean
+}) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
-  const label = effortLabels[effort] ?? effort
+  const label = labels[selected] ?? selected
   return (
-    <div className="model-picker intelligence-picker">
+    <div className={`model-picker ${className}`}>
       <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled}
-        aria-label={`Intelligence level, ${label}`} title={`Intelligence level · ${label}`}>
+        aria-label={`${title}, ${label}`} title={`${title} · ${label}`}>
         {label}
       </button>
-      <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label="Intelligence level"
+      <div id={id} ref={menu} popover="auto" className="model-menu" role="group" aria-label={title}
         onKeyDown={navigateOptions} onToggle={event => {
           if (event.newState === 'open') menu.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus()
         }}>
-        <div className="model-menu-header"><strong>Intelligence level</strong></div>
+        <div className="model-menu-header"><strong>{title}</strong></div>
         {choices.map(value => (
-          <button key={value} type="button" aria-pressed={effort === value} aria-description={effortHints[value]} onClick={() => {
+          <button key={value} type="button" aria-pressed={selected === value} aria-description={hints[value]} onClick={() => {
             onChoose(value)
             menu.current?.hidePopover()
           }}>
-            <span>{effortLabels[value] ?? value}
-              {effortHints[value] && <small aria-hidden="true">{effortHints[value]}</small>}
+            <span>{labels[value] ?? value}
+              {hints[value] && <small aria-hidden="true">{hints[value]}</small>}
             </span>
-            {effort === value && <span aria-hidden="true">✓</span>}
+            {selected === value && <span aria-hidden="true">✓</span>}
           </button>
         ))}
       </div>

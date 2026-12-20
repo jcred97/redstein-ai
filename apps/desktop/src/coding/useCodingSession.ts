@@ -8,6 +8,7 @@ import { useChatSession } from '../chat/session/useChatSession'
 import { resolveEffort, savedEffort, saveEffort } from '../chat/models/useChatModel'
 import { useCodexCatalog, useRememberCodexModel } from '../chat/models/useCodexModels'
 import { useCodingApiModels } from '../chat/models/useCodingApiModels'
+import { useSpeed } from '../chat/models/useSpeed'
 
 type CodingChoice =
   | { connection: 'chatgpt'; model: ChatGPTModel; accountKey: string; effort?: string; effortError?: string }
@@ -96,6 +97,12 @@ export function useCodingSession(
   const levels = apiModel ? api.list?.reasoning_efforts?.[apiModel] ?? [] : planModel?.reasoningEfforts ?? []
   const effort = resolveEffort(levels, choice?.connection === 'ollama-uncensored' ? undefined : choice?.effort,
     planModel?.defaultReasoningEffort)
+  const { speeds, speed, chooseSpeed } = useSpeed(
+    apiModel ? 'openai-api' : planModel ? 'codex' : undefined,
+    choice?.connection === 'chatgpt' ? choice.accountKey : undefined,
+    apiModel ?? planModel?.slug,
+    apiModel ? api.list?.speed_tiers?.[apiModel] : planModel?.speeds,
+  )
   const ready = !!localModel || (!session.localOnly && (!!apiModel || (!!model && (!bound || verified === true))))
   const canSend = !busy && ready && !!projectId && !!session.question.trim()
 
@@ -126,9 +133,10 @@ export function useCodingSession(
 
   function send() {
     if (!canSend || !choice || !projectId) return
+    const tier = speed === 'normal' ? {} : { speed }
     if (choice.connection === 'openai-api') {
       if (effort) saveEffort(choice.model, effort)
-      void session.sendPlan({ ...choice, effort, projectId, mode: 'codex' })
+      void session.sendPlan({ ...choice, effort, ...tier, projectId, mode: 'codex' })
       return
     }
     if (choice.connection === 'ollama-uncensored') {
@@ -137,7 +145,7 @@ export function useCodingSession(
     }
     void session.sendPlan({
       connection: 'chatgpt', mode: 'codex', projectId,
-      model: choice.model.slug, accountKey: choice.accountKey, effort,
+      model: choice.model.slug, accountKey: choice.accountKey, effort, ...tier,
     })
   }
 
@@ -147,7 +155,7 @@ export function useCodingSession(
     stop: session.stop, retrySave: session.retrySave,
     error: session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
       : choice?.connection === 'chatgpt' && choice.effortError),
-    levels, effort, chooseEffort,
+    levels, effort, chooseEffort, speeds, speed, chooseSpeed,
     busy, bound, canSend, send, model, apiModel, localModel, localOnly: session.localOnly, onCatalog,
     chooseApi(model: string) {
       if (!busy && !bound && !session.localOnly) setChoice({ connection: 'openai-api', model, effort: savedEffort(model) })

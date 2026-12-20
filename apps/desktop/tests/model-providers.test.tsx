@@ -94,6 +94,40 @@ test('ChatGPT search and Enter select the plan without sending or changing API p
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
+test('Ask offers only advertised ChatGPT speeds and sends speed separately from intelligence', async () => {
+  const { discover } = setupChatGPT()
+  discover.mockResolvedValue({ models: [{ ...sharedPlanModel, speeds: ['fast'] }] })
+  const { user, bridge, menu } = await openPicker('Keep my level')
+  expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
+  await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
+  await user.click(await menu.findByRole('button', { name: 'Shared model' }))
+  await user.click(await screen.findByRole('button', { name: 'Speed, Normal' }))
+  expect(screen.queryByRole('button', { name: 'Ultrafast' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Fast' }))
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(bridge.askChatGPT).toHaveBeenCalledWith(expect.any(String),
+    expect.objectContaining({ speed: 'fast', effort: 'high', model: 'gpt-6.2-astra' })))
+  expect(screen.getByRole('button', { name: 'Speed, Fast' })).toBeDisabled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('Ask sends Ultrafast on the explicit API connection and remembers it for that model', async () => {
+  const { user, bridge, remount } = setupDesktop()
+  bridge.listOpenAIModels.mockResolvedValue({
+    models: ['gpt-6.2-sol'], reasoning_efforts: { 'gpt-6.2-sol': ['medium'] },
+    speed_tiers: { 'gpt-6.2-sol': ['fast', 'ultrafast'] },
+  })
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Speed, Normal' }))
+  await user.click(screen.getByRole('button', { name: 'Ultrafast' }))
+  remount()
+  expect(await screen.findByRole('button', { name: 'Speed, Ultrafast' })).toBeEnabled()
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Go{Enter}')
+  await waitFor(() => expect(bridge.askRedstein).toHaveBeenCalledWith('Go', expect.any(String), expect.any(String),
+    'gpt-6.2-sol', 'medium', undefined, 'ultrafast'))
+})
+
 test('switching an attached API draft to ChatGPT requires removing files before sending', async () => {
   setupChatGPT()
   const { user, bridge, menu } = await openPicker('Keep this draft')

@@ -1,4 +1,9 @@
-export type ModelList = { models: string[]; reasoning_efforts: Record<string, string[]> }
+export type Speed = 'normal' | 'fast' | 'ultrafast'
+export type ModelList = {
+  models: string[]
+  reasoning_efforts: Record<string, string[]>
+  speed_tiers?: Record<string, Speed[]>
+}
 export type OllamaModel = {
   name: string
   size: number
@@ -14,6 +19,7 @@ export type ChatGPTModel = {
   displayName: string
   reasoningEfforts?: string[]
   defaultReasoningEffort?: string
+  speeds?: Speed[]
 }
 
 export type ChatGPTModelPreference = {

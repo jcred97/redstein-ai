@@ -63,8 +63,8 @@ contextBridge.exposeInMainWorld('onOpenAIModelsChanged', callback => {
 })
 contextBridge.exposeInMainWorld('askOllama', (requestId, input) => ipcRenderer.invoke('ask-ollama', requestId, input))
 contextBridge.exposeInMainWorld('askChatGPT', (requestId, input) => ipcRenderer.invoke('ask-chatgpt', requestId, input))
-contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model, reasoningEffort, accountKey) =>
-  ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model, reasoningEffort, accountKey))
+contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model, reasoningEffort, accountKey, speed) =>
+  ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model, reasoningEffort, accountKey, speed))
 contextBridge.exposeInMainWorld('stopRedstein', requestId => ipcRenderer.invoke('stop-redstein', requestId))
 contextBridge.exposeInMainWorld('openChatSource', href => ipcRenderer.invoke('open-chat-source', href))
 contextBridge.exposeInMainWorld('openChatGPTUsage', () => ipcRenderer.invoke('open-chatgpt-usage'))

@@ -47,6 +47,36 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
 })
 
+test('Coding API uses the chosen speed independently of intelligence and can return to Normal', async () => {
+  const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: 'API reply' })
+  vi.stubGlobal('sendCodexMessage', send)
+  vi.stubGlobal('openAISettings', { status: async () => ({ suffix: '1234' }) })
+  vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
+  const { user, bridge, codingProjects } = setupDesktop()
+  bridge.listOpenAIModels.mockResolvedValue({
+    models: ['gpt-6.2-sol'], reasoning_efforts: { 'gpt-6.2-sol': ['medium', 'high'] },
+    speed_tiers: { 'gpt-6.2-sol': ['fast', 'ultrafast'] },
+  })
+  codingProjects.set('app', 'Desktop')
+  await user.click(button('Coding'))
+  await user.click(button('Desktop'))
+  await user.click(button('Select model'))
+  await user.click(button('API'))
+  await user.click(await screen.findByRole('button', { name: 'GPT-6.2 Sol' }))
+  await user.click(button('Speed, Normal'))
+  await user.click(button('Ultrafast'))
+  expect(send).not.toHaveBeenCalled()
+  const input = screen.getByRole('textbox', { name: 'Coding message' })
+  await user.type(input, 'First{Enter}')
+  await screen.findByText('API reply')
+  expect(send.mock.calls[0][1]).toMatchObject({ connection: 'openai-api', effort: 'medium', speed: 'ultrafast' })
+  await user.click(button('Speed, Ultrafast'))
+  await user.click(button('Normal'))
+  await user.type(input, 'Continue{Enter}')
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  expect(send.mock.calls[1][1].speed).toBeUndefined()
+})
+
 const uncensored = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
 
 async function openUncensored() {
@@ -73,6 +103,7 @@ async function openUncensored() {
 test('Uncensored uses the Coding project and resumes locally after a restart without ChatGPT', async () => {
   const { bridge, user, remount, codex, codingChats, chats } = await openUncensored()
   expect(screen.queryByRole('button', { name: /^Intelligence level,/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
   bridge.askOllama.mockResolvedValue({ reply: 'Local result' })
   await user.click(button('Send message'))
   await screen.findByText('Local result')
@@ -199,7 +230,7 @@ test('Coding restores the account’s intelligence level and sends the selected 
   vi.stubGlobal('codexModelPreference', {
     read: async () => ({
       accountKey: 'current', model: 'one', efforts: { one: 'low' },
-      models: [{ ...models[0], reasoningEfforts: ['low', 'medium', 'high'], defaultReasoningEffort: 'medium' }],
+      models: [{ ...models[0], reasoningEfforts: ['low', 'medium', 'high'], defaultReasoningEffort: 'medium', speeds: ['fast'] }],
     }),
     save,
   })
@@ -210,10 +241,13 @@ test('Coding restores the account’s intelligence level and sends the selected 
   await user.click(await screen.findByRole('button', { name: 'Intelligence level, Low' }))
   await user.click(button('High'))
   await waitFor(() => expect(save).toHaveBeenCalledWith('current', 'one', 'high'))
+  await user.click(button('Speed, Normal'))
+  expect(screen.queryByRole('button', { name: 'Ultrafast' })).toBeNull()
+  await user.click(button('Fast'))
   expect(send).not.toHaveBeenCalled()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Build{Enter}')
   await screen.findByText('Done')
-  expect(send.mock.calls[0][1]).toMatchObject({ accountKey: 'current', model: 'one', effort: 'high' })
+  expect(send.mock.calls[0][1]).toMatchObject({ accountKey: 'current', model: 'one', effort: 'high', speed: 'fast' })
   expect(localStorage.getItem('openai.reasoningEffort.one')).toBeNull()
   remount()
   await user.click(button('Coding'))
@@ -248,6 +282,7 @@ test('new Coding drafts reuse the saved model from the session without launching
   expect(save).not.toHaveBeenCalled()
   expect(send).not.toHaveBeenCalled()
   expect(screen.queryByRole('button', { name: /^Intelligence level,/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
   await user.click(button('Send message'))
   expect(send.mock.calls[0][1].effort).toBeUndefined()
   expect(send).toHaveBeenCalledExactlyOnceWith(expect.any(String), expect.objectContaining({

@@ -190,7 +190,7 @@ const saved = {
 }
 
 test('restores only saved messages in a fresh isolated thread before sending the follow-up', async () => {
-  const { pending, messages, child, send } = await startTurn({}, undefined, { ...saved, effort: 'high' })
+  const { pending, messages, child, send } = await startTurn({}, undefined, { ...saved, effort: 'high', speed: 'ultrafast' })
   expect(messages.at(-1)).toEqual({ id: 4, method: 'thread/inject_items', params: {
     threadId: 't1', items: [
       { type: 'message', role: 'user', content: [{ type: 'input_text', text: 'old question' }] },
@@ -200,7 +200,7 @@ test('restores only saved messages in a fresh isolated thread before sending the
   expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
   send({ id: 4, result: {} })
   expect(messages.at(-1)).toEqual({ id: 5, method: 'turn/start', params: {
-    threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [], effort: 'high',
+    threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [], effort: 'high', serviceTier: 'ultrafast',
   } })
   send({ ...turnStart, id: 5 })
   send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'reply' } } })
@@ -384,7 +384,7 @@ test.each(['dialog failure', 'keep waiting', 'close while waiting', 'reject afte
 test.each([null, 'final_answer'])('streams only the matching answer before completion (%s)', async phase => {
   const { pending, child, messages, send, onDelta } = await startTurn()
   expect(messages.at(-1)).toEqual({ id: 4, method: 'turn/start', params: {
-    threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [],
+    threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [], serviceTier: null,
   } })
   send(turnStart)
   const answer = { id: 'm1', type: 'agentMessage', phase }
@@ -465,6 +465,20 @@ async function startCatalog() {
   }
   return { pending, child, messages, send }
 }
+
+test('Codex exposes only recognized speed IDs and prefers current catalog data over legacy tiers', async () => {
+  const { pending, child, send } = await startCatalog()
+  const model = { id: 'a', model: 'alpha', displayName: 'Alpha' }
+  const legacy = { id: 'b', model: 'beta', displayName: 'Beta' }
+  send(3, { data: [
+    { ...model, serviceTiers: [{ id: 'fast', name: 'private' }, { id: 'private' }], additionalSpeedTiers: ['ultrafast'] },
+    { ...legacy, additionalSpeedTiers: ['fast', 'ultrafast', 'other'] },
+  ] })
+  child.emit('close', 0)
+  expect(await pending).toStrictEqual({ status: 'success', models: [
+    { ...model, speeds: ['fast'] }, { ...legacy, speeds: ['fast', 'ultrafast'] },
+  ] })
+})
 
 test('the Codex catalog keeps supported intelligence levels and a valid default only', async () => {
   const { pending, child, send } = await startCatalog()
