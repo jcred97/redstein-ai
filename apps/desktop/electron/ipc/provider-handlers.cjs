@@ -203,6 +203,7 @@ function registerProviderHandlers({
     if (coding ? !validKey(projectId) : !previousTurnId || projectId !== undefined) {
       return { status: 'project-required' }
     }
+    if (coding) onUpdate({ status: 'verifying' })
     const path = `desktop/chats/${chatId}`
     const route = await apiRequest(previousTurnId
       ? path + (coding ? '?workspace=coding' : '')
@@ -217,6 +218,7 @@ function registerProviderHandlers({
     }
     let message = prompt
     if (input.contextFiles !== undefined) {
+      if (!signal.aborted) onUpdate({ status: 'reading' })
       const result = await codingPrompt(event, input, signal)
       if (result.error) return { status: 'context-error', error: result.error }
       message = result.prompt
@@ -236,6 +238,7 @@ function registerProviderHandlers({
       signal.throwIfAborted()
       if (window.isDestroyed() || event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
       const combined = AbortSignal.any([signal, plan.signal])
+      if (coding && !combined.aborted) onUpdate({ status: 'requesting' })
       return sendCodexTurn({ ...plan, signal: combined }, {
         model, prompt: message, instructions, ...context,
         ...(effort && { effort }), ...(serviceTier && { speed: serviceTier }),

@@ -259,6 +259,27 @@
 .coding-sidebar button:disabled:not([aria-pressed]),
 .coding-project-name:disabled[aria-pressed="false"] { opacity: .55; }
 
+.coding-screen .reply-activity li {
+  align-items: center;
+  gap: 9px;
+}
+
+.coding-screen .reply-activity li::before {
+  content: '';
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #84858e;
+}
+
+.coding-screen .reply-activity li .activity-time { margin-left: auto; padding-left: 12px; }
+.coding-screen .reply-activity [aria-current="step"] { color: #fff; }
+.coding-screen .reply-activity [aria-current="step"]::before { background: var(--focus); }
+.coding-screen .reply-activity [data-stage="saved"]::before { background: #86cba7; }
+.coding-screen .reply-activity [data-stage$="failed"]::before { background: #ffaaaa; }
+.coding-screen .composer-notices .reply-activity { margin-bottom: 0; }
+
 .coding-composer {
   flex: none;
   width: var(--chat-column-width);

@@ -72,6 +72,12 @@ New drafts use the last model you chose under **Codex → Codex** for this accou
 
 You can type your next message while Redstein replies. **Finishing…** appears during Codex cleanup or while Redstein finishes displaying or saving the reply. **Enter** and **Send** wait until the turn is ready. Nothing sends automatically. If a request fails or you stop it before any text appears, Redstein restores the original prompt above your new draft.
 
+### Agent activity
+
+Expand the activity row above a Coding reply to see each reported step and the time since the request started. A turn with confirmed attachments includes a file check. The row tracks the model request, writing and saving as they happen. **Reply saved** appears after storage confirms the save.
+
+If the request fails, expand **Request failed** beside the restored draft to see how far it got. Editing the draft clears that list. If saving fails, the reply stays visible. **Retry saving reply** retries storage without sending another model request. Activity stays in memory for the session.
+
 ### Model switching in Coding
 
 After a reply finishes saving, click the model name to choose another model on the same connection. Your draft, attached files and new-chat default stay unchanged. The project stays fixed in the composer. Use **New chat** to change connections.

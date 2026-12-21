@@ -450,6 +450,19 @@ npm.cmd test -- tests/codex-app-server.test.js tests/ipc.test.js tests/coding-se
 
 Run on Windows to include junction, hard-link and local path checks. These tests verify Redstein’s handling of the request. They do not test a live provider’s retention practices.
 
+## P4.4 agent activity verification
+
+To check [Coding activity](design/coding.md#agent-activity) with simulated providers, run these commands from the repository root.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd test -- tests/ipc.test.js tests/coding-send.test.tsx tests/replies.test.tsx --maxWorkers=4
+```
+
+Check that a plain request skips the attached file step. Expand the row during a reply and confirm that activity belongs to the current request. A delayed save should show **Saving reply** until storage responds. A failed save should allow a retry without a second model request. An interrupted request should show **Request failed** near the restored draft.
+
+An isolated Electron check expanded the activity row using simulated events and verified the elapsed times, saved state and failure indicator. It used a temporary profile without a live connection.
+
 ## Desktop workspace checks
 
 Use sample projects and disposable chats for these checks. The desktop regression tests simulate provider replies and storage. The isolated Electron preview also checked the dividers and narrow layouts with sample data.

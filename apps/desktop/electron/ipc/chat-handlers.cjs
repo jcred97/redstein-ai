@@ -495,7 +495,8 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     const ask = { chatId, controller }
     activeAsks.set(requestId, ask)
     function onUpdate(update) {
-      if (activeAsks.get(requestId) === ask && !controller.signal.aborted) {
+      if (activeAsks.get(requestId) === ask && !controller.signal.aborted && !window.isDestroyed() &&
+          event.senderFrame === window.webContents.mainFrame) {
         window.webContents.send('redstein-update', requestId, update)
       }
     }
@@ -544,12 +545,19 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     }
     activeAsks.set(requestId, { controller, chatId })
     const current = () => activeAsks.get(requestId)?.controller === controller
+    function codingStatus(status) {
+      if (coding && current() && !controller.signal.aborted && !window.isDestroyed() &&
+          event.senderFrame === window.webContents.mainFrame) {
+        window.webContents.send('redstein-update', requestId, { status })
+      }
+    }
     const interrupted = local ? { error: 'Ollama did not finish the reply. Try again.' } : chatGPTFailure('interrupted')
     try {
       let history
       const path = previousTurnId ? `/${chatId}` : `/${chatId}/route`
       const scope = coding ? '?workspace=coding' : ''
       const project = coding && !previousTurnId ? `&project_id=${projectId}` : ''
+      codingStatus('verifying')
       const route = await historyRequest(path + scope + project, { signal: controller.signal })
       if (!current()) return interrupted
       if (coding && route?.projectId !== projectId) return { error: 'Choose an available Coding project before sending.' }
@@ -580,6 +588,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       const signal = controller.signal
       let message = prompt.trim()
       if (input.contextFiles !== undefined) {
+        codingStatus('reading')
         const result = await codingPrompt(event, input, signal)
         if (!current()) return interrupted
         if (result.error) return result
@@ -591,6 +600,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
         if (current() && typeof delta === 'string') window.webContents.send('redstein-update', requestId, { delta })
       }
       if (local) {
+        codingStatus('requesting')
         const reply = await requestOllama({ connection, model, prompt: message, history: history ?? [], signal, onDelta })
         return current() ? reply : interrupted
       }

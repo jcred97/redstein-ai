@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AttachButton, ComposerInput, SendButton } from '../chat/composer/ChatComposer'
 import { CodexModelPicker, IntelligencePicker } from '../chat/models/ModelPicker'
 import { SpeedPicker } from '../chat/models/SpeedPicker'
+import { ReplyActivity } from '../chat/transcript/ReplyActivity'
 import type { useCodingSession } from './useCodingSession'
 import type { DraftFile } from './useCodingDraftFiles'
 import { CodingAttachments } from './CodingAttachments'
@@ -78,6 +79,7 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
       </form>
       <div className="composer-notices">
         {session.finishing && <span role="status">Finishing…</span>}
+        {session.failedActivity && <ReplyActivity events={session.failedActivity} />}
         {error && <span role="alert">{error}</span>}
         {!!files.length && !busy && !notice && !error && <span>Send opens a file review before sharing with {destination}.</span>}
         {retrySave && <button type="button" className="composer-recovery" disabled={historyBusy}

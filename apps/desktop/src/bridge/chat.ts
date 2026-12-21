@@ -3,8 +3,11 @@ import type { Speed } from './models'
 import type { CanvasBridge } from './canvas'
 import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace, ReviewedFile } from './projects'
 
-export type ReplyStatus = 'thinking' | 'compacting' | 'searching' | 'finishing'
-export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received' | 'stopped'; at: number }
+export type ReplyStatus = 'thinking' | 'compacting' | 'searching' | 'finishing' | 'verifying' | 'reading' | 'requesting'
+export type ActivityEvent = {
+  stage: ReplyStatus | 'started' | 'writing' | 'received' | 'stopped' | 'saving' | 'saved' | 'save-failed' | 'failed'
+  at: number
+}
 export type ReplyUsage = {
   outputTokens?: number
   reportedSpeed?: 'standard' | 'fast' | 'ultrafast'

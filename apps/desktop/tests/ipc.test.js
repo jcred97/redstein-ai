@@ -495,10 +495,15 @@ function checkSelectedPrompt(prompt, question, root) {
 test.runIf(process.platform === 'win32').each(['chatgpt', 'openai-api'])(
   'Coding sends selected files to %s only for the current turn', async connection => {
     const { bridge, apiRequest, sendCodexTurn, root, contextFiles } = contextProject()
+    const updates = vi.fn()
+    bridge.onRedsteinUpdate(updates)
     const input = connection === 'chatgpt' ? codexInput : apiCodex
     sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
       .mockResolvedValueOnce({ status: 'success', text: 'Next', threadId: projectId })
     expect(await bridge.sendCodexMessage(documentId, { ...input, contextFiles })).toEqual({ status: 'success', text: 'OK' })
+    expect(updates.mock.calls).toEqual([
+      [documentId, { status: 'verifying' }], [documentId, { status: 'reading' }], [documentId, { status: 'requesting' }],
+    ])
     checkSelectedPrompt(sendCodexTurn.mock.lastCall[1].prompt, input.prompt, root)
     const options = { connection, mode: 'codex', workspace: 'coding', accountKey: input.accountKey }
     expect(await bridge.desktopChats.save(chat, documentId, input.prompt, 'OK', model, [], projectId, options))
@@ -559,6 +564,8 @@ test.runIf(process.platform === 'win32').each(['stop', 'navigation'])(
     const open = vi.spyOn(fsPromises, 'open')
     onTestFinished(() => open.mockRestore())
     const lookup = Promise.withResolvers()
+    const updates = vi.fn()
+    bridge.onRedsteinUpdate(updates)
     apiRequest.mockReturnValueOnce(lookup.promise)
     const pending = bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles })
     await vi.waitFor(() => expect(apiRequest.mock.calls[0]?.[0]).toBe(repositoryRoute))
@@ -567,6 +574,7 @@ test.runIf(process.platform === 'win32').each(['stop', 'navigation'])(
     lookup.resolve({ data: { ...settings, paths: [source] } })
     await stopping
     expect(await pending).not.toHaveProperty('status', 'success')
+    expect(updates.mock.calls).toEqual([[documentId, { status: 'verifying' }], [documentId, { status: 'reading' }]])
     expect(apiRequest).toHaveBeenCalledOnce()
     expect(open).not.toHaveBeenCalled()
     expect(sendCodexTurn).not.toHaveBeenCalled()
@@ -800,7 +808,10 @@ test('Codex restores only verified exchanges and keeps thread IDs in the main pr
   const threadId = '01934c01-4140-7000-8000-000000000001'
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Second', threadId })
   const input = { ...legacyInput, previousTurnId: fileId, history: ['private'], threadId: chat }
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
   expect(await bridge.sendCodexMessage(documentId, input)).toStrictEqual({ status: 'success', text: 'Second' })
+  expect(updates).not.toHaveBeenCalled()
   expect(api).toHaveBeenLastCalledWith(`desktop/chats/${chat}`, { signal: expect.any(AbortSignal) })
   expect(sendCodexTurn.mock.calls[0][1]).toMatchObject({
     threadId: projectId, history: [{ role: 'user', content: 'First' }, { role: 'assistant', content: 'Answer' }],
@@ -842,6 +853,10 @@ test('Codex refuses mismatched, oversized and incomplete history before inferenc
   expect(sendCodexTurn).not.toHaveBeenCalled()
 })
 
+function codingStart(id) {
+  return [[id, { status: 'verifying' }], [id, { status: 'requesting' }]]
+}
+
 test('Coding streams text and finishing status only to the active request before releasing the chat lock', async () => {
   const session = new AbortController()
   const withCodexAccess = vi.fn(run => run({ signal: session.signal }))
@@ -858,7 +873,7 @@ test('Coding streams text and finishing status only to the active request before
   onDelta(' two')
   onFinishing()
   expect(updates.mock.calls).toEqual([
-    [documentId, { delta: 'One' }], [documentId, { delta: ' two' }], [documentId, { status: 'finishing' }],
+    ...codingStart(documentId), [documentId, { delta: 'One' }], [documentId, { delta: ' two' }], [documentId, { status: 'finishing' }],
   ])
   expect(await bridge.askChatGPT(documentId, { ...codexInput, chatId: fileId })).toHaveProperty('error')
   expect(await bridge.desktopChats.lockLocal(chat)).toHaveProperty('error')
@@ -873,7 +888,8 @@ test('Coding streams text and finishing status only to the active request before
     return { status: 'unauthorized' }
   })
   expect(await bridge.sendCodexMessage(fileId, codexInput)).toEqual({ status: 'unauthorized' })
-  expect(updates).toHaveBeenCalledTimes(3)
+  expect(updates).toHaveBeenCalledTimes(7)
+  expect(updates.mock.calls.slice(-2)).toEqual(codingStart(fileId))
   unsubscribe()
 })
 
@@ -912,7 +928,9 @@ test('Stop waits for Codex cleanup and isolates the next message from late outpu
   })
   expect(await bridge.sendCodexMessage(fileId, codexInput)).toEqual({ status: 'success', text: 'fresh' })
   expect(await first).toEqual({ status: 'failed' })
-  expect(updates.mock.calls).toEqual([[documentId, { delta: 'partial' }], [fileId, { delta: 'fresh' }]])
+  expect(updates.mock.calls).toEqual([
+    ...codingStart(documentId), [documentId, { delta: 'partial' }], ...codingStart(fileId), [fileId, { delta: 'fresh' }],
+  ])
 })
 
 test('stopping while ChatGPT checks the account prevents the Codex launch', async () => {
@@ -981,7 +999,7 @@ test('disconnect waits for Codex cleanup and ignores stale output and completion
   await disconnected
   expect(finished).toHaveBeenCalledWith({ status: 'disconnected' })
   expect(await pending).toStrictEqual({ status: 'unauthorized' })
-  expect(updates.mock.calls).toEqual([[documentId, { delta: 'partial' }]])
+  expect(updates.mock.calls).toEqual([...codingStart(documentId), [documentId, { delta: 'partial' }]])
   expect(apiRequest).not.toHaveBeenCalled()
 })
 
@@ -1010,7 +1028,7 @@ test('a replaced renderer receives no further Codex updates', async () => {
     return { status: 'success', text: 'late' }
   })
   expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'failed' })
-  expect(updates).not.toHaveBeenCalled()
+  expect(updates.mock.calls).toEqual(codingStart(documentId))
 })
 
 test('Codex rejects a disconnected account even with a saved API key and renderer-supplied credentials', async () => {
@@ -1212,6 +1230,8 @@ function mockOllama(name = qwen, info = { capabilities: ['completion'] }) {
 test.runIf(process.platform === 'win32').each(['ollama', 'ollama-uncensored'])(
   'Coding sends selected files locally through %s and saves only the question', async connection => {
     const { bridge, root, contextFiles, routeRequest, apiRequest, sendCodexTurn } = contextProject()
+    const updates = vi.fn()
+    bridge.onRedsteinUpdate(updates)
     const localOnly = connection === 'ollama-uncensored'
     routeRequest.mockResolvedValueOnce({ data: { projectId, localOnly, exists: false } })
     const model = localOnly ? qwen : 'standard'
@@ -1219,6 +1239,9 @@ test.runIf(process.platform === 'win32').each(['ollama', 'ollama-uncensored'])(
     const options = { workspace: 'coding', connection }
     const input = { ...options, chatId: chat, projectId, model, prompt: 'Review', contextFiles }
     expect(await bridge.askOllama(turn, input)).toEqual({ reply: 'OK' })
+    expect(updates.mock.calls).toEqual([
+      [turn, { status: 'verifying' }], [turn, { status: 'reading' }], [turn, { status: 'requesting' }], [turn, { delta: 'OK' }],
+    ])
     checkSelectedPrompt(JSON.parse(fetch.mock.lastCall[1].body).messages.at(-1).content, input.prompt, root)
     expect(await bridge.desktopChats.save(chat, turn, input.prompt, 'OK', model, undefined, projectId, options))
       .toEqual({ title: 'Saved' })

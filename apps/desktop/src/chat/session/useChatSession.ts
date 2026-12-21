@@ -8,6 +8,7 @@ import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
 export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
 type IncomingReply = {
+  activity: ActivityEvent[]
   documentDraft?: string
   id: string
   chatId: string
@@ -110,6 +111,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
+  const [failedActivity, setFailedActivity] = useState<ActivityEvent[]>()
   const [usageLimit, setUsageLimit] = useState(false)
   const lastSavedId = useRef(initialExchanges.at(-1)?.id)
   const [exchanges, setExchanges] = useState(initialExchanges)
@@ -130,8 +132,15 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   }, [])
 
   async function saveReply(turn: SavedTurn, onDocument?: DocumentHandler) {
+    function recordSave(stage: 'saving' | 'saved' | 'save-failed') {
+      if (turn.workspace !== 'coding') return
+      const event = { stage, at: Date.now() }
+      setExchanges(previous => previous.map(item => item.id === turn.id
+        ? { ...item, activity: [...(item.activity ?? []), event] } : item))
+    }
     hasUnsavedReply.current = true
     setHistoryBusy(true)
+    recordSave('saving')
     try {
       await checkpoint.current
       const { questionAt, replyAt } = await saveTurn(turn)
@@ -143,7 +152,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
         item.id === turn.id ? { ...item, questionAt: questionAt ?? item.questionAt, replyAt: replyAt ?? item.replyAt } : item
       ))
       setUnsavedTurn(null)
+      recordSave('saved')
     } catch (failure) {
+      recordSave('save-failed')
       setUnsavedTurn({ turn, onDocument })
       setError(failure instanceof Error ? failure.message : 'Could not save the reply.')
       return
@@ -159,15 +170,12 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     ))
   }
 
-  function updateActivity(id: string, stage: ActivityEvent['stage'] | null, statistics?: ReplyStatistics) {
-    const at = Date.now()
-    setExchanges(previous => previous.map(exchange => {
-      if (exchange.id !== id) return exchange
-      if (!stage) return { ...exchange, activity: undefined }
-      const events = exchange.activity ?? []
-      if (events.at(-1)?.stage === stage) return exchange
-      return { ...exchange, activity: [...events, { stage, at }], ...(statistics && { statistics }) }
-    }))
+  function updateActivity(reply: IncomingReply, stage: ActivityEvent['stage'] | null, statistics?: ReplyStatistics) {
+    if (reply.activity.at(-1)?.stage === stage) return
+    const activity = stage ? [...reply.activity, { stage, at: Date.now() }] : undefined
+    reply.activity = activity ?? []
+    setExchanges(previous => previous.map(exchange => exchange.id === reply.id
+      ? { ...exchange, activity, ...(statistics && { statistics }) } : exchange))
   }
 
   useEffect(() => window.onRedsteinUpdate((requestId, update) => {
@@ -176,10 +184,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     if ('delta' in update) {
       if (!reply.text && update.delta) {
         reply.firstTokenMs = performance.now() - reply.startedAt
-        updateActivity(requestId, 'writing')
+        updateActivity(reply, 'writing')
       }
       reply.text += update.delta
-    } else updateActivity(requestId, update.status)
+    } else updateActivity(reply, update.status)
   }), [])
 
   useEffect(() => {
@@ -228,6 +236,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   function beginReply(requestId: string, submitted: string, model: string, connection: ChatSaveOptions['connection'], plan: boolean, saved?: Exchange) {
     retryTurn.current = null
     const reply: IncomingReply = {
+      activity: [{ stage: 'started', at: Date.now() }],
       id: requestId, chatId, question: plan ? question : submitted, model,
       text: '', shown: 0, complete: false, plan, startedAt: performance.now(),
     }
@@ -235,11 +244,12 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     const exchange: Exchange = {
       id: requestId, question: submitted, reply: '', model, connection,
       attachments: saved?.attachments,
-      activity: [{ stage: 'started', at: Date.now() }],
+      activity: reply.activity,
     }
     setExchanges(previous => saved
       ? previous.map(item => item.id === requestId ? { ...exchange, questionAt: item.questionAt } : item)
       : [...previous, exchange])
+    setFailedActivity(undefined)
     setError('')
     setUsageLimit(false)
     return reply
@@ -261,7 +271,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     }
     reply.text = text
     reply.complete = true
-    updateActivity(reply.id, 'received', statistics)
+    updateActivity(reply, 'received', statistics)
     return statistics
   }
 
@@ -276,6 +286,13 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     const target = request.connection
     if (localOnly && (target === 'chatgpt' || target === 'openai-api')) return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, target, true)
+    function restoreFailedDraft() {
+      incoming.current = null
+      setPending('')
+      setExchanges(previous => previous.filter(item => item.id !== reply.id))
+      if (request.projectId) setFailedActivity([...reply.activity, { stage: 'failed', at: Date.now() }])
+      restorePrompt(question)
+    }
     incoming.current = reply
     setQuestion('')
     const previousTurnId = lastSavedId.current
@@ -286,10 +303,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
         : window.desktopChats.lockLocal(chatId, previousTurnId)).catch(() => null)
       setHistoryBusy(false)
       if (!lock || !('localOnly' in lock) || !lock.localOnly) {
-        incoming.current = null
-        setPending('')
-        setExchanges(previous => previous.filter(item => item.id !== reply.id))
-        restorePrompt(question)
+        restoreFailedDraft()
         setError(lock && 'error' in lock ? lock.error : 'Could not make this chat local only. Try again.')
         return
       }
@@ -299,10 +313,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     const result = await askPlan(reply.id, request, input)
     if (incoming.current !== reply) return
     if ('error' in result) {
-      incoming.current = null
-      setPending('')
-      setExchanges(previous => previous.filter(item => item.id !== reply.id))
-      restorePrompt(question)
+      restoreFailedDraft()
       const reason = result.reason
       if (onFailure && reason && reason !== 'usage-limit') {
         onFailure(reason, result.error)
@@ -314,6 +325,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     }
     const statistics = finishReply(reply, request, result)
     void saveReply({
+      ...(request.projectId && { workspace: 'coding' as const }),
       ...('mode' in request && request.mode === 'codex' && { mode: request.mode }),
       chatId, id: reply.id, question: prompt, reply: result.reply, completed: true, statistics,
       connection: target, accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
@@ -376,7 +388,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       }, onDocument)
     } catch (failure) {
       if (incoming.current !== reply) return
-      updateActivity(requestId, null)
+      updateActivity(reply, null)
       incoming.current = null
       setPending('')
       if (!reply.shown && !files?.length && !saved?.attachments?.length) {
@@ -401,13 +413,13 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       const visible = exchanges.find(item => item.id === reply.id)?.reply
       if (visible?.trim()) {
         showReply(reply.id, visible)
-        updateActivity(reply.id, 'stopped')
+        updateActivity(reply, 'stopped')
       } else {
         setExchanges(previous => previous.filter(item => item.id !== reply.id))
         restorePrompt(reply.question)
       }
     } else {
-      updateActivity(reply.id, null)
+      updateActivity(reply, null)
       if (!reply.shown && reply.documentDraft) {
         retryTurn.current = { id: reply.id, question: reply.question, model: reply.model, reply: '' }
         setQuestion(reply.documentDraft)
@@ -430,6 +442,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   function changeQuestion(value: string) {
     setQuestion(value)
     if (unsavedTurn) return
+    setFailedActivity(undefined)
     setError('')
     setUsageLimit(false)
   }
@@ -443,7 +456,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   return {
     connection, accountKey, localOnly,
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
-    canSkipAnimation: !!pending && exchanges.at(-1)?.activity?.at(-1)?.stage === 'received',
+    failedActivity,
+    canSkipAnimation: !!pending && !!exchanges.at(-1)?.activity?.some(event => event.stage === 'received'),
     send, sendPlan, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
   }
 }

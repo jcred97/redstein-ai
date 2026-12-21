@@ -4,12 +4,19 @@ import { WorkingDots } from '../../shared/ui/WorkingDots'
 
 const labels = {
   started: 'Request started',
+  verifying: 'Checking project and chat',
+  reading: 'Checking attached files',
+  requesting: 'Waiting for model',
   thinking: 'Working',
   compacting: 'Compacting conversation',
   searching: 'Searching the web',
   writing: 'Writing reply',
   finishing: 'Closing Codex',
   received: 'Reply received',
+  saving: 'Saving reply',
+  saved: 'Reply saved',
+  'save-failed': 'Save failed',
+  failed: 'Request failed',
   stopped: 'Response stopped',
 }
 
@@ -24,7 +31,8 @@ export const ReplyActivity = memo(function ReplyActivity({ events }: { events: A
   const start = events[0].at
   const latest = events[events.length - 1]
   const stopped = latest.stage === 'stopped'
-  const done = stopped || latest.stage === 'received'
+  const failed = latest.stage === 'failed' || latest.stage === 'save-failed'
+  const done = stopped || failed || latest.stage === 'received' || latest.stage === 'saved'
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     if (done) return
@@ -34,11 +42,18 @@ export const ReplyActivity = memo(function ReplyActivity({ events }: { events: A
 
   const duration = latest.at - start
   const status = latest.stage === 'started' ? 'Working' : labels[latest.stage]
-  const summary = stopped ? 'Stopped' : `Worked for ${duration < 1000 ? '<1s' : elapsed(duration)}`
+  const time = duration < 1000 ? '<1s' : elapsed(duration)
+  const summary = failed ? status : stopped ? 'Stopped' :
+    latest.stage === 'saved' ? `Reply saved · ${time}` : `Worked for ${time}`
   return (
     <div className="reply-activity">
       <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(!expanded)}>
-        {stopped ? (
+        {failed ? (
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#ffaaaa" strokeWidth="1.5" aria-hidden="true">
+            <circle cx="8" cy="8" r="6.5" />
+            <path d="M8 4v5m0 1.5V12" />
+          </svg>
+        ) : stopped ? (
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
             <rect x="3" y="3" width="10" height="10" rx="2" />
           </svg>
@@ -56,7 +71,9 @@ export const ReplyActivity = memo(function ReplyActivity({ events }: { events: A
       </button>
       <ol id={listId} hidden={!expanded}>
         {events.map(({ at, stage }, index) => (
-          <li key={index}><span>{labels[stage]}</span><span className="activity-time">{elapsed(at - start)}</span></li>
+          <li key={index} data-stage={stage} aria-current={index === events.length - 1 ? 'step' : undefined}>
+            <span>{labels[stage]}</span><span className="activity-time">{elapsed(at - start)}</span>
+          </li>
         ))}
       </ol>
     </div>

@@ -168,6 +168,7 @@ export function useCodingSession(
     question: session.question, changeQuestion: session.changeQuestion, exchanges: session.exchanges,
     pending: session.pending, historyBusy: session.historyBusy, canSkipAnimation: session.canSkipAnimation,
     stop: session.stop, retrySave: session.retrySave,
+    failedActivity: session.failedActivity,
     error: session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
       : choice?.connection === 'chatgpt' && choice.effortError),
     levels, effort, chooseEffort, speeds, speed, chooseSpeed,
