@@ -283,18 +283,18 @@
   overflow: auto;
 }
 
-.coding-attachment-list span {
-  display: grid;
+.coding-attachment {
+  display: flex;
   min-width: 0;
   max-width: 100%;
-  padding: 6px 10px;
   background: var(--surface);
   border-radius: 8px;
 }
 
 .coding-attachment-list small { color: var(--muted); }
 .coding-attachment-list :is(small, bdi) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.coding-attachments button {
+.coding-attachments > button,
+.coding-attachment button {
   padding: 6px;
   border: 0;
   background: transparent;
@@ -302,7 +302,33 @@
   font: inherit;
   cursor: pointer;
 }
-.coding-attachments button:hover { text-decoration: underline; }
+.coding-attachments > button:hover { text-decoration: underline; }
+.coding-attachment button { border-radius: 8px; }
+.coding-attachment button:first-child {
+  display: grid;
+  min-width: 0;
+  padding-left: 10px;
+  text-align: left;
+}
+.coding-attachment button:last-child { font-size: 18px; min-width: 30px; }
+.coding-attachment button:hover { background: var(--border); }
+.coding-attachment button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+
+.app-dialog.coding-review { width: min(760px, 100% - 32px); }
+.coding-review strong { display: block; margin: 4px 0 14px; font-size: 14px; }
+.coding-review pre {
+  margin: 0;
+  padding: 14px;
+  max-height: 52vh;
+  overflow: auto;
+  background: var(--pane-background);
+  border-radius: 10px;
+  font: 13px/1.55 Consolas, monospace;
+  tab-size: 4;
+  user-select: text;
+}
+.coding-review footer { align-items: center; }
+.coding-review footer p { margin-right: auto; }
 
 .coding-project-bar {
   display: flex;

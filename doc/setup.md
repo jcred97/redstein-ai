@@ -415,6 +415,13 @@ To repeat the check manually, use a temporary Coding project with two [source fo
 3. Open a different chat and return to the draft. Check that only the original draft shows the files. Confirm Send and Enter cannot submit the draft with files attached.
 4. Choose **Clear attachments**. Verify the message text remains and normal text sending is available with a configured model.
 
+## P4.3.4 attachment review verification
+
+1. Type a Coding draft and attach two files with the same name from different source folders.
+2. Click the first attached filename. Check its source folder, relative path and plain text. Press **Escape** and confirm the draft, attachments and Files panel stay as they were.
+3. Open the second file and choose **Remove attachment**. Verify the first file remains. Use **×** beside the remaining filename to remove it without opening a preview.
+4. Check that your draft text is intact and no model request or file change occurred. With a model selected, text sending should be available again.
+
 ## Desktop workspace checks
 
 Use sample projects and disposable chats for these checks. The desktop regression tests simulate provider replies and storage. The isolated Electron preview also checked the dividers and narrow layouts with sample data.

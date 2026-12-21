@@ -143,4 +143,10 @@ Open **Files** or choose **+** in the composer. Check files and choose **Attach 
 
 Attachments are local references kept in memory for this chat. Attaching reads no file contents. Switching chats preserves the draft, including files attached before typing. Changing the draft’s project clears its attachments. Removing a source in project settings drops references to that source.
 
-Sending with files is still unavailable. Choose **Clear attachments** to keep the text and send a text-only message.
+### Review and remove attachments
+
+Click an attached filename above the message to open **Review attachment**. Redstein reads the current file locally and shows the full source folder, relative path and a read-only preview. The same 256 KiB and UTF-8 limits apply as in Files. Close the dialog with **×** or **Escape** to keep the attachment. Reopen it to see changes on disk.
+
+Choose **Remove attachment** in the dialog or click **×** beside a filename in the composer. This removes only that reference, even when another source has a file with the same name. You can remove a missing or unsupported file. **Clear attachments** removes all references from this draft. Your message and files on disk stay unchanged.
+
+Sending with files is still unavailable. Remove all attachments to send a text-only message.

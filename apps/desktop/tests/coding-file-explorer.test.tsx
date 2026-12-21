@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -193,6 +193,82 @@ test('attaching checked paths keeps the draft local and clears only the active s
   expect(window.sendCodexMessage).not.toHaveBeenCalled()
   expect(window.desktopChats.save).not.toHaveBeenCalled()
   expect([...requests, ...planRequests]).toHaveLength(0)
+})
+
+test('review reads only the requested attachment and removes the correct copy across sources', async () => {
+  const { user, repository, requests, planRequests } = await setup()
+  repository.sources.mockResolvedValue({ paths: [first, second] })
+  repository.list.mockResolvedValue({ entries: [{ name: 'README.md', kind: 'file' }] })
+  const draft = screen.getByLabelText('Coding message')
+  await user.type(draft, 'Keep my draft')
+  await user.click(button('Files'))
+  const picker = await screen.findByRole('combobox', { name: 'Source folder' })
+  for (const source of [first, second]) {
+    await user.selectOptions(picker, source)
+    await user.click(await screen.findByLabelText('Select README.md'))
+    await user.click(button('Attach selected files'))
+  }
+  await user.click(button('Close files'))
+  expect(repository.preview).not.toHaveBeenCalled()
+  let finish!: (value: { text: string }) => void
+  const code = '<button>Plain text</button>'
+  repository.preview.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
+    .mockResolvedValueOnce({ text: code })
+  await user.click(button(`Review README.md from ${first}`))
+  expect(repository.preview).toHaveBeenCalledExactlyOnceWith('app', first, 'README.md')
+  await user.click(button('Close'))
+  await user.click(button(`Review README.md from ${second}`))
+  expect(repository.preview).toHaveBeenLastCalledWith('app', second, 'README.md')
+  const dialog = screen.getByRole('dialog', { name: 'Review attachment' })
+  expect(await within(dialog).findByText(code)).toBeVisible()
+  await act(async () => { finish({ text: 'Stale first copy' }) })
+  expect(screen.queryByText('Stale first copy')).toBeNull()
+  expect(within(dialog).getByText(code)).toBeVisible()
+  await user.click(button('Remove attachment'))
+  expect(dialog).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: `Review README.md from ${second}` })).toBeNull()
+  await user.click(button(`Remove README.md from ${first}`))
+  expect(screen.queryByLabelText('Attached files')).toBeNull()
+  expect(repository.preview).toHaveBeenCalledTimes(2)
+  expect(draft).toHaveValue('Keep my draft')
+  expect(window.desktopChats.save).not.toHaveBeenCalled()
+  expect(window.sendCodexMessage).not.toHaveBeenCalled()
+  expect([...requests, ...planRequests]).toHaveLength(0)
+})
+
+test('Escape dismisses the attachment review without closing Files or clearing the draft', async () => {
+  const { user, repository } = await setup()
+  repository.sources.mockResolvedValue({ paths: [first] })
+  repository.list.mockResolvedValue({ entries: [{ name: 'empty.ts', kind: 'file' }] })
+  repository.preview.mockResolvedValue({ text: '' })
+  await user.click(button('Files'))
+  await user.click(await screen.findByLabelText('Select empty.ts'))
+  await user.click(button('Attach selected files'))
+  const review = button(`Review empty.ts from ${first}`)
+  await user.click(review)
+  expect(await screen.findByText('Empty file')).toBeVisible()
+  button('Close').focus()
+  await user.keyboard('{Escape}')
+  fireEvent(screen.getByRole('dialog', { name: 'Review attachment' }), new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog', { name: 'Review attachment' })).toBeNull()
+  expect(review).toBeVisible()
+  expect(button('Close files')).toBeVisible()
+})
+
+test('a missing attachment can still be removed without another read', async () => {
+  const { user, repository } = await setup()
+  repository.sources.mockResolvedValue({ paths: [first] })
+  repository.list.mockResolvedValue({ entries: [{ name: 'missing.ts', kind: 'file' }] })
+  repository.preview.mockResolvedValue({ error: 'File unavailable' })
+  await user.click(button('Files'))
+  await user.click(await screen.findByLabelText('Select missing.ts'))
+  await user.click(button('Attach selected files'))
+  await user.click(button(`Review missing.ts from ${first}`))
+  expect(await screen.findByText('File unavailable')).toBeVisible()
+  await user.click(button('Remove attachment'))
+  expect(screen.queryByLabelText('Attached files')).toBeNull()
+  expect(repository.preview).toHaveBeenCalledTimes(1)
+  expect(button('Close files')).toBeVisible()
 })
 
 test('attached files stay with their Coding draft when opening a chat in the same project', async () => {

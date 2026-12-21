@@ -3,16 +3,19 @@ import { CodexModelPicker, IntelligencePicker } from '../chat/models/ModelPicker
 import { SpeedPicker } from '../chat/models/SpeedPicker'
 import type { useCodingSession } from './useCodingSession'
 import type { DraftFile } from './useCodingDraftFiles'
+import { CodingAttachments } from './CodingAttachments'
 
 type CodingComposerProps = {
   session: ReturnType<typeof useCodingSession>
-  hasProject: boolean
+  projectId?: string
   files: DraftFile[]
+  removeFile: (file: DraftFile) => void
   openFiles: () => void
   clearFiles: () => void
 }
 
-export function CodingComposer({ session, hasProject, files, openFiles, clearFiles }: CodingComposerProps) {
+export function CodingComposer({ session, projectId, files, openFiles, clearFiles, removeFile }: CodingComposerProps) {
+  const hasProject = !!projectId
   const { question, changeQuestion, busy, pending, historyBusy, error, retrySave, canSend, model } = session
   const stopLabel = session.canSkipAnimation ? 'Skip animation' : 'Stop response'
   const notice = files.length ? 'Files are local only. Clear attachments to send a text message.'
@@ -26,17 +29,7 @@ export function CodingComposer({ session, hasProject, files, openFiles, clearFil
         session.send()
       }}>
         {files.length > 0 && (
-          <div className="coding-attachments" role="group" aria-label="Attached files">
-            <div className="coding-attachment-list">
-              {files.map(({ source, path }) => (
-                <span key={source + '/' + path} title={source + '\\' + path.replaceAll('/', '\\')}>
-                  <small>{source.split('\\').at(-1)}</small>
-                  <bdi>{path}</bdi>
-                </span>
-              ))}
-            </div>
-            <button type="button" onClick={clearFiles}>Clear attachments</button>
-          </div>
+          <CodingAttachments projectId={projectId} files={files} remove={removeFile} clear={clearFiles} />
         )}
         <ComposerInput aria-label="Coding message" placeholder="Describe what you want to build…"
           value={question} onChange={changeQuestion}

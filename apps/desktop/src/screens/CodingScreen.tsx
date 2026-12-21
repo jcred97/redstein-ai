@@ -162,7 +162,8 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
             loading={loading} error={error} onRetry={retry}
             onSelect={history.selectProject} onCreate={onCreate} />
         </div>
-        <CodingComposer session={session} hasProject={!!selected} files={files}
+        <CodingComposer session={session} projectId={selected?.id} files={files}
+          removeFile={file => history.draftFiles.remove(chat, file)}
           openFiles={openFiles} clearFiles={() => history.draftFiles.clear(chat.id)} />
       </div>
     </main>

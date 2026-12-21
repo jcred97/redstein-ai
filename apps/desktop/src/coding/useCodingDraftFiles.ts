@@ -25,6 +25,18 @@ export function useCodingDraftFiles() {
     })
   }
 
+  function remove(chat: DraftOwner, file: DraftFile) {
+    setDrafts(current => {
+      const draft = current.get(chat.id)
+      if (!draft || draft.projectId !== chat.projectId) return current
+      const files = draft.files.filter(item => item.source !== file.source || item.path !== file.path)
+      const next = new Map(current)
+      if (files.length) next.set(chat.id, { ...draft, files })
+      else next.delete(chat.id)
+      return next
+    })
+  }
+
   function clear(id: string) {
     setDrafts(current => {
       if (!current.has(id)) return current
@@ -47,5 +59,5 @@ export function useCodingDraftFiles() {
     })
   }
 
-  return { filesFor, attach, clear, keepSources }
+  return { filesFor, attach, remove, clear, keepSources }
 }
