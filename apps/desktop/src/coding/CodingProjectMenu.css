@@ -1,0 +1,96 @@
+.coding-project-actions > button.coding-menu-trigger {
+  padding: 0 0 6px;
+  font-size: 17px;
+}
+
+.coding-menu-trigger:has(+ :popover-open) {
+  background: var(--border);
+  color: white;
+}
+
+.coding-project-menu,
+.coding-section-menu {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto;
+  width: min(212px, 100vw - 16px);
+  margin: 0;
+  padding: 5px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: inherit;
+  box-shadow: 0 6px 24px #0006;
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.coding-project-menu {
+  anchor-scope: --coding-section;
+  margin-block: 4px;
+  top: anchor(bottom);
+  left: anchor(left);
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --fit-coding-menu;
+}
+
+@position-try --fit-coding-menu {
+  top: 8px;
+  left: 8px;
+}
+
+.coding-project-menu button[aria-expanded] { anchor-name: --coding-section; }
+
+.coding-section-menu {
+  position-anchor: --coding-section;
+  top: anchor(top);
+  left: anchor(right);
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --fit-coding-sections;
+  max-height: min(360px, 50vh);
+}
+
+@position-try --fit-coding-sections {
+  left: auto;
+  right: 8px;
+  top: clamp(8px, anchor(top), 50vh - 8px);
+}
+
+.coding-sidebar .coding-project-menu button {
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 4px 10px;
+  gap: 10px;
+  justify-content: start;
+  color: inherit;
+  font: 400 14px/20px "Segoe UI", sans-serif;
+  text-align: left;
+}
+
+.coding-project-menu button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: #35363b;
+}
+
+.coding-sidebar .coding-project-menu > button:last-child { color: #ffaaaa; }
+.coding-sidebar .coding-project-menu button:focus-visible { outline-color: var(--focus); }
+
+.coding-project-menu hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 4px 6px;
+}
+
+.coding-project-menu svg { flex: none; }
+.coding-project-menu kbd,
+.coding-project-menu svg:last-child:not(:first-child) {
+  margin-left: auto;
+  color: var(--muted);
+  font: inherit;
+}
+
+.coding-section-menu span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}

@@ -1,0 +1,151 @@
+function validFolder(path) {
+  if (typeof path !== 'string' || path.length > 32767 || !/^[a-z]:\\/i.test(path)) return false
+  return path.slice(3).split('\\').every(part =>
+    part && !/[<>:"/|?*\x00-\x1f]|[. ]$/.test(part)
+    && !/^(con|conin\$|conout\$|aux|nul|prn|com[1-9¹²³]|lpt[1-9¹²³])\s*(?:\.|$)/i.test(part))
+}
+
+function validLogo(logo) {
+  return logo == null || (typeof logo === 'string'
+    && /^(icon:[a-z-]{1,32}:(gray|red|orange|yellow|green|blue|purple|pink)|emoji:[a-z-]{1,32})$/.test(logo))
+}
+
+function projectSettings({ id, name, paths, logo }) {
+  return logo ? { id, name, paths, logo } : { id, name, paths }
+}
+
+function validProject(project, id) {
+  return project?.id === id && !project.error && typeof project.name === 'string' && project.name.trim()
+    && Array.isArray(project.paths) && project.paths.every(validFolder) && validLogo(project.logo)
+}
+
+function validLabel(value) {
+  return typeof value === 'string' && value && value.trim() === value && Array.from(value).length <= 80
+}
+
+function organizationChange(change) {
+  if (!change || typeof change !== 'object' || Array.isArray(change) || Object.keys(change).length !== 1) return null
+  if (Object.hasOwn(change, 'pinned') && typeof change.pinned === 'boolean') return { pinned: change.pinned }
+  if (!Object.hasOwn(change, 'section')) return null
+  const section = typeof change.section === 'string' ? change.section.trim() : change.section
+  return section === null || validLabel(section) ? { section } : null
+}
+
+function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId }) {
+  const edits = new Map()
+  window.webContents.on('did-start-navigation', details => {
+    if (details.isMainFrame && !details.isSameDocument) edits.clear()
+  })
+  window.webContents.on('render-process-gone', () => edits.clear())
+
+  function handle(action, parameterCount = 0) {
+    ipcMain.handle('coding-repository-' + action, async (event, projectId, ...args) => {
+      const trusted = () => !window.isDestroyed() && event.senderFrame === window.webContents.mainFrame
+      if (!trusted() || !isChatId(projectId) || args.length !== parameterCount) {
+        return { error: 'Invalid Coding project request.' }
+      }
+      const id = projectId.toLowerCase()
+      if (action === 'organize' || action === 'archive-chats') {
+        try {
+          if (action === 'archive-chats') {
+            const result = await desktopRequest('projects/' + id + '/archive-chats?workspace=coding', { method: 'POST' })
+            if (!trusted() || result?.error || !Array.isArray(result?.archivedIds) || !result.archivedIds.every(isChatId)) {
+              return { error: 'Could not archive the project chats.' }
+            }
+            return { archivedIds: result.archivedIds }
+          }
+          const change = organizationChange(args[0])
+          if (!change) return { error: 'Invalid project organization change.' }
+          const project = await desktopRequest('projects/' + id + '/organization?workspace=coding', {
+            method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(change),
+          })
+          if (!trusted() || project?.error || project?.id !== id || !validLabel(project.name)
+            || typeof project.pinned !== 'boolean' || !(project.section === null || validLabel(project.section))) {
+            return { error: 'Could not organize the Coding project.' }
+          }
+          return { id, name: project.name, pinned: project.pinned, section: project.section }
+        } catch {
+          return { error: 'Could not update the Coding project. Try again.' }
+        }
+      }
+      const route = 'projects/' + id + '/repository?workspace=coding'
+      if (action === 'discard') {
+        edits.delete(id)
+        return { discarded: true }
+      }
+
+      const edit = action === 'read' ? { busy: false } : edits.get(id)
+      const expired = { error: 'Reopen project settings and try again.' }
+      if (!edit || edit.busy || (action !== 'read' && !edit.allowed)) return expired
+      edits.set(id, edit)
+      edit.busy = true
+      const current = () => trusted() && edits.get(id) === edit
+      try {
+        if (action === 'read') {
+          const saved = await desktopRequest(route)
+          if (!current()) return expired
+          if (!validProject(saved, id)) return { error: 'Could not load the Coding project.' }
+          edit.allowed = new Set(saved.paths)
+          return projectSettings(saved)
+        }
+        if (action === 'choose') {
+          const result = await dialog.showOpenDialog(window, {
+            title: 'Add source folder', properties: ['openDirectory'],
+          })
+          if (!current()) return expired
+          if (result.canceled) return { cancelled: true }
+          if (result.filePaths.length !== 1 || !validFolder(result.filePaths[0])) {
+            return { error: 'Choose a folder on a local drive, below the drive root.' }
+          }
+          const path = result.filePaths[0]
+          edit.allowed.add(path)
+          return { path }
+        }
+        if (action === 'remove') {
+          const result = await desktopRequest('projects/' + id + '?workspace=coding', { method: 'DELETE' })
+          if (!current()) return expired
+          if (result?.deleted !== true || result.error) {
+            return { error: result?.error === 'Move or delete all chats, including archived chats, before deleting this project.'
+              ? result.error : 'Could not remove the Coding project.' }
+          }
+          edits.delete(id)
+          return { deleted: true }
+        }
+
+        const [value, paths, logo] = args
+        if (!validLogo(logo)) return { error: 'Choose a valid project logo.' }
+        const name = typeof value === 'string' ? value.trim() : ''
+        if (!name || Array.from(name).length > 80) return { error: 'Enter a project name of 1 to 80 characters.' }
+        if (!Array.isArray(paths) || !Array.from(paths).every(path => edit.allowed.has(path))) {
+          return { error: 'Choose source folders using Add folder.' }
+        }
+        if (new Set(paths.map(path => path.toLowerCase())).size !== paths.length) {
+          return { error: 'Choose each source folder only once.' }
+        }
+        const updated = await desktopRequest(route, {
+          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, paths, logo }),
+        })
+        if (!current()) return expired
+        if (!validProject(updated, id)) {
+          return { error: updated?.error === 'A project with that name already exists.'
+            ? updated.error : 'Could not save the Coding project.' }
+        }
+        edits.delete(id)
+        return projectSettings(updated)
+      } catch {
+        return { error: 'Could not access the Coding project. Try again.' }
+      } finally {
+        edit.busy = false
+      }
+    })
+  }
+  handle('read')
+  handle('choose')
+  handle('save', 3)
+  handle('organize', 1)
+  handle('archive-chats')
+  handle('discard')
+  handle('remove')
+}
+
+module.exports = { registerRepositoryHandlers }

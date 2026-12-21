@@ -67,8 +67,9 @@ Use this file as the operating guide for coding sessions. Follow
    [8.1.13.3, AI-generated documents](doc/setup.md#ai-generated-documents-verification), is complete.
    Preserve local export of unsaved edits and the source chat.
    [8.1.13.4, File viewer and editor](doc/setup.md#file-viewer-verification), is complete.
-   Keep My desk files local and save edits to copies. Next is
-   [P4.1, Repository selection](doc/plan.md#p4--local-repositories-and-coding-agents).
+   Keep My desk files local and save edits to copies.
+   [P4.1, Repository selection](doc/setup.md#p41-repository-selection-verification), is complete.
+   A saved path grants no file access. Next is [P4.2, Local file tree](doc/plan.md#p4--local-repositories-and-coding-agents).
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text
@@ -109,7 +110,8 @@ Use this file as the operating guide for coding sessions. Follow
   ownership in FastAPI independently of provider and mode. Keep existing desktop
   chats in Ask Redstein unless the user explicitly moves a Codex conversation.
   In [Coding](doc/design/coding.md), allow an initial blank draft and
-  preselect the project from its **… → New chat** menu. Require a Coding project before
+  preselect the project with its New chat icon. Use **… → Local project settings** to edit its name
+  and ordered source folders together. Require a Coding project before
   sending or moving a chat into Coding. Keep Ask Redstein projects optional.
   Keep Codex text-only through P3.11. In P4, place development tools in
   `apps/desktop/src/coding/` and enforce repository permissions outside React.

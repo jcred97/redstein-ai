@@ -9,6 +9,7 @@ import { ChatTranscript } from '../chat/transcript/ChatTranscript'
 import { ProjectDialog } from '../projects/ProjectList'
 import { useCodingProjects } from '../coding/useCodingProjects'
 import { CodingProjectPicker } from '../coding/CodingProjectPicker'
+import { EditCodingProject } from '../coding/EditCodingProject'
 import { CodingSidebar } from '../coding/CodingSidebar'
 import '../coding/Coding.css'
 
@@ -16,11 +17,12 @@ type CodingScreenProps = { active: boolean; sidebarOpen: boolean; movedChat?: Ch
 
 export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenProps) {
   const projectList = useCodingProjects(active)
-  const { projects, loading, error, retry, createProject, renameProject } = projectList
+  const { projects, loading, error, retry, createProject, applyProject, forgetProject } = projectList
   const history = useCodingHistory(active, movedChat)
   const { current, retained, selectProject } = history
-  const [action, setAction] = useState<{ kind: 'create' } | { kind: 'edit'; project: Project } | null>(null)
+  const [action, setAction] = useState<{ kind: 'create' } | { kind: 'edit' | 'remove'; project: Project } | null>(null)
   const openCreate = () => setAction({ kind: 'create' })
+  const openSettings = (project: Project) => setAction({ kind: 'edit', project })
   const sessions = Object.entries(retained).filter(([id]) => id !== current.id)
     .map(([id, status]) => ({ id, projectId: status.projectId }))
 
@@ -30,14 +32,21 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
         busy={!!retained[current.id]?.busy} bound={!!current.saved || !!history.summary}
         projects={projects} loading={loading} error={error} selectedId={current.projectId}
         onSelect={selectProject} onNewChat={history.start} onRetry={retry}
-        onCreate={openCreate} onSettings={project => setAction({ kind: 'edit', project })} />}
-      {active && action && <ProjectDialog action={action} close={() => setAction(null)} confirm={async name => {
-        if (action.kind === 'edit') await renameProject(action.project.id, name)
-        else selectProject((await createProject(name)).id)
+        onCreate={openCreate} onSettings={openSettings} onOrganize={projectList.organize}
+        onRemove={project => setAction({ kind: 'remove', project })} />}
+      {active && action?.kind === 'create' && <ProjectDialog action={action} close={() => setAction(null)} confirm={async name => {
+        selectProject((await createProject(name)).id)
       }} />}
+      {active && action && action.kind !== 'create' && <EditCodingProject key={action.project.id} project={action.project}
+        removeOnly={action.kind === 'remove'}
+        protectedProject={Object.values(retained).some(status => status.projectId === action.project.id)}
+        onSaved={applyProject} onRemoved={id => {
+          forgetProject(id)
+          if (current.projectId === id) selectProject(null)
+        }} close={() => setAction(null)} />}
       {[...sessions, current].map(chat => (
         <Conversation key={chat.id} chat={chat} active={active && chat.id === current.id}
-          history={history} projectList={projectList} onCreate={openCreate} />
+          history={history} projectList={projectList} onCreate={openCreate} onSettings={openSettings} />
       ))}
     </div>
   )
@@ -49,9 +58,10 @@ type ConversationProps = {
   history: ReturnType<typeof useCodingHistory>
   projectList: ReturnType<typeof useCodingProjects>
   onCreate: () => void
+  onSettings: (project: Project) => void
 }
 
-function Conversation({ chat, active, history, projectList, onCreate }: ConversationProps) {
+function Conversation({ chat, active, history, projectList, onCreate, onSettings }: ConversationProps) {
   const { projects, loading, error, retry } = projectList
   const selected = projects.find(project => project.id === chat.projectId)
   const session = useCodingSession(chat, active, selected?.id, history.saved, history.updateStatus)
@@ -103,6 +113,10 @@ function Conversation({ chat, active, history, projectList, onCreate }: Conversa
           <CodingProjectPicker disabled={busy || bound} projects={projects} selected={selected}
             loading={loading} error={error} onRetry={retry}
             onSelect={history.selectProject} onCreate={onCreate} />
+          {selected && <button type="button" className="repository-trigger" aria-haspopup="dialog"
+            title={`Edit source folders for ${selected.name}`} onClick={() => onSettings(selected)}>
+            Repository
+          </button>}
         </div>
         <CodingComposer session={session} hasProject={!!selected} />
       </div>

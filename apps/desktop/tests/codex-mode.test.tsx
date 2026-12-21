@@ -118,8 +118,7 @@ test('Coding preloads both catalogs and keeps them across tab, workspace and cha
     await user.click(screen.getByRole('button', { name: 'Coding' }))
     bridge.listOpenAIModels.mockClear()
     if (visit) {
-      await user.click(screen.getByRole('button', { name: 'Project options for Example' }))
-      await user.click(screen.getByRole('button', { name: 'New chat' }))
+      await user.click(screen.getByRole('button', { name: 'New chat for Example' }))
       expect(screen.getByRole('button', { name: 'Choose project' })).toHaveTextContent('Example')
     }
     const trigger = screen.getByRole('button', { name: 'Select model' })

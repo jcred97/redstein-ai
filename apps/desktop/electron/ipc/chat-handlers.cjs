@@ -1,5 +1,6 @@
 const { requestOllama, isOllamaConnection, validOllamaModel } = require('./ollama.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
+const { registerRepositoryHandlers } = require('./repository-handlers.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
 const MESSAGE_OVERHEAD = 16
@@ -70,7 +71,7 @@ function attachmentPayload(files) {
   return attachments
 }
 
-function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, runCodexTurn }) {
+function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn }) {
   const completedCodex = new Map()
   ipcMain.handle('open-chat-source', async (event, href) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
@@ -105,6 +106,7 @@ function registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignI
     if (workspace === 'coding') return `${path}?workspace=coding`
     return null
   }
+  registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId })
   ipcMain.handle('desktop-projects-list', (event, workspace) => {
     const route = workspaceRoute(event, workspace, 'projects')
     if (!route) return { error: 'Invalid project request.' }

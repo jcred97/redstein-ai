@@ -1,7 +1,23 @@
 import type { Attachment, AttachmentInfo } from './attachments'
 
-export type Project = { id: string; name: string }
+export type Project = { id: string; name: string; pinned?: boolean; section?: string | null; logo?: string | null }
+export type ProjectOrganization = { pinned: boolean } | { section: string | null }
 export type ProjectWorkspace = 'chat' | 'coding'
+
+export type CodingProjectSettings = Project & { paths: string[] }
+type Result<T> = Promise<T | { error: string }>
+
+export interface CodingRepositoryBridge {
+  codingRepository: {
+    organize(projectId: string, change: ProjectOrganization): Result<Project>
+    archiveChats(projectId: string): Result<{ archivedIds: string[] }>
+    read(projectId: string): Result<CodingProjectSettings>
+    choose(projectId: string): Result<{ path: string } | { cancelled: true }>
+    save(projectId: string, name: string, paths: string[], logo?: string | null): Result<CodingProjectSettings>
+    discard(projectId: string): Result<{ discarded: true }>
+    remove(projectId: string): Result<{ deleted: true }>
+  }
+}
 
 export type ProjectContext = {
   instructions: string

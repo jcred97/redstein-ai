@@ -105,7 +105,7 @@ function openDesktop() {
     listCodexModels: codexServer.listModels,
     sendCodexTurn: codexServer.sendTurn
   })
-  registerChatHandlers({ ipcMain, window, shell, apiRequest, chatGPTSignIn, runCodexTurn })
+  registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn })
 
   window.once('ready-to-show', () => window.show())
   const devPort = process.argv.find(arg => /^--desktop-dev-port=\d+$/.test(arg))

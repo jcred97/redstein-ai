@@ -1,7 +1,9 @@
+import re
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.ai.attachments import Attachment
 from app.db import project_repository as projects
@@ -10,9 +12,49 @@ router = APIRouter(prefix="/api/desktop/projects", tags=["desktop projects"])
 
 
 class ProjectName(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+    model_config = ConfigDict(extra="forbid", strict=True)
 
-    name: str = Field(min_length=1, max_length=80)
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+
+
+class ProjectPin(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    pinned: bool
+
+
+class ProjectSection(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    section: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None
+
+
+class RepositorySelection(ProjectName):
+    paths: list[Annotated[str, Field(max_length=32767)]]
+    logo: str | None = Field(
+        default=None,
+        pattern=r"^(icon:[a-z-]{1,32}:(gray|red|orange|yellow|green|blue|purple|pink)|emoji:[a-z-]{1,32})$",
+    )
+
+    @field_validator("paths")
+    @classmethod
+    def local_folders(cls, paths: list[str]) -> list[str]:
+        if len({path.casefold() for path in paths}) != len(paths):
+            raise ValueError("Choose each folder only once.")
+        for path in paths:
+            cls.validate_folder(path)
+        return paths
+
+    @staticmethod
+    def validate_folder(value: str):
+        if not re.match(r"^[A-Za-z]:\\", value):
+            raise ValueError("Choose an absolute Windows drive path.")
+        for part in value[3:].split("\\"):
+            if not part or part.endswith((".", " ")) or re.search(r'[<>:"/|?*\x00-\x1f]', part):
+                raise ValueError("Choose a valid folder below the drive root.")
+            name = part.split(".", 1)[0].rstrip().upper()
+            if re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", name):
+                raise ValueError("Choose a folder without reserved device names.")
 
 
 class ProjectInstructions(BaseModel):
@@ -76,6 +118,42 @@ def delete_project(project_id: UUID, workspace: projects.Workspace = "chat"):
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
     return {"deleted": True}
+
+
+@router.patch("/{project_id}/organization")
+def organize_project(project_id: UUID, workspace: Literal["coding"], body: ProjectPin | ProjectSection):
+    try:
+        return projects.organize_project(project_id, **body.model_dump())
+    except projects.ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
+
+
+@router.post("/{project_id}/archive-chats")
+def archive_project_chats(project_id: UUID, workspace: Literal["coding"]):
+    try:
+        return {"archivedIds": projects.archive_project_chats(project_id)}
+    except projects.ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
+
+
+@router.get("/{project_id}/repository")
+def get_repository(project_id: UUID, workspace: Literal["coding"], response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return projects.get_repository(project_id)
+    except projects.ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
+
+
+@router.put("/{project_id}/repository")
+def set_repository(project_id: UUID, workspace: Literal["coding"], body: RepositorySelection, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return projects.set_repository(project_id, **body.model_dump(exclude_unset=True))
+    except projects.DuplicateProject as error:
+        raise HTTPException(409, str(error)) from None
+    except projects.ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
 
 
 @router.get("/{project_id}/context")

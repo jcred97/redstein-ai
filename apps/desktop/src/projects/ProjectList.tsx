@@ -16,10 +16,9 @@ export type ProjectListProps = {
 }
 
 type ProjectAction = { kind: 'create' } | { kind: 'rename' | 'delete'; project: Project }
-type ProjectDialogAction = ProjectAction | { kind: 'edit'; project: Project }
 
 export function ProjectDialog({ action, close, confirm }: {
-  action: ProjectDialogAction
+  action: ProjectAction
   close: () => void
   confirm: (name: string) => Promise<void>
 }) {
@@ -28,12 +27,11 @@ export function ProjectDialog({ action, close, confirm }: {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const deleting = action.kind === 'delete'
-  const editing = action.kind === 'edit'
-  const title = { create: 'New project', edit: 'Edit project', rename: 'Rename project', delete: 'Delete project?' }[action.kind]
-  const dialogClass = editing ? 'name-dialog edit-project-dialog' : deleting ? 'delete-dialog' : 'name-dialog'
+  const title = { create: 'New project', rename: 'Rename project', delete: 'Delete project?' }[action.kind]
+  const dialogClass = deleting ? 'delete-dialog' : 'name-dialog'
   const label = deleting ? 'Delete project' : action.kind === 'create' ? 'Create project' : 'Save'
   const length = Array.from(value.trim()).length
-  const valid = deleting || (length > 0 && length <= 80 && (!editing || value.trim() !== action.project.name))
+  const valid = deleting || (length > 0 && length <= 80)
 
   async function submit() {
     if (busy || !valid) return
@@ -59,13 +57,11 @@ export function ProjectDialog({ action, close, confirm }: {
       initialFocus={input} busy={busy} onCancel={close}>
       <form onSubmit={event => { event.preventDefault(); void submit() }}>
         <h2 id="project-heading">{title}</h2>
-        {editing && <button type="button" className="dialog-close" aria-label="Close" disabled={busy}
-          onClick={close}>×</button>}
         {deleting ? (
           <p id="project-description">Deleting “{action.project.name}” removes its Canvas documents, project files and instructions. Chats and their sent attachments stay in All chats.</p>
         ) : (
           <>
-            {editing ? <label><span aria-hidden="true">{'\uE8B7'}</span>{nameInput}</label> : nameInput}
+            {nameInput}
             <p id="project-length" className="name-length">{length} / 80</p>
           </>
         )}

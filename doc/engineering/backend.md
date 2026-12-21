@@ -23,6 +23,10 @@ The **API** connection under **Codex** uses a [local FastAPI route](../../servic
 
 Coding accepts Codex, standard Local and local-only Uncensored turns. Before the first send, Electron checks `GET /api/desktop/chats/{chat_id}/route?workspace=coding&project_id={project_id}`. For follow-ups it verifies the project returned with the saved chat. Every Coding turn save requires `projectId` in the request body. Missing or mismatched assignments return HTTP 409. Missing or foreign projects return HTTP 404. A Coding project containing chats, including archived chats, cannot be deleted.
 
+The Coding project menu uses `PATCH /api/desktop/projects/{project_id}/organization?workspace=coding` to change either the pin or the section. A null section ungroups a project. `POST /api/desktop/projects/{project_id}/archive-chats?workspace=coding` archives only that project's unarchived Coding chats and returns the affected IDs. Both operations verify project ownership inside a write transaction.
+
+The repository settings use `GET` and `PUT /api/desktop/projects/{project_id}/repository?workspace=coding`. Both require explicit Coding scope and verify ownership inside the transaction. PUT saves the project name and ordered `paths` array together. An empty array unlinks all folders. Position zero is primary. Startup migrates a previously selected single path to position zero. Paths stay out of project lists, context and chat history. Deleting a project removes the settings. No route opens the folders.
+
 Ask Redstein keeps projects optional and still supports existing Codex chats. Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding requires a verified project on both Ollama routes. Only `ollama-uncensored` requires the local-only lock. Standard `ollama` rejects a locked chat. Follow-ups require the original connection and model.
 
 `POST /api/desktop/chats/{chat_id}/move-to-coding` accepts a destination `projectId`. Inside one SQLite write transaction, the repository verifies the source is an Ask Redstein Codex chat and the destination belongs to Coding, then updates the two ownership fields on the same row. Message and thread records, account, model, pin and archive state stay intact. A rejected move leaves the conversation unchanged.
@@ -66,7 +70,7 @@ Deleting a chat removes its messages, Codex thread references, attachment copies
 | 13 | Adds `deleted_desktop_chats.workspace`. Existing deletion markers belong to `chat`. |
 | 14 | Adds `desktop_local_only.workspace`. Existing locks belong to `chat`. |
 
-Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries` and `desktop_codex_threads` exist. These tables are created independently of the numbered migrations.
+Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries`, `desktop_repositories`, `coding_project_organization` and `desktop_codex_threads` exist. These tables are created independently of the numbered migrations.
 
 The provider key is encrypted with Fernet using `PROVIDER_ENCRYPTION_KEY`. Connection status exposes only the stored suffix. Chat text, documents and file bytes are ordinary SQLite data. Keep the database, local environment file and exported personal documents out of Git.
 

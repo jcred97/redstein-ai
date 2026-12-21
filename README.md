@@ -10,7 +10,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 |---|---|---|
 | Chat with an API key and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for multi-turn conversations. Projects, chats and saved Canvas documents stay in local SQLite. |
 | Chat with your ChatGPT plan | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | Reopen a chat from **Recents** to read it offline or continue with the linked account and plan access. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
-| Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **… → New chat** beside a project. | Use the search icon beside **Projects** to find [recent chats, archives and drafts](doc/design/coding.md#finding-a-conversation). |
+| Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose the **New chat** icon beside a project. | Use the search icon beside **Projects** to find [recent chats, archives and drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. In [Canvas](doc/design/ask-redstein.md#step-81132--canvas-export), choose **Export document** to download a copy with unsaved edits. Use **Ctrl+S** to save those edits in the project.
@@ -39,7 +39,9 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 **[P3.11.9 · Reply statistics](doc/setup.md#p3119-reply-statistics-verification) is complete.** Completed replies show available token counts, rates and timing in both workspaces. OpenAI replies also show requested and reported speeds. Statistics stay in memory until restart.
 
-**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Use [Draft in Canvas](doc/design/ask-redstein.md#step-81133--ai-generated-documents) to turn a project discussion into an editable document. Open local files in [My desk](doc/design/file-viewer.md). Next is [P4.1 · Repository selection](doc/plan.md#p4--local-repositories-and-coding-agents).
+**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Use [Draft in Canvas](doc/design/ask-redstein.md#step-81133--ai-generated-documents) to turn a project discussion into an editable document. Open local files in [My desk](doc/design/file-viewer.md).
+
+In Coding, use the [project menu](doc/design/coding.md#project-menu) to pin a project, manage source folders, move it to a section, archive its chats or remove it. Redstein saves the project name and ordered folder paths locally. Next is [P4.2 · Local file tree](doc/plan.md#p4--local-repositories-and-coding-agents).
 
 Redstein saves completed replies quietly. [Warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 

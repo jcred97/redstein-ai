@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { Project } from '../bridge/projects'
+import { CodingLogo } from './CodingLogo'
 import './CodingProjectPicker.css'
 
 type PickerProps = {
@@ -62,7 +63,7 @@ export function CodingProjectPicker({ projects, selected, disabled, loading, err
         title={selected?.name ?? 'Choose project'} aria-haspopup="dialog" aria-expanded={open}
         aria-controls={open ? id : undefined} aria-describedby={selected ? id + '-name' : undefined}
         onClick={() => { setQuery(''); setOpen(!open) }}>
-        <span aria-hidden="true">{'\uE8B7'}</span>
+        {selected ? <CodingLogo logo={selected.logo} /> : <span aria-hidden="true">{'\uE8B7'}</span>}
         <span id={id + '-name'}>{selected?.name ?? 'Choose project'}</span>
         <span aria-hidden="true">{open ? '\uE70D' : '\uE70E'}</span>
       </button>
@@ -81,7 +82,7 @@ export function CodingProjectPicker({ projects, selected, disabled, loading, err
             {matches.map(project => (
               <button type="button" key={project.id} title={project.name} aria-pressed={project.id === selected?.id}
                 onClick={() => { onSelect(project.id); close() }}>
-                <span aria-hidden="true">{'\uE8B7'}</span>
+                <CodingLogo logo={project.logo} />
                 <span>{project.name}</span>
                 {project.id === selected?.id && <span aria-hidden="true">{'\uE73E'}</span>}
               </button>

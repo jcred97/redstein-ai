@@ -372,6 +372,12 @@ Both rates matched Ollama’s final records. These short replies verify the disp
 
 **Coverage limits.** The automated check used an isolated Electron profile, FastAPI’s desktop project and chat routes and a temporary SQLite database. It excluded native typing and personal chats. Ollama stayed running. Cloud connections were simulated as disconnected. An empty model list simulated a missing model without uninstalling Llama. The draft stayed editable and Redstein made no cloud request.
 
+## P4.1 repository selection verification
+
+The built Electron app used a temporary profile, real preload and IPC handlers, a simulated folder picker and a simulated local API. Choosing **…** opened the [project menu](design/coding.md#project-menu). The section submenu created a section and moved the project. **Local project settings** opened [Edit project](design/coding.md#repository-tools). Adding a second folder and cancelling another picker produced no writes. Save wrote the name and both paths together. Reopening, unlinking the first folder and cancelling produced no further writes.
+
+Tests cover caller validation, workspace isolation, duplicate paths, migration from a single folder, rollback and draft preservation. To check the native picker, choose **… → Local project settings** and use **Add folder** twice, select **Make primary** on the second row and save. Restart Redstein and verify the order. Unlink a folder and save, then verify the folder still exists in Windows.
+
 ## File viewer verification
 
 An isolated Electron check opened generated PDF, PNG, Word, Excel and Markdown files in the built [My desk viewer](design/file-viewer.md) with simulated connections and a temporary profile. The PDF worker rendered the first page, the image loaded and both Office previews showed the expected text. Changing June to July in Markdown updated the preview. The downloaded copy contained July and preserved Windows line endings. The original still contained June. This check supplied files programmatically and skipped the native file picker.

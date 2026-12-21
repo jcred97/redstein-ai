@@ -56,6 +56,159 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(self.client.patch(self.chat, json=foreign).status_code, 404)
         self.assertEqual(self.client.get(self.chats).json()["chats"][0]["projectId"], chat)
 
+    def test_coding_project_organization_survives_rename_and_clears_on_removal(self):
+        scope = "?workspace=coding"
+        project = self.client.post(self.projects + scope, json={"name": "Work"}).json()
+        base = f"{self.projects}/{project['id']}"
+        url = base + "/organization" + scope
+        result = self.client.patch(url, json={"pinned": True})
+        self.assertEqual(result.json(), {**project, "pinned": True, "section": None})
+        result = self.client.patch(url, json={"section": "  Clients  "})
+        self.assertEqual(result.json(), {**project, "pinned": True, "section": "Clients"})
+        self.client.put(base + "/repository" + scope, json={"name": "New", "paths": []})
+        session.init_db()
+        project["name"] = "New"
+        self.assertEqual(self.client.get(self.projects + scope).json()["projects"],
+                         [{**project, "pinned": True, "section": "Clients"}])
+        result = self.client.patch(url, json={"pinned": False})
+        self.assertEqual(result.json(), {**project, "pinned": False, "section": "Clients"})
+        self.client.patch(url, json={"section": None})
+        self.assertEqual(self.client.get(self.projects + scope).json()["projects"], [project])
+        self.client.patch(url, json={"pinned": True})
+        self.assertEqual(self.client.delete(base + scope).status_code, 200)
+        self.assertIsNone(self.db.execute("SELECT * FROM coding_project_organization").fetchone())
+
+    def test_project_logo_migrates_preserves_and_clears_with_settings(self):
+        scope = "?workspace=coding"
+        project = self.client.post(self.projects + scope, json={"name": "Work"}).json()
+        base = f"{self.projects}/{project['id']}"
+        url = base + "/repository" + scope
+        self.client.patch(base + "/organization" + scope, json={"pinned": True})
+        self.client.patch(base + "/organization" + scope, json={"section": "Clients"})
+        self.db.execute("ALTER TABLE coding_project_organization DROP COLUMN logo")
+        session.init_db()
+        listed = {**project, "pinned": True, "section": "Clients"}
+        body = {"name": "Work", "paths": [r"C:\Work"]}
+        for logo in ("icon:globe:red", "emoji:rocket"):
+            saved = {**project, **body, "logo": logo}
+            self.assertEqual(self.client.put(url, json={**body, "logo": logo}).json(), saved)
+            session.init_db()
+            self.assertEqual(self.client.put(url, json=body).json(), saved)
+            self.assertEqual(self.client.get(url).json(), saved)
+            self.assertEqual(self.client.get(self.projects + scope).json()["projects"], [{**listed, "logo": logo}])
+        for invalid in ("icon:globe:black", "emoji:" + "a" * 33, "emoji:../file", "", 1):
+            result = self.client.put(url, json={"name": "Changed", "paths": [], "logo": invalid})
+            self.assertEqual(result.status_code, 422)
+        self.assertEqual(self.client.get(url).json(), saved)
+        self.assertEqual(self.client.put(url, json={**body, "logo": None}).json(), {**project, **body})
+        self.assertEqual(self.client.get(self.projects + scope).json()["projects"], [listed])
+
+    def test_coding_menu_requires_owner_scope_and_one_valid_change(self):
+        for key in (self.create("Ask"), uuid4()):
+            base = f"{self.projects}/{key}"
+            for suffix, status in (("", 422), ("?workspace=chat", 422), ("?workspace=coding", 404)):
+                change = self.client.patch(base + "/organization" + suffix, json={"pinned": True})
+                self.assertEqual(change.status_code, status)
+                self.assertEqual(self.client.post(base + "/archive-chats" + suffix).status_code, status)
+        project = self.client.post(self.projects + "?workspace=coding", json={"name": "Work"}).json()
+        url = f"{self.projects}/{project['id']}/organization?workspace=coding"
+        for body in ({}, {"pinned": 1}, {"pinned": None}, {"section": " "}, {"section": "s" * 81},
+                     {"section": 1}, {"section": "Apps", "pinned": True}, {"pinned": True, "other": 1}):
+            with self.subTest(body=body):
+                self.assertEqual(self.client.patch(url, json=body).status_code, 422)
+
+    def test_archive_only_unarchived_coding_chats_in_selected_project(self):
+        coding = self.projects + "?workspace=coding"
+        project = self.client.post(coding, json={"name": "Work"}).json()["id"]
+        other = self.client.post(coding, json={"name": "Other"}).json()["id"]
+        ask = self.create("Work")
+        ids = [str(uuid4()) for _ in range(5)]
+        with self.db:
+            self.db.executemany(
+                """INSERT INTO conversations(title, desktop_id, desktop_workspace, project_id, archived)
+                   VALUES ('Task', ?, ?, ?, ?)""",
+                [(ids[0], "coding", project, 0), (ids[1], "coding", project, 0),
+                 (ids[2], "coding", project, 1), (ids[3], "coding", other, 0), (ids[4], "chat", ask, 0)],
+            )
+        url = f"{self.projects}/{project}/archive-chats?workspace=coding"
+        self.assertCountEqual(self.client.post(url).json()["archivedIds"], ids[:2])
+        self.assertEqual(self.client.post(url).json(), {"archivedIds": []})
+        active = self.db.execute("SELECT desktop_id FROM conversations WHERE archived = 0")
+        self.assertCountEqual([row["desktop_id"] for row in active], ids[3:])
+        self.assertEqual(self.client.delete(f"{self.projects}/{project}?workspace=coding").status_code, 409)
+
+    def test_repository_selection_stays_private_to_one_coding_project(self):
+        scope = "?workspace=coding"
+        project = self.client.post(self.projects + scope, json={"name": "Work"}).json()
+        base = f"{self.projects}/{project['id']}"
+        url = base + "/repository" + scope
+        self.assertEqual(self.client.get(url).json(), {**project, "paths": []})
+        paths = [r"C:\Projects\Work", r"D:\New projects\日本語"]
+        project["name"] = "Renamed"
+        result = self.client.put(url, json={"name": " Renamed ", "paths": paths})
+        self.assertEqual(result.json(), {**project, "paths": paths})
+        session.init_db()
+        self.assertEqual(self.client.get(self.projects + scope).json(), {"projects": [project]})
+        self.assertEqual(self.client.get(base + "/context" + scope).json(), {"instructions": "", "files": []})
+        response = self.client.get(url)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
+        self.assertEqual(response.json(), {**project, "paths": paths})
+        other = self.client.post(self.projects + scope, json={"name": "Work"}).json()
+        other_url = f"{self.projects}/{other['id']}/repository{scope}"
+        self.assertEqual(self.client.get(other_url).json(), {**other, "paths": []})
+        conflict = self.client.put(url, json={"name": "WORK", "paths": []})
+        self.assertEqual(conflict.status_code, 409)
+        self.assertEqual(self.client.get(url).json(), {**project, "paths": paths})
+        for selection in (paths[::-1], paths[1:], [], paths):
+            body = {"name": project["name"], "paths": selection}
+            self.assertEqual(self.client.put(url, json=body).status_code, 200)
+            self.assertEqual(self.client.get(url).json(), {**project, "paths": selection})
+        self.assertEqual(self.client.delete(base + scope).status_code, 200)
+        self.assertIsNone(self.db.execute("SELECT * FROM desktop_repositories").fetchone())
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_single_repository_migrates_to_primary_once(self):
+        project = self.client.post(self.projects + "?workspace=coding", json={"name": "Local"}).json()
+        url = f"{self.projects}/{project['id']}/repository?workspace=coding"
+        with self.db:
+            self.db.execute("DROP TABLE desktop_repositories")
+            self.db.execute("CREATE TABLE desktop_repositories (project_id TEXT PRIMARY KEY, path TEXT NOT NULL)")
+            self.db.execute("INSERT INTO desktop_repositories VALUES (?, ?)", (project["id"], r"D:\Work"))
+        session.init_db()
+        self.assertEqual(self.client.get(url).json(), {**project, "paths": [r"D:\Work"]})
+        body = {"name": "Local", "paths": [r"D:\Work", r"C:\Library"]}
+        self.assertEqual(self.client.put(url, json=body).status_code, 200)
+        session.init_db()
+        self.assertEqual(self.client.get(url).json(), {**project, **body})
+
+    def test_repository_selection_requires_explicit_coding_scope_and_owner(self):
+        body = {"name": "Local", "paths": [r"C:\Work"]}
+        for project_id in (self.create("Chat"), uuid4()):
+            url = f"{self.projects}/{project_id}/repository"
+            for suffix, status in (("", 422), ("?workspace=chat", 422), ("?workspace=coding", 404)):
+                self.assertEqual(self.client.get(url + suffix).status_code, status)
+                self.assertEqual(self.client.put(url + suffix, json=body).status_code, status)
+
+    def test_invalid_repository_requests_preserve_the_selected_folder(self):
+        project = self.client.post(self.projects + "?workspace=coding", json={"name": "Local"}).json()
+        url = f"{self.projects}/{project['id']}/repository?workspace=coding"
+        selected = {"name": "Local", "paths": [r"C:\Work"]}
+        self.assertEqual(self.client.put(url, json=selected).status_code, 200)
+        for path in (
+            "", "C:\\", r"C:relative", r"\\server\share", r"\\?\C:\Work", r"C:\..\outside",
+            r"C:\.\child", r"C:\double\\slash", "C:/folder", r"C:\NUL.txt", r"C:\COM1",
+            r"C:\file:stream", "C:\\bad\x00name", "C:\\trailing ", "C:\\trailing.", 123,
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(self.client.put(url, json={"name": "New", "paths": [path]}).status_code, 422)
+        for body in (
+            {}, {**selected, "files": []}, {"name": "New"}, {"paths": []},
+            {"name": " ", "paths": []}, {"name": "New", "paths": None},
+            {"name": "New", "paths": [r"C:\Project", r"c:\PROJECT"]},
+        ):
+            self.assertEqual(self.client.put(url, json=body).status_code, 422)
+        self.assertEqual(self.client.get(url).json(), {**project, **selected})
+
     def test_chat_project_changes_cannot_reassign_a_coding_conversation(self):
         chat_project = self.create("Chat")
         coding = self.client.post(self.projects + "?workspace=coding", json={"name": "Code"}).json()

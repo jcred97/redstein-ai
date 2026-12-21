@@ -133,6 +133,21 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     setError('')
   }
 
+  async function archiveProject(projectId: string) {
+    if (updating || Object.values(retained).some(chat => chat.projectId === projectId && chat.busy)) {
+      throw new Error('Wait for active replies and chat updates to finish.')
+    }
+    const result = await window.codingRepository.archiveChats(projectId)
+      .catch(() => ({ error: 'Could not archive chats. Try again.' }))
+    if ('error' in result) throw new Error(result.error)
+    const archived = new Set(result.archivedIds)
+    for (const id of archived) changes.current.add(id)
+    setChats(previous => previous.map(chat => chat.projectId === projectId && archived.has(chat.id)
+      ? { ...chat, archived: true } : chat))
+    refresh(value => value + 1)
+    return archived.size
+  }
+
   function start(projectId: string | null) {
     const status = retained[current.id]
     if (status?.draft) {
@@ -153,8 +168,8 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
 
   return {
     summary: chats.find(chat => chat.id === current.id),
-    current, retained, updateStatus, saved, start, open, toggleArchive, updating, opening, error,
+    current, retained, updateStatus, saved, start, open, toggleArchive, archiveProject, updating, opening, error,
     chats: [...pending, ...chats], drafts, retry: () => refresh(value => value + 1),
-    selectProject: (projectId: string) => select({ ...current, projectId }),
+    selectProject: (projectId: string | null) => select({ ...current, projectId }),
   }
 }

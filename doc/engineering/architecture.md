@@ -188,7 +188,7 @@ FastAPI validates the `workspace` query parameter on [chat](../../services/api/a
 
 **[P3.11.4.4 Coding drafts](../plan.md#p311--workspace-separation).** [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) reuses the shared composer controls and transcript. The renderer keeps the draft text and project selection in memory across workspace switches. Selecting or creating a project updates the selection without replacing the draft. Neither drafting nor project selection saves a conversation or starts inference.
 
-The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) groups conversations under **Projects**. The search button reveals the project, recent chat, archive and draft filters. A project's **… → New chat** action preselects that project and asks before discarding a nonempty draft.
+The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) groups conversations under **Projects**. The search button reveals the project, recent chat, archive and draft filters. The **New chat** icon on a project row preselects that project for a new chat and asks before discarding a nonempty draft.
 
 Both screens use the [shared composer styles](../../apps/desktop/src/chat/composer/ChatComposer.css) for column width, input height and send controls. The Coding project picker sits above the form. Coding reuses the disabled attachment button without mounting a file input.
 
@@ -246,7 +246,9 @@ The bundled CLI requires a fresh ephemeral thread for explicit tool isolation. O
 
 #### Project tools
 
-In [P4](../plan.md#p4--local-repositories-and-coding-agents), `CodingScreen` will connect repository tools to the conversation. Selecting or browsing a folder sends no files. The user reviews context before sending it and can approve or reject proposed edits and commands. The process performing each operation must enforce workspace, repository scope and permissions outside React. Keep the existing text-only Codex path isolated from repository tools.
+In [P4.1](../design/coding.md#repository-tools), the sidebar’s **… → Local project settings** action and the composer’s **Repository** button open [EditCodingProject](../../apps/desktop/src/coding/EditCodingProject.tsx). [Electron](../../apps/desktop/electron/ipc/repository-handlers.cjs) checks the caller and loads saved paths from FastAPI for the requested Coding project. The editor can submit only paths from that list or the native directory picker. Closing the editor discards staged choices. FastAPI saves the name and folder order together in [SQLite](backend.md#desktop-workspace-ownership).
+
+A saved path grants no filesystem permissions. A drive letter can represent a mapped drive, and a saved folder may move. Future operations must verify the actual location, workspace, repository scope and permissions outside React. Keep the text-only Codex path isolated from repository tools.
 
 ### Connecting features
 

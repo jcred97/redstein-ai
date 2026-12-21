@@ -10,19 +10,35 @@ Coding and Ask Redstein share Coding’s compact message box. It scales up to 86
 
 Type a draft before or after choosing a project. Use **Shift+Enter** for a new line. Selecting or creating a project keeps your text. Switch to Ask Redstein and back to return to the same draft or follow a reply in progress.
 
-To start a new chat, hover over a project or focus it with the keyboard and choose **… → New chat**. The dots stay visible on touchscreens. If your draft contains text, Redstein asks before discarding it. Cancel to keep the draft and its current project.
+To start a new chat, hover over a project or focus it with the keyboard and choose the **New chat** icon next to **…**. The controls stay visible on touchscreens. If your draft contains text, Redstein asks before discarding it. Cancel to keep the draft and its current project.
 
 - **Sidebar** · Search to filter the project list. Select a project by clicking its name.
 - **Project picker** · Select **Choose project** on the left of the toolbar behind the message box. The menu opens upward. Search for a project and select it. A checkmark identifies the current selection.
 - **Create a project** · Choose **+** beside **Projects** or create a project from the picker. Enter a name of up to 80 characters and choose **Create project**. Both paths select the new project automatically.
 
+## Project menu
+
+Choose **…** beside any Coding project. The menu acts on that project, even if you have a different one open.
+
+| Action | What happens |
+|---|---|
+| Pin project | Moves the project to **Pinned** at the top of the sidebar. **Unpin project** returns it to its section. |
+| Local project settings | Opens [Edit project](#local-project-settings) for the logo, name and source folders. |
+| Move to section | Pick a section, choose **New section** to create one, or choose **No section** to ungroup the project. Empty sections disappear. Pinned projects show their section beside their name. |
+| Archive chats | After confirmation, moves the project's saved chats to **Archived**. Drafts stay in place. To restore a chat, open it from **Archived** and choose **Unarchive chat**. |
+| Remove project | Asks for confirmation and leaves the folders on disk. Projects with saved chats, including archived chats, cannot be removed. |
+
+While the menu has focus, use **P** to pin or unpin, **E** for settings and **A** to open the archive confirmation.
+
 ## Local project settings
 
-Hover over a project or focus it with the keyboard. Choose **… → Local project settings** to open **Edit project**. The current name is selected so you can type a replacement. **Save** becomes available when the trimmed name changes and contains 1–80 characters.
+Choose **… → Local project settings** to open **Edit project**. The current name is selected so you can type a replacement. Enter a name of 1–80 characters and manage the [source folders](#repository-tools).
 
-Choose **Save** to update the sidebar and project picker. If another Coding project already uses the name, the dialog keeps your edit so you can correct it. **Cancel**, **×** and **Escape** close the dialog without saving.
+Click the logo beside the name to search **Icons** and choose a color, or switch to **Emoji**. **Clear** restores the default globe. Press **Escape** to dismiss the picker.
 
-Renaming a project preserves your draft and the selected project, even when you edit a different project. Ask Redstein projects can have the same name and remain unchanged. Folder selection is planned for [P4](#repository-tools).
+**Save** applies the logo, name and folders together. The saved logo appears in the Coding sidebar and project chooser. If another Coding project already uses the name, the dialog keeps your edits so you can correct it. **Cancel**, the top-right **×** and **Escape** with the picker closed dismiss the editor without saving.
+
+Editing another project preserves the current selection and chat draft. **Remove local project** asks for confirmation before removing the project and settings from Redstein. It leaves folders and files on disk. Projects with saved or archived chats, retained drafts or active replies are protected. Ask Redstein projects remain unchanged.
 
 ## Sending a message
 
@@ -72,4 +88,10 @@ FastAPI blocks deletion of a Coding project while it contains chats, including a
 
 ## Repository tools
 
-[P4](../plan.md#p4--local-repositories-and-coding-agents) will add local repository selection and browsing, followed by context review and explicit approvals for edits and commands. Selecting a repository will send no files.
+Open **Edit project** with **… → Local project settings** beside a project or **Repository** beside the selected project picker. Under **Source folders**, choose **Add folder** for each folder on a Windows drive, such as `D:\Work\Library`. Drive roots and UNC paths are unsupported. Folders are optional.
+
+- The first folder is **Primary**. Hover over another folder or use Tab to reveal **Make primary**.
+- Hover over a name to check its full path. Choose **×** beside a folder to unlink it. Removing the primary folder promotes the next one.
+- Choose **Save** to keep the list across chats and restarts. Cancelling the Windows picker leaves your edits intact.
+
+Redstein stores folder paths in local SQLite. It does not inspect folders, check for Git repositories or send paths or files to a model. [P4.2](../plan.md#p4--local-repositories-and-coding-agents) will add local browsing.

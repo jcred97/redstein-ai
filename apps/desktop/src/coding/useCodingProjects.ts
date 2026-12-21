@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Project } from '../bridge/projects'
+import type { Project, ProjectOrganization } from '../bridge/projects'
 
 function sortedProjects(projects: Project[]) {
   const unique = new Map(projects.map(project => [project.id, project]))
@@ -12,34 +12,53 @@ export function useCodingProjects(active: boolean) {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [refresh, setRefresh] = useState(0)
-  const savedDuringLoad = useRef<Project[] | null>(null)
+  const organizing = useRef(new Set<string>())
+  const changedDuringLoad = useRef<Set<string> | null>(null)
 
   useEffect(() => {
     if (!active) return
-    const saved: Project[] = []
-    savedDuringLoad.current = saved
+    const changed = new Set<string>()
+    changedDuringLoad.current = changed
     setLoading(true)
     setError('')
     window.desktopChats.projects('coding').catch(() => ({ error: 'Could not load Coding projects.' })).then(result => {
-      if (savedDuringLoad.current !== saved) return
-      savedDuringLoad.current = null
+      if (changedDuringLoad.current !== changed) return
+      changedDuringLoad.current = null
       setLoading(false)
       if ('error' in result) setError(result.error)
-      else setProjects(sortedProjects([...result.projects, ...saved]))
+      else setProjects(current => sortedProjects([
+        ...result.projects.filter(project => !changed.has(project.id)),
+        ...current.filter(project => changed.has(project.id)),
+      ]))
     })
-    return () => { savedDuringLoad.current = null }
+    return () => { changedDuringLoad.current = null }
   }, [active, refresh])
 
   function applyProject(project: Project) {
-    savedDuringLoad.current?.push(project)
-    setProjects(current => sortedProjects([...current, project]))
+    changedDuringLoad.current?.add(project.id)
+    setProjects(current => sortedProjects([...current, {
+      ...current.find(item => item.id === project.id), ...project,
+    }]))
   }
 
-  async function renameProject(id: string, name: string) {
-    const result = await window.desktopChats.renameProject(id, name, 'coding')
-      .catch(() => ({ error: 'Could not rename the Coding project.' }))
-    if ('error' in result) throw new Error(result.error)
-    applyProject(result)
+  async function organize(id: string, change: ProjectOrganization) {
+    if (organizing.current.has(id)) throw new Error('Wait for the previous project change to finish.')
+    organizing.current.add(id)
+    try {
+      const result = await window.codingRepository.organize(id, change)
+        .catch(() => ({ error: 'Could not update the project. Try again.' }))
+      if ('error' in result) throw new Error(result.error)
+      changedDuringLoad.current?.add(id)
+      setProjects(current => current.map(project => project.id === id
+        ? { ...project, pinned: result.pinned, section: result.section } : project))
+    } finally {
+      organizing.current.delete(id)
+    }
+  }
+
+  function forgetProject(id: string) {
+    changedDuringLoad.current?.add(id)
+    setProjects(current => current.filter(project => project.id !== id))
   }
 
   async function createProject(name: string) {
@@ -50,5 +69,5 @@ export function useCodingProjects(active: boolean) {
     return result
   }
 
-  return { projects, loading, error, retry: () => setRefresh(value => value + 1), createProject, renameProject }
+  return { projects, loading, error, retry: () => setRefresh(value => value + 1), createProject, applyProject, forgetProject, organize }
 }

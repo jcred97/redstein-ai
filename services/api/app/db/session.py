@@ -189,6 +189,35 @@ def init_db():
             )
             connection.execute("PRAGMA user_version = 14")
         connection.execute(
+            """CREATE TABLE IF NOT EXISTS coding_project_organization (
+                project_id TEXT PRIMARY KEY NOT NULL REFERENCES desktop_projects(id) ON DELETE CASCADE,
+                pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),
+                section TEXT,
+                logo TEXT
+            )"""
+        )
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(coding_project_organization)")}
+        if "logo" not in columns:
+            connection.execute("ALTER TABLE coding_project_organization ADD COLUMN logo TEXT")
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(desktop_repositories)")}
+        single_folder = columns == {"project_id", "path"}
+        if single_folder:
+            connection.execute("ALTER TABLE desktop_repositories RENAME TO desktop_repositories_old")
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS desktop_repositories (
+                project_id TEXT NOT NULL REFERENCES desktop_projects(id) ON DELETE CASCADE,
+                position INTEGER NOT NULL,
+                path TEXT NOT NULL,
+                PRIMARY KEY (project_id, position)
+            )"""
+        )
+        if single_folder:
+            connection.execute(
+                """INSERT INTO desktop_repositories (project_id, position, path)
+                   SELECT project_id, 0, path FROM desktop_repositories_old"""
+            )
+            connection.execute("DROP TABLE desktop_repositories_old")
+        connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_codex_threads (
                 message_id INTEGER PRIMARY KEY REFERENCES messages(id),
                 thread_id TEXT NOT NULL UNIQUE

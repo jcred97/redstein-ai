@@ -1,5 +1,15 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+contextBridge.exposeInMainWorld('codingRepository', {
+  organize: (projectId, change) => ipcRenderer.invoke('coding-repository-organize', projectId, change),
+  archiveChats: projectId => ipcRenderer.invoke('coding-repository-archive-chats', projectId),
+  read: projectId => ipcRenderer.invoke('coding-repository-read', projectId),
+  choose: projectId => ipcRenderer.invoke('coding-repository-choose', projectId),
+  save: (projectId, name, paths, logo) => ipcRenderer.invoke('coding-repository-save', projectId, name, paths, logo),
+  discard: projectId => ipcRenderer.invoke('coding-repository-discard', projectId),
+  remove: projectId => ipcRenderer.invoke('coding-repository-remove', projectId),
+})
+
 contextBridge.exposeInMainWorld('desktopChats', {
   projects: workspace => ipcRenderer.invoke('desktop-projects-list', workspace),
   createProject: (name, workspace) => ipcRenderer.invoke('desktop-project-create', name, workspace),

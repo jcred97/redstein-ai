@@ -1,0 +1,83 @@
+.repository-trigger {
+  flex: none;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--muted);
+  background: transparent;
+  font: 500 13px/16px "Segoe UI", sans-serif;
+  cursor: pointer;
+}
+
+.repository-trigger:is(:hover, :focus-visible) { background: #404147; color: inherit; }
+
+.app-dialog.coding-edit {
+  width: min(522px, 100% - 32px);
+  font: 13px/1.4 "Segoe UI", sans-serif;
+}
+
+.coding-edit h2 { margin-bottom: 14px; }
+.coding-edit h3 { margin: 12px 0 8px; font-size: 12px; }
+.coding-edit-name {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: #18191c;
+}
+.coding-edit-name:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.coding-edit-name > input {
+  min-width: 0;
+  height: 38px;
+  flex: 1;
+  padding: 0 9px;
+  border: none;
+  border-left: 1px solid var(--border);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.coding-folders {
+  overflow: auto;
+  max-height: 38vh;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+.coding-folders button { background: transparent; }
+.coding-folders > p { padding: 13px; }
+.coding-edit .coding-folder {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  padding: 6px 10px 6px 13px;
+  border-radius: 0;
+}
+.coding-folder + .coding-folder { border-top: 1px solid var(--border); }
+.coding-folder svg { color: var(--muted); flex: none; }
+.coding-folder bdi { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.coding-primary, .coding-folder .coding-promote {
+  color: var(--muted);
+  border: 1px solid var(--border);
+  font-weight: 600;
+  font-size: 12px;
+  border-radius: 10px;
+  padding: 5px 10px;
+}
+.coding-folder .coding-unlink { padding: 3px 8px; font-size: 17px; color: var(--muted); }
+.coding-folders button:focus-visible { outline-offset: -3px; }
+
+@media (hover: hover) {
+  .coding-folder:not(:hover, :focus-within) .coding-promote { opacity: 0; }
+}
+
+.coding-edit footer { margin-top: 20px; }
+.coding-edit .coding-remove { margin-right: auto; background: #502f36; color: #ff999e; }
+.coding-edit .coding-remove:enabled:hover { background: var(--crimson); color: white; }
+.coding-edit button[type="submit"] { background: #a33344; color: white; }
+.coding-edit button[type="submit"]:enabled:hover { background: #bb3d50; }

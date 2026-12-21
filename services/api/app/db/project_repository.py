@@ -2,6 +2,7 @@ import base64
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
+from types import EllipsisType
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -49,9 +50,51 @@ def _project_transaction(project_id: UUID, workspace: Workspace, *, write: bool 
 def list_projects(*, workspace: Workspace):
     with get_connection() as connection:
         rows = connection.execute(
-            "SELECT id, name FROM desktop_projects WHERE workspace = ? ORDER BY name_key", (workspace,),
+            """SELECT p.id, p.name, o.pinned, o.section, o.logo FROM desktop_projects p
+               LEFT JOIN coding_project_organization o ON p.id = o.project_id AND p.workspace = 'coding'
+               WHERE p.workspace = ? ORDER BY p.name_key""", (workspace,),
         )
-        return [dict(row) for row in rows]
+        projects = []
+        for row in rows:
+            project = {"id": row["id"], "name": row["name"]}
+            if row["pinned"]:
+                project["pinned"] = True
+            if row["section"]:
+                project["section"] = row["section"]
+            if row["logo"]:
+                project["logo"] = row["logo"]
+            projects.append(project)
+        return projects
+
+
+def organize_project(project_id: UUID, *, pinned: bool | None = None, section: str | None = None):
+    with _project_transaction(project_id, "coding", write=True) as connection:
+        key = str(project_id)
+        if pinned is not None:
+            connection.execute(
+                """INSERT INTO coding_project_organization (project_id, pinned) VALUES (?, ?)
+                   ON CONFLICT(project_id) DO UPDATE SET pinned = excluded.pinned""", (key, pinned),
+            )
+        else:
+            connection.execute(
+                """INSERT INTO coding_project_organization (project_id, section) VALUES (?, ?)
+                   ON CONFLICT(project_id) DO UPDATE SET section = excluded.section""", (key, section),
+            )
+        row = connection.execute(
+            """SELECT p.name, o.pinned, o.section FROM desktop_projects p
+               JOIN coding_project_organization o ON p.id = o.project_id WHERE p.id = ?""", (key,),
+        ).fetchone()
+        return {"id": key, "name": row["name"], "pinned": bool(row["pinned"]), "section": row["section"]}
+
+
+def archive_project_chats(project_id: UUID):
+    with _project_transaction(project_id, "coding", write=True) as connection:
+        rows = connection.execute(
+            """UPDATE conversations SET archived = 1
+               WHERE project_id = ? AND desktop_workspace = 'coding' AND archived = 0
+               RETURNING desktop_id""", (str(project_id),),
+        )
+        return [row["desktop_id"] for row in rows]
 
 
 def save_project(name: str, project_id: UUID | None = None, *, workspace: Workspace):
@@ -91,7 +134,51 @@ def delete_project(project_id: UUID, *, workspace: Workspace):
             )
         connection.execute("DELETE FROM desktop_project_files WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_documents WHERE project_id = ?", (key,))
+        connection.execute("DELETE FROM desktop_repositories WHERE project_id = ?", (key,))
+        connection.execute("DELETE FROM coding_project_organization WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_projects WHERE id = ?", (key,))
+
+
+def _repository_settings(connection, key: str):
+    project = connection.execute(
+        """SELECT p.name, o.logo FROM desktop_projects p
+           LEFT JOIN coding_project_organization o ON p.id = o.project_id WHERE p.id = ?""", (key,),
+    ).fetchone()
+    rows = connection.execute(
+        "SELECT path FROM desktop_repositories WHERE project_id = ? ORDER BY position", (key,),
+    )
+    settings = {"id": key, "name": project["name"], "paths": [row["path"] for row in rows]}
+    if project["logo"]:
+        settings["logo"] = project["logo"]
+    return settings
+
+
+def get_repository(project_id: UUID):
+    with _project_transaction(project_id, "coding") as connection:
+        return _repository_settings(connection, str(project_id))
+
+
+def set_repository(project_id: UUID, name: str, paths: list[str], *, logo: str | None | EllipsisType = ...):
+    with _project_transaction(project_id, "coding", write=True) as connection:
+        key = str(project_id)
+        try:
+            connection.execute(
+                "UPDATE desktop_projects SET name = ?, name_key = ? WHERE id = ?",
+                (name, name.casefold(), key),
+            )
+        except sqlite3.IntegrityError:
+            raise DuplicateProject("A project with that name already exists.") from None
+        connection.execute("DELETE FROM desktop_repositories WHERE project_id = ?", (key,))
+        connection.executemany(
+            "INSERT INTO desktop_repositories (project_id, position, path) VALUES (?, ?, ?)",
+            [(key, index, path) for index, path in enumerate(paths)],
+        )
+        if logo is not ...:
+            connection.execute(
+                """INSERT INTO coding_project_organization (project_id, logo) VALUES (?, ?)
+                   ON CONFLICT(project_id) DO UPDATE SET logo = excluded.logo""", (key, logo),
+            )
+        return _repository_settings(connection, key)
 
 
 def _context(connection, key: str):

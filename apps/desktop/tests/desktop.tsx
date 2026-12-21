@@ -24,6 +24,45 @@ export function setupDesktop() {
   const history = (workspace?: string) => workspace === 'coding' ? codingChats : chats
   const projects = new Map<string, string>()
   const codingProjects = new Map<string, string>()
+  const folders = new Map<string, string[]>()
+  const organization = new Map<string, { pinned?: boolean; section?: string | null; logo?: string | null }>()
+  const repository = {
+    organize: vi.fn<Window['codingRepository']['organize']>(async (id, change) => {
+      const name = codingProjects.get(id)
+      if (!name) return { error: 'Missing project' }
+      const settings = { ...organization.get(id), ...change }
+      organization.set(id, settings)
+      return { id, name, ...settings }
+    }),
+    archiveChats: vi.fn<Window['codingRepository']['archiveChats']>(async id => {
+      const archivedIds: string[] = []
+      for (const chat of codingChats.values()) {
+        if (chat.projectId !== id || chat.archived) continue
+        chat.archived = true
+        archivedIds.push(chat.id)
+      }
+      return { archivedIds }
+    }),
+    read: vi.fn<Window['codingRepository']['read']>(async id => {
+      const name = codingProjects.get(id)
+      return name ? { id, name, logo: organization.get(id)?.logo, paths: [...(folders.get(id) ?? [])] } : { error: 'Missing project' }
+    }),
+    choose: vi.fn<Window['codingRepository']['choose']>().mockResolvedValue({ cancelled: true }),
+    save: vi.fn<Window['codingRepository']['save']>(async (id, name, paths, logo) => {
+      if (!codingProjects.has(id)) return { error: 'Missing project' }
+      codingProjects.set(id, name)
+      folders.set(id, [...paths])
+      if (logo !== undefined) organization.set(id, { ...organization.get(id), logo })
+      return { id, name, paths, logo: organization.get(id)?.logo }
+    }),
+    discard: vi.fn<Window['codingRepository']['discard']>().mockResolvedValue({ discarded: true }),
+    remove: vi.fn<Window['codingRepository']['remove']>(async id => {
+      if (!codingProjects.delete(id)) return { error: 'Missing project' }
+      folders.delete(id)
+      return { deleted: true }
+    }),
+  }
+  vi.stubGlobal('codingRepository', repository)
   const listeners = new Set<UpdateListener>()
   const requests: Request[] = []
   const planRequests: { id: string; resolve: (result: Result) => void }[] = []
@@ -42,7 +81,8 @@ export function setupDesktop() {
       projectFile: vi.fn<Window['desktopChats']['projectFile']>(),
       removeProjectFile: vi.fn<Window['desktopChats']['removeProjectFile']>(),
       projects: vi.fn<Window['desktopChats']['projects']>(async workspace => ({
-        projects: Array.from(workspace === 'coding' ? codingProjects : projects, ([id, name]) => ({ id, name })),
+        projects: Array.from(workspace === 'coding' ? codingProjects : projects,
+          ([id, name]) => ({ id, name, ...(workspace === 'coding' && organization.get(id)) })),
       })),
       createProject: vi.fn<Window['desktopChats']['createProject']>(async (name, workspace) => {
         const id = crypto.randomUUID()
@@ -160,7 +200,7 @@ export function setupDesktop() {
   localStorage.setItem('openai.chatModel', 'gpt-6.2-sol')
   let view = render(<App />)
   return {
-    user: userEvent.setup(), bridge, requests, chats, codingChats, projects, codingProjects, planRequests,
+    user: userEvent.setup(), bridge, requests, chats, codingChats, projects, codingProjects, planRequests, repository,
     emitUpdate(id: string, delta: string) {
       for (const listener of listeners) listener(id, { delta })
     },

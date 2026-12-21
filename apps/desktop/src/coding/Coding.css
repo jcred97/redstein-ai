@@ -79,38 +79,41 @@
   list-style: none;
 }
 
-.coding-projects li {
+.coding-project-row {
   position: relative;
 }
 
-.coding-projects .chat-more {
+.coding-section {
+  margin: 12px 12px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.coding-project-name svg { flex: none; color: var(--muted); }
+.coding-project-name small { color: var(--muted); }
+.coding-project-row:has(:popover-open) .coding-project-name { background: #35363b; }
+
+.coding-project-actions {
+  display: flex;
   position: absolute;
   inset-inline-end: 4px;
   top: 4px;
-  width: 28px;
-  height: 28px;
-  padding: 0 0 6px;
-  font-size: 17px;
   opacity: 0;
 }
 
-.coding-projects li:is(:hover, :focus-within) .chat-more { opacity: 1; }
-.coding-projects li:is(:hover, :focus-within) .coding-project-name { padding-inline-end: 36px; }
-
-@media (any-pointer: coarse) {
-  .coding-projects .chat-more { opacity: 1; }
-  .coding-projects .coding-project-name { padding-inline-end: 36px; }
+.coding-project-actions > button {
+  width: 28px;
+  height: 28px;
+  padding: 4px;
 }
 
-.coding-sidebar .chat-menu { width: 192px; }
+.coding-project-row:is(:hover, :focus-within, :has(:popover-open)) .coding-project-actions { opacity: 1; }
+.coding-project-row:is(:hover, :focus-within, :has(:popover-open)) .coding-project-name { padding-inline-end: 64px; }
 
-.coding-sidebar .chat-menu button {
-  gap: 9px;
-  width: 100%;
-  height: 36px;
-  justify-content: start;
-  padding-inline: 10px;
-  color: inherit;
+@media (any-pointer: coarse) {
+  .coding-projects .coding-project-actions { opacity: 1; }
+  .coding-projects .coding-project-name { padding-inline-end: 64px; }
 }
 
 .coding-sidebar .coding-project-name {
@@ -124,9 +127,11 @@
 }
 
 .coding-sidebar .coding-project-name[aria-pressed="true"] {
-  background: #393a41;
+  background: #572b35;
   font-weight: 600;
 }
+
+.coding-project-name[aria-pressed="true"] svg { color: #ffc5cc; }
 
 .coding-project-name span:last-child {
   overflow: hidden;
@@ -236,10 +241,17 @@
 
 .coding-project-bar {
   display: flex;
+  gap: 6px;
+  align-items: center;
   margin: 0 13px -20px;
   padding: 6px 8px 26px;
   border-radius: 16px 16px 0 0;
   background: #292a30;
+}
+
+.coding-project-bar .coding-picker {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 @container (height < 320px) {

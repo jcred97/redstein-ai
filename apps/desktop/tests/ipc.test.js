@@ -50,15 +50,205 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
     ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn,
   })
 
-  registerChatHandlers({ ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn })
+  const dialog = { showOpenDialog: vi.fn() }
+  registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn })
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, event, webContents, apiRequest, routeRequest, shell, chatGPTSignIn,
+  return { bridge, event, webContents, window, dialog, apiRequest, routeRequest, shell, chatGPTSignIn,
     detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn }
 }
+
+const repositoryRoute = 'desktop/projects/' + projectId + '/repository?workspace=coding'
+const settings = { id: projectId, name: 'Library', paths: ['C:\\Current'] }
+
+test('Coding project menu updates only the requested setting and archives through the Coding route', async () => {
+  const { bridge, apiRequest, dialog } = setupBridge()
+  const project = { id: projectId, name: 'Library', pinned: false, section: null }
+  for (const change of [{ pinned: true }, { section: ' Client ' }, { pinned: false }, { section: null }]) {
+    const update = typeof change.section === 'string' ? { section: 'Client' } : change
+    Object.assign(project, update)
+    apiRequest.mockResolvedValueOnce({ data: { ...project, paths: settings.paths } })
+    expect(await bridge.codingRepository.organize(projectId, change)).toEqual(project)
+    expect(apiRequest).toHaveBeenLastCalledWith('desktop/projects/' + projectId + '/organization?workspace=coding', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(update),
+    }, undefined)
+  }
+  apiRequest.mockResolvedValueOnce({ data: { archivedIds: [chat], private: true } })
+  expect(await bridge.codingRepository.archiveChats(projectId)).toEqual({ archivedIds: [chat] })
+  expect(apiRequest).toHaveBeenLastCalledWith('desktop/projects/' + projectId + '/archive-chats?workspace=coding',
+    { method: 'POST' }, undefined)
+  expect(apiRequest).toHaveBeenCalledTimes(5)
+  expect(dialog.showOpenDialog).not.toHaveBeenCalled()
+})
+
+test('Coding menu blocks invalid updates and malformed or mismatched results', async () => {
+  const { bridge, apiRequest, event, webContents } = setupBridge()
+  const repository = bridge.codingRepository
+  for (const change of [null, {}, [], { pinned: 1 }, { pinned: true, section: null }, { section: 1 },
+    { section: '   ' }, { section: 'x'.repeat(81) }, { section: 'Work', workspace: 'chat' }]) {
+    expect(await repository.organize(projectId, change)).toHaveProperty('error')
+  }
+  event.senderFrame = {}
+  expect(await repository.organize(projectId, { pinned: true })).toHaveProperty('error')
+  event.senderFrame = webContents.mainFrame
+  expect(apiRequest).not.toHaveBeenCalled()
+  const project = { id: projectId, name: 'Library', pinned: true, section: null }
+  for (const data of [{ ...project, id: chat }, { ...project, pinned: 0 }, { ...project, section: [] }, null]) {
+    apiRequest.mockResolvedValueOnce({ data })
+    expect(await repository.organize(projectId, { pinned: true })).toHaveProperty('error')
+  }
+  apiRequest.mockResolvedValueOnce({ data: { archivedIds: [chat, 'invalid'] } })
+  expect(await repository.archiveChats(projectId)).toHaveProperty('error')
+})
+
+test('Coding settings stage only native picks and save the ordered folders with the name', async () => {
+  const { bridge, window, dialog, apiRequest, sendCodexTurn, routeRequest } = setupBridge()
+  const repository = bridge.codingRepository
+  const path = 'D:\\Local projects\\Library'
+  const updated = { id: projectId, name: 'Client', paths: [path, ...settings.paths] }
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, private: true } })
+    .mockResolvedValueOnce({ error: 'A project with that name already exists.' })
+    .mockResolvedValueOnce({ data: updated })
+  dialog.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: [path] })
+  expect(await repository.read(projectId)).toEqual(settings)
+  expect(await repository.choose(projectId, 'C:\\Other')).toEqual({ path })
+  expect(dialog.showOpenDialog).toHaveBeenCalledExactlyOnceWith(window, {
+    title: 'Add source folder', properties: ['openDirectory'],
+  })
+  expect(await repository.save(projectId, '', [])).toHaveProperty('error')
+  expect(await repository.save(projectId, 'Client', ['C:\\Other'])).toHaveProperty('error')
+  expect(await repository.save(projectId, 'Client', [path, path])).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledExactlyOnceWith(repositoryRoute, undefined, undefined)
+  expect(await repository.save(projectId, 'Library', updated.paths)).toEqual({ error: 'A project with that name already exists.' })
+  expect(await repository.save(projectId, ' Client ', updated.paths)).toEqual(updated)
+  expect(apiRequest).toHaveBeenLastCalledWith(repositoryRoute, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Client', paths: updated.paths }),
+  }, undefined)
+  expect(await repository.save(projectId, 'Client', [])).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(3)
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  expect(routeRequest).not.toHaveBeenCalled()
+})
+
+test.each(['icon:heart:purple', 'emoji:rocket', null])('Coding settings save logo %s', async logo => {
+  const { bridge, apiRequest } = setupBridge()
+  const initial = { ...settings, logo: 'icon:globe:red' }
+  const updated = logo ? { ...settings, logo } : settings
+  apiRequest.mockResolvedValueOnce({ data: initial }).mockResolvedValueOnce({ data: updated })
+  expect(await bridge.codingRepository.read(projectId)).toEqual(initial)
+  const { name, paths } = settings
+  expect(await bridge.codingRepository.save(projectId, name, paths, logo)).toEqual(updated)
+  expect(apiRequest).toHaveBeenLastCalledWith(repositoryRoute, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name, paths, logo }),
+  }, undefined)
+})
+
+test('Coding settings reject malformed project logos in either direction', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, logo: 'invalid' } }).mockResolvedValueOnce({ data: settings })
+  expect(await bridge.codingRepository.read(projectId)).toHaveProperty('error')
+  await bridge.codingRepository.read(projectId)
+  for (const logo of ['', 1, {}, 'icon:folder:cyan', 'emoji:' + 'a'.repeat(33), 'https://example.com']) {
+    expect(await bridge.codingRepository.save(projectId, settings.name, settings.paths, logo)).toHaveProperty('error')
+  }
+  expect(apiRequest).toHaveBeenCalledTimes(2)
+})
+
+test('repository controls reject foreign callers, malformed ids and unverified projects', async () => {
+  const { bridge, dialog, event, webContents, apiRequest } = setupBridge()
+  for (const call of Object.values(bridge.codingRepository)) {
+    event.senderFrame = {}
+    expect(await call(projectId)).toHaveProperty('error')
+    event.senderFrame = webContents.mainFrame
+    expect(await call('../chat')).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+  for (const result of [{ error: 'private' }, { data: { ...settings, id: chat } }, { data: { ...settings, paths: ['private'] } }]) {
+    apiRequest.mockResolvedValueOnce(result)
+    const failure = await bridge.codingRepository.read(projectId)
+    expect(failure.error).not.toContain('private')
+    expect(await bridge.codingRepository.choose(projectId)).toHaveProperty('error')
+  }
+  expect(dialog.showOpenDialog).not.toHaveBeenCalled()
+})
+
+test('cancelled, invalid and interrupted folder selections preserve the existing folders', async () => {
+  const { bridge, dialog, apiRequest, event } = setupBridge()
+  const repository = bridge.codingRepository
+  apiRequest.mockResolvedValue({ data: settings })
+  await repository.read(projectId)
+  dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] })
+  const selecting = repository.choose(projectId)
+  expect(await repository.remove(projectId)).toHaveProperty('error')
+  expect(await selecting).toEqual({ cancelled: true })
+  for (const path of ['C:\\', 'C:\\..\\repo', '..', '\\\\server\\repo', 'C:\\NUL', 'C:\\repo.', 'C:\\repo:stream',
+    'C:\\CONIN$', 'C:\\conout$.txt\\repo']) {
+    dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+    expect(await repository.choose(projectId)).toHaveProperty('error')
+  }
+  dialog.showOpenDialog.mockImplementationOnce(async () => {
+    event.senderFrame = {}
+    return { canceled: false, filePaths: ['D:\\Later'] }
+  })
+  expect(await repository.choose(projectId)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledOnce()
+})
+
+test('discard and navigation revoke pending folders even when the same project reopens', async () => {
+  const { bridge, dialog, apiRequest, webContents } = setupBridge()
+  const repository = bridge.codingRepository
+  apiRequest.mockResolvedValue({ data: settings })
+  await repository.read(projectId)
+  let finish
+  dialog.showOpenDialog.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const choosing = repository.choose(projectId)
+  expect(await repository.discard(projectId)).toEqual({ discarded: true })
+  await repository.read(projectId)
+  finish({ canceled: false, filePaths: ['D:\\Later'] })
+  expect(await choosing).toHaveProperty('error')
+  expect(await repository.save(projectId, 'Client', ['D:\\Later'])).toHaveProperty('error')
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(await repository.save(projectId, 'Client', [])).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(2)
+})
+
+test('an unsaved native pick belongs only to its project until discard', async () => {
+  const { bridge, dialog, apiRequest } = setupBridge()
+  const repository = bridge.codingRepository
+  const path = 'D:\\Other'
+  apiRequest.mockResolvedValueOnce({ data: settings })
+    .mockResolvedValueOnce({ data: { ...settings, id: chat } })
+    .mockResolvedValueOnce({ data: settings })
+  await repository.read(projectId)
+  dialog.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: [path] })
+  await repository.choose(projectId)
+  await repository.read(chat)
+  expect(await repository.save(chat, 'Other', [path])).toHaveProperty('error')
+  await repository.discard(projectId)
+  await repository.read(projectId)
+  expect(await repository.save(projectId, 'Client', [path])).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(3)
+})
+
+test('remove targets only the verified Coding project and reports project-in-use conflicts', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  const message = 'Move or delete all chats, including archived chats, before deleting this project.'
+  apiRequest.mockResolvedValueOnce({ data: settings }).mockResolvedValueOnce({ error: message })
+    .mockResolvedValueOnce({ data: { deleted: true } })
+  const repository = bridge.codingRepository
+  await repository.read(projectId)
+  expect(await repository.remove(chat)).toHaveProperty('error')
+  expect(await repository.remove(projectId)).toEqual({ error: message })
+  expect(await repository.remove(projectId)).toEqual({ deleted: true })
+  expect(apiRequest).toHaveBeenLastCalledWith('desktop/projects/' + projectId + '?workspace=coding', { method: 'DELETE' }, undefined)
+  expect(await repository.remove(projectId)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(3)
+})
 
 const legacyInput = { chatId: chat, accountKey: turn, model, prompt: 'Explain recursion' }
 const codexInput = { ...legacyInput, workspace: 'coding', projectId }
