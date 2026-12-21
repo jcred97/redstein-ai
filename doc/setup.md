@@ -372,6 +372,14 @@ Both rates matched Ollama’s final records. These short replies verify the disp
 
 **Coverage limits.** The automated check used an isolated Electron profile, FastAPI’s desktop project and chat routes and a temporary SQLite database. It excluded native typing and personal chats. Ollama stayed running. Cloud connections were simulated as disconnected. An empty model list simulated a missing model without uninstalling Llama. The draft stayed editable and Redstein made no cloud request.
 
+## File viewer verification
+
+An isolated Electron check opened generated PDF, PNG, Word, Excel and Markdown files in the built [My desk viewer](design/file-viewer.md) with simulated connections and a temporary profile. The PDF worker rendered the first page, the image loaded and both Office previews showed the expected text. Changing June to July in Markdown updated the preview. The downloaded copy contained July and preserved Windows line endings. The original still contained June. This check supplied files programmatically and skipped the native file picker.
+
+Desktop tests also cover type and size checks, sheet selection, Markdown and table previews, editing across navigation and discard prompts.
+
+For a manual check, open a Markdown file, edit it, switch to chat and return. Preview the changes, choose **Save a copy** and compare the downloaded file with the original. Open a PDF and verify the **Read-only** label, page controls and zoom.
+
 ## AI-generated documents verification
 
 The [AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) tests use simulated OpenAI API and Ollama connections. They check that a project discussion produces an unsaved Canvas draft, that its revised Markdown exports with one title and that saving the copy leaves prior messages intact. They also cover a late reply after Stop, a failed chat save and edits made during generation.

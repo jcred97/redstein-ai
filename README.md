@@ -39,7 +39,7 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 **[P3.11.9 · Reply statistics](doc/setup.md#p3119-reply-statistics-verification) is complete.** Completed replies show available token counts, rates and timing in both workspaces. OpenAI replies also show requested and reported speeds. Statistics stay in memory until restart.
 
-**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Use [Draft in Canvas](doc/design/ask-redstein.md#step-81133--ai-generated-documents) to turn a project discussion into an editable document. Next is [8.1.13.4 · File viewer and editor](doc/plan.md#build-order).
+**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Use [Draft in Canvas](doc/design/ask-redstein.md#step-81133--ai-generated-documents) to turn a project discussion into an editable document. Open local files in [My desk](doc/design/file-viewer.md). Next is [P4.1 · Repository selection](doc/plan.md#p4--local-repositories-and-coding-agents).
 
 Redstein saves completed replies quietly. [Warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 

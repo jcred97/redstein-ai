@@ -1,0 +1,83 @@
+.file-viewer:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.file-viewer-header,
+.file-viewer-info {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.file-viewer-header { justify-content: space-between; }
+.file-viewer-header button,
+.file-viewer-info button {
+  flex: none;
+  padding: 8px 16px;
+  background: var(--crimson);
+  color: inherit;
+  font: 600 14px/20px "Segoe UI", sans-serif;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.file-viewer-header button:hover { background: #9c3745; }
+.file-viewer-info button { margin-left: auto; background: var(--surface); }
+.file-viewer-info button:hover { background: var(--border); }
+.file-viewer-info strong { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file-viewer-info span {
+  flex: none;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.file-viewer > [role="alert"] { margin: 0; color: #ffaaaa; }
+
+.file-viewer-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.file-viewer-empty {
+  margin: auto;
+  padding: clamp(16px, 4vw, 48px);
+  text-align: center;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px dashed #606168;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow: auto;
+}
+
+.file-viewer-empty svg { color: var(--focus); }
+.file-viewer-empty h2 { margin: 12px 0 6px; color: white; font-size: 20px; }
+.file-viewer-empty p { margin: 0; }
+.file-viewer-empty dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 18px;
+  text-align: left;
+  margin: 24px 0 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+.file-viewer-empty dt { color: white; font-weight: 600; }
+.file-viewer-empty dd { margin: 0; }
+
+@media (width < 560px) {
+  .file-viewer-info { flex-wrap: wrap; gap: 8px; }
+  .file-viewer-info strong { width: 100%; }
+}

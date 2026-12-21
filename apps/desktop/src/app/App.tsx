@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ChatSummary } from '../bridge/chat'
 import { useMotionPreference } from '../shared/hooks/useMotionPreference'
 import { NavigationRail, type Screen } from './NavigationRail'
+import { FileViewer } from '../documents/viewer/FileViewer'
 import { CodingScreen } from '../screens/CodingScreen'
 import { CodingApiProvider } from '../chat/models/useCodingApiModels'
 import { CodingCodexProvider } from '../chat/models/useCodexModels'
@@ -37,7 +38,7 @@ export function App() {
       </header>
       <NavigationRail screen={screen} onNavigate={setScreen} />
       <div className={chatSidebarOpen ? 'workspace' : 'workspace sidebar-collapsed'}>
-        {screen === 'desk' && <main><h1>My desk</h1></main>}
+        <FileViewer active={screen === 'desk'} />
         <CodingCodexProvider>
           <ChatScreen active={screen === 'chat'} onWorkspaceChange={setScreen} onMovedToCoding={chat => {
             setMovedChat(chat)

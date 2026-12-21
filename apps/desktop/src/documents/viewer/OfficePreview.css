@@ -1,0 +1,49 @@
+.file-office {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 16px;
+  gap: 12px;
+}
+
+.file-office p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.file-office select {
+  max-width: 80%;
+  padding: 6px;
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.file-office article, .file-office-grid {
+  overflow: auto;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.file-office article {
+  width: min(100%, 76ch);
+  margin-inline: auto;
+}
+
+.file-office table {
+  font-size: 14px;
+  border-spacing: 0;
+}
+
+.file-office :is(td, th) {
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+  vertical-align: top;
+}
+
+.file-office td { min-width: 8rem; max-width: 23rem; }
+.file-office th { background: var(--surface); }
+.file-office thead th { position: sticky; top: 0; }

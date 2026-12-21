@@ -60,7 +60,7 @@
   padding: 22px var(--inset);
 }
 
-.workspace > main:not(.chat-screen, .finance-screen) h1::after {
+.workspace > main:not(.chat-screen, .finance-screen, .file-viewer) h1::after {
   content: "";
   display: block;
   width: 48px;

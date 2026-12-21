@@ -1,0 +1,55 @@
+.file-media {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.file-media-controls,
+.file-media-controls > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.file-media-controls {
+  padding: 8px;
+  gap: 6px 20px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.file-media-controls button {
+  border: 0;
+  border-radius: 6px;
+  min-width: 32px;
+  padding: 7px 10px;
+  background: var(--surface);
+  color: inherit;
+  cursor: pointer;
+}
+
+.file-media-controls button:enabled:hover { background: #414249; }
+.file-media-controls button:disabled { opacity: .45; cursor: default; }
+
+.file-media-scroll {
+  flex: 1;
+  overflow: auto;
+  background: #18191d;
+}
+
+.file-media-scroll > div {
+  margin: 0 auto;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.file-media-scroll :is(img, canvas):not([hidden]) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
