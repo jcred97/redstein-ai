@@ -97,9 +97,19 @@ def archive_project_chats(project_id: UUID):
         return [row["desktop_id"] for row in rows]
 
 
-def save_project(name: str, project_id: UUID | None = None, *, workspace: Workspace, logo: str | None = None):
-    if logo is not None and (workspace != "coding" or project_id is not None):
-        raise ValueError("Only new Coding projects can set a logo here.")
+def _insert_source_folders(connection, key: str, paths: list[str]):
+    connection.executemany(
+        "INSERT INTO desktop_repositories (project_id, position, path) VALUES (?, ?, ?)",
+        [(key, index, path) for index, path in enumerate(paths)],
+    )
+
+
+def save_project(
+    name: str, project_id: UUID | None = None, *, workspace: Workspace,
+    logo: str | None = None, paths: list[str] | None = None,
+):
+    if (logo is not None or paths is not None) and (workspace != "coding" or project_id is not None):
+        raise ValueError("Only new Coding projects can set a logo or source folders here.")
     try:
         with get_connection() as connection:
             if project_id is None:
@@ -113,6 +123,8 @@ def save_project(name: str, project_id: UUID | None = None, *, workspace: Worksp
                         "INSERT INTO coding_project_organization (project_id, logo) VALUES (?, ?)",
                         (str(project_id), logo),
                     )
+                if paths:
+                    _insert_source_folders(connection, str(project_id), paths)
             else:
                 updated = connection.execute(
                     "UPDATE desktop_projects SET name = ?, name_key = ? WHERE id = ? AND workspace = ?",
@@ -179,10 +191,7 @@ def set_repository(project_id: UUID, name: str, paths: list[str], *, logo: str |
         except sqlite3.IntegrityError:
             raise DuplicateProject("A project with that name already exists.") from None
         connection.execute("DELETE FROM desktop_repositories WHERE project_id = ?", (key,))
-        connection.executemany(
-            "INSERT INTO desktop_repositories (project_id, position, path) VALUES (?, ?, ?)",
-            [(key, index, path) for index, path in enumerate(paths)],
-        )
+        _insert_source_folders(connection, key, paths)
         if logo is not ...:
             connection.execute(
                 """INSERT INTO coding_project_organization (project_id, logo) VALUES (?, ?)

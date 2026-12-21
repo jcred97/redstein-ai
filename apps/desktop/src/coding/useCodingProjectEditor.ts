@@ -1,28 +1,40 @@
 import { useEffect, useState } from 'react'
 import type { CodingProjectSettings, Project } from '../bridge/projects'
 
+const defaultLogo = 'icon:folder:gray'
+
 export type EditorProps = {
+  onSaved: (project: Project) => void
+  close: () => void
+} & ({
   project: Project
   removeOnly?: boolean
   protectedProject: boolean
-  onSaved: (project: Project) => void
   onRemoved: (id: string) => void
-  close: () => void
-}
+} | {
+  project?: never
+  removeOnly?: never
+  protectedProject?: never
+  onRemoved?: never
+})
 
 export function useCodingProjectEditor({ project, removeOnly, protectedProject, onSaved, onRemoved, close }: EditorProps) {
-  const { id } = project
+  const [id] = useState(() => project?.id ?? crypto.randomUUID())
+  const creating = !project
   const [original, setOriginal] = useState<CodingProjectSettings>()
-  const [name, setName] = useState(project.name)
-  const [logo, setLogo] = useState(project.logo ?? null)
+  const [name, setName] = useState(project?.name ?? '')
+  const [logo, setLogo] = useState(creating ? defaultLogo : project.logo ?? null)
   const [paths, setPaths] = useState<string[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!creating)
   const [attempt, setAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [confirming, setConfirming] = useState(!!removeOnly)
 
   useEffect(() => {
+    if (creating) return () => {
+      void window.codingRepository.discardNew(id).catch(() => {})
+    }
     let active = true
     setLoading(true)
     setError('')
@@ -39,14 +51,15 @@ export function useCodingProjectEditor({ project, removeOnly, protectedProject, 
       active = false
       void window.codingRepository.discard(id).catch(() => {})
     }
-  }, [id, attempt])
+  }, [id, creating, attempt])
 
   const trimmed = name.trim()
   const tooLong = Array.from(trimmed).length > 80
   const logoChanged = logo !== (original?.logo ?? null)
   const changed = original && (logoChanged || trimmed !== original.name || paths.length !== original.paths.length ||
     paths.some((path, i) => path !== original.paths[i]))
-  const canSave = !!changed && !!trimmed && !tooLong && !busy
+  const ready = creating || !!original
+  const canSave = (creating || !!changed) && !!trimmed && !tooLong && !busy
 
   function updatePaths(next: string[]) {
     setPaths(next)
@@ -54,13 +67,13 @@ export function useCodingProjectEditor({ project, removeOnly, protectedProject, 
   }
 
   async function run(action: 'add' | 'save' | 'remove') {
-    if (!original || busy || (action === 'save' && !canSave)) return
+    if (!ready || busy || (action === 'save' && !canSave)) return
     setError('')
     setBusy(true)
     try {
       const repository = window.codingRepository
       if (action === 'add') {
-        const result = await repository.choose(id)
+        const result = creating ? await repository.chooseNew(id) : await repository.choose(id)
         if ('error' in result) return setError(result.error)
         if ('cancelled' in result) return
         if (paths.some(path => path.toLowerCase() === result.path.toLowerCase())) {
@@ -70,10 +83,16 @@ export function useCodingProjectEditor({ project, removeOnly, protectedProject, 
         return
       }
       if (action === 'remove') {
-        if (!confirming || protectedProject) return
+        if (!onRemoved || !confirming || protectedProject) return
         const result = await repository.remove(id)
         if ('error' in result) return setError(result.error)
         onRemoved(id)
+      } else if (creating) {
+        const result = paths.length
+          ? await repository.create(id, trimmed, paths, logo ?? defaultLogo)
+          : await window.desktopChats.createProject(trimmed, 'coding', logo ?? defaultLogo)
+        if ('error' in result) return setError(result.error)
+        onSaved(result)
       } else {
         const result = logoChanged
           ? await repository.save(id, trimmed, paths, logo)
@@ -83,7 +102,7 @@ export function useCodingProjectEditor({ project, removeOnly, protectedProject, 
       }
       close()
     } catch {
-      setError('Could not update the project. Try again.')
+      setError(creating ? 'Could not create the Coding project.' : 'Could not update the project. Try again.')
     } finally {
       setBusy(false)
     }
@@ -103,8 +122,8 @@ export function useCodingProjectEditor({ project, removeOnly, protectedProject, 
   }
 
   return {
-    name, logo, paths, busy, error, loading, confirming, tooLong, canSave, ready: !!original,
-    changeLogo(value: string | null) { setLogo(value); setError('') },
+    name, logo, paths, busy, error, loading, confirming, tooLong, canSave, ready, creating,
+    changeLogo(value: string | null) { setLogo(creating ? value ?? defaultLogo : value); setError('') },
     cancel, confirmRemoval, run, updatePaths, retry: () => setAttempt(value => value + 1),
     changeName(value: string) { setName(value); setError('') },
   }

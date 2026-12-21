@@ -18,7 +18,9 @@ To start a new chat, hover over a project or focus it with the keyboard and choo
 - **Project picker** · Select **Choose project** on the left of the toolbar behind the message box. The menu opens upward. Search for a project and select it. A checkmark identifies the current selection.
 - **Create a project** · The **+** beside **Projects** stays available even during a reply. You can also create a project from the picker when it’s available. Enter a name of up to 80 characters and choose **Create project**. Both paths open a blank chat in the new project. Replies continue in the original chat. Find unsent text under **Search projects → Drafts** during the current session.
 
-In **New project**, click the gray folder beside the name to choose a colored icon or emoji. **Clear** restores the folder. **Create project** saves the name and logo together. The logo appears in the sidebar and project chooser.
+In **Create project**, click the gray folder beside the name to choose a colored icon or emoji. **Clear** restores the folder. The logo appears in the sidebar and project chooser.
+
+Under **Source folders**, choose **Add** to select a local folder. Use **Add folder** for each additional folder. The first is primary. You can [change the primary folder or remove a selection](#repository-tools) before saving. Folders are optional. **Create project** saves the name, logo and selected paths together. **Cancel** discards the selections and leaves the folders on disk.
 
 ## Project menu
 

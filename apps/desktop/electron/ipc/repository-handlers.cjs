@@ -60,12 +60,17 @@ function organizationChange(change) {
 
 function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId }) {
   const edits = new Map()
+  const drafts = new Map()
+  function clearSelections() {
+    edits.clear()
+    drafts.clear()
+  }
   window.webContents.on('did-start-navigation', details => {
-    if (details.isMainFrame && !details.isSameDocument) edits.clear()
+    if (details.isMainFrame && !details.isSameDocument) clearSelections()
   })
-  window.webContents.on('render-process-gone', () => edits.clear())
+  window.webContents.on('render-process-gone', clearSelections)
 
-  function handle(action, parameterCount = 0) {
+  function handle(action, parameterCount = 0, sessions = edits) {
     ipcMain.handle('coding-repository-' + action, async (event, projectId, ...args) => {
       const trusted = () => !window.isDestroyed() && event.senderFrame === window.webContents.mainFrame
       if (!trusted() || !isChatId(projectId) || args.length !== parameterCount) {
@@ -109,17 +114,18 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
           return { error: 'Could not open this folder. Check that it exists and you have access.' }
         }
       }
-      if (action === 'discard') {
-        edits.delete(id)
+      if (action === 'discard' || action === 'discard-new') {
+        sessions.delete(id)
         return { discarded: true }
       }
 
-      const edit = action === 'read' ? { busy: false } : edits.get(id)
-      const expired = { error: 'Reopen project settings and try again.' }
+      let edit = action === 'read' ? { busy: false } : sessions.get(id)
+      if (!edit && action === 'choose-new') edit = { busy: false, allowed: new Set() }
+      const expired = { error: sessions === drafts ? 'Choose source folders again.' : 'Reopen project settings and try again.' }
       if (!edit || edit.busy || (action !== 'read' && !edit.allowed)) return expired
-      edits.set(id, edit)
+      sessions.set(id, edit)
       edit.busy = true
-      const current = () => trusted() && edits.get(id) === edit
+      const current = () => trusted() && sessions.get(id) === edit
       try {
         if (action === 'read') {
           const saved = await desktopRequest(route)
@@ -128,7 +134,7 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
           edit.allowed = new Set(saved.paths)
           return projectSettings(saved)
         }
-        if (action === 'choose') {
+        if (action === 'choose' || action === 'choose-new') {
           const result = await dialog.showOpenDialog(window, {
             title: 'Add source folder', properties: ['openDirectory'],
           })
@@ -153,25 +159,30 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
         }
 
         const [value, paths, logo] = args
-        if (!validLogo(logo)) return { error: 'Choose a valid project logo.' }
+        const creating = action === 'create'
+        if (!validLogo(logo) || (creating && !logo)) return { error: 'Choose a valid project logo.' }
         const name = typeof value === 'string' ? value.trim() : ''
         if (!name || Array.from(name).length > 80) return { error: 'Enter a project name of 1 to 80 characters.' }
-        if (!Array.isArray(paths) || !Array.from(paths).every(path => edit.allowed.has(path))) {
+        if (!Array.isArray(paths) || (creating && !paths.length) || !Array.from(paths).every(path => edit.allowed.has(path))) {
           return { error: 'Choose source folders using Add folder.' }
         }
         if (new Set(paths.map(path => path.toLowerCase())).size !== paths.length) {
           return { error: 'Choose each source folder only once.' }
         }
-        const updated = await desktopRequest(route, {
-          method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name, paths, logo }),
+        const updated = await desktopRequest(creating ? 'projects?workspace=coding' : route, {
+          method: creating ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(creating ? { name, logo, paths } : { name, paths, logo }),
         })
         if (!current()) return expired
-        if (!validProject(updated, id)) {
+        const valid = creating
+          ? isChatId(updated?.id) && !updated.error && validLabel(updated.name) && updated.logo === logo
+          : validProject(updated, id)
+        if (!valid) {
           return { error: updated?.error === 'A project with that name already exists.'
             ? updated.error : 'Could not save the Coding project.' }
         }
-        edits.delete(id)
-        return projectSettings(updated)
+        sessions.delete(id)
+        return creating ? { id: updated.id, name: updated.name, logo } : projectSettings(updated)
       } catch {
         return { error: 'Could not access the Coding project. Try again.' }
       } finally {
@@ -179,6 +190,9 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
       }
     })
   }
+  handle('choose-new', 0, drafts)
+  handle('discard-new', 0, drafts)
+  handle('create', 3, drafts)
   handle('sources')
   handle('list', 2)
   handle('read')

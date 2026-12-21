@@ -10,6 +10,9 @@ type Result<T> = Promise<T | { error: string }>
 
 export interface CodingRepositoryBridge {
   codingRepository: {
+    chooseNew(draftId: string): Result<{ path: string } | { cancelled: true }>
+    discardNew(draftId: string): Result<{ discarded: true }>
+    create(draftId: string, name: string, paths: string[], logo: string): Result<Project>
     sources(projectId: string): Result<{ paths: string[] }>
     list(projectId: string, sourcePath: string, relativePath: string): Result<{ entries: RepositoryEntry[] }>
     organize(projectId: string, change: ProjectOrganization): Result<Project>

@@ -378,6 +378,10 @@ The built Electron app used a temporary profile, real preload and IPC handlers, 
 
 Tests cover caller validation, workspace isolation, duplicate paths, migration from a single folder, rollback and draft preservation. To check the native picker, choose **… → Local project settings** and use **Add folder** twice, select **Make primary** on the second row and save. Restart Redstein and verify the order. Unlink a folder and save, then verify the folder still exists in Windows.
 
+### Source folders during project creation
+
+Open **New project** in Coding and select **Add** under **Source folders**. Choose two folders, make the second primary and cancel. Reopen the dialog from **Choose project → New project** and verify the list is empty. Repeat the selection and create the project. Open **Local project settings** and check that both folders appear with the primary folder first.
+
 ### Project logo verification
 
 Open **New project** in Coding. Click the gray folder beside the name, choose an emoji, then select **Clear** and verify the folder returns. Create the project and check the folder in the sidebar and project chooser.

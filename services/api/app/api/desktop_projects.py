@@ -29,15 +29,15 @@ class ProjectSection(BaseModel):
     section: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None
 
 
-class ProjectCreate(ProjectName):
+SourceFolders = list[Annotated[str, Field(max_length=32767)]]
+
+
+class RepositorySelection(ProjectName):
     logo: str | None = Field(
         default=None,
         pattern=r"^(icon:[a-z-]{1,32}:(gray|red|orange|yellow|green|blue|purple|pink)|emoji:[a-z-]{1,32})$",
     )
-
-
-class RepositorySelection(ProjectCreate):
-    paths: list[Annotated[str, Field(max_length=32767)]]
+    paths: SourceFolders
 
     @field_validator("paths")
     @classmethod
@@ -58,6 +58,10 @@ class RepositorySelection(ProjectCreate):
             name = part.split(".", 1)[0].rstrip().upper()
             if re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", name):
                 raise ValueError("Choose a folder without reserved device names.")
+
+
+class ProjectCreate(RepositorySelection):
+    paths: SourceFolders = Field(default_factory=list)
 
 
 class ProjectInstructions(BaseModel):
@@ -93,9 +97,12 @@ def list_projects(workspace: projects.Workspace = "chat"):
     return {"projects": projects.list_projects(workspace=workspace)}
 
 
-def _save(name: str, workspace: projects.Workspace, project_id: UUID | None = None, *, logo: str | None = None):
+def _save(
+    name: str, workspace: projects.Workspace, project_id: UUID | None = None, *,
+    logo: str | None = None, paths: list[str] | None = None,
+):
     try:
-        return projects.save_project(name, project_id, workspace=workspace, logo=logo)
+        return projects.save_project(name, project_id, workspace=workspace, logo=logo, paths=paths)
     except projects.DuplicateProject as error:
         raise HTTPException(409, str(error)) from None
     except projects.ProjectNotFound as error:
@@ -104,9 +111,9 @@ def _save(name: str, workspace: projects.Workspace, project_id: UUID | None = No
 
 @router.post("")
 def create_project(project: ProjectCreate, workspace: projects.Workspace = "chat"):
-    if workspace != "coding" and "logo" in project.model_fields_set:
-        raise HTTPException(422, "Project logos are only available in Coding.")
-    return _save(project.name, workspace, logo=project.logo)
+    if workspace != "coding" and project.model_fields_set & {"logo", "paths"}:
+        raise HTTPException(422, "Project logos and source folders are only available in Coding.")
+    return _save(project.name, workspace, logo=project.logo, paths=project.paths or None)
 
 
 @router.patch("/{project_id}")

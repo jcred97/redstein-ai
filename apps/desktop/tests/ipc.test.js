@@ -64,6 +64,61 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
 const repositoryRoute = 'desktop/projects/' + projectId + '/repository?workspace=coding'
 const settings = { id: projectId, name: 'Library', paths: ['C:\\Current'] }
 
+test('new Coding projects save only their own native picks in one ordered request', async () => {
+  const { bridge: { codingRepository: repository }, dialog, apiRequest } = setupBridge()
+  const logo = 'emoji:rocket'
+  const paths = ['D:\\Library', 'C:\\Work']
+  const project = { id: projectId, name: 'Library', logo }
+  for (const path of [...paths].reverse()) {
+    dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [path] })
+    expect(await repository.chooseNew(chat)).toEqual({ path })
+  }
+  expect(await repository.create(turn, 'Library', paths, logo)).toHaveProperty('error')
+  expect(await repository.save(chat, 'Library', paths, logo)).toHaveProperty('error')
+  expect(await repository.create(chat, 'Library', paths, 'invalid')).toHaveProperty('error')
+  for (const invalid of [[], ['C:\\Other'], [paths[0], paths[0]]]) {
+    expect(await repository.create(chat, 'Library', invalid, logo)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { ...project, paths } })
+  expect(await repository.create(chat, ' Library ', paths, logo)).toEqual(project)
+  expect(await repository.create(chat, 'Library', paths, logo)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledExactlyOnceWith('desktop/projects?workspace=coding', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Library', logo, paths }),
+  }, undefined)
+})
+
+test('draft folder selections survive a name conflict but expire on discard, navigation or renderer exit', async () => {
+  const { bridge: { codingRepository: repository }, dialog, apiRequest, webContents } = setupBridge()
+  const path = 'D:\\Library'
+  const create = () => repository.create(chat, 'Library', [path], 'icon:heart:blue')
+  let finish
+  dialog.showOpenDialog.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    .mockResolvedValueOnce({ canceled: true, filePaths: [] })
+    .mockResolvedValue({ canceled: false, filePaths: [path] })
+  const pending = repository.chooseNew(chat)
+  expect(await repository.chooseNew(chat)).toHaveProperty('error')
+  expect(await repository.discardNew(chat)).toEqual({ discarded: true })
+  expect(await repository.chooseNew(chat)).toEqual({ cancelled: true })
+  finish({ canceled: false, filePaths: [path] })
+  expect(await pending).toHaveProperty('error')
+  expect(await create()).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  await repository.chooseNew(chat)
+  const conflict = { error: 'A project with that name already exists.' }
+  apiRequest.mockResolvedValueOnce(conflict).mockResolvedValueOnce({ data: { id: 'invalid' } })
+  expect(await create()).toEqual(conflict)
+  expect(await create()).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(2)
+  for (const event of ['did-start-navigation', 'render-process-gone']) {
+    await repository.chooseNew(chat)
+    webContents.emit(event, { isMainFrame: true, isSameDocument: false })
+    expect(await create()).toHaveProperty('error')
+  }
+  expect(apiRequest).toHaveBeenCalledTimes(2)
+})
+
 test('source discovery stays separate from settings edits and requires a verified Coding project', async () => {
   const { bridge, apiRequest, dialog } = setupBridge()
   const repository = bridge.codingRepository

@@ -17,9 +17,9 @@ function FolderIcon({ add = false }: { add?: boolean }) {
 export function EditCodingProject(props: EditorProps) {
   const input = useRef<HTMLInputElement>(null)
   const editor = useCodingProjectEditor(props)
-  const { busy, ready, paths, run, cancel } = editor
+  const { busy, ready, paths, run, cancel, creating } = editor
 
-  if (editor.confirming) return (
+  if (editor.confirming && props.project) return (
     <Dialog key="remove" className="delete-dialog" aria-labelledby="remove-title" busy={busy} onCancel={cancel}>
       <h2 id="remove-title">Remove local project?</h2>
       <p>Remove “{props.project.name}” and its settings from Redstein? Your folders and files will stay on disk.</p>
@@ -37,11 +37,11 @@ export function EditCodingProject(props: EditorProps) {
   return (
     <Dialog className="coding-edit" aria-labelledby="edit-title" initialFocus={input} busy={busy} onCancel={cancel}>
       <form onSubmit={event => { event.preventDefault(); void run('save') }}>
-        <h2 id="edit-title">Edit project</h2>
+        <h2 id="edit-title">{creating ? 'Create project' : 'Edit project'}</h2>
         <button type="button" className="dialog-close" aria-label="Close" disabled={busy} onClick={cancel}>×</button>
         <div className="coding-edit-name">
           <CodingLogoPicker logo={editor.logo} onChange={editor.changeLogo} disabled={!ready || busy} />
-          <input ref={input} aria-label="Project name" value={editor.name} aria-invalid={editor.tooLong}
+          <input ref={input} aria-label="Project name" placeholder="Project name" value={editor.name} aria-invalid={editor.tooLong}
             readOnly={!ready || busy} onChange={event => editor.changeName(event.target.value)} />
         </div>
         {editor.tooLong && <p role="alert">Use at most 80 characters.</p>}
@@ -61,7 +61,14 @@ export function EditCodingProject(props: EditorProps) {
               </div>
             )
           })}
-          {editor.loading ? <p role="status">Loading folders…</p> : ready ?
+          {creating && !paths.length ? (
+            <div className="coding-empty-folders">
+              <span>Add a folder on this computer</span>
+              <button type="button" aria-label="Add folder" disabled={busy} onClick={() => void run('add')}>
+                <FolderIcon add />Add
+              </button>
+            </div>
+          ) : editor.loading ? <p role="status">Loading folders…</p> : ready ?
             <button type="button" className="coding-folder" disabled={busy} onClick={() => void run('add')}>
               <FolderIcon add />Add folder
             </button> :
@@ -69,9 +76,9 @@ export function EditCodingProject(props: EditorProps) {
         </div>
         {editor.error && <p role="alert">{editor.error}</p>}
         <footer>
-          <button type="button" className="coding-remove" disabled={busy || !ready} onClick={editor.confirmRemoval}>Remove local project</button>
+          {!creating && <button type="button" className="coding-remove" disabled={busy || !ready} onClick={editor.confirmRemoval}>Remove local project</button>}
           <button type="button" disabled={busy} onClick={cancel}>Cancel</button>
-          <button type="submit" disabled={!editor.canSave}>Save</button>
+          <button type="submit" disabled={!editor.canSave}>{creating ? 'Create project' : 'Save'}</button>
         </footer>
       </form>
     </Dialog>

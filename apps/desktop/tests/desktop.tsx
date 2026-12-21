@@ -27,6 +27,15 @@ export function setupDesktop() {
   const folders = new Map<string, string[]>()
   const organization = new Map<string, { pinned?: boolean; section?: string | null; logo?: string | null }>()
   const repository = {
+    chooseNew: vi.fn<Window['codingRepository']['chooseNew']>().mockResolvedValue({ cancelled: true }),
+    discardNew: vi.fn<Window['codingRepository']['discardNew']>().mockResolvedValue({ discarded: true }),
+    create: vi.fn<Window['codingRepository']['create']>(async (_draftId, name, paths, logo) => {
+      const id = crypto.randomUUID()
+      codingProjects.set(id, name)
+      folders.set(id, [...paths])
+      organization.set(id, { logo })
+      return { id, name, logo }
+    }),
     sources: vi.fn<Window['codingRepository']['sources']>(async id =>
       codingProjects.has(id) ? { paths: [...(folders.get(id) ?? [])] } : { error: 'Missing project' }),
     list: vi.fn<Window['codingRepository']['list']>().mockResolvedValue({ entries: [] }),

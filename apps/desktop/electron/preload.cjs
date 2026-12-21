@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('codingRepository', {
+  chooseNew: draftId => ipcRenderer.invoke('coding-repository-choose-new', draftId),
+  discardNew: draftId => ipcRenderer.invoke('coding-repository-discard-new', draftId),
+  create: (draftId, name, paths, logo) => ipcRenderer.invoke('coding-repository-create', draftId, name, paths, logo),
   sources: projectId => ipcRenderer.invoke('coding-repository-sources', projectId),
   list: (projectId, sourcePath, relativePath) =>
     ipcRenderer.invoke('coding-repository-list', projectId, sourcePath, relativePath),

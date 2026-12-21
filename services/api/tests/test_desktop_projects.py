@@ -90,6 +90,37 @@ class DesktopProjectTests(unittest.TestCase):
             self.assertEqual(self.client.get(url).json(), {**project, "paths": []})
         self.assertEqual(self.client.get(self.projects + scope).json()["projects"], projects)
 
+    def test_coding_project_creation_keeps_ordered_folders_private_to_settings(self):
+        scope = "?workspace=coding"
+        summary = {"name": "Work", "logo": "icon:folder:gray"}
+        paths = [r"D:\Work", r"C:\Shared"]
+        response = self.client.post(self.projects + scope, json={**summary, "paths": paths})
+        self.assertEqual(response.status_code, 200)
+        project = {"id": response.json()["id"], **summary}
+        self.assertEqual(response.json(), project)
+        session.init_db()
+        self.assertEqual(self.client.get(self.projects + scope).json()["projects"], [project])
+        url = f"{self.projects}/{project['id']}/repository{scope}"
+        self.assertEqual(self.client.get(url).json(), {**project, "paths": paths})
+
+    def test_create_rejects_invalid_duplicate_and_non_coding_folders(self):
+        coding = self.projects + "?workspace=coding"
+        for paths in (None, ["relative"], [r"C:\Work", r"c:\work"]):
+            result = self.client.post(coding, json={"name": "Work", "paths": paths})
+            self.assertEqual(result.status_code, 422)
+        for paths in ([], [r"C:\Work"]):
+            result = self.client.post(self.projects, json={"name": "Work", "paths": paths})
+            self.assertEqual(result.status_code, 422)
+        self.assertEqual(self.client.get(coding).json()["projects"], [])
+        self.assertEqual(self.client.get(self.projects).json()["projects"], [])
+
+    def test_folder_write_failure_rolls_back_new_project_and_logo(self):
+        with patch.object(project_repository, "_insert_source_folders", side_effect=sqlite3.OperationalError):
+            with self.assertRaises(sqlite3.OperationalError):
+                project_repository.save_project("Work", workspace="coding", logo="emoji:rocket", paths=[r"C:\Work"])
+        self.assertEqual(project_repository.list_projects(workspace="coding"), [])
+        self.assertIsNone(self.db.execute("SELECT * FROM coding_project_organization").fetchone())
+
     def test_invalid_or_non_coding_logo_cannot_create_project(self):
         coding = self.projects + "?workspace=coding"
         for url, logo in ((self.projects, "emoji:rocket"), (coding, "icon:folder:black"), (coding, "emoji:../file")):

@@ -6,10 +6,8 @@ import type { Project } from '../bridge/projects'
 import { CodingComposer } from '../coding/CodingComposer'
 import { useCodingSession } from '../coding/useCodingSession'
 import { ChatTranscript } from '../chat/transcript/ChatTranscript'
-import { ProjectDialog } from '../projects/ProjectList'
 import { useCodingProjects } from '../coding/useCodingProjects'
 import { CodingProjectPicker } from '../coding/CodingProjectPicker'
-import { CodingLogoPicker } from '../coding/CodingLogo'
 import { EditCodingProject } from '../coding/EditCodingProject'
 import { CodingSidebar } from '../coding/CodingSidebar'
 import { CodingPanes } from '../coding/CodingPanes'
@@ -17,11 +15,10 @@ import { CodingFileExplorer } from '../coding/CodingFileExplorer'
 import '../coding/Coding.css'
 
 type CodingScreenProps = { active: boolean; sidebarOpen: boolean; movedChat?: ChatSummary }
-const defaultLogo = 'icon:folder:gray'
 
 export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenProps) {
   const projectList = useCodingProjects(active)
-  const { projects, loading, error, retry, createProject, applyProject, forgetProject } = projectList
+  const { projects, loading, error, retry, applyProject, forgetProject } = projectList
   const history = useCodingHistory(active, movedChat)
   const { current, retained, selectProject } = history
   const project = projects.find(item => item.id === current.projectId)
@@ -46,8 +43,8 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
       Files
     </button>
   )
-  const [action, setAction] = useState<{ kind: 'create'; logo: string } | { kind: 'edit' | 'remove'; project: Project } | null>(null)
-  const openCreate = () => setAction({ kind: 'create', logo: defaultLogo })
+  const [action, setAction] = useState<{ kind: 'create' } | { kind: 'edit' | 'remove'; project: Project } | null>(null)
+  const openCreate = () => setAction({ kind: 'create' })
   const openSettings = (project: Project) => setAction({ kind: 'edit', project })
   const sessions = Object.entries(retained).filter(([id]) => id !== current.id)
     .map(([id, status]) => ({ id, projectId: status.projectId }))
@@ -74,16 +71,9 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
             history={history} projectList={projectList} onCreate={openCreate} />
         ))}
       </CodingPanes>
-      {active && action?.kind === 'create' && <ProjectDialog action={action} close={() => setAction(null)}
-        renderName={(input, busy) => (
-          <div className="coding-edit-name">
-            <CodingLogoPicker logo={action.logo} disabled={busy}
-              onChange={logo => setAction({ kind: 'create', logo: logo ?? defaultLogo })} />
-            {input}
-          </div>
-        )}
-        confirm={async name => {
-          const created = await createProject(name, action.logo)
+      {active && action?.kind === 'create' && <EditCodingProject close={() => setAction(null)}
+        onSaved={created => {
+          applyProject(created)
           history.startInNewProject(created.id)
         }} />}
       {active && action && action.kind !== 'create' && <EditCodingProject key={action.project.id} project={action.project}

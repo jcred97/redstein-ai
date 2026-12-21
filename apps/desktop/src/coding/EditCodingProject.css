@@ -4,7 +4,6 @@
 }
 
 .coding-edit h2 { margin-bottom: 14px; }
-.name-dialog .coding-edit-name { margin: 10px 0 6px; }
 .coding-edit h3 { margin: 12px 0 8px; font-size: 12px; }
 .coding-edit-name {
   display: flex;
@@ -35,6 +34,21 @@
   background: var(--surface);
 }
 .coding-folders button { background: transparent; }
+.coding-empty-folders {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 24px 12px;
+  color: var(--muted);
+}
+.coding-empty-folders button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  background: #37383e;
+  color: var(--focus);
+}
 .coding-folders > p { padding: 13px; }
 .coding-edit .coding-folder {
   box-sizing: border-box;

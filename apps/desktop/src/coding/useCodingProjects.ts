@@ -61,13 +61,5 @@ export function useCodingProjects(active: boolean) {
     setProjects(current => current.filter(project => project.id !== id))
   }
 
-  async function createProject(name: string, logo: string) {
-    const result = await window.desktopChats.createProject(name, 'coding', logo)
-      .catch(() => ({ error: 'Could not create the Coding project.' }))
-    if ('error' in result) throw new Error(result.error)
-    applyProject(result)
-    return result
-  }
-
-  return { projects, loading, error, retry: () => setRefresh(value => value + 1), createProject, applyProject, forgetProject, organize }
+  return { projects, loading, error, retry: () => setRefresh(value => value + 1), applyProject, forgetProject, organize }
 }
