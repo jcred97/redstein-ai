@@ -32,6 +32,7 @@ type ChatSessionProps = {
   insertRef: Ref<(text: string) => void>
   canvasOpen: boolean
   onCanvas: () => void
+  onDocument?: (markdown: string) => void
   onReplyCanvas?: (reply: Exchange) => void
   onExportReply: (reply: Exchange) => void
   selectors: ComposerSelectorsProps
@@ -53,7 +54,7 @@ type ChatSessionProps = {
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
+export function ChatSession({ ProjectContextBar, chatId, project, onDocument, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
   historyError, saveTurn, updateSession, selection, start, onBranch, initialLocalOnly, initialAccountKey, initialConnection, initialMode, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
@@ -121,18 +122,24 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     }
   }
 
-  function submit(exchange?: Exchange) {
+  const assignedProject = useRef(project?.id)
+  useLayoutEffect(() => { assignedProject.current = project?.id }, [project?.id])
+
+  function submit(exchange?: Exchange, draftDocument = false) {
+    const openDraft = draftDocument && onDocument ? (markdown: string) => {
+      if (assignedProject.current === project?.id) onDocument(markdown)
+    } : undefined
     setBranchError('')
     if (planRequest && !exchange && !attachments.length) {
       followLatest.current = true
-      void sendPlan(planRequest, onPlanFailure)
+      void sendPlan(planRequest, onPlanFailure, openDraft)
       return
     }
     if (!request) return
     const { model, effort } = request
-    const saved = exchange ?? (attachments.length ? undefined : savedRetryForDraft())
+    const saved = exchange ?? (attachments.length ? undefined : savedRetryForDraft(draftDocument))
     if (saved?.model && saved.model !== model) {
-      if (!canBranch) {
+      if (!canBranch || draftDocument) {
         setBranchError(`Select ${modelName(saved.model)} in API to retry this message. To use another model, change the text and send it as a new message.`)
         return
       }
@@ -143,7 +150,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
     void send(request, () => {
       if (!exchanges.some(turn => turn.connection?.startsWith('ollama'))) selection.rememberModel(model, effort)
       if (!saved) setAttachments([])
-    }, saved, !saved && attachments.length ? attachments : undefined, binding.linkedAccountKey)
+    }, saved, !saved && attachments.length ? attachments : undefined, binding.linkedAccountKey, openDraft)
   }
 
   useLayoutEffect(() => {
@@ -210,6 +217,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, keepDraftProje
         ProjectContextBar={ProjectContextBar}
         canvasOpen={canvasOpen}
         onCanvas={onCanvas}
+        onDraftDocument={onDocument ? () => submit(undefined, true) : undefined}
         project={project}
         selectors={selectors}
         attachments={edit?.files ?? attachments}

@@ -372,6 +372,12 @@ Both rates matched Ollama’s final records. These short replies verify the disp
 
 **Coverage limits.** The automated check used an isolated Electron profile, FastAPI’s desktop project and chat routes and a temporary SQLite database. It excluded native typing and personal chats. Ollama stayed running. Cloud connections were simulated as disconnected. An empty model list simulated a missing model without uninstalling Llama. The draft stayed editable and Redstein made no cloud request.
 
+## AI-generated documents verification
+
+The [AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) tests use simulated OpenAI API and Ollama connections. They check that a project discussion produces an unsaved Canvas draft, that its revised Markdown exports with one title and that saving the copy leaves prior messages intact. They also cover a late reply after Stop, a failed chat save and edits made during generation.
+
+To check manually, open a project conversation in Ask Redstein. Type “Write a project brief from our discussion” and choose **Draft in Canvas**. This sends the request to the selected model. Compare the draft with the chat, edit a section, export it and verify the original reply is unchanged.
+
 ## Canvas export verification
 
 **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) is complete.** An automated Electron check opened a sample reply in Canvas, changed the title to **Weekend in Cebu**, struck out Friday, added Saturday and a footnote, then exported from Preview. All three downloads completed offline. The edits remained unsaved. No document save or AI request occurred.

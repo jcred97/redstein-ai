@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [8.1.13.3, AI-generated documents](#build-order).** On request, turn a discussion into a draft for review in Canvas. [8.1.13.2, Canvas export](setup.md#canvas-export-verification), is complete.
+**Next · [8.1.13.4, File viewer and editor](#build-order).** Define preview and editing support for each file format. [8.1.13.3, AI-generated documents](setup.md#ai-generated-documents-verification), is complete.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -79,7 +79,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | [P3.11.9 · Reply statistics](#response-speed-and-statistics) · Complete | Show token counts, tokens per second, timing and requested versus reported speed. | Check simultaneous replies and missing provider data. |
 | [P3.11.10 · Standard Local in Coding](#standard-local-in-coding) · Complete | Add installed standard Ollama models to the Coding picker under **Local**. | Verify project ownership, local processing, reply statistics and reopening with the original model. |
 | **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
-| **8.1.13.3 · AI-generated documents** | On request, turn a discussion into a structured draft for review in Canvas. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
+| **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Choose **Draft in Canvas** to turn a project discussion into a structured draft. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **8.1.13.4 · File viewer and editor** | Open external files in a suitable view. Define preview and editing support per format, including documents, spreadsheets, PDFs, images, Markdown and code. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
 | **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents)** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
 | **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
@@ -187,7 +187,7 @@ Use the two [live verification results](setup.md#p3118-speed-verification) as ex
 
 The [live Llama 3.1 check](setup.md#p31110-standard-local-verification) verified the project, fixed model, local history and [Ollama statistics](design/ask-redstein.md#reply-statistics) across a restart. A simulated missing model preserved the draft without cloud fallback. Uncensored chats retain their separate local-only lock.
 
-[Canvas export](setup.md#canvas-export-verification) is complete. Next is [8.1.13.3, AI-generated documents](#build-order). Complete the document milestones before P4.
+[AI-generated documents](setup.md#ai-generated-documents-verification) is complete. Next is [8.1.13.4, File viewer and editor](#build-order). Complete the document milestones before P4.
 
 ### P4 · Local repositories and coding agents
 

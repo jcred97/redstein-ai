@@ -410,6 +410,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
             insertRef={active && id === current.id ? canvas.insert : null}
             canvasOpen={!!panel?.visible}
             onCanvas={() => project && canvas.open(project.id)}
+            onDocument={project && !panel?.dirty ? markdown => canvas.openDocument(project.id, markdown) : undefined}
             onReplyCanvas={project && !panel?.dirty ? reply => canvas.open(project.id, reply) : undefined}
             onExportReply={reply => setExportTarget({ reply })}
             selectors={{

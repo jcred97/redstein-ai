@@ -28,21 +28,37 @@ export function useProjectCanvas() {
     setPanels(previous => previous[id] ? { ...previous, [id]: { ...previous[id], ...changes } } : previous)
   }, [])
 
+  function show(id: string, seed?: CanvasSeed) {
+    setPanels(previous => {
+      const panel = previous[id]
+      if (seed && panel?.dirty) return previous
+      const next: Panel = panel ?? {
+        visible: false, dirty: false, onDirtyChange: dirty => update(id, { dirty }),
+      }
+      return {
+        ...previous,
+        [id]: seed ? { ...next, visible: true, dirty: true, seed } : { ...next, visible: !next.visible },
+      }
+    })
+  }
+
   function open(id: string, reply?: Exchange) {
-    const panel = panels[id]
-    const seed = reply ? {
+    show(id, reply ? {
       key: crypto.randomUUID(),
       title: Array.from(reply.question.split('\n')[0].trim()).slice(0, 100).join('') || 'Untitled',
       content: reply.reply,
-    } : undefined
-    if (panel) {
-      update(id, seed && !panel.dirty ? { visible: true, seed } : { visible: !panel.visible })
-      return
+    } : undefined)
+  }
+
+  function openDocument(id: string, markdown: string) {
+    if (!markdown.trim()) return
+    const heading = /^\s*#[ \t]+([^\r\n]+)\r?\n(?:[ \t]*\r?\n)*/.exec(markdown)
+    const seed = { key: crypto.randomUUID(), title: 'Untitled', content: markdown }
+    if (heading && heading[1].trim() && markdown.slice(heading[0].length).trim()) {
+      seed.title = Array.from(heading[1].trim()).slice(0, 100).join('')
+      seed.content = markdown.slice(heading[0].length)
     }
-    setPanels(previous => ({
-      ...previous,
-      [id]: { visible: true, dirty: false, seed, onDirtyChange: dirty => update(id, { dirty }) },
-    }))
+    show(id, seed)
   }
 
   function close(id: string) {
@@ -58,5 +74,5 @@ export function useProjectCanvas() {
     if (window.matchMedia('(max-width: 979px)').matches) update(id, { visible: false })
   }
 
-  return { panels, open, close, insert, insertText }
+  return { panels, open, openDocument, close, insert, insertText }
 }

@@ -218,6 +218,14 @@ The download includes the current title and text, including unsaved edits. It le
 
 Markdown keeps the document source beneath the title. Word and PDF format strikethrough and collect numbered footnotes under **Notes**. PDF includes a Redstein page footer.
 
+## Step 8.1.13.3 · AI-generated documents
+
+In an Ask Redstein project chat, type a request such as “Write a project brief with goals, milestones and open questions.” Choose **Draft in Canvas** beside **Canvas**. Enter still sends a regular message.
+
+Redstein adds Markdown instructions to your request and sends it through the selected model using the chat’s usual history and attachment rules. The request and reply appear in the conversation. Once the reply is saved, Canvas opens an unsaved copy. A leading `# Title` becomes the document title when followed by a body.
+
+Compare the draft with the discussion, revise it and choose **Save document** or **Export document**. Edits affect only the copy. Save or discard existing Canvas edits before drafting. If you start editing another document while waiting, your edits stay in place. Use **Open reply in canvas** on the generated answer after saving your work.
+
 ## Which action saves my work?
 
 | Goal | Action | Result |

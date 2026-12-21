@@ -60,6 +60,7 @@ type ChatComposerProps = PlanPickerProps & {
   }>
   canvasOpen: boolean
   onCanvas: () => void
+  onDraftDocument?: () => void
   selectors: ComposerSelectorsProps
   project?: Project
   attachments: Attachment[]
@@ -89,7 +90,7 @@ type ChatComposerProps = PlanPickerProps & {
 }
 
 export function ChatComposer({
-  ProjectContextBar, project, selectors, canvasOpen, onCanvas,
+  ProjectContextBar, project, selectors, canvasOpen, onCanvas, onDraftDocument,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending, canSkipAnimation, historyBusy, error,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
@@ -246,6 +247,20 @@ export function ChatComposer({
           </svg>
           Canvas
         </button>}
+        {project && !editing && (
+          <button type="button" className="canvas-trigger" aria-label="Draft in Canvas"
+            disabled={!onDraftDocument || !canSend || selectors.disabled}
+            title={!onDraftDocument ? 'Save or discard your Canvas edits first.'
+              : !hasDraft ? 'Describe the document you want in the message box.'
+              : 'Send this message to the selected model and open the draft in Canvas.'}
+            aria-description={fileNotice} onClick={onDraftDocument}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
+              stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 3H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-5M8 12l1-3 7-7 2 2-7 7-3 1Z" />
+            </svg>
+            Draft in Canvas
+          </button>
+        )}
         {project && <ProjectContextBar key={project.id} project={project} disabled={attachmentsBlocked || reading || selectors.disabled}
           attachments={attachments} onAdd={(instructions, files) => {
             setFileError('')

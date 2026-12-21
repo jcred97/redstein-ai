@@ -59,8 +59,8 @@ export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClo
   const status = busy || (dirty ? 'Unsaved changes' : saved ? 'Saved locally' : 'New document')
 
   useLayoutEffect(() => {
-    onDirtyChange(dirty || !!busy)
-  }, [onDirtyChange, dirty, busy])
+    onDirtyChange(dirty || !!busy || !!confirmation)
+  }, [onDirtyChange, dirty, busy, confirmation])
 
   function display(doc: CanvasDocument | null, draft?: CanvasSeed) {
     setSaved(doc)

@@ -64,8 +64,9 @@ Use this file as the operating guide for coding sessions. Follow
    [P3.11.10, Standard Local in Coding](doc/setup.md#p31110-standard-local-verification),
    is complete. Keep the project requirement, fixed model and local processing.
    [8.1.13.2, Canvas export](doc/setup.md#canvas-export-verification), is complete.
-   Preserve local export of unsaved edits. Next is [8.1.13.3, AI-generated
-   documents](doc/plan.md#build-order). Keep document milestones ahead of P4.
+   [8.1.13.3, AI-generated documents](doc/setup.md#ai-generated-documents-verification), is complete.
+   Preserve local export of unsaved edits and the source chat. Next is
+   [8.1.13.4, File viewer and editor](doc/plan.md#build-order). Keep document milestones ahead of P4.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text
