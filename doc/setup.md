@@ -378,6 +378,12 @@ The built Electron app used a temporary profile, real preload and IPC handlers, 
 
 Tests cover caller validation, workspace isolation, duplicate paths, migration from a single folder, rollback and draft preservation. To check the native picker, choose **… → Local project settings** and use **Add folder** twice, select **Make primary** on the second row and save. Restart Redstein and verify the order. Unlink a folder and save, then verify the folder still exists in Windows.
 
+### Project logo verification
+
+In [Local project settings](design/coding.md#local-project-settings), click the globe beside the name, choose blue, search for **Heart** and select it. Leave the name and folders unchanged. **Save** should be enabled. Save and check the sidebar and project chooser.
+
+Reopen the editor, switch the picker to **Emoji**, select **Rocket** and cancel the edit. The blue heart should remain. Repeat and save, then restart the same Redstein installation. Verify the rocket appears on that project only. Choose **Clear** and save to restore the globe. The folder order, pin and section should stay unchanged throughout.
+
 ## File viewer verification
 
 An isolated Electron check opened generated PDF, PNG, Word, Excel and Markdown files in the built [My desk viewer](design/file-viewer.md) with simulated connections and a temporary profile. The PDF worker rendered the first page, the image loaded and both Office previews showed the expected text. Changing June to July in Markdown updated the preview. The downloaded copy contained July and preserved Windows line endings. The original still contained June. This check supplied files programmatically and skipped the native file picker.

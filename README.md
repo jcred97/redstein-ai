@@ -41,7 +41,7 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 **[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Use [Draft in Canvas](doc/design/ask-redstein.md#step-81133--ai-generated-documents) to turn a project discussion into an editable document. Open local files in [My desk](doc/design/file-viewer.md).
 
-In Coding, use the [project menu](doc/design/coding.md#project-menu) to pin a project, manage source folders, move it to a section, archive its chats or remove it. Redstein saves the project name and ordered folder paths locally. Next is [P4.2 · Local file tree](doc/plan.md#p4--local-repositories-and-coding-agents).
+In Coding, use the [project menu](doc/design/coding.md#project-menu) to pin a project, move it to a section, archive its chats or remove it. Open [Local project settings](doc/design/coding.md#local-project-settings) to change the name, choose an icon or emoji and manage source folders. Redstein [saves these settings locally](doc/design/coding.md#where-project-settings-are-saved). Next is [P4.2 · Local file tree](doc/plan.md#p4--local-repositories-and-coding-agents).
 
 Redstein saves completed replies quietly. [Warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 

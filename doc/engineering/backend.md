@@ -25,7 +25,7 @@ Coding accepts Codex, standard Local and local-only Uncensored turns. Before the
 
 The Coding project menu uses `PATCH /api/desktop/projects/{project_id}/organization?workspace=coding` to change either the pin or the section. A null section ungroups a project. `POST /api/desktop/projects/{project_id}/archive-chats?workspace=coding` archives only that project's unarchived Coding chats and returns the affected IDs. Both operations verify project ownership inside a write transaction.
 
-The repository settings use `GET` and `PUT /api/desktop/projects/{project_id}/repository?workspace=coding`. Both require explicit Coding scope and verify ownership inside the transaction. PUT saves the project name and ordered `paths` array together. An empty array unlinks all folders. Position zero is primary. Startup migrates a previously selected single path to position zero. Paths stay out of project lists, context and chat history. Deleting a project removes the settings. No route opens the folders.
+The repository settings use `GET` and `PUT /api/desktop/projects/{project_id}/repository?workspace=coding`. Both require explicit Coding scope and verify ownership inside the transaction. PUT saves the project name, ordered `paths` array and optional [logo](#coding-project-storage) together. An empty array unlinks all folders. Position zero is primary. Startup migrates a previously selected single path to position zero. Paths stay out of project lists, context and chat history. Deleting a project removes the settings. No route opens the folders.
 
 Ask Redstein keeps projects optional and still supports existing Codex chats. Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding requires a verified project on both Ollama routes. Only `ollama-uncensored` requires the local-only lock. Standard `ollama` rejects a locked chat. Follow-ups require the original connection and model.
 
@@ -73,6 +73,20 @@ Deleting a chat removes its messages, Codex thread references, attachment copies
 Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries`, `desktop_repositories`, `coding_project_organization` and `desktop_codex_threads` exist. These tables are created independently of the numbered migrations.
 
 The provider key is encrypted with Fernet using `PROVIDER_ENCRYPTION_KEY`. Connection status exposes only the stored suffix. Chat text, documents and file bytes are ordinary SQLite data. Keep the database, local environment file and exported personal documents out of Git.
+
+### Coding project storage
+
+The [project repository](../../services/api/app/db/project_repository.py) uses the project ID to connect three tables in `data/sqlite/redstein.db`.
+
+| Table | Fields used by Coding |
+| --- | --- |
+| `desktop_projects` | `id`, `workspace`, `name` and the case-insensitive `name_key` |
+| `desktop_repositories` | One `path` per `project_id` and `position`, starting at zero |
+| `coding_project_organization` | `pinned`, `section` and nullable `logo` for each configured `project_id` |
+
+The [logo picker](../../apps/desktop/src/coding/CodingLogo.tsx) maps a text identifier such as `icon:heart:blue` to an SVG and color, or `emoji:rocket` to 🚀. An absent organization row or SQL `NULL` displays the default globe. Startup adds the nullable column to existing organization tables.
+
+Omitting `logo` from a settings PUT preserves the saved choice. **Clear** followed by **Save** sends `"logo": null` and leaves the pin and section intact. Project lists and settings responses omit `logo` for the default globe.
 
 ## Projects and Canvas
 

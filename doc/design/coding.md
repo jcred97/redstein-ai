@@ -40,6 +40,12 @@ Click the logo beside the name to search **Icons** and choose a color, or switch
 
 Editing another project preserves the current selection and chat draft. **Remove local project** asks for confirmation before removing the project and settings from Redstein. It leaves folders and files on disk. Projects with saved or archived chats, retained drafts or active replies are protected. Ask Redstein projects remain unchanged.
 
+### Where project settings are saved
+
+When you run Redstein from source, look for `data/sqlite/redstein.db` in the Redstein repository. The Windows preview package has its own database under the same relative path in the package folder. Git ignores the database, so pushing or cloning the repository leaves your project settings on the original computer.
+
+Redstein saves the project name, logo, pin, section and ordered folder paths in [SQLite](../engineering/backend.md#coding-project-storage). The first folder is primary. Assigning a folder records its path without copying its contents. The app draws the logo from its built-in icons and emoji, so there is no separate image file to manage.
+
 ## Sending a message
 
 Redstein loads the Codex and API model lists once at startup for connected accounts. This sends no prompt. Choose a project and open **Select model**. Switching tabs, chats or workspaces reuses those lists. Choose **Refresh** to check for changes or **Retry** after a failed lookup.
