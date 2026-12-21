@@ -29,12 +29,15 @@ class ProjectSection(BaseModel):
     section: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None
 
 
-class RepositorySelection(ProjectName):
-    paths: list[Annotated[str, Field(max_length=32767)]]
+class ProjectCreate(ProjectName):
     logo: str | None = Field(
         default=None,
         pattern=r"^(icon:[a-z-]{1,32}:(gray|red|orange|yellow|green|blue|purple|pink)|emoji:[a-z-]{1,32})$",
     )
+
+
+class RepositorySelection(ProjectCreate):
+    paths: list[Annotated[str, Field(max_length=32767)]]
 
     @field_validator("paths")
     @classmethod
@@ -90,9 +93,9 @@ def list_projects(workspace: projects.Workspace = "chat"):
     return {"projects": projects.list_projects(workspace=workspace)}
 
 
-def _save(name: str, workspace: projects.Workspace, project_id: UUID | None = None):
+def _save(name: str, workspace: projects.Workspace, project_id: UUID | None = None, *, logo: str | None = None):
     try:
-        return projects.save_project(name, project_id, workspace=workspace)
+        return projects.save_project(name, project_id, workspace=workspace, logo=logo)
     except projects.DuplicateProject as error:
         raise HTTPException(409, str(error)) from None
     except projects.ProjectNotFound as error:
@@ -100,8 +103,10 @@ def _save(name: str, workspace: projects.Workspace, project_id: UUID | None = No
 
 
 @router.post("")
-def create_project(project: ProjectName, workspace: projects.Workspace = "chat"):
-    return _save(project.name, workspace)
+def create_project(project: ProjectCreate, workspace: projects.Workspace = "chat"):
+    if workspace != "coding" and "logo" in project.model_fields_set:
+        raise HTTPException(422, "Project logos are only available in Coding.")
+    return _save(project.name, workspace, logo=project.logo)
 
 
 @router.patch("/{project_id}")

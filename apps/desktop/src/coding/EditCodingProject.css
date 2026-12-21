@@ -4,6 +4,7 @@
 }
 
 .coding-edit h2 { margin-bottom: 14px; }
+.name-dialog .coding-edit-name { margin: 10px 0 6px; }
 .coding-edit h3 { margin: 12px 0 8px; font-size: 12px; }
 .coding-edit-name {
   display: flex;

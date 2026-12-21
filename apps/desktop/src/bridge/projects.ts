@@ -31,7 +31,7 @@ type ContextResult = Promise<ProjectContext | { error: string }>
 
 export interface ProjectBridge {
   projects(workspace?: ProjectWorkspace): Promise<{ projects: Project[] } | { error: string }>
-  createProject(name: string, workspace?: ProjectWorkspace): Promise<Project | { error: string }>
+  createProject(name: string, workspace?: ProjectWorkspace, logo?: string | null): Promise<Project | { error: string }>
   renameProject(id: string, name: string, workspace?: ProjectWorkspace): Promise<Project | { error: string }>
   deleteProject(id: string): Promise<{ deleted: boolean } | { error: string }>
 }

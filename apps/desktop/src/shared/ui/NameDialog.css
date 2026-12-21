@@ -1,4 +1,5 @@
-.name-dialog input {
+.name-dialog > input,
+.name-dialog > form > input {
   box-sizing: border-box;
   width: 100%;
   margin: 10px 0 6px;
@@ -10,13 +11,14 @@
   color: inherit;
 }
 
-.name-dialog input:focus {
+.name-dialog > input:focus,
+.name-dialog > form > input:focus {
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
 .name-dialog .name-length { text-align: end; font-size: 12px; }
-.name-dialog input[aria-invalid="true"] + p { color: #ffaaaa; }
+.name-dialog:has(input[aria-invalid="true"]) .name-length { color: #ffaaaa; }
 .name-dialog footer { margin-top: 14px; }
 .name-dialog .confirm-rename { background: #a33344; color: white; }
 .name-dialog .confirm-rename:enabled:hover { background: #bb3d50; }

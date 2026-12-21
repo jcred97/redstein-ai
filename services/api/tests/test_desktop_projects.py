@@ -78,6 +78,25 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(self.client.delete(base + scope).status_code, 200)
         self.assertIsNone(self.db.execute("SELECT * FROM coding_project_organization").fetchone())
 
+    def test_coding_project_creation_saves_optional_logo(self):
+        scope = "?workspace=coding"
+        projects = []
+        for name, logo in (("Default", "icon:folder:gray"), ("Launch", "emoji:rocket"), ("Web", "icon:globe:red")):
+            body = {"name": name, "logo": logo}
+            project = self.client.post(self.projects + scope, json=body).json()
+            self.assertEqual(project, {"id": project["id"], **body})
+            projects.append(project)
+            url = f"{self.projects}/{project['id']}/repository{scope}"
+            self.assertEqual(self.client.get(url).json(), {**project, "paths": []})
+        self.assertEqual(self.client.get(self.projects + scope).json()["projects"], projects)
+
+    def test_invalid_or_non_coding_logo_cannot_create_project(self):
+        coding = self.projects + "?workspace=coding"
+        for url, logo in ((self.projects, "emoji:rocket"), (coding, "icon:folder:black"), (coding, "emoji:../file")):
+            result = self.client.post(url, json={"name": "Work", "logo": logo})
+            self.assertEqual(result.status_code, 422)
+            self.assertEqual(self.client.get(url).json()["projects"], [])
+
     def test_project_logo_migrates_preserves_and_clears_with_settings(self):
         scope = "?workspace=coding"
         project = self.client.post(self.projects + scope, json={"name": "Work"}).json()

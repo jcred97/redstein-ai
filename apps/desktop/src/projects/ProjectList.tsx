@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Dialog } from '../shared/ui/Dialog'
 import type { Project } from '../bridge/projects'
@@ -17,8 +17,9 @@ export type ProjectListProps = {
 
 type ProjectAction = { kind: 'create' } | { kind: 'rename' | 'delete'; project: Project }
 
-export function ProjectDialog({ action, close, confirm }: {
+export function ProjectDialog({ action, close, confirm, renderName }: {
   action: ProjectAction
+  renderName?: (input: ReactNode, busy: boolean) => ReactNode
   close: () => void
   confirm: (name: string) => Promise<void>
 }) {
@@ -61,7 +62,7 @@ export function ProjectDialog({ action, close, confirm }: {
           <p id="project-description">Deleting “{action.project.name}” removes its Canvas documents, project files and instructions. Chats and their sent attachments stay in All chats.</p>
         ) : (
           <>
-            {nameInput}
+            {renderName ? renderName(nameInput, busy) : nameInput}
             <p id="project-length" className="name-length">{length} / 80</p>
           </>
         )}

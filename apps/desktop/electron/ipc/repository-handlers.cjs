@@ -190,4 +190,4 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
   handle('remove')
 }
 
-module.exports = { registerRepositoryHandlers }
+module.exports = { registerRepositoryHandlers, validLogo }

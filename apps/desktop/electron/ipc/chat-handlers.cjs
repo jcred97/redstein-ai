@@ -1,6 +1,6 @@
 const { requestOllama, isOllamaConnection, validOllamaModel } = require('./ollama.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
-const { registerRepositoryHandlers } = require('./repository-handlers.cjs')
+const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
 const MESSAGE_OVERHEAD = 16
@@ -93,11 +93,11 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
   function historyRequest(route, options, timeout) {
     return desktopRequest(`chats${route}`, options, timeout)
   }
-  function writeProject(route, method, name) {
+  function writeProject(route, method, name, logo) {
     const trimmed = typeof name === 'string' ? name.trim() : ''
     if (!trimmed || Array.from(trimmed).length > 80) return { error: 'Enter a project name of 1 to 80 characters.' }
     return desktopRequest(route, {
-      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: trimmed })
+      method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: trimmed, logo })
     })
   }
   function workspaceRoute(event, workspace = 'chat', path) {
@@ -112,10 +112,11 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     if (!route) return { error: 'Invalid project request.' }
     return desktopRequest(route)
   })
-  ipcMain.handle('desktop-project-create', (event, name, workspace) => {
+  ipcMain.handle('desktop-project-create', (event, name, workspace, logo) => {
     const route = workspaceRoute(event, workspace, 'projects')
     if (!route) return { error: 'Invalid project request.' }
-    return writeProject(route, 'POST', name)
+    if (logo !== undefined && (workspace !== 'coding' || !validLogo(logo))) return { error: 'Choose a valid project logo.' }
+    return writeProject(route, 'POST', name, logo)
   })
   ipcMain.handle('desktop-project-rename', (event, id, name, workspace) => {
     if (!isChatId(id)) return { error: 'Invalid project.' }

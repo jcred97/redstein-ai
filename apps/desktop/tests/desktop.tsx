@@ -87,10 +87,14 @@ export function setupDesktop() {
         projects: Array.from(workspace === 'coding' ? codingProjects : projects,
           ([id, name]) => ({ id, name, ...(workspace === 'coding' && organization.get(id)) })),
       })),
-      createProject: vi.fn<Window['desktopChats']['createProject']>(async (name, workspace) => {
+      createProject: vi.fn<Window['desktopChats']['createProject']>(async (name, workspace, logo) => {
         const id = crypto.randomUUID()
         const destination = workspace === 'coding' ? codingProjects : projects
         destination.set(id, name)
+        if (logo) {
+          organization.set(id, { logo })
+          return { id, name, logo }
+        }
         return { id, name }
       }),
       renameProject: vi.fn<Window['desktopChats']['renameProject']>(async (id, name, workspace) => {

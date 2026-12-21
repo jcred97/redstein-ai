@@ -1968,6 +1968,27 @@ test.each([
   ])
 })
 
+test.each(['icon:heart:blue', 'emoji:rocket'])('Coding project creation includes the selected logo %s', async logo => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const project = { id: projectId, name: 'Build', logo }
+  apiRequest.mockResolvedValueOnce({ data: project })
+  expect(await desktopChats.createProject(' Build ', 'coding', logo)).toEqual(project)
+  expect(apiRequest).toHaveBeenCalledWith('desktop/projects?workspace=coding', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Build', logo }),
+  }, undefined)
+})
+
+test('project creation rejects malformed logos and logos outside Coding before calling the API', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  for (const workspace of [undefined, 'chat']) {
+    expect(await desktopChats.createProject('Build', workspace, 'emoji:rocket')).toHaveProperty('error')
+  }
+  for (const logo of ['icon:folder:cyan', 'emoji:../file', 1]) {
+    expect(await desktopChats.createProject('Build', 'coding', logo)).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
 test('project listing, creation and renaming reject invalid workspaces before calling the API', async () => {
   const { bridge: { desktopChats }, apiRequest } = setupBridge()
   for (const workspace of [null, '', 'finance', 'coding&workspace=chat', ['coding']]) {

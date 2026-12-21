@@ -380,7 +380,9 @@ Tests cover caller validation, workspace isolation, duplicate paths, migration f
 
 ### Project logo verification
 
-In [Local project settings](design/coding.md#local-project-settings), click the globe beside the name, choose blue, search for **Heart** and select it. Leave the name and folders unchanged. **Save** should be enabled. Save and check the sidebar and project chooser.
+Open **New project** in Coding. Click the gray folder beside the name, choose an emoji, then select **Clear** and verify the folder returns. Create the project and check the folder in the sidebar and project chooser.
+
+In [Local project settings](design/coding.md#local-project-settings), click the logo beside the name, choose blue, search for **Heart** and select it. Leave the name and folders unchanged. **Save** should be enabled. Save and check the sidebar and project chooser.
 
 Reopen the editor, switch the picker to **Emoji**, select **Rocket** and cancel the edit. The blue heart should remain. Repeat and save, then restart the same Redstein installation. Verify the rocket appears on that project only. Choose **Clear** and save to restore the globe. The folder order, pin and section should stay unchanged throughout.
 

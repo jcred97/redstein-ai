@@ -15,7 +15,7 @@ contextBridge.exposeInMainWorld('codingRepository', {
 
 contextBridge.exposeInMainWorld('desktopChats', {
   projects: workspace => ipcRenderer.invoke('desktop-projects-list', workspace),
-  createProject: (name, workspace) => ipcRenderer.invoke('desktop-project-create', name, workspace),
+  createProject: (name, workspace, logo) => ipcRenderer.invoke('desktop-project-create', name, workspace, logo),
   renameProject: (id, name, workspace) => ipcRenderer.invoke('desktop-project-rename', id, name, workspace),
   deleteProject: id => ipcRenderer.invoke('desktop-project-delete', id),
   projectContext: id => ipcRenderer.invoke('desktop-project-context', id),

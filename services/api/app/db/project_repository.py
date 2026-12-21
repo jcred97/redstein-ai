@@ -97,7 +97,9 @@ def archive_project_chats(project_id: UUID):
         return [row["desktop_id"] for row in rows]
 
 
-def save_project(name: str, project_id: UUID | None = None, *, workspace: Workspace):
+def save_project(name: str, project_id: UUID | None = None, *, workspace: Workspace, logo: str | None = None):
+    if logo is not None and (workspace != "coding" or project_id is not None):
+        raise ValueError("Only new Coding projects can set a logo here.")
     try:
         with get_connection() as connection:
             if project_id is None:
@@ -106,6 +108,11 @@ def save_project(name: str, project_id: UUID | None = None, *, workspace: Worksp
                     "INSERT INTO desktop_projects (id, name, name_key, workspace) VALUES (?, ?, ?, ?)",
                     (str(project_id), name, name.casefold(), workspace),
                 )
+                if logo is not None:
+                    connection.execute(
+                        "INSERT INTO coding_project_organization (project_id, logo) VALUES (?, ?)",
+                        (str(project_id), logo),
+                    )
             else:
                 updated = connection.execute(
                     "UPDATE desktop_projects SET name = ?, name_key = ? WHERE id = ? AND workspace = ?",
@@ -115,7 +122,10 @@ def save_project(name: str, project_id: UUID | None = None, *, workspace: Worksp
                     raise ProjectNotFound("This project could not be found.")
     except sqlite3.IntegrityError:
         raise DuplicateProject("A project with that name already exists.") from None
-    return {"id": str(project_id), "name": name}
+    project = {"id": str(project_id), "name": name}
+    if logo is not None:
+        project["logo"] = logo
+    return project
 
 
 def delete_project(project_id: UUID, *, workspace: Workspace):
