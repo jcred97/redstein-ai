@@ -27,7 +27,9 @@ The Coding project menu uses `PATCH /api/desktop/projects/{project_id}/organizat
 
 The repository settings use `GET` and `PUT /api/desktop/projects/{project_id}/repository?workspace=coding`. Both require explicit Coding scope and verify ownership inside the transaction. PUT saves the project name, ordered `paths` array and optional [logo](#coding-project-storage) together. An empty array unlinks all folders. Position zero is primary. Startup migrates a previously selected single path to position zero. Paths stay out of project lists, context and chat history. Deleting a project removes the settings. No route opens the folders.
 
-Ask Redstein keeps projects optional and still supports existing Codex chats. Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding requires a verified project on both Ollama routes. Only `ollama-uncensored` requires the local-only lock. Standard `ollama` rejects a locked chat. Follow-ups require the original connection and model.
+Ask Redstein keeps projects optional and still supports existing Codex chats. Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding requires a verified project on both Ollama routes. Only `ollama-uncensored` requires the local-only lock. Standard `ollama` rejects a locked chat.
+
+Coding follow-ups keep the original connection. Users can [switch models](../design/coding.md#model-switching-in-coding) within that connection. Each saved turn retains its model, and reopening a chat restores the model from the latest saved turn.
 
 `POST /api/desktop/chats/{chat_id}/move-to-coding` accepts a destination `projectId`. Inside one SQLite write transaction, the repository verifies the source is an Ask Redstein Codex chat and the destination belongs to Coding, then updates the two ownership fields on the same row. Message and thread records, account, model, pin and archive state stay intact. A rejected move leaves the conversation unchanged.
 

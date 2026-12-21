@@ -254,6 +254,8 @@ In [P4.2](../design/coding.md#local-file-tree), [useCodingFileExplorer](../../ap
 
 For [P4.3.5](../design/coding.md#send-files-with-a-coding-message), the confirmation dialog reads only attached files through the local preview bridge. On confirmation, Electron checks project ownership, reopens each file through the same guarded reader and compares its text with the reviewed copy. Any mismatch blocks the whole turn. The provider receives a numbered source, relative path and text per file as untrusted data. The original question stays separate for saving and history. A saved reply may contain excerpts.
 
+For [P4.4](../setup.md#p44-agent-activity-verification), Electron reports project checks, optional file checks and model requests through `redstein-update`. The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) accepts updates only for the active request in that chat. It records the first text, reply completion and save outcome separately. A failed request leaves its activity beside the restored draft. A failed save keeps the reply available for a storage retry. The [activity row](../../apps/desktop/src/chat/transcript/ReplyActivity.tsx) displays these events from memory.
+
 A saved path grants no filesystem permissions. A drive letter can represent a mapped drive, and a saved folder may move. Future operations must verify the actual location, workspace, repository scope and permissions outside React. Keep the text-only Codex path isolated from repository tools.
 
 ### Connecting features

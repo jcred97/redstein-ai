@@ -1,6 +1,6 @@
 # Redstein AI
 
-Redstein is a local-first personal assistant. The Windows desktop app is the focus of active development. Its preview combines chat, project documents and a sample Finance workspace.
+Redstein is a local-first personal assistant. The Windows desktop app is the focus of active development. Its preview combines chat, project documents, read-only repository exploration in Coding and a sample Finance workspace.
 
 ## Start here
 
@@ -27,7 +27,9 @@ The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electro
 
 **Complete · [P3.11.6.1, model selection](doc/plan.md#p311--workspace-separation).** Redstein loads the configured Codex and API model lists once at startup. Both workspaces show shared API models in Codex order with matching names. New Coding drafts restore your account’s saved Codex model when it appears in the [session catalog](doc/setup.md#load-the-codex-model-catalog).
 
-In [Coding](doc/design/coding.md#sending-a-message), choose or create a project. Under **Codex**, choose **Codex** for your ChatGPT plan or **API** for your saved OpenAI API key. Choose **Local** for standard Ollama models or **Uncensored** for Uncensored or Abliterated models. Coding keeps the model fixed after the first saved reply. Press **Enter** to send or **Shift+Enter** for a new line. Completed replies save locally. Reopen them [under their projects](doc/design/coding.md#finding-a-conversation) or from Recents. You can also [move a saved Codex chat](doc/design/coding.md#moving-an-existing-codex-chat) from Ask Redstein.
+In [Coding](doc/design/coding.md#sending-a-message), choose or create a project. Under **Codex**, choose **Codex** for your ChatGPT plan or **API** for your saved OpenAI API key. Choose **Local** for standard Ollama models or **Uncensored** for Uncensored or Abliterated models. Press **Enter** to send or **Shift+Enter** for a new line.
+
+After a reply saves, click the model name to [switch models on the same connection](doc/design/coding.md#model-switching-in-coding). The next message shows a model change notice. Reopening the chat restores the latest saved model. To change connections, start a new chat. You can also [move a saved Codex chat](doc/design/coding.md#moving-an-existing-codex-chat) from Ask Redstein.
 
 **[P3.11.7 workspace verification](doc/setup.md#p3117-workspace-verification) is complete.** Navigation, background replies, restart and interruption recovery passed in isolated Electron tests with simulated providers, storage and input events.
 
@@ -43,11 +45,13 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 In Coding, use the [project menu](doc/design/coding.md#project-menu) to pin a project, move it to a section, archive its chats or remove it. Open [Local project settings](doc/design/coding.md#local-project-settings) to change the name, choose an icon or emoji and manage source folders. Redstein [saves these settings locally](doc/design/coding.md#where-project-settings-are-saved). Select a project and choose **Files** to browse its [local file tree](doc/design/coding.md#local-file-tree) on the right without sharing files with a model.
 
-To [send selected files](doc/design/coding.md#send-files-with-a-coding-message), attach them to a Coding draft, check the destination and file text, then choose **Send with files**. ChatGPT and API connections share that text with OpenAI. Ollama processes it locally.
+To [send selected files](doc/design/coding.md#send-files-with-a-coding-message), attach them to a Coding draft, check the destination and file text, then choose **Send with files**. ChatGPT and API connections share the relative paths and file text with OpenAI. Ollama processes them locally. Attachments apply to one turn. Saved replies can quote file contents.
+
+Expand the [activity row](doc/design/coding.md#agent-activity) above a Coding reply to see elapsed times for project checks, attachment checks, generation and saving. **Reply saved** confirms local storage. If you see **Save failed**, choose **Retry saving reply** to save the existing reply without contacting the model again. If you see **Request failed**, expand it beside the restored draft before editing.
 
 You can [draft a follow-up](doc/design/coding.md#sending-a-message) while Coding replies. Send becomes available after **Finishing…** clears. Right-click a saved chat to [manage it](doc/design/coding.md#finding-a-conversation). Drag the dividers beside Projects, Files, chat history or Canvas to [resize each panel independently](doc/setup.md#desktop-workspace-checks).
 
-Redstein saves completed replies quietly. [Warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
+In Ask Redstein, [warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 
 [New chats default to ChatGPT](doc/setup.md#default-chatgpt-selection) when you have plan access and no previous connection choice or saved API model. You can [switch ChatGPT models mid-conversation](doc/design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) while keeping the saved history and linked account.
 
