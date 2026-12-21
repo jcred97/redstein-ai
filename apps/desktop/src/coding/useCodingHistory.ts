@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatChanges, ChatSummary, Exchange, OllamaConnection, ReplyStatistics } from '../bridge/chat'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
+import { useCodingDraftFiles } from './useCodingDraftFiles'
 
 export type CodingChat = {
   id: string
@@ -30,6 +31,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
   const [updating, setUpdating] = useState('')
   const [revision, refresh] = useState(0)
   const statistics = useReplyStatistics()
+  const draftFiles = useCodingDraftFiles()
   const navigation = useRef(0)
   const changes = useRef(new Set<string>())
 
@@ -110,8 +112,8 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
         result.localOnly === (result.connection === 'ollama-uncensored')) {
       binding = { connection: result.connection }
     }
-    if (!projectId || projectId !== chat.projectId || !model || !binding || !exchanges?.length ||
-        exchanges.some(turn => turn.model !== model || turn.connection !== result.connection ||
+    if (!projectId || projectId !== chat.projectId || !model || !binding || exchanges?.at(-1)?.model !== model ||
+        exchanges.some(turn => !turn.model?.trim() || turn.connection !== result.connection ||
           !turn.question.trim() || !turn.reply.trim() || turn.attachments?.length)) {
       return setError('Could not verify this Coding conversation. Refresh the list and try again.')
     }
@@ -153,6 +155,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     setChats(previous => previous.map(item => item.id === chat.id ? result : item))
     if (patch.projectId) {
       const projectId = patch.projectId
+      if (projectId !== chat.projectId) draftFiles.clear(chat.id)
       setCurrent(item => item.id === chat.id ? { ...item, projectId } : item)
       setRetained(previous => previous[chat.id]
         ? { ...previous, [chat.id]: { ...previous[chat.id], projectId } }
@@ -202,6 +205,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     const status = retained[current.id]
     if (status?.draft) {
       if (!window.confirm('Discard your Coding draft and start a new chat?')) return
+      draftFiles.clear(current.id)
       updateStatus(current.id, null)
     }
     select(blank(projectId))
@@ -218,7 +222,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
 
   return {
     summary: chats.find(chat => chat.id === current.id),
-    current, retained, updateStatus, saved, start, open, archiveProject, updating, opening, error, savedIds,
+    current, retained, draftFiles, updateStatus, saved, start, open, archiveProject, updating, opening, error, savedIds,
     clearError: () => setError(''),
     toggleArchive: (chat: ChatSummary) => updateChat(chat, { archived: !chat.archived }),
     togglePin: (chat: ChatSummary) => updateChat(chat, { pinned: !chat.pinned }),
@@ -227,6 +231,9 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     deleteChat,
     chats: [...pending, ...chats], drafts, retry: () => refresh(value => value + 1),
     startInNewProject: (projectId: string) => select(blank(projectId)),
-    selectProject: (projectId: string | null) => select({ ...current, projectId }),
+    selectProject(projectId: string | null) {
+      if (projectId !== current.projectId) draftFiles.clear(current.id)
+      select({ ...current, projectId })
+    },
   }
 }

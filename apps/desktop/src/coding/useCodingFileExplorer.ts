@@ -1,17 +1,20 @@
 import { useEffect, useState } from 'react'
 import type { Project, RepositoryEntry } from '../bridge/projects'
 
-type FolderView = { expanded: Set<string>; selected: string }
+type FolderView = { expanded: Set<string>; selected: string; checkedFiles: Set<string> }
 type Sources = { project: Project; paths: string[]; error?: string }
+type Preview = { path: string; result?: { text: string } | { error: string } }
 
 export function useCodingFileExplorer(project: Project, open: boolean) {
   const [sources, setSources] = useState<Sources>()
   const [attempt, setAttempt] = useState(0)
   const [preferred, setPreferred] = useState('')
   const [views, setViews] = useState(new Map<string, FolderView>())
+  const [preview, setPreview] = useState<Preview>()
 
   useEffect(() => {
     setSources(undefined)
+    setPreview(undefined)
     if (!open) return
     let active = true
     window.codingRepository.sources(project.id)
@@ -30,23 +33,42 @@ export function useCodingFileExplorer(project: Project, open: boolean) {
   const loaded = sources?.project === project ? sources : undefined
   const paths = loaded?.paths ?? []
   const source = paths.includes(preferred) ? preferred : paths[0]
-  const view = views.get(source) ?? { expanded: new Set<string>(), selected: '' }
+  const view = views.get(source) ?? {
+    expanded: new Set<string>(), selected: '', checkedFiles: new Set<string>(),
+  }
 
   function update(change: Partial<FolderView>) {
     setViews(current => new Map(current).set(source, { ...view, ...change }))
   }
 
-  function toggle(path: string) {
-    const expanded = new Set(view.expanded)
-    if (expanded.has(path)) expanded.delete(path)
-    else expanded.add(path)
-    update({ expanded })
+  function togglePath(paths: Set<string>, path: string) {
+    const next = new Set(paths)
+    if (next.has(path)) next.delete(path)
+    else next.add(path)
+    return next
+  }
+
+  async function openPreview(path: string) {
+    update({ selected: path })
+    const pending = { path }
+    setPreview(pending)
+    const result = await window.codingRepository.preview(project.id, source, path)
+      .catch(() => ({ error: 'Could not preview this file.' }))
+    setPreview(current => current === pending ? { path, result } : current)
+  }
+
+  function chooseSource(path: string) {
+    setPreview(undefined)
+    setPreferred(path)
   }
 
   return {
     loading: !loaded, error: loaded?.error, retry: () => setAttempt(value => value + 1),
-    paths, source, chooseSource: setPreferred, ...view, toggle,
-    select: (selected: string) => update({ selected }),
+    paths, source, chooseSource, ...view,
+    toggle: (path: string) => update({ expanded: togglePath(view.expanded, path) }),
+    toggleFile: (path: string) => update({ checkedFiles: togglePath(view.checkedFiles, path) }),
+    clearFiles: () => update({ checkedFiles: new Set() }),
+    preview: source ? preview : undefined, openPreview, closePreview: () => setPreview(undefined),
     collapse: () => update({ expanded: new Set() }),
   }
 }

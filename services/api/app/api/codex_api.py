@@ -58,8 +58,9 @@ def verify_chat(turn: Turn):
             saved = chats.load_chat(turn.chat_id, workspace="coding")
             history = saved["exchanges"]
             if (saved["connection"] != "openai-api" or saved["mode"] != "codex" or saved["localOnly"]
-                    or saved["projectId"] != str(turn.project_id) or saved["model"] != turn.model
-                    or not history or history[-1]["id"] != str(turn.previous_turn_id)):
+                    or saved["projectId"] != str(turn.project_id)
+                    or not history or saved["model"] != history[-1]["model"]
+                    or history[-1]["id"] != str(turn.previous_turn_id)):
                 raise chats.TurnConflict()
     except (chats.ChatNotFound, chats.TurnConflict, ProjectNotFound):
         raise HTTPException(409, "Reopen the Coding conversation before sending.") from None

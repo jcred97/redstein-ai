@@ -174,7 +174,7 @@ test('Coding restores retained drafts, locks saved bindings and resumes from the
   await user.type(input(), 'Keep draft')
   await user.click(button('API task'))
   expect(await screen.findByText('Answer a')).toBeVisible()
-  expect(button('Select model, current model a')).toBeDisabled()
+  expect(button('Select model, current model a')).toBeEnabled()
   await user.type(input(), 'Another draft')
   await user.click(button('Desktop task'))
   expect(await screen.findByText(/original ChatGPT account/)).toBeVisible()

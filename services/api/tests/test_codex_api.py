@@ -156,14 +156,14 @@ class CodexApiTests(unittest.TestCase):
         self.route.return_value["exists"] = True
         self.load.return_value = {
             "connection": "openai-api", "mode": "codex", "localOnly": False,
-            "model": self.model, "projectId": self.turn["projectId"],
-            "exchanges": [{"id": self.turn["previousTurnId"]}],
+            "model": "gpt-6-sol", "projectId": self.turn["projectId"],
+            "exchanges": [{"id": self.turn["previousTurnId"], "model": "gpt-6-sol"}],
         }
         headers = self.authorize()
         self.key.return_value = "replacement-key"
         self.assertEqual(self.send(headers).status_code, 409)
         headers = self.authorize()
-        self.load.return_value["exchanges"].append({"id": str(uuid4())})
+        self.load.return_value["exchanges"].append({"id": str(uuid4()), "model": "gpt-6-sol"})
         self.assertEqual(self.send(headers).status_code, 409)
         self.assertFalse(self.requests)
 

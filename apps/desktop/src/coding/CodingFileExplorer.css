@@ -64,7 +64,10 @@
 .coding-file-explorer .explorer-arrow { width: 12px; color: var(--muted); }
 .coding-file-explorer [aria-expanded="true"] .explorer-arrow { transform: rotate(90deg); }
 .coding-file-explorer li :is(.explorer-open, .explorer-folder) { color: #d9b574; fill: #564630; }
-.coding-file-explorer .explorer-file { margin-left: 18px; color: #90bfff; }
+.coding-file-explorer li:has(> input) { display: flex; align-items: center; }
+.coding-file-explorer li > input { flex: none; margin: 0 0 0 5px; cursor: pointer; accent-color: var(--focus); }
+.coding-file-explorer li > input + button { flex: 1; min-width: 0; }
+.coding-file-explorer .explorer-file { color: #90bfff; }
 .coding-file-explorer [title$=".json"] .explorer-file { color: #f3bf62; }
 .coding-file-explorer [title$=".css"] .explorer-file { color: #c09aff; }
 
@@ -75,8 +78,49 @@
   font-weight: 600;
 }
 
+.coding-file-explorer .explorer-preview {
+  display: flex;
+  flex-direction: column;
+  flex: 0 1 45%;
+  min-height: 150px;
+  overflow: auto;
+  background: #18191c;
+  border-top: 1px solid var(--border);
+}
+
+.coding-file-explorer .explorer-preview header { padding: 4px 12px; border: 0; }
+.coding-file-explorer .explorer-preview bdi {
+  flex: none;
+  padding: 0 14px 8px;
+  font: 12px/1.5 Consolas, monospace;
+  color: var(--muted);
+}
+
+.coding-file-explorer .explorer-preview pre {
+  flex: 1;
+  min-height: 3lh;
+  margin: 0;
+  padding: 10px 14px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  font: 13px/1.55 Consolas, monospace;
+  white-space: pre;
+  tab-size: 4;
+  user-select: text;
+}
+
 .coding-file-explorer footer { padding: 12px 14px; border-top: 1px solid var(--border); }
 .coding-file-explorer footer span { color: var(--muted); font-size: 12px; }
+.coding-file-explorer .explorer-selection { justify-content: space-between; margin-bottom: 6px; color: inherit; }
+.coding-file-explorer .explorer-attach {
+  width: 100%;
+  justify-content: center;
+  margin-bottom: 10px;
+  background: var(--crimson);
+  color: white;
+  font-weight: 600;
+}
+.coding-file-explorer .explorer-attach:enabled:hover { background: #a93849; }
 .coding-file-explorer footer div:not(:empty) {
   max-height: 5lh;
   overflow: auto;

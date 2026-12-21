@@ -20,6 +20,33 @@ async function setupProject() {
   return { ...desktop, openSettings }
 }
 
+test('draft references follow saved sources and never transfer to a different project', async () => {
+  const { user, repository, openSettings } = await setupProject()
+  await repository.save('app', 'Redstein', [folder, other])
+  repository.list.mockResolvedValue({ entries: [{ name: 'README.md', kind: 'file' }] })
+  await user.click(button('Redstein'))
+  await user.type(screen.getByLabelText('Coding message'), 'Compare')
+  await user.click(button('Files'))
+  const picker = await screen.findByRole('combobox', { name: 'Source folder' })
+  for (const source of [folder, other]) {
+    await user.selectOptions(picker, source)
+    await user.click(await screen.findByRole('checkbox', { name: 'Select README.md' }))
+    await user.click(button('Attach selected files'))
+  }
+  await user.click(button('Close files'))
+  const files = screen.getByLabelText('Attached files')
+  expect(within(files).getAllByText('README.md')).toHaveLength(2)
+  await openSettings()
+  await user.click(button('Remove redstein-ai'))
+  await user.click(button('Save'))
+  expect(files).not.toHaveTextContent('redstein-ai')
+  expect(files).toHaveTextContent('redtally')
+  await user.click(button('Backend'))
+  expect(screen.queryByLabelText('Attached files')).toBeNull()
+  expect(screen.getByLabelText('Coding message')).toHaveValue('Compare')
+  expect(repository.preview).not.toHaveBeenCalled()
+})
+
 test('searching icons keeps the editor open and a color and icon can be saved on their own', async () => {
   const { user, repository, openSettings } = await setupProject()
   await user.click(button('Redstein'))

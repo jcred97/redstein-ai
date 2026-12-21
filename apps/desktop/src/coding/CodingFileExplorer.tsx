@@ -5,6 +5,8 @@ import './CodingFileExplorer.css'
 type ExplorerProps = {
   project: Project
   open: boolean
+  canAttach: boolean
+  onAttach: (source: string, paths: Set<string>) => void
   onClose: () => void
 }
 
@@ -51,10 +53,14 @@ function Directory({ projectId, path, explorer }: DirectoryProps) {
         const expanded = folder && explorer.expanded.has(relative)
         return (
           <li key={name}>
+            {!folder && (
+              <input type="checkbox" aria-label={`Select ${relative}`}
+                checked={explorer.checkedFiles.has(relative)} onChange={() => explorer.toggleFile(relative)} />
+            )}
             <button type="button" title={relative}
               aria-expanded={folder ? expanded : undefined}
               aria-current={!folder && explorer.selected === relative ? 'true' : undefined}
-              onClick={() => folder ? explorer.toggle(relative) : explorer.select(relative)}>
+              onClick={() => folder ? explorer.toggle(relative) : explorer.openPreview(relative)}>
               {folder ? <><Icon name="arrow" /><Icon name={expanded ? 'open' : 'folder'} /></> : <Icon name="file" />}
               <bdi>{name}</bdi>
             </button>
@@ -66,10 +72,11 @@ function Directory({ projectId, path, explorer }: DirectoryProps) {
   )
 }
 
-export function CodingFileExplorer({ project, open, onClose }: ExplorerProps) {
+export function CodingFileExplorer({ project, open, onClose, canAttach, onAttach }: ExplorerProps) {
   const explorer = useCodingFileExplorer(project, open)
   if (!open) return null
-  const { paths, source, expanded, selected, loading, error, retry } = explorer
+  const { paths, source, expanded, selected, preview, loading, error, retry } = explorer
+  const count = explorer.checkedFiles.size
   const names = paths.map(path => path.split('\\').at(-1))
   return (
     <aside className="coding-file-explorer" id="coding-file-explorer" aria-label="File explorer"
@@ -103,8 +110,35 @@ export function CodingFileExplorer({ project, open, onClose }: ExplorerProps) {
           source ? <Directory key={source} projectId={project.id} path="" explorer={explorer} /> :
           <p>No source folders yet.</p>}
       </div>
+      {preview && (
+        <section className="explorer-preview" aria-label="File preview">
+          <header>
+            <Icon name="lock" /><strong>Read-only preview</strong>
+            <button type="button" aria-label="Close preview" title="Close preview" onClick={explorer.closePreview}>
+              <Icon name="close" />
+            </button>
+          </header>
+          <bdi title={preview.path}>{preview.path}</bdi>
+          {!preview.result ? <p role="status">Loading preview…</p> :
+            'error' in preview.result ? <LoadError message={preview.result.error} retry={() => explorer.openPreview(preview.path)} /> :
+            preview.result.text ? <pre tabIndex={0}>{preview.result.text}</pre> :
+            <p role="status">Empty file</p>}
+        </section>
+      )}
       <footer>
-        <div aria-live="polite">{selected}</div>
+        {!preview && <div aria-live="polite">{selected}</div>}
+        {count > 0 && (
+          <span className="explorer-selection">
+            <output>{count} {count === 1 ? 'file' : 'files'} selected</output>
+            <button type="button" onClick={explorer.clearFiles}>Clear selection</button>
+          </span>
+        )}
+        {count > 0 && (
+          <button type="button" className="explorer-attach" disabled={!canAttach} onClick={() => {
+            onAttach(source, explorer.checkedFiles)
+            explorer.clearFiles()
+          }}>Attach selected files</button>
+        )}
         <span><Icon name="lock" />Local only · No files shared</span>
       </footer>
     </aside>

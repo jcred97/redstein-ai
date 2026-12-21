@@ -468,11 +468,13 @@ def _codex_turn(connection, conversation_id, before_id=None):
     ).fetchone()
 
 
-def _check_codex_turn(connection, conversation_id, message_id, model, thread_id, previous_turn_id, previous_thread_id):
+def _check_codex_turn(connection, conversation_id, message_id, thread_id, previous_turn_id, previous_thread_id,
+                      *, required_model):
     previous = _codex_turn(connection, conversation_id, before_id=message_id)
     if previous:
         if (previous["desktop_turn_id"] != str(previous_turn_id) or
-                previous["thread_id"] != str(previous_thread_id) or previous["desktop_model"] != model):
+                previous["thread_id"] != str(previous_thread_id) or
+                (required_model is not None and previous["desktop_model"] != required_model)):
             raise TurnConflict("The Codex conversation changed. Reopen it before continuing.")
     elif previous_turn_id or previous_thread_id:
         raise TurnConflict("The first Codex message cannot resume another thread.")
@@ -519,11 +521,6 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                 raise TurnConflict("Coding requires Codex or an Ollama chat.")
             if is_local_only(connection, chat_id) != (chat_connection == "ollama-uncensored"):
                 raise TurnConflict("The local-only lock does not match this Coding connection.")
-            if chat and connection.execute(
-                "SELECT 1 FROM messages WHERE conversation_id = ? AND role = 'user' AND desktop_model IS NOT ?",
-                (chat["id"], model),
-            ).fetchone():
-                raise TurnConflict("Start a new Coding chat to change models.")
         if not local and is_local_only(connection, chat_id):
             raise TurnConflict("This conversation is local only.")
         switching = chat is not None and chat["connection"] != chat_connection
@@ -562,8 +559,9 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if user and (switching or user["turn_connection"] not in (None, chat_connection)):
             raise TurnConflict("This turn belongs to a different connection.")
         if codex:
-            _check_codex_turn(connection, chat["id"], user["id"] if user else None, model,
-                              codex_thread_id, previous_turn_id, previous_codex_thread_id)
+            _check_codex_turn(connection, chat["id"], user["id"] if user else None,
+                              codex_thread_id, previous_turn_id, previous_codex_thread_id,
+                              required_model=None if workspace == "coding" else model)
         elif not user and (completed_only or switching or previous_turn_id):
             _check_previous_turn(connection, chat["id"], previous_turn_id)
         if switching and (local or plan):

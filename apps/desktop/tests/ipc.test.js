@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -167,6 +167,59 @@ test.runIf(process.platform === 'win32')('Files lists one saved directory at a t
   expect(routeRequest).not.toHaveBeenCalled()
   expect(sendCodexTurn).not.toHaveBeenCalled()
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test.runIf(process.platform === 'win32')('Files previews bounded UTF-8 text locally without modifying it', async () => {
+  const source = mkdtempSync(join(tmpdir(), 'redstein-preview-'))
+  onTestFinished(() => rmSync(source, { recursive: true, force: true }))
+  mkdirSync(join(source, 'src'))
+  const file = join(source, 'src', 'sample.txt')
+  const { bridge, apiRequest, routeRequest, sendCodexTurn, chatGPTSignIn } = setupBridge()
+  apiRequest.mockResolvedValue({ data: { ...settings, paths: [source] } })
+  const preview = () => bridge.codingRepository.preview(projectId, source, 'src/sample.txt')
+  const limit = 'é'.repeat(128 * 1024)
+  for (const text of ['', '<script>hello</script>\r\n日本語', limit]) {
+    writeFileSync(file, text)
+    expect(await preview()).toEqual({ text })
+    expect(readFileSync(file, 'utf8')).toBe(text)
+  }
+  writeFileSync(file, limit + 'x')
+  expect(await preview()).toEqual({ error: expect.stringContaining('256 KiB') })
+  for (const binary of [Buffer.from([0xc3, 0x28]), Buffer.from('text\0data')]) {
+    writeFileSync(file, binary)
+    expect(await preview()).toEqual({ error: expect.stringContaining('UTF-8') })
+  }
+  for (const call of apiRequest.mock.calls) expect(call).toEqual([repositoryRoute, undefined, undefined])
+  expect(routeRequest).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test.runIf(process.platform === 'win32')('Files rechecks the project and rejects preview paths outside its source', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'redstein-preview-'))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const source = join(root, 'source')
+  const other = join(root, 'other')
+  mkdirSync(join(source, 'folder'), { recursive: true })
+  mkdirSync(other)
+  writeFileSync(join(source, 'sample.txt'), 'local')
+  writeFileSync(join(other, 'private.txt'), 'private')
+  symlinkSync(other, join(source, 'junction'), 'junction')
+  linkSync(join(other, 'private.txt'), join(source, 'linked.txt'))
+  const { bridge, apiRequest } = setupBridge()
+  apiRequest.mockResolvedValue({ data: { ...settings, paths: [source] } })
+  const preview = path => bridge.codingRepository.preview(projectId, source, path)
+  expect(await preview('sample.txt')).toEqual({ text: 'local' })
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, paths: [other] } })
+  expect(await preview('sample.txt')).toHaveProperty('error')
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, id: chat, paths: [source] } })
+  expect(await preview('sample.txt')).toHaveProperty('error')
+  for (const path of ['', 'folder', null, ['sample.txt'], '../other/private.txt', '..\\other\\private.txt',
+    join(other, 'private.txt'), 'junction/private.txt', 'linked.txt', 'sample.txt:stream', 'NUL', 'missing']) {
+    const result = await preview(path)
+    expect(result).toEqual({ error: expect.any(String) })
+    expect(result.error).not.toContain(root)
+  }
 })
 
 test('Coding project menu updates only the requested setting and archives through the Coding route', async () => {
@@ -501,6 +554,31 @@ test.each([undefined, fileId])('Codex API grants one isolated turn and verifies 
     provider: 'openai', mode: 'codex', connection, projectId, model, question: 'Hello', reply: 'OK', attachments: [],
     codexThreadId: chat, previousTurnId, previousCodexThreadId: previousTurnId && projectId,
   })
+})
+
+test.each(['chatgpt', 'openai-api'])('Coding keeps verified %s history across model switches', async connection => {
+  const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
+  const { bridge, apiRequest, sendCodexTurn } = setupBridge(vi.fn(), { withCodexAccess })
+  const api = connection === 'openai-api'
+  const input = { ...(api ? apiCodex : codexInput), previousTurnId: fileId }
+  const first = { ...savedCodex.exchanges[0], connection, id: chat }
+  const last = { ...first, id: fileId, model: 'previous', question: 'Second', reply: 'Next' }
+  const saved = { ...savedCodex, projectId, connection, model: last.model, accountKey: api ? null : turn }
+  for (const invalid of [{ ...first, model: ' ' }, { ...first, connection: 'ollama' }]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...saved, exchanges: [invalid, last] } })
+    expect(await bridge.sendCodexMessage(documentId, input)).toEqual({ status: 'conflict' })
+  }
+  apiRequest.mockResolvedValueOnce({ data: { ...saved, model, exchanges: [first, last] } })
+  expect(await bridge.sendCodexMessage(documentId, input)).toEqual({ status: 'conflict' })
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { ...saved, exchanges: [first, last] } })
+  if (api) apiRequest.mockResolvedValueOnce({ data: { token: 'synthetic-grant' } }).mockResolvedValueOnce({ data: {} })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+  expect(await bridge.sendCodexMessage(documentId, input)).toHaveProperty('status', 'success')
+  expect(sendCodexTurn.mock.lastCall[1]).toMatchObject({ model, history: [
+    { role: 'user', content: 'First' }, { role: 'assistant', content: 'Answer' },
+    { role: 'user', content: 'Second' }, { role: 'assistant', content: 'Next' },
+  ] })
 })
 
 test('Codex API rejects mixed history and invalid grants, releasing the grant even on engine failure', async () => {
@@ -1038,6 +1116,26 @@ test('Coding verifies Standard Local without a lock and keeps its project and mo
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
 })
 
+test.each([
+  ['ollama', 'standard', 'previous'],
+  ['ollama-uncensored', qwen, 'previous-uncensored'],
+])('Coding preserves %s history across local model changes', async (connection, model, previous) => {
+  const { bridge, apiRequest } = setupBridge()
+  const input = { ...localInput, workspace: 'coding', projectId, connection, model, previousTurnId: turn }
+  const first = { id: chat, question: 'Q', reply: 'OK', connection, model }
+  const last = { ...first, id: turn, model: previous, reply: 'Next' }
+  apiRequest.mockResolvedValueOnce({ data: {
+    provider: 'ollama', connection, mode: 'chat', model: previous, projectId,
+    localOnly: connection === 'ollama-uncensored', exchanges: [first, last],
+  } })
+  const fetch = mockOllama(model).mockResolvedValueOnce(new Response('{"message":{"content":"OK"},"done":true}'))
+  expect(await bridge.askOllama(fileId, input)).toEqual({ reply: 'OK' })
+  const body = JSON.parse(fetch.mock.calls[2][1].body)
+  expect(body.model).toBe(model)
+  expect(body.messages[2]).toEqual({ role: 'assistant', content: 'OK' })
+  expect(body.messages[4]).toEqual({ role: 'assistant', content: 'Next' })
+})
+
 test('Standard Local refuses locked, mixed or changed Coding chats before sending to Ollama', async () => {
   const { bridge, apiRequest, routeRequest } = setupBridge()
   const input = { ...localInput, workspace: 'coding', projectId, model: 'standard', connection: 'ollama' }
@@ -1055,7 +1153,7 @@ test('Standard Local refuses locked, mixed or changed Coding chats before sendin
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('Coding refuses invalid local scope, mixed history and project or model changes before inference', async () => {
+test('Coding refuses invalid local scope, mixed history and inconsistent project or model metadata before inference', async () => {
   const { bridge, apiRequest, routeRequest } = setupBridge()
   const input = { ...localInput, workspace: 'coding', projectId }
   const fetch = mockOllama()

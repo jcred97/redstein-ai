@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('codingRepository', {
   sources: projectId => ipcRenderer.invoke('coding-repository-sources', projectId),
   list: (projectId, sourcePath, relativePath) =>
     ipcRenderer.invoke('coding-repository-list', projectId, sourcePath, relativePath),
+  preview: (projectId, sourcePath, relativePath) =>
+    ipcRenderer.invoke('coding-repository-preview', projectId, sourcePath, relativePath),
   organize: (projectId, change) => ipcRenderer.invoke('coding-repository-organize', projectId, change),
   archiveChats: projectId => ipcRenderer.invoke('coding-repository-archive-chats', projectId),
   read: projectId => ipcRenderer.invoke('coding-repository-read', projectId),

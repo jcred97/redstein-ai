@@ -47,8 +47,8 @@ class ConversationWorkspaceTests(unittest.TestCase):
             key.assert_not_called()
         next_turn = f"{chat}/turns/{uuid4()}"
         second = {**first, "previousTurnId": turn, "previousCodexThreadId": first["codexThreadId"],
-                  "codexThreadId": str(uuid4()), "reply": "Next", "effort": "high"}
-        for change in ({"model": "other"}, {"previousTurnId": str(uuid4())},
+                  "codexThreadId": str(uuid4()), "reply": "Next", "effort": "high", "model": "gpt-6-sol"}
+        for change in ({"previousTurnId": str(uuid4())},
                        {"previousCodexThreadId": str(uuid4())}, {"codexThreadId": first["codexThreadId"]}):
             result = self.client.put(next_turn + "/codex-api", params=self.coding, json={**second, **change})
             self.assertEqual(result.status_code, 409)
@@ -59,7 +59,8 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.get(chat).status_code, 404)
         loaded = self.client.get(chat, params=self.coding).json()
         self.assertEqual(loaded["codexThreadId"], second["codexThreadId"])
-        self.assertEqual(loaded["model"], first["model"])
+        self.assertEqual(loaded["model"], second["model"])
+        self.assertEqual([item["model"] for item in loaded["exchanges"]], [first["model"], second["model"]])
         self.assertEqual(loaded["mode"], "codex")
         self.assertNotIn("accountKey", loaded)
         self.assertEqual([item["reply"] for item in loaded["exchanges"]], ["First", "Next"])
@@ -142,13 +143,20 @@ class ConversationWorkspaceTests(unittest.TestCase):
             body = {**second, "projectId": project}
             self.assertEqual(self.client.put(followup, params=self.coding, json=body).status_code, status)
         second["projectId"] = other
+        second["model"] = "gpt-6-sol"
+        wrong_account = {**second, "accountKey": str(uuid4())}
+        self.assertEqual(self.client.put(followup, params=self.coding, json=wrong_account).status_code, 409)
         self.assertEqual(self.client.put(followup, params=self.coding, json=second).status_code, 200)
+        changed = {**second, "model": first["model"]}
+        self.assertEqual(self.client.put(followup, params=self.coding, json=changed).status_code, 409)
         session.init_db()
         for scope, expected in (({}, legacy), ({"workspace": "chat"}, legacy), (self.coding, chat)):
             summary, = self.client.get(self.chats, params=scope).json()["chats"]
             self.assertEqual(f"{self.chats}/{summary['id']}", expected)
         loaded = self.client.get(chat, params=self.coding).json()
         self.assertEqual(loaded["projectId"], other)
+        self.assertEqual(loaded["model"], second["model"])
+        self.assertEqual([item["model"] for item in loaded["exchanges"]], [first["model"], second["model"]])
         self.assertEqual([item["reply"] for item in loaded["exchanges"]], ["First", "Second"])
         self.assertEqual(loaded["codexThreadId"], second["codexThreadId"])
         self.assertEqual(self.client.delete(chat, params=self.coding).status_code, 200)
@@ -233,7 +241,7 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.put(turn, params=self.coding, json=self.codex).status_code, 404)
         self.assertEqual(self.client.get(chat + "/route").json(), {"exists": False, "localOnly": True})
 
-    def test_coding_standard_local_reopens_without_an_uncensored_lock_and_keeps_its_project_and_model(self):
+    def test_coding_standard_local_can_change_models_and_keeps_its_project_and_connection(self):
         project = self.coding_project("Work")
         other = self.coding_project("Other")
         home = self.client.post("/api/desktop/projects", json={"name": "Home"}).json()["id"]
@@ -256,8 +264,8 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertFalse(loaded["localOnly"])
         self.assertNotIn("accountKey", loaded)
         next_turn = f"{chat}/turns/{uuid4()}"
-        follow = {**body, "question": "More", "reply": "Second", "previousTurnId": turn}
-        for change in ({"model": "other"}, {"previousTurnId": str(uuid4())}, {"projectId": other},
+        follow = {**body, "question": "More", "reply": "Second", "previousTurnId": turn, "model": "other"}
+        for change in ({"model": "example-uncensored"}, {"previousTurnId": str(uuid4())}, {"projectId": other},
                        {"connection": "ollama-uncensored", "model": "example-uncensored"}):
             result = self.client.put(next_turn + "/ollama", params=self.coding, json={**follow, **change})
             self.assertEqual(result.status_code, 409)
@@ -267,7 +275,10 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.put(next_turn + "/chatgpt", params=self.coding, json=cloud).status_code, 409)
         self.assertEqual(self.client.get(chat, params=self.coding).json(), loaded)
         self.client.put(next_turn + "/ollama", params=self.coding, json=follow).raise_for_status()
-        history = self.client.get(chat, params=self.coding).json()["exchanges"]
+        reopened = self.client.get(chat, params=self.coding).json()
+        self.assertEqual(reopened["model"], follow["model"])
+        history = reopened["exchanges"]
+        self.assertEqual([item["model"] for item in history], [body["model"], follow["model"]])
         self.assertEqual([item["reply"] for item in history], ["First", "Second"])
 
     def test_coding_uncensored_lock_saves_and_history_are_local_and_project_bound(self):
@@ -304,14 +315,15 @@ class ConversationWorkspaceTests(unittest.TestCase):
             for change in ({"projectId": other}, {"previousTurnId": str(uuid4())}):
                 self.assertEqual(self.client.put(path, params=self.coding, json={**data, **change}).status_code, 409)
         self.client.put(lock, params=self.coding, json=follow).raise_for_status()
-        reply = {**body, **follow, "reply": "Second"}
-        changed = {**reply, "model": "other-uncensored"}
+        reply = {**body, **follow, "reply": "Second", "model": "other-uncensored"}
+        changed = {**reply, "model": "standard"}
         self.assertEqual(self.client.put(second, params=self.coding, json=changed).status_code, 409)
         self.client.put(second, params=self.coding, json=reply).raise_for_status()
         session.init_db()
         saved = self.client.get(chat, params=self.coding).json()
         self.assertTrue(saved["localOnly"])
-        self.assertEqual(saved["model"], body["model"])
+        self.assertEqual(saved["model"], reply["model"])
+        self.assertEqual([item["model"] for item in saved["exchanges"]], [body["model"], reply["model"]])
         self.assertEqual(saved["projectId"], work)
         self.assertEqual(saved["connection"], "ollama-uncensored")
         self.assertEqual([item["reply"] for item in saved["exchanges"]], ["First", "Second"])

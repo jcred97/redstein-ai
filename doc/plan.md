@@ -183,7 +183,7 @@ Use the two [live verification results](setup.md#p3118-speed-verification) as ex
 
 ### Standard Local in Coding
 
-**P3.11.10 · Complete.** Coding offers [Standard Local](design/coding.md#standard-local-support) alongside Codex and Uncensored. Require a verified Coding project before sending and on every save. Keep the selected model fixed for the conversation.
+**P3.11.10 · Complete.** Coding offers [Standard Local](design/coding.md#standard-local-support) alongside Codex and Uncensored. Require a verified Coding project before sending and on every save. Keep the selected connection fixed for the conversation.
 
 The [live Llama 3.1 check](setup.md#p31110-standard-local-verification) verified the project, fixed model, local history and [Ollama statistics](design/ask-redstein.md#reply-statistics) across a restart. A simulated missing model preserved the draft without cloud fallback. Uncensored chats retain their separate local-only lock.
 
@@ -198,6 +198,7 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 | [P4.1 · Complete](setup.md#p41-repository-selection-verification) | Manage [source folders](design/coding.md#repository-tools) per Coding project. | Add folders, change the primary folder and test Save and Cancel. Confirm no files are sent. |
 | [P4.2 · Complete](setup.md#p42-local-file-tree-verification) | Browse the [local file tree](design/coding.md#local-file-tree) in the right panel. | Verify browsing stays inside the selected folder and makes no AI request. |
 | P4.3 | Allow read-only exploration of selected context. | Review files before sending. Confirm unrelated files remain private and writes fail. |
+| [P4.3.3.1 · Complete](design/coding.md#model-switching-in-coding) | Switch models within a saved Coding connection. | Verify draft preservation, the change notice and the latest model on reopen. |
 | P4.4 | Show agent activity. | Identify the current action, completion and errors. |
 | P4.5 | Preview proposed file changes. | Inspect the affected paths and proposed content while files remain unchanged. |
 | P4.6 | Approve or reject edits. | Reject a change and verify the file is untouched. Approve another and check only that change applies. |

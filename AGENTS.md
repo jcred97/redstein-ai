@@ -62,7 +62,7 @@ Use this file as the operating guide for coding sessions. Follow
    is complete. Keep statistics in memory per chat and turn. Preserve the
    distinction between Ollama generation rates and estimated OpenAI averages.
    [P3.11.10, Standard Local in Coding](doc/setup.md#p31110-standard-local-verification),
-   is complete. Keep the project requirement, fixed model and local processing.
+   is complete. Keep the project requirement, fixed connection and local processing.
    [8.1.13.2, Canvas export](doc/setup.md#canvas-export-verification), is complete.
    [8.1.13.3, AI-generated documents](doc/setup.md#ai-generated-documents-verification), is complete.
    Preserve local export of unsaved edits and the source chat.
@@ -78,7 +78,7 @@ Use this file as the operating guide for coding sessions. Follow
    On Stop, keep the visible partial reply or restore the draft if no text
    appeared. Wait for cleanup before allowing another send in that chat.
    Keep streamed text scoped to its request and reconcile the final reply once.
-   Restore only completed exchanges for the verified chat, account and model.
+   Restore only completed exchanges for the verified chat, account and connection. In Coding, preserve each turn’s model and restore the latest saved model.
    Keep each Codex turn isolated and associate its thread ID in SQLite.
 2. Take one small, visible step at a time. Explain what the user will see and
    how to verify it. For refactors, explain which behavior must stay the same.

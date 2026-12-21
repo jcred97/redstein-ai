@@ -15,6 +15,7 @@ export interface CodingRepositoryBridge {
     create(draftId: string, name: string, paths: string[], logo: string): Result<Project>
     sources(projectId: string): Result<{ paths: string[] }>
     list(projectId: string, sourcePath: string, relativePath: string): Result<{ entries: RepositoryEntry[] }>
+    preview(projectId: string, sourcePath: string, relativePath: string): Result<{ text: string }>
     organize(projectId: string, change: ProjectOrganization): Result<Project>
     archiveChats(projectId: string): Result<{ archivedIds: string[] }>
     read(projectId: string): Result<CodingProjectSettings>

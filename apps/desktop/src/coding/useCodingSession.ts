@@ -20,6 +20,7 @@ export function useCodingSession(
   chat: CodingChat, active: boolean, projectId: string | undefined,
   onSaved: (summary: ChatSummary, turnId: string, statistics?: ReplyStatistics) => void,
   updateStatus: (id: string, status: CodingStatus | null) => void,
+  fileCount: number,
 ) {
   const { id: chatId, saved } = chat
   const catalog = useCodexCatalog()
@@ -63,6 +64,7 @@ export function useCodingSession(
   })
   const busy = !!session.pending || session.historyBusy || !!session.retrySave
   const bound = !!session.connection
+  const lockedConnection = session.connection ?? (session.localOnly ? 'ollama-uncensored' : undefined)
   const [verified, setVerified] = useState<boolean>()
   const accountKey = session.accountKey
   useEffect(() => {
@@ -106,12 +108,13 @@ export function useCodingSession(
   )
   const ready = session.localOnly ? localChoice?.connection === 'ollama-uncensored'
     : !!localChoice || !!apiModel || (!!model && (!bound || verified === true))
-  const canSend = !busy && ready && !!projectId && !!session.question.trim()
+  const canSend = !fileCount && !busy && ready && !!projectId && !!session.question.trim()
+    && (!lockedConnection || choice?.connection === lockedConnection)
   const finishing = session.pending
     ? session.canSkipAnimation || session.exchanges.at(-1)?.activity?.at(-1)?.stage === 'finishing'
     : session.historyBusy
 
-  const draft = chatGPTTitle(session.question)
+  const draft = chatGPTTitle(session.question) || (fileCount ? `${fileCount} attached ${fileCount === 1 ? 'file' : 'files'}` : '')
   const temporary = !bound && session.exchanges.length ? chatGPTTitle(session.exchanges[0].question) : ''
   const stopped = session.exchanges.some(turn => turn.activity?.at(-1)?.stage === 'stopped')
   useLayoutEffect(() => {
@@ -163,16 +166,18 @@ export function useCodingSession(
       : choice?.connection === 'chatgpt' && choice.effortError),
     levels, effort, chooseEffort, speeds, speed, chooseSpeed,
     busy, bound, finishing, canSend, send, model, apiModel, localChoice, localOnly: session.localOnly, onCatalog,
+    lockedConnection, accountKey,
     chooseApi(model: string) {
-      if (!busy && !bound && !session.localOnly) setChoice({ connection: 'openai-api', model, effort: savedEffort(model) })
+      if (busy || (lockedConnection && lockedConnection !== 'openai-api')) return
+      setChoice({ connection: 'openai-api', model, effort: savedEffort(model) })
     },
-    choose(model: ChatGPTModel, accountKey: string) {
-      if (busy || bound || session.localOnly) return
-      setChoice({ connection: 'chatgpt', model, accountKey, effort: catalog?.preference.efforts?.[model.slug] })
+    choose(model: ChatGPTModel, owner: string) {
+      if (busy || (lockedConnection && (lockedConnection !== 'chatgpt' || owner !== accountKey))) return
+      setChoice({ connection: 'chatgpt', model, accountKey: owner, effort: catalog?.preference.efforts?.[model.slug] })
       setAvailable(true)
     },
     chooseLocal(next: LocalChoice) {
-      if (!busy && !bound && (!session.localOnly || next.connection === 'ollama-uncensored')) setChoice(next)
+      if (!busy && (!lockedConnection || next.connection === lockedConnection)) setChoice(next)
     },
   }
 }

@@ -64,10 +64,12 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
             onRemove={project => setAction({ kind: 'remove', project })} />
         }
         explorer={project && <CodingFileExplorer key={project.id} project={project} open={filesOpen}
-          onClose={closeFiles} />}>
+          onClose={closeFiles}
+          canAttach={!retained[current.id]?.busy && !history.updating && !history.opening}
+          onAttach={(source, paths) => history.draftFiles.attach(current, source, paths)} />}>
         {[...sessions, current].map(chat => (
           <Conversation key={chat.id} chat={chat} active={active && chat.id === current.id}
-            filesToggle={filesToggle}
+            filesToggle={filesToggle} openFiles={() => setFilesProject(chat.projectId)}
             history={history} projectList={projectList} onCreate={openCreate} />
         ))}
       </CodingPanes>
@@ -79,7 +81,10 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
       {active && action && action.kind !== 'create' && <EditCodingProject key={action.project.id} project={action.project}
         removeOnly={action.kind === 'remove'}
         protectedProject={Object.values(retained).some(status => status.projectId === action.project.id)}
-        onSaved={applyProject} onRemoved={id => {
+        onSaved={(updated, sources) => {
+          applyProject(updated)
+          if (sources) history.draftFiles.keepSources(updated.id, sources)
+        }} onRemoved={id => {
           forgetProject(id)
           if (current.projectId === id) selectProject(null)
         }} close={() => setAction(null)} />}
@@ -89,6 +94,7 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
 
 type ConversationProps = {
   filesToggle: ReactNode
+  openFiles: () => void
   active: boolean
   chat: CodingChat
   history: ReturnType<typeof useCodingHistory>
@@ -96,11 +102,12 @@ type ConversationProps = {
   onCreate: () => void
 }
 
-function Conversation({ chat, active, history, projectList, onCreate, filesToggle }: ConversationProps) {
+function Conversation({ chat, active, history, projectList, onCreate, filesToggle, openFiles }: ConversationProps) {
   const { projects, loading, error, retry } = projectList
   const selected = projects.find(project => project.id === chat.projectId)
   const sendProjectId = history.updating === chat.id ? undefined : selected?.id
-  const session = useCodingSession(chat, active, sendProjectId, history.saved, history.updateStatus)
+  const files = history.draftFiles.filesFor(chat)
+  const session = useCodingSession(chat, active, sendProjectId, history.saved, history.updateStatus, files.length)
   const [target, setTarget] = useState<ExportTarget | null>(null)
   useLayoutEffect(() => { if (!active) setTarget(null) }, [active])
   const summary = history.summary
@@ -155,7 +162,8 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
             loading={loading} error={error} onRetry={retry}
             onSelect={history.selectProject} onCreate={onCreate} />
         </div>
-        <CodingComposer session={session} hasProject={!!selected} />
+        <CodingComposer session={session} hasProject={!!selected} files={files}
+          openFiles={openFiles} clearFiles={() => history.draftFiles.clear(chat.id)} />
       </div>
     </main>
   )

@@ -1,5 +1,6 @@
 const fs = process.versions.electron ? require('original-fs').promises : require('node:fs/promises')
 const fileNames = new Intl.Collator(undefined, { numeric: true })
+const previewLimit = 256 * 1024
 
 function validFolder(path) {
   if (typeof path !== 'string' || path.length > 32767 || !/^[a-z]:\\/i.test(path)) return false
@@ -8,20 +9,33 @@ function validFolder(path) {
     && !/^(con|conin\$|conout\$|aux|nul|prn|com[1-9¹²³]|lpt[1-9¹²³])\s*(?:\.|$)/i.test(part))
 }
 
-async function listFolder(source, relative) {
-  const invalid = { error: 'Choose a folder inside the selected source folder.' }
-  if (typeof relative !== 'string' || relative.includes('\\') || relative.length > 32767) return invalid
+async function checkedTarget(source, relative, kind) {
+  if (typeof relative !== 'string' || relative.includes('\\') || relative.length > 32767) return null
+  if (kind === 'file' && !relative) return null
   const target = relative ? source + '\\' + relative.replaceAll('/', '\\') : source
-  if (!validFolder(target)) return invalid
+  if (!validFolder(target)) return null
 
   let current = target.slice(0, 2)
+  let file
   for (const part of target.slice(3).split('\\')) {
     current += '\\' + part
-    const info = await fs.lstat(current)
-    if (info.isSymbolicLink() || !info.isDirectory()) return invalid
+    const info = await fs.lstat(current, { bigint: true })
+    if (info.isSymbolicLink()) return null
+    if (kind === 'file' && current === target) {
+      if (!info.isFile() || info.nlink !== 1n) return null
+      file = info
+    } else if (!info.isDirectory()) return null
   }
   const canonical = await fs.realpath(target)
-  if (canonical.toLowerCase() !== target.toLowerCase()) return invalid
+  if (canonical.toLowerCase() !== target.toLowerCase()) return null
+  return { target, canonical, file }
+}
+
+async function listFolder(source, relative) {
+  const invalid = { error: 'Choose a folder inside the selected source folder.' }
+  const folder = await checkedTarget(source, relative, 'directory')
+  if (!folder) return invalid
+  const { target, canonical } = folder
   const children = await fs.readdir(target, { withFileTypes: true })
   if (await fs.realpath(target) !== canonical) return invalid
 
@@ -30,6 +44,40 @@ async function listFolder(source, relative) {
     .map(child => ({ name: child.name, kind: child.isDirectory() ? 'directory' : 'file' }))
   entries.sort((a, b) => a.kind.localeCompare(b.kind) || fileNames.compare(a.name, b.name))
   return { entries }
+}
+
+async function previewFile(source, relative) {
+  const invalid = { error: 'Choose a regular file inside the selected source folder.' }
+  const tooLarge = { error: 'Preview supports files up to 256 KiB.' }
+  const unsupported = { error: 'Preview supports UTF-8 text files only.' }
+  const checked = await checkedTarget(source, relative, 'file')
+  if (!checked) return invalid
+  const { target, canonical, file } = checked
+  if (file.size > previewLimit) return tooLarge
+
+  const handle = await fs.open(target, 'r')
+  try {
+    const opened = await handle.stat({ bigint: true })
+    if (!opened.isFile() || opened.nlink !== 1n || opened.dev !== file.dev || opened.ino !== file.ino
+      || await fs.realpath(target) !== canonical) return invalid
+    const buffer = Buffer.alloc(previewLimit + 1)
+    let length = 0
+    while (length <= previewLimit) {
+      const { bytesRead } = await handle.read(buffer, length, buffer.length - length)
+      if (!bytesRead) break
+      length += bytesRead
+    }
+    if (length > previewLimit) return tooLarge
+    if (await fs.realpath(target) !== canonical) return invalid
+    try {
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, length))
+      return /[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(text) ? unsupported : { text }
+    } catch {
+      return unsupported
+    }
+  } finally {
+    await handle.close()
+  }
 }
 
 function validLogo(logo) {
@@ -101,16 +149,17 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
         }
       }
       const route = 'projects/' + id + '/repository?workspace=coding'
-      if (action === 'sources' || action === 'list') {
+      if (action === 'sources' || action === 'list' || action === 'preview') {
         try {
           const saved = await desktopRequest(route)
           if (!trusted() || !validProject(saved, id)) return { error: 'Could not load the Coding project.' }
           if (action === 'sources') return { paths: saved.paths }
           const [source, relative] = args
           if (!saved.paths.includes(source)) return { error: 'Choose a saved source folder.' }
-          const result = await listFolder(source, relative)
+          const result = action === 'preview' ? await previewFile(source, relative) : await listFolder(source, relative)
           return trusted() ? result : { error: 'Invalid Coding project request.' }
         } catch {
+          if (action === 'preview') return { error: 'Could not preview this file. Check that it exists and you have access.' }
           return { error: 'Could not open this folder. Check that it exists and you have access.' }
         }
       }
@@ -195,6 +244,7 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
   handle('create', 3, drafts)
   handle('sources')
   handle('list', 2)
+  handle('preview', 2)
   handle('read')
   handle('choose')
   handle('save', 3)

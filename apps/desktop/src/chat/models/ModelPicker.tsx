@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { ChatGPTModel } from '../../bridge/models'
+import type { OllamaConnection } from '../../bridge/chat'
 import { useOllamaModels } from '../../shared/hooks/useOllamaModels'
 import { modelName } from '../../shared/modelName'
 import { ProviderIcon, ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
@@ -263,8 +264,13 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
 }
 
 type CodingSource = 'Codex' | 'API' | 'Local' | 'Uncensored'
+const codingSources = {
+  chatgpt: 'Codex', 'openai-api': 'API', ollama: 'Local', 'ollama-uncensored': 'Uncensored',
+} as const
 
 type CodexModelPickerProps = {
+  lockedConnection?: 'chatgpt' | 'openai-api' | OllamaConnection
+  linkedAccountKey?: string
   onCatalog: (accountKey: string, saved: string | null, models: ChatGPTModel[]) => void
   model?: ChatGPTModel
   localChoice?: LocalChoice
@@ -276,7 +282,7 @@ type CodexModelPickerProps = {
   onChoose: (model: ChatGPTModel, accountKey: string) => void
 }
 
-export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disabled,
+export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disabled, lockedConnection, linkedAccountKey,
   onChoose, onChooseLocal, onChooseApi, onCatalog }: CodexModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
@@ -288,11 +294,13 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
   const localModel = localChoice?.model
   const localProvider = localOnly || localChoice?.connection === 'ollama-uncensored'
     ? 'Uncensored' : localChoice ? 'Local' : undefined
-  const initial = localProvider ?? (apiModel ? 'API' : 'Codex')
+  const lockedSource = localOnly ? 'Uncensored' : lockedConnection && codingSources[lockedConnection]
+  const initial = lockedSource ?? localProvider ?? (apiModel ? 'API' : 'Codex')
   const local = source === 'Local' || source === 'Uncensored'
   const category = source === 'Local' ? 'standard' : 'uncensored'
   const browsingApi = !local && source === 'API'
-  const codex = useCodexModels(disabled || initial !== 'Codex', onCatalog)
+  const codex = useCodexModels(disabled || !!lockedConnection || initial !== 'Codex', onCatalog)
+  const wrongAccount = lockedConnection === 'chatgpt' && codex.preference && codex.preference.accountKey !== linkedAccountKey
   const ollama = useOllamaModels(local)
   const api = useCodingApiModels()
   const apiModels = useOrderedApiModels(api.list?.models)
@@ -302,18 +310,22 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
     : browsingApi ? apiModels : codex.models
   const label = localModel ? ollamaModelName(localModel) : apiModel ? modelName(apiModel) : model?.displayName ?? 'Select model'
 
+  function blocked(next: CodingSource) {
+    return saving || (!!lockedSource && next !== lockedSource)
+  }
+
   function browse(next?: CodingSource) {
-    if (source === next || (localOnly && next && next !== 'Uncensored')) return
+    if (source === next || (next && blocked(next))) return
     setSource(next)
     setQuery('')
     setSaveError('')
   }
 
   function disabledModel(slug: string) {
-    if (disabled || saving) return true
+    if (disabled || !source || blocked(source)) return true
     if (local) return !onChooseLocal || /embed/i.test(slug)
     if (browsingApi) return !onChooseApi || api.loading || !!api.error
-    return !codex.preference
+    return !codex.preference || !!wrongAccount
   }
 
   async function choose(value: ChatGPTModel) {
@@ -327,6 +339,12 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
     }
     if (!codex.preference) return
     const { accountKey } = codex.preference
+    if (lockedConnection === 'chatgpt') {
+      onChoose(value, accountKey)
+      menu.current?.hidePopover()
+      browse()
+      return
+    }
     setSaving(true)
     setSaveError('')
     const result = await window.codexModelPreference.save(accountKey, value.slug).catch(() => null)
@@ -367,13 +385,13 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
           </button>
         </div>
         <div className="provider-strip coding-providers" role="group" aria-label="AI providers">
-          <button type="button" className="provider-tab" disabled={saving || localOnly} aria-pressed={!local} onClick={() => {
+          <button type="button" className="provider-tab" disabled={blocked('Codex') && blocked('API')} aria-pressed={!local} onClick={() => {
             if (local) browse(apiModel ? 'API' : 'Codex')
           }}>
             <ProviderIcon provider="OpenAI" />Codex
           </button>
           {(['Local', 'Uncensored'] as const).map(provider => (
-            <button key={provider} type="button" className="provider-tab" disabled={saving || (localOnly && provider === 'Local')}
+            <button key={provider} type="button" className="provider-tab" disabled={blocked(provider)}
               aria-pressed={source === provider} onClick={() => browse(provider)}>
               <ProviderIcon provider={provider} />{provider}
             </button>
@@ -381,16 +399,17 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
         </div>
         {!local && (
           <div className="model-connections" role="group" aria-label="Codex connection">
-            <button type="button" disabled={saving} aria-pressed={!browsingApi} onClick={() => browse('Codex')}>Codex</button>
-            <button type="button" disabled={saving} aria-pressed={browsingApi} onClick={() => browse('API')}>API</button>
+            <button type="button" disabled={blocked('Codex')} aria-pressed={!browsingApi} onClick={() => browse('Codex')}>Codex</button>
+            <button type="button" disabled={blocked('API')} aria-pressed={browsingApi} onClick={() => browse('API')}>API</button>
           </div>
         )}
         <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
           selected={local ? localModel : browsingApi ? apiModel : model?.slug}
-          saved={source === 'Codex' ? codex.preference?.model : undefined}
-          blocked={disabled} localCategory={local ? category : undefined}
+          saved={source === 'Codex' && !lockedConnection ? codex.preference?.model : undefined}
+          blocked={disabled || !!wrongAccount} localCategory={local ? category : undefined}
           loading={catalog.loading} error={catalog.error || saveError}
           disabledModel={disabledModel} choose={choose} />
+        {wrongAccount && <p className="plan-chat-note">Sign in with the original ChatGPT account to change models.</p>}
       </div>
     </div>
   )

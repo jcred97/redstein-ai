@@ -556,8 +556,8 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       }
       if (previousTurnId) {
         history = textHistory(route, connection, accountKey, previousTurnId, requestId)
-        if (coding && (!history || route.accountKey != null || route.connection !== connection || route.model !== model ||
-            route.exchanges.some(turn => turn.connection !== connection || turn.model !== model))) {
+        if (coding && (!history || route.accountKey != null || route.connection !== connection ||
+            route.model !== route.exchanges.at(-1).model || route.exchanges.some(turn => turn.connection !== connection))) {
           return { error: 'Could not verify the local Coding conversation. Reopen it and try again.' }
         }
         if (!history && route.exchanges?.some(turn => turn?.attachments?.length)) {

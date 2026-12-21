@@ -4,7 +4,7 @@ import type { CodingProjectSettings, Project } from '../bridge/projects'
 const defaultLogo = 'icon:folder:gray'
 
 export type EditorProps = {
-  onSaved: (project: Project) => void
+  onSaved: (project: Project, sources?: string[]) => void
   close: () => void
 } & ({
   project: Project
@@ -98,7 +98,7 @@ export function useCodingProjectEditor({ project, removeOnly, protectedProject, 
           ? await repository.save(id, trimmed, paths, logo)
           : await repository.save(id, trimmed, paths)
         if ('error' in result) return setError(result.error)
-        onSaved({ id: result.id, name: result.name, logo: result.logo ?? null })
+        onSaved({ id: result.id, name: result.name, logo: result.logo ?? null }, result.paths)
       }
       close()
     } catch {

@@ -116,11 +116,11 @@ In a new Coding chat, choose a project and open **Select model → Codex**. Sele
 
 ### Check Standard Local in Coding
 
-Open **Coding → Select model → Local** and choose an installed standard Ollama chat model. Verify that **Send** requires a Coding project. Select a project and send a short prompt. Check the reply statistics, then restart Redstein and reopen the chat under the same project. The original model should remain fixed, the earlier statistics should be gone and a follow-up should use the saved conversation locally. If the model is unavailable, verify that the draft remains editable and no cloud request is made.
+Open **Coding → Select model → Local** and choose an installed standard Ollama chat model. Verify that **Send** requires a Coding project. Select a project and send a short prompt. Check the reply statistics, then restart Redstein and reopen the chat under the same project. Check that the last saved model returns and earlier statistics are gone. Select another installed standard model if available and verify the follow-up uses the saved conversation locally. If the model is unavailable, verify that the draft remains editable and no cloud request is made.
 
 ### Check Uncensored in Coding
 
-Choose a Coding project and open **Select model → Uncensored**. Only installed Uncensored Ollama models should appear. Choose a model and send a short test message. Restart Redstein and reopen the chat under its project. Verify that the model stays fixed and a follow-up uses the previous exchange locally. Start a new chat to return to Codex.
+Choose a Coding project and open **Select model → Uncensored**. Only installed Uncensored Ollama models should appear. Choose a model and send a short test message. Restart Redstein and reopen the chat under its project. Verify the picker allows only Uncensored models and a follow-up uses the previous exchange locally. Start a new chat to return to Codex.
 
 ### Send a Codex message
 
@@ -129,7 +129,7 @@ This live check uses ChatGPT plan allowance. Use a test profile without an OpenA
 1. [Choose a Coding project and model](#choose-a-codex-connection). Enter “Explain recursion in five steps with a short Python example” and press **Send** or **Enter**.
 2. While the answer streams, open **Ask Redstein** and type a draft. Return to **Coding** and verify the answer appears once. Switch back and confirm the other draft is intact.
 3. If the request fails, check that the partial answer disappears and the draft returns. Redstein never retries through your API key.
-4. Verify the model and project stay fixed after saving. Codex receives the current message and completed exchanges from this chat. Attachments, project files and commands remain unavailable.
+4. After saving, type a follow-up and switch models on the same connection. Verify the project and draft stay intact. Send and check that a single model-change notice appears above the follow-up. Reopen the chat and confirm the notice and the latest model return.
 
 ### Resume a Codex conversation
 
@@ -400,6 +400,20 @@ To repeat the check manually, use a temporary Coding project with two [source fo
 2. Choose **Files**, expand the nested folder and select a file. Check its relative path. Confirm the draft has no attachment and the text is unchanged.
 3. Choose **Collapse all**, then switch sources. Check that only the second folder’s entries appear. Verify that a link pointing outside the selected folder cannot expose the target’s files.
 4. Close with **Escape**, reopen and close with **×**. Check that browsing made no model requests or changes on disk.
+
+## P4.3.2 read-only preview verification
+
+1. Open **Files** in a sample Coding project. Check two files and confirm the count changes without opening a preview.
+2. Click a UTF-8 filename. Check that its path and plain text appear below the tree. Confirm you can scroll and copy text but cannot edit it.
+3. Try an empty file, a binary file and a file larger than 256 KiB. Check that each shows an empty state or a clear error and the tree stays usable.
+4. Switch sources and return. The checkboxes and path should return without reopening the preview. Verify the draft and files are unchanged and no model request was made.
+
+## P4.3.3 Coding draft attachment verification
+
+1. Choose a Coding project and type a draft. Open **+**, check two files and choose **Attach selected files**. Confirm the paths appear above the unchanged text and the checkboxes reset.
+2. Attach one file again, then add a file with the same name from another source folder. Check that each distinct file appears once.
+3. Open a different chat and return to the draft. Check that only the original draft shows the files. Confirm Send and Enter cannot submit the draft with files attached.
+4. Choose **Clear attachments**. Verify the message text remains and normal text sending is available with a configured model.
 
 ## Desktop workspace checks
 

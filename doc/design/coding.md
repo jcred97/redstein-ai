@@ -72,7 +72,13 @@ New drafts use the last model you chose under **Codex → Codex** for this accou
 
 You can type your next message while Redstein replies. **Finishing…** appears during Codex cleanup or while Redstein finishes displaying or saving the reply. **Enter** and **Send** wait until the turn is ready. Nothing sends automatically. If a request fails or you stop it before any text appears, Redstein restores the original prompt above your new draft.
 
-After the first saved reply, the project, connection and model stay fixed. Follow-ups use this chat’s completed exchanges. Use **New chat** to change projects or models. [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
+### Model switching in Coding
+
+After a reply finishes saving, click the model name to choose another model on the same connection. Your draft, attached files and new-chat default stay unchanged. The project stays fixed in the composer. Use **New chat** to change connections.
+
+When you send, the selected model receives the completed exchanges from this chat. A notice above your message shows the previous and new models. Reopening the chat restores the notice and the model from the latest saved reply.
+
+[Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
 
 ## Standard Local support
 
@@ -123,6 +129,18 @@ Select a Coding project and choose **Files** to open the explorer on the right. 
 
 Drag the left edge of **Files** to adjust its width independently of **Projects**. Drag left to widen it or right to narrow it. The divider supports the same keyboard controls and double-click reset as the Projects sidebar. Redstein remembers each width locally.
 
-Choose a source folder, expand folders to browse and select a file to see its relative path. **Collapse all folders** folds the tree. Close the panel with **×** or **Escape**. Reopening it in the same project restores the expanded folders and selection for each source. Changing projects closes the panel.
+Choose a source folder and expand folders to browse. Use the checkboxes to select multiple files without reading their contents. The count includes files inside collapsed folders. **Clear selection** unchecks all files in the current source folder.
 
-Browsing lists names locally. Selecting a file leaves its contents unread and the chat draft unchanged. Nothing is attached or sent to a model.
+Click a filename to see its relative path and open a **Read-only preview** below the tree. Redstein displays UTF-8 text up to 256 KiB as plain text. It skips links and rejects unsupported files. Click the filename again to read the latest version. Use **Close preview** to return to the full tree without changing your checkboxes.
+
+**Collapse all folders** folds the tree. Close the panel with **×** or **Escape**. Reopening it in the same project restores the expanded folders, displayed path and checked files for each source. Changing projects closes the panel and resets these choices.
+
+Closing Files or switching source folders discards the preview. Returning to the folder restores the path without reading the file again. Browsing, checking files and previewing leave the chat draft unchanged.
+
+### Attach files to a Coding draft
+
+Open **Files** or choose **+** in the composer. Check files and choose **Attach selected files**. The composer shows each source folder and relative path above your message. Hover over a file for its full path. The checkboxes reset for the current source. Repeat with another source to add more files. Attaching the same path from the same source twice adds it only once.
+
+Attachments are local references kept in memory for this chat. Attaching reads no file contents. Switching chats preserves the draft, including files attached before typing. Changing the draft’s project clears its attachments. Removing a source in project settings drops references to that source.
+
+Sending with files is still unavailable. Choose **Clear attachments** to keep the text and send a text-only message.
