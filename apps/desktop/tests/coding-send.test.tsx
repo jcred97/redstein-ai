@@ -221,6 +221,80 @@ async function openCoding() {
   return { ...desktop, input, send }
 }
 
+async function startCodingReply() {
+  const desktop = await openCoding()
+  const { user, send } = desktop
+  let finish!: (result: Awaited<ReturnType<Window['sendCodexMessage']>>) => void
+  send.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  await user.click(button('Desktop'))
+  await user.click(button('Send message'))
+  return { ...desktop, finish }
+}
+
+test('creating a project during a reply keeps the reply and follow-up draft in the original chat', async () => {
+  const { user, input, send, finish, codingChats } = await startCodingReply()
+  const { chatId } = send.mock.calls[0][1]
+  await user.type(input, 'Next')
+  await user.click(button('New project'))
+  await user.type(screen.getByRole('textbox', { name: 'Project name' }), 'Mobile')
+  await user.click(button('Create project'))
+  expect(button('Choose project')).toHaveTextContent('Mobile')
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('')
+  await act(async () => finish({ status: 'success', text: 'Done' }))
+  await waitFor(() => expect(codingChats.get(chatId)?.projectId).toBe('app'))
+  expect(screen.queryByText('Done')).toBeNull()
+  await user.click(button('Build a timer'))
+  expect(await screen.findByText('Done')).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('Next')
+  expect(send).toHaveBeenCalledOnce()
+})
+
+test('Coding accepts a draft while streaming and finishing but waits for a manual send after saving', async () => {
+  const { user, bridge, send, input, emitUpdate, emitStatus, finish } = await startCodingReply()
+  const save = bridge.desktopChats.save.getMockImplementation()!
+  let release!: () => void
+  const waiting = new Promise<void>(resolve => { release = resolve })
+  bridge.desktopChats.save.mockImplementationOnce(async (...args) => {
+    await waiting
+    return save(...args)
+  })
+  const id = send.mock.calls[0][0]
+  act(() => emitUpdate(id, 'Done'))
+  await screen.findByText('Done')
+  await user.type(input, 'Next{Enter}')
+  expect(input).toHaveValue('Next')
+  expect(button('Stop response')).toBeEnabled()
+  expect(send).toHaveBeenCalledOnce()
+  act(() => emitStatus(id, 'finishing'))
+  expect(screen.getByText('Finishing…')).toBeVisible()
+  await user.keyboard('{Enter}')
+  expect(send).toHaveBeenCalledOnce()
+  await act(async () => finish({ status: 'success', text: 'Done' }))
+  await screen.findByLabelText('Reply statistics')
+  expect(screen.getByText('Finishing…')).toBeVisible()
+  await user.type(input, ' task{Enter}')
+  expect(button('Send message')).toBeDisabled()
+  expect(send).toHaveBeenCalledOnce()
+  await act(async () => release())
+  await waitFor(() => expect(button('Send message')).toBeEnabled())
+  expect(screen.queryByText('Finishing…')).toBeNull()
+  expect(input).toHaveValue('Next task')
+  expect(send).toHaveBeenCalledOnce()
+  await user.click(button('Send message'))
+  expect(send.mock.calls[1][1]).toMatchObject({ prompt: 'Next task', previousTurnId: id })
+  await waitFor(() => expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2))
+})
+
+test.each(['failure', 'stop'])('Coding restores the original prompt alongside the next draft on %s before output', async outcome => {
+  const { user, input, send, finish, bridge } = await startCodingReply()
+  await user.type(input, 'Next task')
+  if (outcome === 'failure') await act(async () => finish({ status: 'interrupted' }))
+  else await user.click(button('Stop response'))
+  expect(input).toHaveValue('  Build a timer  \n\nNext task')
+  expect(send).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
 test('no project blocks submit and a rejected project restores the exact Coding draft', async () => {
   const { user, input, bridge, send } = await openCoding()
   expect(button('Send message')).toBeDisabled()
@@ -248,6 +322,9 @@ test('a Coding save retry retains the verified project and a new chat gets a fre
   await user.click(button('Desktop'))
   await user.click(button('Send message'))
   const retry = await screen.findByRole('button', { name: 'Retry saving reply' })
+  await user.type(input, 'Next{Enter}')
+  expect(screen.getByRole('alert')).toHaveTextContent('Storage busy')
+  expect(send).toHaveBeenCalledOnce()
   expect(button('New chat for Backend')).toBeDisabled()
   expect(button('Backend')).toBeDisabled()
   expect(button('Choose project')).toBeDisabled()
@@ -257,7 +334,9 @@ test('a Coding save retry retains the verified project and a new chat gets a fre
   expect(send).toHaveBeenCalledOnce()
   expect(button('Choose project')).toBeDisabled()
   expect(button('Select model, current model Code model')).toBeDisabled()
-  await user.type(input, 'Next{Enter}')
+  expect(input).toHaveValue('Next')
+  await waitFor(() => expect(button('Send message')).toBeEnabled())
+  await user.type(input, '{Enter}')
   await waitFor(() => expect(save).toHaveBeenCalledTimes(3))
   expect(save.mock.calls[2][6]).toBe('app')
   expect(save.mock.calls[2][7]).toMatchObject({ workspace: 'coding', previousTurnId: send.mock.calls[0][0] })

@@ -258,6 +258,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     return statistics
   }
 
+  function restorePrompt(original: string) {
+    setQuestion(draft => draft ? `${original}\n\n${draft}` : original)
+  }
+
   async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void,
     onDocument?: DocumentHandler) {
     const prompt = composePrompt(question, !!onDocument)
@@ -278,7 +282,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
         incoming.current = null
         setPending('')
         setExchanges(previous => previous.filter(item => item.id !== reply.id))
-        setQuestion(question)
+        restorePrompt(question)
         setError(lock && 'error' in lock ? lock.error : 'Could not make this chat local only. Try again.')
         return
       }
@@ -291,7 +295,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       incoming.current = null
       setPending('')
       setExchanges(previous => previous.filter(item => item.id !== reply.id))
-      setQuestion(question)
+      restorePrompt(question)
       const reason = result.reason
       if (onFailure && reason && reason !== 'usage-limit') {
         onFailure(reason, result.error)
@@ -393,7 +397,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
         updateActivity(reply.id, 'stopped')
       } else {
         setExchanges(previous => previous.filter(item => item.id !== reply.id))
-        setQuestion(reply.question)
+        restorePrompt(reply.question)
       }
     } else {
       updateActivity(reply.id, null)
@@ -418,6 +422,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
 
   function changeQuestion(value: string) {
     setQuestion(value)
+    if (unsavedTurn) return
     setError('')
     setUsageLimit(false)
   }

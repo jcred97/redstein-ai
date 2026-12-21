@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('codingRepository', {
+  sources: projectId => ipcRenderer.invoke('coding-repository-sources', projectId),
+  list: (projectId, sourcePath, relativePath) =>
+    ipcRenderer.invoke('coding-repository-list', projectId, sourcePath, relativePath),
   organize: (projectId, change) => ipcRenderer.invoke('coding-repository-organize', projectId, change),
   archiveChats: projectId => ipcRenderer.invoke('coding-repository-archive-chats', projectId),
   read: projectId => ipcRenderer.invoke('coding-repository-read', projectId),
@@ -35,7 +38,7 @@ contextBridge.exposeInMainWorld('desktopChats', {
   image: (chatId, turnId, position) => ipcRenderer.invoke('desktop-chat-image', chatId, turnId, position),
   update: (chatId, changes, workspace) => ipcRenderer.invoke('desktop-chat-update', chatId, changes, workspace),
   moveToCoding: (chatId, projectId) => ipcRenderer.invoke('desktop-chat-move-to-coding', chatId, projectId),
-  delete: chatId => ipcRenderer.invoke('desktop-chat-delete', chatId),
+  delete: (chatId, workspace) => ipcRenderer.invoke('desktop-chat-delete', chatId, workspace),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
   branch: (chatId, turnId, question, model, files) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model, files),
   save: (chatId, turnId, question, reply, model, files, projectId, options) =>

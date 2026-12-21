@@ -5,8 +5,7 @@
   min-height: 0;
   overflow: auto;
   scrollbar-width: thin;
-  background: #1f2024;
-  border-inline-start: 1px solid var(--border);
+  background: var(--pane-background);
   color: #f4f2f2;
   font: 14px/1.45 "Segoe UI", sans-serif;
   --canvas-inset: clamp(14px, 1.6vw, 24px);

@@ -69,7 +69,10 @@ Use this file as the operating guide for coding sessions. Follow
    [8.1.13.4, File viewer and editor](doc/setup.md#file-viewer-verification), is complete.
    Keep My desk files local and save edits to copies.
    [P4.1, Repository selection](doc/setup.md#p41-repository-selection-verification), is complete.
-   A saved path grants no file access. Next is [P4.2, Local file tree](doc/plan.md#p4--local-repositories-and-coding-agents).
+   [P4.2, Local file tree](doc/setup.md#p42-local-file-tree-verification), is complete.
+   Next is [P4.3, Read-only exploration of selected context](doc/plan.md#p4--local-repositories-and-coding-agents).
+   Keep the right panel closed by default. Saving a path grants no file access.
+   Browse names locally within the selected source folder without reading file contents or sending model requests.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text

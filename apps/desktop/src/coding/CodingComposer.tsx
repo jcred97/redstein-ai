@@ -21,7 +21,7 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
         session.send()
       }}>
         <ComposerInput aria-label="Coding message" placeholder="Describe what you want to build…"
-          value={question} readOnly={!!pending || historyBusy} onChange={changeQuestion}
+          value={question} onChange={changeQuestion}
           onKeyDown={event => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
             event.preventDefault()
@@ -48,6 +48,7 @@ export function CodingComposer({ session, hasProject }: CodingComposerProps) {
         </div>
       </form>
       <div className="composer-notices">
+        {session.finishing && <span role="status">Finishing…</span>}
         {error && <span role="alert">{error}</span>}
         {retrySave && <button type="button" className="composer-recovery" disabled={historyBusy}
           onClick={retrySave}>Retry saving reply</button>}

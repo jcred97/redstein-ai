@@ -1,0 +1,42 @@
+.pane-divider {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 8px;
+  margin-inline: -4px;
+  cursor: col-resize;
+  touch-action: none;
+  user-select: none;
+}
+
+.pane-divider::before,
+.pane-divider::after {
+  content: "";
+  position: absolute;
+}
+
+.pane-divider::before {
+  inset: 14px 0 0 50%;
+  width: 1px;
+  background: linear-gradient(transparent, #fff 48%, #fff 52%, transparent);
+  opacity: .23;
+}
+
+.pane-divider::after {
+  top: 50%;
+  left: 100%;
+  transform: translateY(-50%);
+  width: 6px;
+  height: min(122px, 24%);
+  padding-inline: 4px;
+  background: repeating-linear-gradient(var(--muted) 0 2px, transparent 2px 10px) content-box;
+  opacity: .38;
+}
+
+.pane-divider:is(:hover, :active, :focus-visible)::before { opacity: .55; }
+.pane-divider.pane-divider-right::after { left: auto; right: 100%; }
+
+.pane-divider:is(:hover, :active, :focus-visible)::after { opacity: .9; }
+.pane-divider:focus-visible {
+  outline: 1px solid var(--focus);
+  outline-offset: -2px;
+}

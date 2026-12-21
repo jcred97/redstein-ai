@@ -1,0 +1,42 @@
+.coding-chat-row { position: relative; }
+.coding-chat-row:has(:popover-open) .coding-chat-name { outline: 1px solid currentColor; outline-offset: -1px; }
+.coding-chat-row:hover .coding-chat-name { background: #35363b; color: inherit; }
+.coding-chat-row .coding-chat-name .chat-spinner { flex: none; }
+.coding-chat-row .coding-chat-name svg { display: none; }
+
+.coding-chat-quick:not([hidden]) {
+  display: flex;
+  position: absolute;
+  right: 2px;
+  top: 2px;
+}
+
+.coding-chat-row .coding-chat-quick button {
+  width: 26px;
+  height: 28px;
+  padding: 4px;
+}
+
+.coding-chat-quick button[aria-pressed="true"] { color: #ffc5cc; }
+.coding-chat-quick button[aria-pressed="true"] svg { fill: currentColor; }
+.coding-chat-quick button:hover:enabled { background: #494b53; }
+.coding-chat-row:has(.coding-chat-quick:not([hidden])) .coding-chat-name { padding-inline-end: 56px; }
+
+@media (hover: hover) and (pointer: fine) {
+  .coding-chat-row:not(:hover, :focus-within) .coding-chat-quick {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .coding-sidebar .coding-chat-row:not(:hover, :focus-within) .coding-chat-name { padding-inline-end: 12px; }
+  .coding-chat-row:not(:hover, :focus-within) .coding-chat-name svg {
+    display: block;
+    flex: none;
+    margin-left: auto;
+    color: #ffc5cc;
+  }
+}
+
+.coding-project-menu.coding-chat-menu {
+  margin: 0;
+  position-try-fallbacks: none;
+}

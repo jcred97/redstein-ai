@@ -382,7 +382,8 @@ test.each(['dialog failure', 'keep waiting', 'close while waiting', 'reject afte
 )
 
 test.each([null, 'final_answer'])('streams only the matching answer before completion (%s)', async phase => {
-  const { pending, child, messages, send, onDelta } = await startTurn()
+  const onFinishing = vi.fn()
+  const { pending, child, messages, send, onDelta } = await startTurn({}, undefined, { onFinishing })
   expect(messages.at(-1)).toEqual({ id: 4, method: 'turn/start', params: {
     threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [], serviceTier: null,
   } })
@@ -407,8 +408,10 @@ test.each([null, 'final_answer'])('streams only the matching answer before compl
   expect(onDelta.mock.calls).toEqual([['an'], ['sw']])
   send({ method: 'item/completed', params: { ...ids, item: { ...answer, text: 'answer' } } })
   delta('late')
+  expect(onFinishing).not.toHaveBeenCalled()
   expect(child.stdin.writableEnded).toBe(false)
   send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+  expect(onFinishing).toHaveBeenCalledOnce()
   expect(child.stdin.writableEnded).toBe(true)
   child.emit('close', 0)
   expect(await pending).toStrictEqual({ status: 'success', text: 'answer', threadId: 't1' })

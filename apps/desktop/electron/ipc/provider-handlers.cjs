@@ -186,7 +186,7 @@ function registerProviderHandlers({
     return turn
   }
 
-  async function requestCodexTurn({ requestId, input, signal, onDelta }) {
+  async function requestCodexTurn({ requestId, input, signal, onUpdate }) {
     const { chatId, accountKey, model, prompt, previousTurnId, workspace, projectId, connection = 'chatgpt' } = input ?? {}
     const api = connection === 'openai-api'
     if (api ? workspace !== 'coding' || accountKey !== undefined : connection !== 'chatgpt' || !validKey(accountKey)) {
@@ -230,7 +230,12 @@ function registerProviderHandlers({
       return sendCodexTurn({ ...plan, signal: combined }, {
         model, prompt, instructions, ...context,
         ...(effort && { effort }), ...(serviceTier && { speed: serviceTier }),
-        onDelta: delta => { if (!combined.aborted) onDelta(delta) },
+        onDelta: delta => {
+          if (!combined.aborted && typeof delta === 'string' && delta) onUpdate({ delta })
+        },
+        ...(coding && { onFinishing: () => {
+          if (!combined.aborted) onUpdate({ status: 'finishing' })
+        } }),
       })
     }
     const result = api ? await withCodexApiAccess(input, signal, run) : await chatGPTSignIn.withCodexAccess(run, access)
@@ -466,7 +471,7 @@ function registerProviderHandlers({
     return changeProvider({ method: 'DELETE' })
   })
 
-  return (event, requestId, input, signal, onDelta) => runCodex(event, 'turn', { requestId, input, signal, onDelta })
+  return (event, requestId, input, signal, onUpdate) => runCodex(event, 'turn', { requestId, input, signal, onUpdate })
 }
 
 module.exports = { registerProviderHandlers }

@@ -384,6 +384,27 @@ In [Local project settings](design/coding.md#local-project-settings), click the 
 
 Reopen the editor, switch the picker to **Emoji**, select **Rocket** and cancel the edit. The blue heart should remain. Repeat and save, then restart the same Redstein installation. Verify the rocket appears on that project only. Choose **Clear** and save to restore the globe. The folder order, pin and section should stay unchanged throughout.
 
+## P4.2 local file tree verification
+
+An isolated Electron check used a temporary profile, two sample folders, simulated project storage and offline providers. It verified that the panel starts closed, browses nested folders, switches sources and closes. At 1280 px it sat beside the chat. At 850 px it overlaid the right edge. Windows IPC tests rejected traversal and junctions. Renderer tests checked draft preservation, retries and keyboard dismissal. No live model was used.
+
+To repeat the check manually, use a temporary Coding project with two [source folders](design/coding.md#repository-tools). Give each a distinct filename and put a nested folder in the first.
+
+1. Select the project and type a draft. The [file explorer](design/coding.md#local-file-tree) should start closed.
+2. Choose **Files**, expand the nested folder and select a file. Check its relative path. Confirm the draft has no attachment and the text is unchanged.
+3. Choose **Collapse all**, then switch sources. Check that only the second folder’s entries appear. Verify that a link pointing outside the selected folder cannot expose the target’s files.
+4. Close with **Escape**, reopen and close with **×**. Check that browsing made no model requests or changes on disk.
+
+## Desktop workspace checks
+
+Use sample projects and disposable chats for these checks. The desktop regression tests simulate provider replies and storage. The isolated Electron preview also checked the dividers and narrow layouts with sample data.
+
+1. **Create a project from a saved chat.** Type a follow-up and choose **+** beside **Projects**. Cancel once and check that the text remains. Create a second project. Its chat should be blank. Reopen the first chat and check the follow-up. For an unsaved conversation, use **Search projects → Drafts** before closing Redstein.
+2. **Check a reply in progress.** In the simulated Coding send tests, type a follow-up during streaming. Verify that **Finishing…** keeps Send and Enter from submitting it. Creating another project during a reply should leave the reply and follow-up in the original chat.
+3. **Manage a saved chat.** Give a sample chat a long title. Verify that the title shortens when Pin and Archive appear and that both icons hide while the menu is open. Check Copy title, Move to project, Archive and Unarchive. Cancel Delete before confirming it on a disposable chat.
+4. **Resize both workspaces.** Drag the dashed grips beside Projects and Files in Coding, then chat history and Canvas in Ask Redstein. Check that each width survives a workspace switch. Focus a divider and try the arrow keys, Home and End. Double-click to reset only that panel.
+5. **Check narrow windows.** Files should overlay Coding at 850 px. An open Canvas should fill Ask Redstein at that width. Widen the window and check that the previous widths return. Both conversation areas should have a rounded upper-left corner against the charcoal panel background.
+
 ## File viewer verification
 
 An isolated Electron check opened generated PDF, PNG, Word, Excel and Markdown files in the built [My desk viewer](design/file-viewer.md) with simulated connections and a temporary profile. The PDF worker rendered the first page, the image loaded and both Office previews showed the expected text. Changing June to July in Markdown updated the preview. The downloaded copy contained July and preserved Windows line endings. The original still contained June. This check supplied files programmatically and skipped the native file picker.

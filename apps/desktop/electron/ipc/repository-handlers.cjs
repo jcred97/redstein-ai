@@ -1,8 +1,35 @@
+const fs = process.versions.electron ? require('original-fs').promises : require('node:fs/promises')
+const fileNames = new Intl.Collator(undefined, { numeric: true })
+
 function validFolder(path) {
   if (typeof path !== 'string' || path.length > 32767 || !/^[a-z]:\\/i.test(path)) return false
   return path.slice(3).split('\\').every(part =>
     part && !/[<>:"/|?*\x00-\x1f]|[. ]$/.test(part)
     && !/^(con|conin\$|conout\$|aux|nul|prn|com[1-9¹²³]|lpt[1-9¹²³])\s*(?:\.|$)/i.test(part))
+}
+
+async function listFolder(source, relative) {
+  const invalid = { error: 'Choose a folder inside the selected source folder.' }
+  if (typeof relative !== 'string' || relative.includes('\\') || relative.length > 32767) return invalid
+  const target = relative ? source + '\\' + relative.replaceAll('/', '\\') : source
+  if (!validFolder(target)) return invalid
+
+  let current = target.slice(0, 2)
+  for (const part of target.slice(3).split('\\')) {
+    current += '\\' + part
+    const info = await fs.lstat(current)
+    if (info.isSymbolicLink() || !info.isDirectory()) return invalid
+  }
+  const canonical = await fs.realpath(target)
+  if (canonical.toLowerCase() !== target.toLowerCase()) return invalid
+  const children = await fs.readdir(target, { withFileTypes: true })
+  if (await fs.realpath(target) !== canonical) return invalid
+
+  const entries = children
+    .filter(child => (child.isDirectory() || child.isFile()) && validFolder(target + '\\' + child.name))
+    .map(child => ({ name: child.name, kind: child.isDirectory() ? 'directory' : 'file' }))
+  entries.sort((a, b) => a.kind.localeCompare(b.kind) || fileNames.compare(a.name, b.name))
+  return { entries }
 }
 
 function validLogo(logo) {
@@ -69,6 +96,19 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
         }
       }
       const route = 'projects/' + id + '/repository?workspace=coding'
+      if (action === 'sources' || action === 'list') {
+        try {
+          const saved = await desktopRequest(route)
+          if (!trusted() || !validProject(saved, id)) return { error: 'Could not load the Coding project.' }
+          if (action === 'sources') return { paths: saved.paths }
+          const [source, relative] = args
+          if (!saved.paths.includes(source)) return { error: 'Choose a saved source folder.' }
+          const result = await listFolder(source, relative)
+          return trusted() ? result : { error: 'Invalid Coding project request.' }
+        } catch {
+          return { error: 'Could not open this folder. Check that it exists and you have access.' }
+        }
+      }
       if (action === 'discard') {
         edits.delete(id)
         return { discarded: true }
@@ -139,6 +179,8 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
       }
     })
   }
+  handle('sources')
+  handle('list', 2)
   handle('read')
   handle('choose')
   handle('save', 3)

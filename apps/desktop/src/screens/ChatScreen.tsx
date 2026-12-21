@@ -9,6 +9,7 @@ import type { ApiChoice } from '../chat/models/useChatBinding'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 import type { SavedTurn } from '../chat/session/useChatSession'
 import { ChatHistory } from '../chat/history/ChatHistory'
+import { ChatPanes } from '../chat/history/ChatPanes'
 import { ChatActions } from '../chat/history/ChatActions'
 import { ExportChatDialog, type ExportTarget } from '../chat/history/ExportChatDialog'
 import { ProjectContextBar } from '../projects/ProjectContextBar'
@@ -24,7 +25,8 @@ function byProjectName(a: Project, b: Project) {
   return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
 }
 
-export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
+export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCoding }: {
+  sidebarOpen: boolean
   onMovedToCoding?: (chat: ChatSummary) => void
   active: boolean
   onWorkspaceChange: ComposerSelectorsProps['onWorkspaceChange']
@@ -377,7 +379,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
   const currentSession = retained[current.id]
 
   return (
-    <div className="chat-layout" hidden={!active}>
+    <ChatPanes active={active} sidebarOpen={sidebarOpen} canvasOpen={!!activeProject && !!canvas.panels[activeProject]?.visible}>
       {active && <ChatHistory key={projectId} projectId={projectId}
         projectList={<ProjectList {...projectList} disabled={deleting || updating} />}
         chats={recents} selectedId={selected?.id ?? null}
@@ -435,7 +437,7 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
         if (!panel) return null
         const visible = active && activeProject === project.id && panel.visible
         return (
-          <div key={project.id} className="canvas-dock" hidden={!visible}>
+          <div key={project.id} id={visible ? 'chat-canvas' : undefined} className="canvas-dock" hidden={!visible}>
             <CanvasPanel visible={visible} project={project} seed={panel.seed}
               onHide={() => canvas.open(project.id)}
               onClose={() => canvas.close(project.id)} onDirtyChange={panel.onDirtyChange}
@@ -444,6 +446,6 @@ export function ChatScreen({ active, onWorkspaceChange, onMovedToCoding }: {
           </div>
         )
       })}
-    </div>
+    </ChatPanes>
   )
 }

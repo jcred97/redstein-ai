@@ -13,13 +13,17 @@ async function setupProject() {
   desktop.codingProjects.set('api', 'Backend')
   vi.stubGlobal('sendCodexMessage', vi.fn())
   await desktop.user.click(button('Coding'))
-  return desktop
+  async function openSettings(project = 'Redstein') {
+    await desktop.user.click(button(`Project options for ${project}`))
+    await desktop.user.click(button('Local project settings'))
+  }
+  return { ...desktop, openSettings }
 }
 
 test('searching icons keeps the editor open and a color and icon can be saved on their own', async () => {
-  const { user, repository } = await setupProject()
+  const { user, repository, openSettings } = await setupProject()
   await user.click(button('Redstein'))
-  await user.click(button('Repository'))
+  await openSettings()
   await user.click(button('Change project logo'))
   await user.click(button('Blue'))
   const search = screen.getByLabelText('Search icons')
@@ -30,7 +34,7 @@ test('searching icons keeps the editor open and a color and icon can be saved on
   expect(repository.save).not.toHaveBeenCalled()
   await user.click(button('Save'))
   expect(repository.save).toHaveBeenCalledWith('app', 'Redstein', [], 'icon:heart:blue')
-  await user.click(button('Repository'))
+  await openSettings()
   await user.click(button('Change project logo'))
   await user.keyboard('{Escape}')
   expect(button('Change project logo')).toHaveFocus()
@@ -38,9 +42,9 @@ test('searching icons keeps the editor open and a color and icon can be saved on
 })
 
 test('emoji changes preview locally, follow the selected project and can be cleared', async () => {
-  const { user, repository } = await setupProject()
+  const { user, repository, openSettings } = await setupProject()
   await user.click(button('Redstein'))
-  await user.click(button('Repository'))
+  await openSettings()
   await user.click(button('Change project logo'))
   await user.click(button('Emoji'))
   await user.click(button('Rocket'))
@@ -52,7 +56,7 @@ test('emoji changes preview locally, follow the selected project and can be clea
   expect(button('Redstein')).toHaveTextContent('🚀')
   expect(button('Backend')).not.toHaveTextContent('🚀')
   for (const action of ['Cancel', 'Save']) {
-    await user.click(button('Repository'))
+    await openSettings()
     expect(button('Change project logo')).toHaveTextContent('🚀')
     await user.click(button('Change project logo'))
     await user.click(button('Clear'))
@@ -65,7 +69,7 @@ test('emoji changes preview locally, follow the selected project and can be clea
 })
 
 test('local project settings stages folders and a rename without selecting the project or contacting a model', async () => {
-  const { user, repository, bridge, requests, planRequests } = await setupProject()
+  const { user, repository, bridge, requests, planRequests, openSettings } = await setupProject()
   expect(repository.read).not.toHaveBeenCalled()
   await user.click(button('Project options for Redstein'))
   expect(repository.read).not.toHaveBeenCalled()
@@ -85,7 +89,7 @@ test('local project settings stages folders and a rename without selecting the p
   expect(repository.save).toHaveBeenCalledWith('app', 'Renamed', [folder, other])
   expect(button('Choose project')).toHaveTextContent('Choose project')
   await user.click(button('Renamed'))
-  await user.click(button('Repository'))
+  await openSettings('Renamed')
   expect(dialog().getByText('redstein-ai')).toBeVisible()
   await user.click(button('Make redtally primary'))
   await user.click(button('Save'))
@@ -97,10 +101,9 @@ test('local project settings stages folders and a rename without selecting the p
 })
 
 test('cancel, duplicate selection and removing the primary preserve the stored paths until Save', async () => {
-  const { user, repository } = await setupProject()
+  const { user, repository, openSettings } = await setupProject()
   repository.read.mockResolvedValue({ id: 'app', name: 'Redstein', paths: [folder, other] })
-  await user.click(button('Project options for Redstein'))
-  await user.click(button('Local project settings'))
+  await openSettings()
   await user.click(button('Add folder'))
   expect(button('Save')).toBeDisabled()
   repository.choose.mockResolvedValueOnce({ path: folder.toUpperCase() })
@@ -111,8 +114,7 @@ test('cancel, duplicate selection and removing the primary preserve the stored p
   await user.click(button('Cancel'))
   expect(repository.discard).toHaveBeenCalledWith('app')
   expect(repository.save).not.toHaveBeenCalled()
-  await user.click(button('Project options for Redstein'))
-  await user.click(button('Local project settings'))
+  await openSettings()
   expect(dialog().getByText('Primary').parentElement).toHaveTextContent('redstein-ai')
   await user.click(button('Remove redstein-ai'))
   await user.click(button('Remove redtally'))
@@ -121,9 +123,9 @@ test('cancel, duplicate selection and removing the primary preserve the stored p
 })
 
 test('removal needs confirmation, respects a failed delete and clears only the selected project', async () => {
-  const { user, repository } = await setupProject()
+  const { user, repository, openSettings } = await setupProject()
   await user.click(button('Redstein'))
-  await user.click(button('Repository'))
+  await openSettings()
   await user.click(button('Remove local project'))
   expect(repository.remove).not.toHaveBeenCalled()
   await user.click(button('Cancel'))
@@ -139,22 +141,21 @@ test('removal needs confirmation, respects a failed delete and clears only the s
 })
 
 test('a project with a draft is protected and folder changes stay isolated', async () => {
-  const { user, repository } = await setupProject()
+  const { user, repository, openSettings } = await setupProject()
   await user.click(button('Redstein'))
   const draft = screen.getByRole('textbox', { name: 'Coding message' })
   await user.type(draft, 'Do not lose this')
-  await user.click(button('Repository'))
+  await openSettings()
   await user.click(button('Remove local project'))
   expect(dialog().getByRole('alert')).toHaveTextContent('draft')
   expect(repository.remove).not.toHaveBeenCalled()
   await user.click(button('Close'))
-  await user.click(button('Project options for Backend'))
-  await user.click(button('Local project settings'))
+  await openSettings('Backend')
   repository.choose.mockResolvedValueOnce({ path: other })
   await user.click(button('Add folder'))
   await user.click(button('Save'))
   expect(repository.save).toHaveBeenCalledWith('api', 'Backend', [other])
   expect(draft).toHaveValue('Do not lose this')
-  await user.click(button('Repository'))
+  await openSettings()
   expect(dialog().queryByText('redtally')).toBeNull()
 })

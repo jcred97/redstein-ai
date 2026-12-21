@@ -27,6 +27,9 @@ export function setupDesktop() {
   const folders = new Map<string, string[]>()
   const organization = new Map<string, { pinned?: boolean; section?: string | null; logo?: string | null }>()
   const repository = {
+    sources: vi.fn<Window['codingRepository']['sources']>(async id =>
+      codingProjects.has(id) ? { paths: [...(folders.get(id) ?? [])] } : { error: 'Missing project' }),
+    list: vi.fn<Window['codingRepository']['list']>().mockResolvedValue({ entries: [] }),
     organize: vi.fn<Window['codingRepository']['organize']>(async (id, change) => {
       const name = codingProjects.get(id)
       if (!name) return { error: 'Missing project' }
@@ -127,8 +130,12 @@ export function setupDesktop() {
       update: vi.fn<Window['desktopChats']['update']>(async (id, changes, workspace) => {
         const chat = history(workspace).get(id)
         if (!chat) return { error: 'Chat missing' }
+        if (workspace === 'coding' && 'projectId' in changes && (!changes.projectId || !codingProjects.has(changes.projectId))) {
+          return { error: 'Missing Coding project' }
+        }
         Object.assign(chat, changes)
-        return { ...chat }
+        const { exchanges, accountKey, ...summary } = chat
+        return summary
       }),
       lockLocal: vi.fn<Window['desktopChats']['lockLocal']>(async id => {
         locks.add(id)
@@ -170,7 +177,7 @@ export function setupDesktop() {
           connection: chat.connection, provider: chat.provider, mode: chat.mode,
         }
       }),
-      delete: vi.fn(async (id: string) => ({ deleted: chats.delete(id) })),
+      delete: vi.fn<Window['desktopChats']['delete']>(async (id, workspace) => ({ deleted: history(workspace).delete(id) })),
       generateTitle: vi.fn<Window['desktopChats']['generateTitle']>(),
     },
     listOpenAIModels: vi.fn<Window['listOpenAIModels']>(async () => ({
@@ -210,8 +217,9 @@ export function setupDesktop() {
     emit(index: number, delta: string) {
       for (const listener of listeners) listener(requests[index].id, { delta })
     },
-    emitStatus(index: number, status: ReplyStatus) {
-      for (const listener of listeners) listener(requests[index].id, { status })
+    emitStatus(request: number | string, status: ReplyStatus) {
+      const id = typeof request === 'number' ? requests[request].id : request
+      for (const listener of listeners) listener(id, { status })
     },
     finish(index: number, reply: string) { requests[index].resolve({ reply }) },
     fail(index: number, error: string) { requests[index].resolve({ error }) },

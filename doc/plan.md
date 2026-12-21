@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P4.2, Local file tree](#p4--local-repositories-and-coding-agents).** Browse inside the selected folder without sending files. [P4.1, Repository selection](setup.md#p41-repository-selection-verification), is complete.
+**Next · [P4.3, Read-only exploration of selected context](#p4--local-repositories-and-coding-agents).** Review files before sharing them. [P4.2, Local file tree](setup.md#p42-local-file-tree-verification), is complete.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -165,7 +165,7 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 | P3.11.4.1 · Complete | Show the Coding sidebar and **What should we build?** | Toggle each workspace’s sidebar independently. Opening Coding starts no model request. |
 | P3.11.4.2 · Complete | List and create Coding projects through Electron. | Use **+** beside **Projects**, then switch workspaces and return. Verify only Coding projects appear and Ask Redstein keeps its own list. |
 | P3.11.4.3 · Complete | Add the project picker and [New chat shortcut](design/coding.md#starting-a-coding-conversation). | Search and create projects in the sidebar and picker. Verify the checkmark follows the selection and the **New chat** icon on the project row preselects the project. |
-| P3.11.4.4 · Complete | Reuse the composer and transcript for [Coding drafts](design/coding.md#starting-a-coding-conversation). Open [local project settings](design/coding.md#local-project-settings) from the **…** menu. | Check that the picker opens upward from the left of the composer. Keep draft text when selecting, creating or renaming projects and switching workspaces. Shift+Enter adds a line. Enter sends when the draft is ready. |
+| P3.11.4.4 · Complete | Reuse the composer and transcript for [Coding drafts](design/coding.md#starting-a-coding-conversation). Open [local project settings](design/coding.md#local-project-settings) from the **…** menu. | Selecting or renaming an existing project keeps the draft. Creating a project opens a blank chat and preserves the previous draft. [Check background replies and navigation](setup.md#desktop-workspace-checks). |
 | P3.11.4.5 · Complete | Verify the Coding screen and project workflow. | Check both entry points, independent sidebars, draft retention and project isolation without inference. Rename a different project and verify the selection stays put. Check duplicate names, cancellation and persistence after reopening Coding. |
 | P3.11.5 · Complete | Start new Codex conversations in Coding. Verify the selected Coding project before sending and enforce membership in FastAPI. Simplify the Ask Redstein picker. | With no project, preserve the draft and send nothing. Reject missing or foreign project assignments. Send a text-only message with a valid project. Never fall back to another provider. Reopen legacy Codex chats in Ask Redstein. |
 | P3.11.6 · Complete | Group chats under Coding projects. Separate Recents, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
@@ -196,7 +196,7 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 | Step | Change | Review check |
 |---|---|---|
 | [P4.1 · Complete](setup.md#p41-repository-selection-verification) | Manage [source folders](design/coding.md#repository-tools) per Coding project. | Add folders, change the primary folder and test Save and Cancel. Confirm no files are sent. |
-| P4.2 | Browse the local file tree. | Verify browsing stays inside the selected folder and makes no AI request. |
+| [P4.2 · Complete](setup.md#p42-local-file-tree-verification) | Browse the [local file tree](design/coding.md#local-file-tree) in the right panel. | Verify browsing stays inside the selected folder and makes no AI request. |
 | P4.3 | Allow read-only exploration of selected context. | Review files before sending. Confirm unrelated files remain private and writes fail. |
 | P4.4 | Show agent activity. | Identify the current action, completion and errors. |
 | P4.5 | Preview proposed file changes. | Inspect the affected paths and proposed content while files remain unchanged. |

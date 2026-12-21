@@ -5,6 +5,7 @@
   font-family: "Segoe UI", sans-serif;
   --inset: clamp(20px, 3vw, 42px);
   --surface: #242529;
+  --pane-background: #131518;
   --border: #44454b;
   --crimson: #852d39;
   --focus: #e48790;

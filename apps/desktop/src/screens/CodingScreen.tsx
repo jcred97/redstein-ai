@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChatSummary } from '../bridge/chat'
 import { ExportChatDialog, type ExportTarget } from '../chat/history/ExportChatDialog'
 import { useCodingHistory, type CodingChat } from '../coding/useCodingHistory'
@@ -11,6 +11,8 @@ import { useCodingProjects } from '../coding/useCodingProjects'
 import { CodingProjectPicker } from '../coding/CodingProjectPicker'
 import { EditCodingProject } from '../coding/EditCodingProject'
 import { CodingSidebar } from '../coding/CodingSidebar'
+import { CodingPanes } from '../coding/CodingPanes'
+import { CodingFileExplorer } from '../coding/CodingFileExplorer'
 import '../coding/Coding.css'
 
 type CodingScreenProps = { active: boolean; sidebarOpen: boolean; movedChat?: ChatSummary }
@@ -20,6 +22,28 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
   const { projects, loading, error, retry, createProject, applyProject, forgetProject } = projectList
   const history = useCodingHistory(active, movedChat)
   const { current, retained, selectProject } = history
+  const project = projects.find(item => item.id === current.projectId)
+  const [filesProject, setFilesProject] = useState<string | null>(null)
+  const filesOpen = active && filesProject === project?.id
+  const filesButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    if (!filesOpen) setFilesProject(null)
+  }, [filesOpen])
+  function closeFiles() {
+    setFilesProject(null)
+    filesButton.current?.focus()
+  }
+  const filesToggle = project && (
+    <button type="button" className="coding-files-toggle" ref={filesButton}
+      aria-expanded={filesOpen} aria-controls={filesOpen ? 'coding-file-explorer' : undefined}
+      onClick={() => setFilesProject(filesOpen ? null : project.id)}>
+      <svg width="16" height="16" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true">
+        <rect x="1.5" y="2.5" width="15" height="13" rx="2" />
+        <path d="M11.5 3v12" />
+      </svg>
+      Files
+    </button>
+  )
   const [action, setAction] = useState<{ kind: 'create' } | { kind: 'edit' | 'remove'; project: Project } | null>(null)
   const openCreate = () => setAction({ kind: 'create' })
   const openSettings = (project: Project) => setAction({ kind: 'edit', project })
@@ -27,15 +51,30 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
     .map(([id, status]) => ({ id, projectId: status.projectId }))
 
   return (
-    <div className="coding-layout" hidden={!active}>
-      {active && <CodingSidebar open={sidebarOpen} history={history}
-        busy={!!retained[current.id]?.busy} bound={!!current.saved || !!history.summary}
-        projects={projects} loading={loading} error={error} selectedId={current.projectId}
-        onSelect={selectProject} onNewChat={history.start} onRetry={retry}
-        onCreate={openCreate} onSettings={openSettings} onOrganize={projectList.organize}
-        onRemove={project => setAction({ kind: 'remove', project })} />}
+    <div className="coding-layout" hidden={!active} onKeyDown={event => {
+      if (filesOpen && event.key === 'Escape' && !event.defaultPrevented && !action &&
+        !event.currentTarget.querySelector('dialog[open], [aria-expanded="true"][aria-haspopup]')) closeFiles()
+    }}>
+      <CodingPanes active={active} sidebarOpen={sidebarOpen} filesOpen={filesOpen}
+        sidebar={
+          <CodingSidebar open={sidebarOpen} history={history}
+            busy={!!retained[current.id]?.busy} bound={!!current.saved || !!history.summary}
+            projects={projects} loading={loading} error={error} selectedId={current.projectId}
+            onSelect={selectProject} onNewChat={history.start} onRetry={retry}
+            onCreate={openCreate} onSettings={openSettings} onOrganize={projectList.organize}
+            onRemove={project => setAction({ kind: 'remove', project })} />
+        }
+        explorer={project && <CodingFileExplorer key={project.id} project={project} open={filesOpen}
+          onClose={closeFiles} />}>
+        {[...sessions, current].map(chat => (
+          <Conversation key={chat.id} chat={chat} active={active && chat.id === current.id}
+            filesToggle={filesToggle}
+            history={history} projectList={projectList} onCreate={openCreate} />
+        ))}
+      </CodingPanes>
       {active && action?.kind === 'create' && <ProjectDialog action={action} close={() => setAction(null)} confirm={async name => {
-        selectProject((await createProject(name)).id)
+        const created = await createProject(name)
+        history.startInNewProject(created.id)
       }} />}
       {active && action && action.kind !== 'create' && <EditCodingProject key={action.project.id} project={action.project}
         removeOnly={action.kind === 'remove'}
@@ -44,27 +83,24 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
           forgetProject(id)
           if (current.projectId === id) selectProject(null)
         }} close={() => setAction(null)} />}
-      {[...sessions, current].map(chat => (
-        <Conversation key={chat.id} chat={chat} active={active && chat.id === current.id}
-          history={history} projectList={projectList} onCreate={openCreate} onSettings={openSettings} />
-      ))}
     </div>
   )
 }
 
 type ConversationProps = {
+  filesToggle: ReactNode
   active: boolean
   chat: CodingChat
   history: ReturnType<typeof useCodingHistory>
   projectList: ReturnType<typeof useCodingProjects>
   onCreate: () => void
-  onSettings: (project: Project) => void
 }
 
-function Conversation({ chat, active, history, projectList, onCreate, onSettings }: ConversationProps) {
+function Conversation({ chat, active, history, projectList, onCreate, filesToggle }: ConversationProps) {
   const { projects, loading, error, retry } = projectList
   const selected = projects.find(project => project.id === chat.projectId)
-  const session = useCodingSession(chat, active, selected?.id, history.saved, history.updateStatus)
+  const sendProjectId = history.updating === chat.id ? undefined : selected?.id
+  const session = useCodingSession(chat, active, sendProjectId, history.saved, history.updateStatus)
   const [target, setTarget] = useState<ExportTarget | null>(null)
   useLayoutEffect(() => { if (!active) setTarget(null) }, [active])
   const summary = history.summary
@@ -79,16 +115,21 @@ function Conversation({ chat, active, history, projectList, onCreate, onSettings
   if (!active) return null
   return (
     <main className={exchanges.length ? 'coding-screen chat-column' : 'coding-screen chat-column new-chat-screen'} aria-label="Coding">
-      {summary && (
+      {(summary || filesToggle) && (
         <header className="conversation-header">
-          <h1 title={summary.title}>{summary.title}</h1>
-          <button type="button" disabled={busy || !!history.updating}
-            onClick={() => void history.toggleArchive(summary)}>
-            {summary.archived ? 'Unarchive chat' : 'Archive chat'}
-          </button>
-          <button type="button" disabled={busy} onClick={() => setTarget({ chat: summary, workspace: 'coding' })}>
-            Export chat
-          </button>
+          {summary && (
+            <>
+              <h1 title={summary.title}>{summary.title}</h1>
+              <button type="button" disabled={busy || !!history.updating}
+                onClick={() => void history.toggleArchive(summary)}>
+                {summary.archived ? 'Unarchive chat' : 'Archive chat'}
+              </button>
+              <button type="button" disabled={busy} onClick={() => setTarget({ chat: summary, workspace: 'coding' })}>
+                Export chat
+              </button>
+            </>
+          )}
+          {filesToggle}
         </header>
       )}
       {target && <ExportChatDialog target={target} onClose={() => setTarget(null)} />}
@@ -113,10 +154,6 @@ function Conversation({ chat, active, history, projectList, onCreate, onSettings
           <CodingProjectPicker disabled={busy || bound} projects={projects} selected={selected}
             loading={loading} error={error} onRetry={retry}
             onSelect={history.selectProject} onCreate={onCreate} />
-          {selected && <button type="button" className="repository-trigger" aria-haspopup="dialog"
-            title={`Edit source folders for ${selected.name}`} onClick={() => onSettings(selected)}>
-            Repository
-          </button>}
         </div>
         <CodingComposer session={session} hasProject={!!selected} />
       </div>

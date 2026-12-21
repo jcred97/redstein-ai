@@ -107,6 +107,9 @@ export function useCodingSession(
   const ready = session.localOnly ? localChoice?.connection === 'ollama-uncensored'
     : !!localChoice || !!apiModel || (!!model && (!bound || verified === true))
   const canSend = !busy && ready && !!projectId && !!session.question.trim()
+  const finishing = session.pending
+    ? session.canSkipAnimation || session.exchanges.at(-1)?.activity?.at(-1)?.stage === 'finishing'
+    : session.historyBusy
 
   const draft = chatGPTTitle(session.question)
   const temporary = !bound && session.exchanges.length ? chatGPTTitle(session.exchanges[0].question) : ''
@@ -159,7 +162,7 @@ export function useCodingSession(
     error: session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
       : choice?.connection === 'chatgpt' && choice.effortError),
     levels, effort, chooseEffort, speeds, speed, chooseSpeed,
-    busy, bound, canSend, send, model, apiModel, localChoice, localOnly: session.localOnly, onCatalog,
+    busy, bound, finishing, canSend, send, model, apiModel, localChoice, localOnly: session.localOnly, onCatalog,
     chooseApi(model: string) {
       if (!busy && !bound && !session.localOnly) setChoice({ connection: 'openai-api', model, effort: savedEffort(model) })
     },

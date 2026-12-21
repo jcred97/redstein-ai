@@ -166,6 +166,8 @@ Retrying, regenerating or sending an edit of that question shares the original f
 
 ## Step 8.1.10 · Projects and sidebar
 
+Drag the right edge of chat history or the left edge of Canvas to resize the panel. Redstein remembers both widths locally, separately from Coding. Double-click a divider to restore its default width. With a divider focused, use **Left** or **Right** to adjust it and **Home** or **End** for the narrowest or widest setting. In narrow windows, Canvas takes the full workspace and hides both dividers.
+
 Choose **+** beside **Projects** to create a project. Give it a unique name of up to 80 characters. Select a folder to see its conversations and start a chat there. **New chat** uses the selected project. When you switch projects, Redstein keeps unsent drafts in memory for the current session. **All projects** clears the filter. Narrow windows use a dropdown.
 
 Open **…** beside a saved chat or its title. Hover over **Move to project**, click it or press the right arrow to see the project list. Choose a project to move the chat, or choose **New project** to create one and move the chat there. A checkmark identifies the current project. Choose **No project** to remove the assignment. Edits and regenerated replies inherit the original chat’s project. Redstein stores names and assignments in local SQLite. Grouping chats gives the model no access to other threads.

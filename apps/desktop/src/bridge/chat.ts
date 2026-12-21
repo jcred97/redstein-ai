@@ -3,7 +3,7 @@ import type { Speed } from './models'
 import type { CanvasBridge } from './canvas'
 import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace } from './projects'
 
-export type ReplyStatus = 'thinking' | 'compacting' | 'searching'
+export type ReplyStatus = 'thinking' | 'compacting' | 'searching' | 'finishing'
 export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received' | 'stopped'; at: number }
 export type ReplyUsage = {
   outputTokens?: number
@@ -104,7 +104,7 @@ export interface ChatBridge {
       exchanges: Exchange[]; projectId?: string; model?: string
     }>
     bindChatGPT(chatId: string, accountKey: string, previousTurnId: string): Result<{ accountKey: string }>
-    delete(chatId: string): Result<{ deleted: boolean }>
+    delete(chatId: string, workspace?: ProjectWorkspace): Result<{ deleted: boolean }>
     save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[],
       projectId?: string, options?: ChatSaveOptions): Result<TurnSaveResult>
     generateTitle(chatId: string, turnId: string): Result<{ title: string }>

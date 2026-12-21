@@ -84,6 +84,34 @@ test('a failed Coding rename retains edits until canceled and Close leaves the n
   expect(repository.save).toHaveBeenCalledTimes(1)
 })
 
+test('New project opens a blank chat and preserves the saved Coding chat and its follow-up', async () => {
+  vi.stubGlobal('codexModelPreference', { read: async () => ({ accountKey: 'a', model: 'a' }) })
+  const { user, codingProjects, codingChats, bridge } = setupDesktop()
+  codingProjects.set('app', 'Desktop')
+  codingChats.set('task', {
+    id: 'task', title: 'Desktop task', projectId: 'app', accountKey: 'a',
+    provider: 'openai', connection: 'chatgpt', mode: 'codex',
+    exchanges: [{ id: 'turn', model: 'a', question: 'Question', reply: 'Original answer', connection: 'chatgpt' }],
+  })
+  await user.click(button('Coding'))
+  await user.click(await sidebar().findByRole('button', { name: 'Desktop task' }))
+  expect(await screen.findByText('Original answer')).toBeVisible()
+  await user.type(draft(), 'Follow up')
+  expect(button('New project')).toBeEnabled()
+  await user.click(button('New project'))
+  await user.type(projectName(), 'Mobile')
+  await user.click(button('Create project'))
+  expect(button('Choose project')).toHaveTextContent('Mobile')
+  expect(draft()).toHaveValue('')
+  expect(screen.getByText('What should we build?')).toBeVisible()
+  await user.click(button('Desktop task'))
+  expect(button('Choose project')).toHaveTextContent('Desktop')
+  expect(screen.getByText('Original answer')).toBeVisible()
+  expect(draft()).toHaveValue('Follow up')
+  expect(bridge.desktopChats.update).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
 test('Coding retains an unsent multiline draft across project and workspace changes', async () => {
   const { user, codingProjects, bridge, requests, planRequests } = setupDesktop()
   vi.stubGlobal('sendCodexMessage', vi.fn())
@@ -101,7 +129,12 @@ test('Coding retains an unsent multiline draft across project and workspace chan
   await user.type(projectName(), 'Mobile')
   await user.click(button('Create project'))
   expect(button('Choose project')).toHaveTextContent('Mobile')
-  await user.click(button('Desktop'))
+  expect(draft()).toHaveValue('')
+  await user.click(button('Search projects'))
+  await user.selectOptions(sidebar().getByRole('combobox', { name: 'Search in' }), 'drafts')
+  await user.click(button('Draft · Build a timer'))
+  expect(button('Choose project')).toHaveTextContent('Desktop')
+  expect(draft()).toHaveValue('Build\na timer')
   await user.type(draft(), '{Control>}{End}{/Control}{Shift>}{Enter}{/Shift}with alarms')
   expect(button('Send message')).toBeDisabled()
   await user.click(button('Ask Redstein'))

@@ -186,7 +186,9 @@ FastAPI validates the `workspace` query parameter on [chat](../../services/api/a
 
 **[P3.11.4.3 Coding projects](../plan.md#p311--workspace-separation).** Each time [Coding](../design/coding.md) opens, it loads its own projects. Electron sends `workspace=coding` for listing, creation and renaming. The sidebar and bottom picker filter the list and share the [project dialog](../../apps/desktop/src/projects/ProjectList.tsx). Creating a project selects it in both controls. **Local project settings** renames a project by ID, preserving the draft and current selection.
 
-**[P3.11.4.4 Coding drafts](../plan.md#p311--workspace-separation).** [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) reuses the shared composer controls and transcript. The renderer keeps the draft text and project selection in memory across workspace switches. Selecting or creating a project updates the selection without replacing the draft. Neither drafting nor project selection saves a conversation or starts inference.
+**[P3.11.4.4 Coding drafts](../plan.md#p311--workspace-separation).** [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) reuses the shared composer controls and transcript. Selecting an existing project keeps the current unbound draft. After project creation succeeds, `startInNewProject` selects a fresh chat ID. The previous chat keeps its project, unsent text and any reply in progress. Canceling or failing to create a project leaves the current chat selected.
+
+**Workspace panels.** [CodingPanes](../../apps/desktop/src/coding/CodingPanes.tsx) and [ChatPanes](../../apps/desktop/src/chat/history/ChatPanes.tsx) share [PaneDivider](../../apps/desktop/src/shared/ui/PaneDivider.tsx). Each panel stores its preferred width separately in local storage. A narrower window can temporarily limit the displayed width without overwriting that preference.
 
 The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) groups conversations under **Projects**. The search button reveals the project, recent chat, archive and draft filters. The **New chat** icon on a project row preselects that project for a new chat and asks before discarding a nonempty draft.
 
@@ -246,7 +248,9 @@ The bundled CLI requires a fresh ephemeral thread for explicit tool isolation. O
 
 #### Project tools
 
-In [P4.1](../design/coding.md#repository-tools), the sidebar’s **… → Local project settings** action and the composer’s **Repository** button open [EditCodingProject](../../apps/desktop/src/coding/EditCodingProject.tsx). [Electron](../../apps/desktop/electron/ipc/repository-handlers.cjs) checks the caller and loads saved paths from FastAPI for the requested Coding project. The editor can submit only paths from that list or the native directory picker. Closing the editor discards staged choices. FastAPI saves the name and folder order together in [SQLite](backend.md#desktop-workspace-ownership).
+In [P4.1](../design/coding.md#repository-tools), the sidebar’s **… → Local project settings** action opens [EditCodingProject](../../apps/desktop/src/coding/EditCodingProject.tsx). [Electron](../../apps/desktop/electron/ipc/repository-handlers.cjs) checks the caller and loads saved paths from FastAPI for the requested Coding project. The editor can submit only paths from that list or the native directory picker. Closing the editor discards staged choices. FastAPI saves the name and folder order together in [SQLite](backend.md#desktop-workspace-ownership).
+
+In [P4.2](../design/coding.md#local-file-tree), [useCodingFileExplorer](../../apps/desktop/src/coding/useCodingFileExplorer.ts) requests directory listings as the user browses. Electron reloads the Coding project's saved source folders for each listing, checks the requested source and rejects invalid paths, symbolic links and junctions along the route. It checks the resolved directory before and after listing. The renderer receives entry names and types. No file contents enter the chat or provider request.
 
 A saved path grants no filesystem permissions. A drive letter can represent a mapped drive, and a saved folder may move. Future operations must verify the actual location, workspace, repository scope and permissions outside React. Keep the text-only Codex path isolated from repository tools.
 

@@ -1,5 +1,9 @@
 import { useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { ChatSummary } from '../bridge/chat'
+import { DeleteChatDialog } from '../chat/history/DeleteChatDialog'
+import { RenameChatDialog } from '../chat/history/RenameChatDialog'
+import { CodingChatRow } from './CodingChatRow'
 import type { useCodingHistory } from './useCodingHistory'
 import type { Project, ProjectOrganization } from '../bridge/projects'
 import { CodingProjectMenu } from './CodingProjectMenu'
@@ -54,6 +58,7 @@ export function CodingSidebar({
   const [view, setView] = useState('projects')
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const [action, setAction] = useState<{ kind: 'section' | 'archive'; project: Project } | null>(null)
+  const [chatAction, setChatAction] = useState<{ kind: 'rename' | 'delete'; chat: ChatSummary } | null>(null)
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
   const grouped = view === 'projects'
@@ -71,8 +76,41 @@ export function CodingSidebar({
     void onOrganize(id, change).catch((failure: Error) => setActionError(failure.message))
   }
 
+  function showDialog(kind: 'rename' | 'delete', chat: ChatSummary) {
+    history.clearError()
+    setChatAction({ kind, chat })
+  }
+
+  function closeDialog() {
+    history.clearError()
+    setChatAction(null)
+  }
+
+  async function copyTitle(title: string) {
+    setActionError('')
+    try {
+      await navigator.clipboard.writeText(title)
+    } catch {
+      setActionError('Could not copy the chat title.')
+    }
+  }
+
+  async function moveChat(chat: ChatSummary, project: Project) {
+    if (await history.move(chat, project.id)) {
+      setCollapsed(previous => ({ ...previous, [project.id]: false }))
+    }
+  }
+
   function chatRows(chats: ChatSummary[]) {
-    return chats.map(chat => (
+    return chats.map(chat => grouped && history.savedIds.has(chat.id) ? (
+      <CodingChatRow key={chat.id} chat={chat} projects={projects}
+        current={history.current.id === chat.id} busy={!!history.retained[chat.id]?.busy}
+        disabled={!!history.updating}
+        onOpen={() => void history.open(chat)} onPin={() => void history.togglePin(chat)}
+        onRename={() => showDialog('rename', chat)} onCopy={() => void copyTitle(chat.title)}
+        onMove={project => void moveChat(chat, project)} onArchive={() => void history.toggleArchive(chat)}
+        onDelete={() => showDialog('delete', chat)} />
+    ) : (
       <li key={chat.id}>
         <button type="button" className="coding-chat-name" aria-current={history.current.id === chat.id ? 'page' : undefined}
           aria-label={chat.title} title={chat.title} onClick={() => void history.open(chat)}>
@@ -84,7 +122,7 @@ export function CodingSidebar({
   }
 
   return (
-    <nav className={open ? 'coding-sidebar' : 'coding-sidebar collapsed'} aria-label="Coding sidebar">
+    <nav id="coding-sidebar" className={open ? 'coding-sidebar' : 'coding-sidebar collapsed'} aria-label="Coding sidebar">
       <div className="coding-projects-header">
         <strong>Projects</strong>
         <button type="button" ref={searchButton} aria-label="Search projects" title="Search projects"
@@ -94,7 +132,7 @@ export function CodingSidebar({
           }}>
           <span aria-hidden="true">{'\uE721'}</span>
         </button>
-        <button type="button" disabled={busy || bound} onClick={onCreate} aria-label="New project" title="New project">
+        <button type="button" onClick={onCreate} aria-label="New project" title="New project">
           <span aria-hidden="true">{'\uE710'}</span>
         </button>
       </div>
@@ -130,9 +168,18 @@ export function CodingSidebar({
               : 'No saved chats to archive.')
           }
         }} />}
+      {chatAction && createPortal(chatAction.kind === 'rename'
+        ? <RenameChatDialog title={chatAction.chat.title} busy={!!history.updating} error={history.error}
+            onCancel={closeDialog} onConfirm={async title => {
+              if (await history.rename(chatAction.chat, title)) closeDialog()
+            }} />
+        : <DeleteChatDialog title={chatAction.chat.title} busy={!!history.updating} error={history.error}
+            onCancel={closeDialog} onConfirm={async () => {
+              if (await history.deleteChat(chatAction.chat)) closeDialog()
+            }} />, document.body)}
       {actionError && <div className="coding-history-error" role="alert">{actionError}</div>}
       {notice && <div className="coding-history-error" role="status">{notice}</div>}
-      {history.error && <div className="coding-history-error" role="alert">{history.error}
+      {!chatAction && history.error && <div className="coding-history-error" role="alert">{history.error}
         <button type="button" onClick={history.retry}>Refresh chats</button>
       </div>}
       {history.opening && <span role="status">Opening chat…</span>}
@@ -154,6 +201,7 @@ export function CodingSidebar({
           <ul aria-label="Coding projects">
             {visible.map(({ project, heading }) => {
               const children = items.filter(chat => chat.projectId === project.id)
+                .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned))
               const expanded = !collapsed[project.id]
               return (
                 <li key={project.id}>

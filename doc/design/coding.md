@@ -2,19 +2,21 @@
 
 Open **Coding** from the navigation rail or the workspace selector below the Ask Redstein composer. Each time you open Coding, the sidebar loads only Coding projects. Each workspace remembers its own sidebar visibility during the session.
 
+Drag the right edge of **Projects** to resize the Coding sidebar. Redstein remembers the width locally and makes room for the chat when the window narrows or **Files** opens. Double-click the divider to reset it. With the divider focused, use **Left** or **Right** to adjust the width and **Home** or **End** to reach either limit.
+
 Coding supports text-only conversations through Codex with your ChatGPT sign-in or saved OpenAI API key, and through Local or Uncensored with Ollama. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
 
 ## Starting a coding conversation
 
 Coding and Ask Redstein share Coding’s compact message box. It scales up to 864 px wide and uses 14 px text for the message and model name, with a 34 px send or stop button. In Coding, the **+** to the left of the model is disabled because conversations are text-only. The **+** beside **Projects** creates a project.
 
-Type a draft before or after choosing a project. Use **Shift+Enter** for a new line. Selecting or creating a project keeps your text. Switch to Ask Redstein and back to return to the same draft or follow a reply in progress.
+Type a draft before or after choosing a project. Use **Shift+Enter** for a new line. Selecting an existing project keeps your text in the composer. Switch to Ask Redstein and back to return to the same draft or follow a reply in progress.
 
 To start a new chat, hover over a project or focus it with the keyboard and choose the **New chat** icon next to **…**. The controls stay visible on touchscreens. If your draft contains text, Redstein asks before discarding it. Cancel to keep the draft and its current project.
 
 - **Sidebar** · Search to filter the project list. Select a project by clicking its name.
 - **Project picker** · Select **Choose project** on the left of the toolbar behind the message box. The menu opens upward. Search for a project and select it. A checkmark identifies the current selection.
-- **Create a project** · Choose **+** beside **Projects** or create a project from the picker. Enter a name of up to 80 characters and choose **Create project**. Both paths select the new project automatically.
+- **Create a project** · The **+** beside **Projects** stays available even during a reply. You can also create a project from the picker when it’s available. Enter a name of up to 80 characters and choose **Create project**. Both paths open a blank chat in the new project. Replies continue in the original chat. Find unsent text under **Search projects → Drafts** during the current session.
 
 ## Project menu
 
@@ -64,6 +66,8 @@ New drafts use the last model you chose under **Codex → Codex** for this accou
 
 **Send** requires a project, a model and a nonempty message. Press **Enter** or **Send** to use the selected model. Redstein verifies the project before sending. If the project is unavailable, your draft stays in the composer.
 
+You can type your next message while Redstein replies. **Finishing…** appears during Codex cleanup or while Redstein finishes displaying or saving the reply. **Enter** and **Send** wait until the turn is ready. Nothing sends automatically. If a request fails or you stop it before any text appears, Redstein restores the original prompt above your new draft.
+
 After the first saved reply, the project, connection and model stay fixed. Follow-ups use this chat’s completed exchanges. Use **New chat** to change projects or models. [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
 
 ## Standard Local support
@@ -73,6 +77,13 @@ After the first saved reply, the project, connection and model stay fixed. Follo
 ## Finding a conversation
 
 The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. Local and Uncensored chats require the selected model to be installed locally in Ollama.
+
+The selected project name appears in bold. Long chat titles end in an ellipsis to leave room for actions. Hover over a saved chat under **Projects** or focus its title to reveal **Pin** and **Archive**. Pinned chats appear first within their project. Right-click the row or press **Shift+F10** to manage that chat without opening it. The row hides its hover actions while the menu is open.
+
+- **Pin** or **Unpin** (**P**), **Rename** (**R**) and **Archive** (**A**) work while the menu is open.
+- **Copy title** puts the chat title on the clipboard.
+- **Move to project** keeps the conversation and draft together in another Coding project. The next message uses the destination project.
+- **Delete** asks for confirmation and permanently removes the conversation. Clear any unsent draft first. Project files stay on disk.
 
 Select the magnifying glass beside **Projects**. The **Search in** dropdown defaults to **Projects** for filtering project names. Choose a chat list to search by title. Press **Escape** in the search box to return to the project list.
 
@@ -94,10 +105,20 @@ FastAPI blocks deletion of a Coding project while it contains chats, including a
 
 ## Repository tools
 
-Open **Edit project** with **… → Local project settings** beside a project or **Repository** beside the selected project picker. Under **Source folders**, choose **Add folder** for each folder on a Windows drive, such as `D:\Work\Library`. Drive roots and UNC paths are unsupported. Folders are optional.
+In the sidebar, choose **… → Local project settings** beside a project to open **Edit project**. Under **Source folders**, choose **Add folder** for each folder on a Windows drive, such as `D:\Work\Library`. Drive roots and UNC paths are unsupported. Folders are optional.
 
 - The first folder is **Primary**. Hover over another folder or use Tab to reveal **Make primary**.
 - Hover over a name to check its full path. Choose **×** beside a folder to unlink it. Removing the primary folder promotes the next one.
 - Choose **Save** to keep the list across chats and restarts. Cancelling the Windows picker leaves your edits intact.
 
-Redstein stores folder paths in local SQLite. It does not inspect folders, check for Git repositories or send paths or files to a model. [P4.2](../plan.md#p4--local-repositories-and-coding-agents) will add local browsing.
+Redstein stores folder paths in local SQLite. Saving a path does not inspect the folder or grant a model access to it.
+
+### Local file tree
+
+Select a Coding project and choose **Files** to open the explorer on the right. It starts closed. If the project has no source folders, choose **… → Local project settings** beside the project in the sidebar, then **Add folder**.
+
+Drag the left edge of **Files** to adjust its width independently of **Projects**. Drag left to widen it or right to narrow it. The divider supports the same keyboard controls and double-click reset as the Projects sidebar. Redstein remembers each width locally.
+
+Choose a source folder, expand folders to browse and select a file to see its relative path. **Collapse all folders** folds the tree. Close the panel with **×** or **Escape**. Reopening it in the same project restores the expanded folders and selection for each source. Changing projects closes the panel.
+
+Browsing lists names locally. Selecting a file leaves its contents unread and the chat draft unchanged. Nothing is attached or sent to a model.

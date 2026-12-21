@@ -121,6 +121,11 @@ function createTextTurn(input, provider) {
       if (!turnId || params?.threadId !== threadId || params.turn?.id !== turnId) return { status: 'invalid' }
       if (params.turn.status !== 'completed' || params.turn.error) return { status: 'failed' }
       if (!text) return { status: 'invalid' }
+      try {
+        input.onFinishing?.()
+      } catch {
+        return { status: 'failed' }
+      }
       return { status: 'success', text, threadId, ...(outputTokens !== undefined && { outputTokens }) }
     }
     if (method === 'error' && !params?.willRetry) return { status: 'failed' }

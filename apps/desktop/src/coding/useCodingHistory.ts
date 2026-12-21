@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ChatSummary, Exchange, OllamaConnection, ReplyStatistics } from '../bridge/chat'
+import type { ChatChanges, ChatSummary, Exchange, OllamaConnection, ReplyStatistics } from '../bridge/chat'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 
 export type CodingChat = {
@@ -84,6 +84,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
   }
 
   async function open(chat: ChatSummary) {
+    if (updating === chat.id) return
     if (chat.id === current.id) return select(current)
     if (retained[chat.id]) {
       select({ id: chat.id, projectId: chat.projectId ?? null })
@@ -121,16 +122,65 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     if (movedChat) void open(movedChat)
   }, [movedChat])
 
-  async function toggleArchive(chat: ChatSummary) {
-    if (updating || retained[chat.id]?.busy) return
+  function beginChange(chat: ChatSummary) {
+    if (!savedIds.has(chat.id)) {
+      setError('Wait for the chat to be saved.')
+      return false
+    }
+    if (updating || retained[chat.id]?.busy) {
+      setError('Wait for the reply or chat update to finish.')
+      return false
+    }
+    if (opening === chat.id) {
+      navigation.current++
+      setOpening('')
+    }
+    setError('')
     setUpdating(chat.id)
-    const result = await window.desktopChats.update(chat.id, { archived: !chat.archived }, 'coding')
+    return true
+  }
+
+  async function updateChat(chat: ChatSummary, patch: ChatChanges) {
+    if (!beginChange(chat)) return false
+    const result = await window.desktopChats.update(chat.id, patch, 'coding')
       .catch(() => ({ error: 'Could not update the Coding chat.' }))
     setUpdating('')
-    if ('error' in result) return setError(result.error)
+    if ('error' in result) {
+      setError(result.error)
+      return false
+    }
     changes.current.add(chat.id)
     setChats(previous => previous.map(item => item.id === chat.id ? result : item))
-    setError('')
+    if (patch.projectId) {
+      const projectId = patch.projectId
+      setCurrent(item => item.id === chat.id ? { ...item, projectId } : item)
+      setRetained(previous => previous[chat.id]
+        ? { ...previous, [chat.id]: { ...previous[chat.id], projectId } }
+        : previous)
+    }
+    return true
+  }
+
+  async function deleteChat(chat: ChatSummary) {
+    if (retained[chat.id]?.draft) {
+      setError('Clear the draft before deleting this chat.')
+      return false
+    }
+    if (!beginChange(chat)) return false
+    const result = await window.desktopChats.delete(chat.id, 'coding')
+      .catch(() => ({ error: 'Could not delete the Coding chat.' }))
+    setUpdating('')
+    if ('error' in result || !result.deleted) {
+      setError('error' in result ? result.error : 'Could not delete the Coding chat.')
+      return false
+    }
+    changes.current.add(chat.id)
+    statistics.remove(chat.id)
+    updateStatus(chat.id, null)
+    setChats(previous => previous.filter(item => item.id !== chat.id))
+    const replacement = blank(chat.projectId ?? null)
+    setCurrent(item => item.id === chat.id ? replacement : item)
+    return true
   }
 
   async function archiveProject(projectId: string) {
@@ -168,8 +218,15 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
 
   return {
     summary: chats.find(chat => chat.id === current.id),
-    current, retained, updateStatus, saved, start, open, toggleArchive, archiveProject, updating, opening, error,
+    current, retained, updateStatus, saved, start, open, archiveProject, updating, opening, error, savedIds,
+    clearError: () => setError(''),
+    toggleArchive: (chat: ChatSummary) => updateChat(chat, { archived: !chat.archived }),
+    togglePin: (chat: ChatSummary) => updateChat(chat, { pinned: !chat.pinned }),
+    rename: (chat: ChatSummary, title: string) => updateChat(chat, { title: title.trim() }),
+    move: (chat: ChatSummary, projectId: string) => updateChat(chat, { projectId }),
+    deleteChat,
     chats: [...pending, ...chats], drafts, retry: () => refresh(value => value + 1),
+    startInNewProject: (projectId: string) => select(blank(projectId)),
     selectProject: (projectId: string | null) => select({ ...current, projectId }),
   }
 }

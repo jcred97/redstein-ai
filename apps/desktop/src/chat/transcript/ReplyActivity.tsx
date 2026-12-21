@@ -8,6 +8,7 @@ const labels = {
   compacting: 'Compacting conversation',
   searching: 'Searching the web',
   writing: 'Writing reply',
+  finishing: 'Closing Codex',
   received: 'Reply received',
   stopped: 'Response stopped',
 }

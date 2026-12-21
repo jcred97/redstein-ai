@@ -5,10 +5,13 @@ export type ProjectOrganization = { pinned: boolean } | { section: string | null
 export type ProjectWorkspace = 'chat' | 'coding'
 
 export type CodingProjectSettings = Project & { paths: string[] }
+export type RepositoryEntry = { name: string; kind: 'directory' | 'file' }
 type Result<T> = Promise<T | { error: string }>
 
 export interface CodingRepositoryBridge {
   codingRepository: {
+    sources(projectId: string): Result<{ paths: string[] }>
+    list(projectId: string, sourcePath: string, relativePath: string): Result<{ entries: RepositoryEntry[] }>
     organize(projectId: string, change: ProjectOrganization): Result<Project>
     archiveChats(projectId: string): Result<{ archivedIds: string[] }>
     read(projectId: string): Result<CodingProjectSettings>

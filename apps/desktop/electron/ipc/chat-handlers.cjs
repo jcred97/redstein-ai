@@ -240,16 +240,20 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
         return { error: 'Invalid chat update.' }
       }
     }
-    return desktopRequest(route, {
+    const update = () => desktopRequest(route, {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(patch)
     })
+    return workspace === 'coding' && Object.hasOwn(patch, 'projectId')
+      ? changeCodingChat(chatId, update) : update()
   })
-  ipcMain.handle('desktop-chat-delete', async (event, chatId) => {
-    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)) {
-      return { error: 'Invalid chat.' }
-    }
-    const result = await historyRequest(`/${chatId}`, { method: 'DELETE' })
+  ipcMain.handle('desktop-chat-delete', async (event, chatId, workspace) => {
+    if (!isChatId(chatId)) return { error: 'Invalid chat.' }
+    const route = workspaceRoute(event, workspace, `chats/${chatId}`)
+    if (!route) return { error: 'Invalid chat.' }
+    const remove = () => desktopRequest(route, { method: 'DELETE' })
+    if (workspace === 'coding') return changeCodingChat(chatId, remove)
+    const result = await remove()
     if (!result?.error) completedCodex.delete(chatId)
     return result
   })
@@ -375,22 +379,25 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
 
   const activeAsks = new Map()
   const locking = new Set()
+  async function changeCodingChat(chatId, change) {
+    if (locking.has(chatId) || completedCodex.has(chatId) || [...activeAsks.values()].some(ask => ask.chatId === chatId)) {
+      return { error: 'Wait for the current reply to finish saving before updating this chat.' }
+    }
+    locking.add(chatId)
+    try {
+      return await change()
+    } finally {
+      locking.delete(chatId)
+    }
+  }
   ipcMain.handle('desktop-chat-move-to-coding', async (event, chatId, projectId) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(projectId)) {
       return { error: 'Invalid chat or Coding project.' }
     }
-    if (locking.has(chatId) || completedCodex.has(chatId) || [...activeAsks.values()].some(ask => ask.chatId === chatId)) {
-      return { error: 'Wait for the current reply to finish saving before moving this chat.' }
-    }
-    locking.add(chatId)
-    try {
-      return await historyRequest(`/${chatId}/move-to-coding`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectId })
-      })
-    } finally {
-      locking.delete(chatId)
-    }
+    return changeCodingChat(chatId, () => historyRequest(`/${chatId}/move-to-coding`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ projectId })
+    }))
   })
   ipcMain.handle('desktop-chat-lock-local', async (event, chatId, previousTurnId, accountOrProject) => {
     const coding = accountOrProject?.workspace === 'coding'
@@ -476,13 +483,13 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     const controller = new AbortController()
     const ask = { chatId, controller }
     activeAsks.set(requestId, ask)
-    function onDelta(delta) {
-      if (activeAsks.get(requestId) === ask && typeof delta === 'string' && delta) {
-        window.webContents.send('redstein-update', requestId, { delta })
+    function onUpdate(update) {
+      if (activeAsks.get(requestId) === ask && !controller.signal.aborted) {
+        window.webContents.send('redstein-update', requestId, update)
       }
     }
     try {
-      ask.codexTurn = runCodexTurn(event, requestId, input, controller.signal, onDelta)
+      ask.codexTurn = runCodexTurn(event, requestId, input, controller.signal, onUpdate)
       const result = await ask.codexTurn
       if (controller.signal.aborted) return { status: 'failed' }
       if (result.status !== 'success') return result

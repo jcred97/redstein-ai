@@ -3,12 +3,24 @@
 }
 
 .chat-layout {
-  background: var(--surface);
+  position: relative;
+  background: var(--pane-background);
   flex: 1;
   display: grid;
-  grid-template-columns: clamp(190px, 19vw, 280px) minmax(0, 1fr);
+  grid-template-columns: var(--history-width) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   min-height: 0;
+}
+
+.chat-layout > .pane-divider {
+  position: absolute;
+  inset: 0 auto 0 var(--history-width);
+  width: 8px;
+}
+
+.chat-layout > .pane-divider-right {
+  left: auto;
+  right: var(--canvas-width);
 }
 
 .chat-history {

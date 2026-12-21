@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -26,6 +26,116 @@ async function setup() {
   await screen.findByRole('button', { name: 'API task' })
   return { ...desktop, send, preference }
 }
+
+function menu(title: string) {
+  fireEvent.contextMenu(button(title), { clientX: 100, clientY: 110 })
+  return within(screen.getByRole('group', { name: 'Chat actions' }))
+}
+
+test('long chat titles stay accessible while the context menu hides the hover actions', async () => {
+  const { user, codingChats, codingProjects } = setupDesktop()
+  const title = 'Review how the desktop application keeps conversations isolated across Coding projects'
+  codingProjects.set('app', 'Desktop')
+  codingChats.set('task', { id: 'task', projectId: 'app', title, exchanges: [] })
+  await user.click(button('Coding'))
+  const row = await screen.findByRole('button', { name: title })
+  await user.hover(row)
+  expect(row).toHaveAttribute('title', title)
+  const pin = button('Pin chat ' + title)
+  const archive = button('Archive chat ' + title)
+  expect(pin).toBeVisible()
+  expect(archive).toBeVisible()
+  menu(title)
+  expect(pin).not.toBeVisible()
+  expect(archive).not.toBeVisible()
+  expect(button(title)).toBeVisible()
+  await user.keyboard('{Escape}')
+  expect(row).toHaveFocus()
+  expect(pin).toBeVisible()
+  expect(archive).toBeVisible()
+})
+
+test('quick actions pin within a project and archive without opening a different chat', async () => {
+  const { user, bridge, codingChats, remount } = await setup()
+  codingChats.set('d', { id: 'd', title: 'New task', projectId: 'a', exchanges: [] })
+  remount()
+  await user.click(button('Coding'))
+  await user.click(await screen.findByRole('button', { name: 'Desktop task' }))
+  await screen.findByText('Answer b')
+  await user.hover(button('New task'))
+  await user.click(button('Pin chat New task'))
+  expect(bridge.desktopChats.update).toHaveBeenCalledWith('d', { pinned: true }, 'coding')
+  const rows = within(screen.getByRole('list', { name: 'Project a chats' })).getAllByRole('listitem')
+  expect(rows[0]).toHaveTextContent('New task')
+  await user.click(button('Unpin chat New task'))
+  expect(codingChats.get('d')?.pinned).toBe(false)
+  await user.click(button('Archive chat New task'))
+  expect(codingChats.get('d')?.archived).toBe(true)
+  expect(screen.getByText('Answer b')).toBeVisible()
+  expect(bridge.desktopChats.load).toHaveBeenCalledOnce()
+})
+
+test('context actions copy and rename the targeted chat and support the keyboard', async () => {
+  const { user, bridge } = await setup()
+  await user.click(menu('API task').getByRole('button', { name: 'Copy title' }))
+  expect(await navigator.clipboard.readText()).toBe('API task')
+  button('API task').focus()
+  await user.keyboard('{Shift>}{F10}{/Shift}')
+  expect(screen.getByRole('group', { name: 'Chat actions' })).toBeVisible()
+  await user.keyboard('r')
+  const title = screen.getByLabelText('Chat title')
+  await user.clear(title)
+  await user.type(title, 'Service tests{Enter}')
+  expect(button('Service tests')).toBeVisible()
+  expect(bridge.desktopChats.update).toHaveBeenCalledWith('a', { title: 'Service tests' }, 'coding')
+  expect(bridge.desktopChats.load).not.toHaveBeenCalled()
+  menu('Service tests')
+  await user.keyboard('{Escape}')
+  expect(screen.queryByRole('group', { name: 'Chat actions' })).toBeNull()
+  expect(button('Service tests')).toHaveFocus()
+})
+
+test('moving the active chat keeps its draft and sends the next turn under the destination', async () => {
+  const { user, bridge, send } = await setup()
+  await user.click(button('API task'))
+  await screen.findByText('Answer a')
+  await user.type(input(), 'Next step')
+  await user.click(menu('API task').getByRole('button', { name: 'Move to project' }))
+  const targets = within(screen.getByRole('group', { name: 'Move to project' }))
+  expect(targets.queryByRole('button', { name: 'Project a' })).toBeNull()
+  await user.click(targets.getByRole('button', { name: 'Project b' }))
+  expect(bridge.desktopChats.update).toHaveBeenCalledWith('a', { projectId: 'b' }, 'coding')
+  expect(button('Choose project')).toHaveTextContent('Project b')
+  expect(input()).toHaveValue('Next step')
+  await user.click(button('Send message'))
+  expect(send.mock.calls[0][1]).toMatchObject({ chatId: 'a', projectId: 'b', previousTurnId: 'a-turn' })
+  await screen.findByText('Follow-up')
+})
+
+test('delete requires confirmation, protects drafts and leaves Ask Redstein untouched', async () => {
+  const { user, bridge, chats, codingChats } = await setup()
+  await user.click(button('API task'))
+  await screen.findByText('Answer a')
+  const requestDelete = () => user.click(menu('API task').getByRole('button', { name: 'Delete' }))
+  await requestDelete()
+  expect(button('Cancel')).toHaveFocus()
+  await user.click(button('Cancel'))
+  await user.type(input(), 'Keep me')
+  await requestDelete()
+  await user.click(button('Delete chat'))
+  expect(screen.getByRole('alert')).toHaveTextContent(/draft/i)
+  expect(bridge.desktopChats.delete).not.toHaveBeenCalled()
+  await user.click(button('Cancel'))
+  expect(input()).toHaveValue('Keep me')
+  await user.clear(input())
+  await requestDelete()
+  await user.click(button('Delete chat'))
+  expect(bridge.desktopChats.delete).toHaveBeenCalledExactlyOnceWith('a', 'coding')
+  expect(codingChats.has('a')).toBe(false)
+  expect(chats.has('ask')).toBe(true)
+  expect(screen.queryByText('Answer a')).toBeNull()
+  expect(button('Choose project')).toHaveTextContent('Project a')
+})
 
 test('Coding groups chats, searches all active titles and archives only in its own workspace', async () => {
   const { user, bridge, remount } = await setup()

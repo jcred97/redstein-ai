@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -63,6 +63,56 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
 
 const repositoryRoute = 'desktop/projects/' + projectId + '/repository?workspace=coding'
 const settings = { id: projectId, name: 'Library', paths: ['C:\\Current'] }
+
+test('source discovery stays separate from settings edits and requires a verified Coding project', async () => {
+  const { bridge, apiRequest, dialog } = setupBridge()
+  const repository = bridge.codingRepository
+  apiRequest.mockResolvedValue({ data: settings })
+  await repository.read(projectId)
+  dialog.showOpenDialog.mockResolvedValue({ canceled: false, filePaths: ['C:\\Pending'] })
+  await repository.choose(projectId)
+  expect(await repository.sources(projectId)).toEqual({ paths: settings.paths })
+  expect(await repository.list(projectId, 'C:\\Pending', '')).toEqual({ error: 'Choose a saved source folder.' })
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, id: chat } })
+  expect(await repository.sources(projectId)).toHaveProperty('error')
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, paths: ['C:\\Pending'] } })
+  expect(await repository.save(projectId, settings.name, ['C:\\Pending'])).toHaveProperty('paths')
+})
+
+test.runIf(process.platform === 'win32')('Files lists one saved directory at a time without following junctions or invoking AI', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'redstein-files-'))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const source = join(root, 'source')
+  const other = join(root, 'other')
+  mkdirSync(join(source, 'src', 'app'), { recursive: true })
+  mkdirSync(other)
+  symlinkSync(other, join(source, 'link'), 'junction')
+  writeFileSync(join(source, 'src', 'app', 'main.ts'), 'private contents')
+  writeFileSync(join(source, 'a.txt'), 'local only')
+  const { bridge, apiRequest, routeRequest, sendCodexTurn, chatGPTSignIn } = setupBridge()
+  const repository = bridge.codingRepository
+  apiRequest.mockResolvedValue({ data: { ...settings, paths: [source, other] } })
+  expect(await repository.list(projectId, source, '')).toEqual({ entries: [
+    { name: 'src', kind: 'directory' }, { name: 'a.txt', kind: 'file' },
+  ] })
+  expect(await repository.list(projectId, source, 'src/app')).toEqual({ entries: [{ name: 'main.ts', kind: 'file' }] })
+  expect(await repository.list(projectId, other, '')).toEqual({ entries: [] })
+  const link = join(source, 'link')
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, paths: [link] } })
+  expect(await repository.list(projectId, link, '')).toHaveProperty('error')
+  for (const relative of ['../other', '..\\other', 'src//app', '/src', 'C:/', 'src/..', 'src:stream', 'link',
+    'a.txt', 'missing', 'NUL', '.', null]) {
+    const result = await repository.list(projectId, source, relative)
+    expect(result.error).toBeTruthy()
+    expect(result.error).not.toContain(source)
+  }
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, paths: [other] } })
+  expect(await repository.list(projectId, source, '')).toHaveProperty('error')
+  for (const call of apiRequest.mock.calls) expect(call).toEqual([repositoryRoute, undefined, undefined])
+  expect(routeRequest).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
 
 test('Coding project menu updates only the requested setting and archives through the Coding route', async () => {
   const { bridge, apiRequest, dialog } = setupBridge()
@@ -286,6 +336,7 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
   })
   expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith({ ...plan, signal: expect.any(AbortSignal) }, {
     onDelta: expect.any(Function),
+    onFinishing: expect.any(Function),
     model, prompt: codexInput.prompt, effort: 'high', speed: 'fast',
     instructions: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()),
   })
@@ -506,7 +557,7 @@ test('Codex refuses mismatched, oversized and incomplete history before inferenc
   expect(sendCodexTurn).not.toHaveBeenCalled()
 })
 
-test('Codex sends only ordered text to the active request and releases the shared chat lock', async () => {
+test('Coding streams text and finishing status only to the active request before releasing the chat lock', async () => {
   const session = new AbortController()
   const withCodexAccess = vi.fn(run => run({ signal: session.signal }))
   const { bridge, sendCodexTurn } = setupBridge(vi.fn(), { withCodexAccess })
@@ -516,23 +567,28 @@ test('Codex sends only ordered text to the active request and releases the share
   sendCodexTurn.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
   const pending = bridge.sendCodexMessage(documentId, codexInput)
   await vi.waitFor(() => expect(sendCodexTurn).toHaveBeenCalledOnce())
-  const { onDelta } = sendCodexTurn.mock.calls[0][1]
+  const { onDelta, onFinishing } = sendCodexTurn.mock.calls[0][1]
   onDelta('One')
   onDelta({ private: true })
   onDelta(' two')
-  expect(updates.mock.calls).toEqual([[documentId, { delta: 'One' }], [documentId, { delta: ' two' }]])
+  onFinishing()
+  expect(updates.mock.calls).toEqual([
+    [documentId, { delta: 'One' }], [documentId, { delta: ' two' }], [documentId, { status: 'finishing' }],
+  ])
   expect(await bridge.askChatGPT(documentId, { ...codexInput, chatId: fileId })).toHaveProperty('error')
   expect(await bridge.desktopChats.lockLocal(chat)).toHaveProperty('error')
   finish({ status: 'success', text: 'One two', threadId: projectId })
   expect(await pending).toEqual({ status: 'success', text: 'One two' })
   onDelta('late')
+  onFinishing()
   sendCodexTurn.mockImplementationOnce(async (_, input) => {
     session.abort()
     input.onDelta('disconnected')
+    input.onFinishing()
     return { status: 'unauthorized' }
   })
   expect(await bridge.sendCodexMessage(fileId, codexInput)).toEqual({ status: 'unauthorized' })
-  expect(updates).toHaveBeenCalledTimes(2)
+  expect(updates).toHaveBeenCalledTimes(3)
   unsubscribe()
 })
 
@@ -1770,6 +1826,7 @@ test('other frames cannot access chat history, sources, replies or provider sett
     bridge.desktopChats.document(projectId, documentId), bridge.desktopChats.deleteDocument(projectId, documentId, 1),
     bridge.desktopChats.saveDocument(projectId, documentId, 'Plan', '', 1),
     bridge.desktopChats.list(), bridge.desktopChats.load(chat), bridge.desktopChats.delete(chat),
+    bridge.desktopChats.delete(chat, 'coding'),
     bridge.desktopChats.generateTitle(chat, turn), bridge.desktopChats.save(chat, turn, 'Hi', '', model),
     bridge.desktopChats.branch(chat, turn, 'Hi', model),
     bridge.desktopChats.image(chat, turn, 0),
@@ -1801,11 +1858,32 @@ test('Coding history and archive changes are scoped and never expose thread IDs'
   expect(apiRequest.mock.lastCall[1]).toMatchObject({ method: 'PATCH', body: '{"archived":true}' })
 })
 
+test('Coding chat moves and deletion lock the chat and use only the requested workspace', async () => {
+  const { apiRequest, bridge: { desktopChats } } = setupBridge()
+  const pending = Promise.withResolvers()
+  const route = `desktop/chats/${chat}?workspace=coding`
+  apiRequest.mockReturnValueOnce(pending.promise)
+  const move = desktopChats.update(chat, { projectId }, 'coding')
+  expect(await desktopChats.delete(chat, 'coding')).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledExactlyOnceWith(route, expect.objectContaining({
+    method: 'PATCH', body: JSON.stringify({ projectId }),
+  }), undefined)
+  pending.resolve({ data: { id: chat, projectId } })
+  await move
+  apiRequest.mockResolvedValue({ data: { deleted: true } })
+  expect(await desktopChats.delete(chat, 'coding')).toEqual({ deleted: true })
+  expect(apiRequest.mock.lastCall).toEqual([route, { method: 'DELETE' }, undefined])
+  expect(await desktopChats.delete(chat)).toEqual({ deleted: true })
+  expect(apiRequest.mock.lastCall).toEqual([`desktop/chats/${chat}`, { method: 'DELETE' }, undefined])
+})
+
 test('invalid history scopes and move identifiers make no API request', async () => {
   const { apiRequest, bridge: { desktopChats } } = setupBridge()
   for (const value of [null, '../', 'coding&workspace=chat']) {
     expect(await desktopChats.list(value)).toHaveProperty('error')
     expect(await desktopChats.load(chat, value)).toHaveProperty('error')
+    expect(await desktopChats.delete(chat, value)).toHaveProperty('error')
+    expect(await desktopChats.delete(value, 'coding')).toHaveProperty('error')
     expect(await desktopChats.update(chat, { archived: true }, value)).toHaveProperty('error')
     expect(await desktopChats.moveToCoding(chat, value)).toHaveProperty('error')
     expect(await desktopChats.moveToCoding(value, projectId)).toHaveProperty('error')
@@ -1839,7 +1917,9 @@ test('a running or unsaved Codex turn prevents moving its chat', async () => {
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', threadId: chat })
   const pending = bridge.sendCodexMessage(documentId, { ...legacyInput, previousTurnId: fileId })
   expect(await bridge.desktopChats.moveToCoding(chat, projectId)).toHaveProperty('error')
+  expect(await bridge.desktopChats.delete(chat, 'coding')).toHaveProperty('error')
   expect(await pending).toHaveProperty('status', 'success')
+  expect(await bridge.desktopChats.delete(chat, 'coding')).toHaveProperty('error')
   expect(await bridge.desktopChats.moveToCoding(chat, projectId)).toHaveProperty('error')
   expect(apiRequest).toHaveBeenCalledOnce()
 })

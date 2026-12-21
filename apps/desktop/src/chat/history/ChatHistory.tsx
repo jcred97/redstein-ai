@@ -97,7 +97,7 @@ export function ChatHistory({ projectList, projects, projectId, chats, selectedI
   }
 
   return (
-    <nav className="chat-history" aria-label="Chat history">
+    <nav id="chat-history" className="chat-history" aria-label="Chat history">
       <button className="new-chat" type="button" onClick={() => {
         setSearch(null)
         setFilter('recent')
