@@ -229,6 +229,7 @@ test('stale chat loads and exports cannot follow the user out of Coding', async 
     release = () => resolve({ error: 'Stale error' })
   }))
   await user.click(button('Desktop task'))
+  expect(screen.queryByText(/Opening chat/i)).toBeNull()
   await user.click(button('API task'))
   await screen.findByText('Answer a')
   await act(async () => release())

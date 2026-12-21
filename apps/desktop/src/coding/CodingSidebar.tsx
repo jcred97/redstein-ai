@@ -182,7 +182,6 @@ export function CodingSidebar({
       {!chatAction && history.error && <div className="coding-history-error" role="alert">{history.error}
         <button type="button" onClick={history.retry}>Refresh chats</button>
       </div>}
-      {history.opening && <span role="status">Opening chat…</span>}
       {!grouped ? <div className="coding-projects">
         {matches.length ? <ul aria-label="Coding chats">{chatRows(matches)}</ul>
           : <p role="status">{query ? 'No matching chats' : view === 'drafts' ? 'No drafts' :
