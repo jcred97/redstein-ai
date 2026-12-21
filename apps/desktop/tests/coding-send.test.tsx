@@ -343,6 +343,69 @@ async function openCoding() {
   return { ...desktop, input, send }
 }
 
+async function reviewTimerFile() {
+  const desktop = await openCoding()
+  const { user, repository } = desktop
+  repository.sources.mockResolvedValue({ paths: ['C:\\Demo'] })
+  repository.list.mockResolvedValue({ entries: [{ name: 'timer.ts', kind: 'file' }] })
+  repository.preview.mockResolvedValue({ text: 'const timer = 123' })
+  await user.click(button('Desktop'))
+  await user.click(button('Attach files'))
+  await user.click(await screen.findByLabelText('Select timer.ts'))
+  await user.click(button('Attach selected files'))
+  await user.click(button('Close files'))
+  await user.click(button('Send message'))
+  expect(await screen.findByText('const timer = 123')).toBeVisible()
+  return desktop
+}
+
+test('stopping before output restores attachments and requires a fresh review before resending', async () => {
+  const { user, input, send, bridge, repository } = await reviewTimerFile()
+  let finish!: () => void
+  send.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ status: 'success', text: 'Late reply' })
+  }))
+  await user.click(button('Send with files'))
+  await user.click(button('Stop response'))
+  await act(async () => finish())
+  expect(bridge.stopRedstein).toHaveBeenCalledWith(send.mock.calls[0][0])
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(screen.queryByText('Late reply')).toBeNull()
+  expect(input).toHaveValue('  Build a timer  ')
+  expect(screen.getByLabelText('Attached files')).toHaveTextContent('timer.ts')
+  expect(repository.preview).toHaveBeenCalledOnce()
+  repository.preview.mockResolvedValue({ text: 'const timer = 456' })
+  await user.click(button('Send message'))
+  expect(await screen.findByText('const timer = 456')).toBeVisible()
+  await user.click(button('Cancel'))
+  expect(send).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('retrying a failed save never rereads or resends the confirmed file', async () => {
+  const { user, input, send, bridge, repository } = await reviewTimerFile()
+  const save = bridge.desktopChats.save
+  save.mockResolvedValueOnce({ error: 'Storage busy' })
+  await user.click(button('Send with files'))
+  const retry = await screen.findByRole('button', { name: 'Retry saving reply' })
+  expect(send.mock.calls[0][1].contextFiles).toEqual([
+    { source: 'C:\\Demo', path: 'timer.ts', reviewedText: 'const timer = 123' },
+  ])
+  expect(screen.getByLabelText('Attached files')).toHaveTextContent('timer.ts')
+  await user.type(input, 'Next task{Enter}')
+  await user.click(retry)
+  await waitFor(() => expect(button('Send message')).toBeEnabled())
+  expect(save.mock.calls[1]).toEqual(save.mock.calls[0])
+  expect(save.mock.calls[0][2]).toBe('Build a timer')
+  expect(JSON.stringify(save.mock.calls)).not.toMatch(/timer\.ts|const timer = 123/)
+  expect(screen.queryByLabelText('Attached files')).toBeNull()
+  expect(input).toHaveValue('Next task')
+  expect(send).toHaveBeenCalledOnce()
+  await user.click(button('Send message'))
+  expect(send.mock.calls[1][1]).not.toHaveProperty('contextFiles')
+  expect(repository.preview).toHaveBeenCalledOnce()
+})
+
 async function startCodingReply() {
   const desktop = await openCoding()
   const { user, send } = desktop

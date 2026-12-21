@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P4.3, Read-only exploration of selected context](#p4--local-repositories-and-coding-agents).** Review files before sharing them. [P4.2, Local file tree](setup.md#p42-local-file-tree-verification), is complete.
+**Next · [P4.4, Show agent activity](#p4--local-repositories-and-coding-agents).** Show the current action, completion and errors. [P4.3, Read-only exploration of selected context](setup.md#p436-privacy-and-permission-verification), is complete.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -197,10 +197,11 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 |---|---|---|
 | [P4.1 · Complete](setup.md#p41-repository-selection-verification) | Manage [source folders](design/coding.md#repository-tools) per Coding project. | Add folders, change the primary folder and test Save and Cancel. Confirm no files are sent. |
 | [P4.2 · Complete](setup.md#p42-local-file-tree-verification) | Browse the [local file tree](design/coding.md#local-file-tree) in the right panel. | Verify browsing stays inside the selected folder and makes no AI request. |
-| P4.3 | Allow read-only exploration of selected context. | Review files before sending. Confirm unrelated files remain private and writes fail. |
+| [P4.3 · Complete](setup.md#p436-privacy-and-permission-verification) | Allow read-only exploration of selected context. | Review files before sending. Confirm unrelated files remain private and writes fail. |
 | [P4.3.3.1 · Complete](design/coding.md#model-switching-in-coding) | Switch models within a saved Coding connection. | Verify draft preservation, the change notice and the latest model on reopen. |
 | [P4.3.4 · Complete](setup.md#p434-attachment-review-verification) | [Review and remove individual attachments](design/coding.md#review-and-remove-attachments) in a Coding draft. | Verify only the requested file is read and removal preserves the draft and other files. |
 | [P4.3.5 · Complete](setup.md#p435-sending-selected-files-verification) | [Send reviewed files](design/coding.md#send-files-with-a-coding-message) with the current message. | Verify the model receives only confirmed content, changed files block sending and follow-ups omit the attachments. |
+| [P4.3.6 · Complete](setup.md#p436-privacy-and-permission-verification) | Verify file privacy and read-only permissions. | Check cancellation, retries, source removal, write denial and follow-ups. |
 | P4.4 | Show agent activity. | Identify the current action, completion and errors. |
 | P4.5 | Preview proposed file changes. | Inspect the affected paths and proposed content while files remain unchanged. |
 | P4.6 | Approve or reject edits. | Reject a change and verify the file is untouched. Approve another and check only that change applies. |

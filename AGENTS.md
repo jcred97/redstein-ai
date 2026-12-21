@@ -70,9 +70,12 @@ Use this file as the operating guide for coding sessions. Follow
    Keep My desk files local and save edits to copies.
    [P4.1, Repository selection](doc/setup.md#p41-repository-selection-verification), is complete.
    [P4.2, Local file tree](doc/setup.md#p42-local-file-tree-verification), is complete.
-   Next is [P4.3, Read-only exploration of selected context](doc/plan.md#p4--local-repositories-and-coding-agents).
+   [P4.3, Read-only exploration of selected context](doc/setup.md#p436-privacy-and-permission-verification), is complete.
+   Next is [P4.4, Show agent activity](doc/plan.md#p4--local-repositories-and-coding-agents).
    Keep the right panel closed by default. Saving a path grants no file access.
    Browse names locally within the selected source folder without reading file contents or sending model requests.
+   Require explicit confirmation of the destination and reviewed files before sending.
+   Recheck permissions and file text in Electron. Keep attachments scoped to one turn.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.
    On Stop, keep the visible partial reply or restore the draft if no text

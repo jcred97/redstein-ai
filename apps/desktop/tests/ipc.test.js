@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -515,6 +516,60 @@ test.runIf(process.platform === 'win32').each(['chatgpt', 'openai-api'])(
       { role: 'user', content: input.prompt }, { role: 'assistant', content: 'OK' },
     ] })
     expect(apiRequest.mock.calls.filter(([route]) => route === repositoryRoute)).toHaveLength(1)
+  })
+
+test.runIf(process.platform === 'win32')('Coding opens only the reviewed file for reading and leaves files intact', async () => {
+  const { bridge, sendCodexTurn, root, source, contextFiles } = contextProject()
+  const selected = join(source, 'src', 'selected.ts')
+  const files = [selected, join(source, 'private.txt'), join(root, 'outside.txt')]
+  const before = files.map(path => readFileSync(path))
+  const open = vi.spyOn(fsPromises, 'open')
+  onTestFinished(() => open.mockRestore())
+  sendCodexTurn.mockResolvedValue({ status: 'success', text: 'Done', threadId: chat })
+  expect(await bridge.sendCodexMessage(documentId, { ...codexInput, contextFiles })).toHaveProperty('status', 'success')
+  expect(open).toHaveBeenCalledExactlyOnceWith(selected, 'r')
+  expect(files.map(path => readFileSync(path))).toEqual(before)
+})
+
+test.runIf(process.platform === 'win32')('Coding rechecks revoked sources and refuses links even with matching text', async () => {
+  const { bridge, root, source, apiRequest, sendCodexTurn, contextFiles } = contextProject()
+  const { path, reviewedText } = contextFiles[0]
+  expect(await bridge.codingRepository.preview(projectId, source, path)).toEqual({ text: reviewedText })
+  apiRequest.mockResolvedValueOnce({ data: { ...settings, paths: [] } })
+  const open = vi.spyOn(fsPromises, 'open')
+  onTestFinished(() => open.mockRestore())
+  expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles })).toHaveProperty('status', 'context-error')
+  const other = join(root, 'other')
+  mkdirSync(other)
+  writeFileSync(join(other, 'copy.ts'), reviewedText)
+  symlinkSync(other, join(source, 'junction'), 'junction')
+  linkSync(join(other, 'copy.ts'), join(source, 'linked.ts'))
+  for (const name of ['junction/copy.ts', 'linked.ts']) {
+    const linked = [{ source, path: name, reviewedText }]
+    expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles: linked })).toHaveProperty('status', 'context-error')
+  }
+  expect(open).not.toHaveBeenCalled()
+  expect(apiRequest.mock.calls.every(([route]) => route === repositoryRoute)).toBe(true)
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+})
+
+test.runIf(process.platform === 'win32').each(['stop', 'navigation'])(
+  'Coding cancels file reads on %s during source verification', async action => {
+    const { bridge, apiRequest, sendCodexTurn, source, contextFiles, webContents } = contextProject()
+    const open = vi.spyOn(fsPromises, 'open')
+    onTestFinished(() => open.mockRestore())
+    const lookup = Promise.withResolvers()
+    apiRequest.mockReturnValueOnce(lookup.promise)
+    const pending = bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles })
+    await vi.waitFor(() => expect(apiRequest.mock.calls[0]?.[0]).toBe(repositoryRoute))
+    const stopping = action === 'stop' ? bridge.stopRedstein(documentId) : undefined
+    if (action === 'navigation') webContents.mainFrame = {}
+    lookup.resolve({ data: { ...settings, paths: [source] } })
+    await stopping
+    expect(await pending).not.toHaveProperty('status', 'success')
+    expect(apiRequest).toHaveBeenCalledOnce()
+    expect(open).not.toHaveBeenCalled()
+    expect(sendCodexTurn).not.toHaveBeenCalled()
   })
 
 test.runIf(process.platform === 'win32')('Coding rejects an invalid file set before any inference or API grant', async () => {

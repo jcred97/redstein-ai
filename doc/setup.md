@@ -431,6 +431,25 @@ The desktop tests use simulated providers and temporary files. They cover both C
 3. With a test connection and non-sensitive files, reopen the review. Check the updated text and confirm. Verify the saved question contains only your message and the attachments clear.
 4. Send a follow-up without attaching anything. Confirm the previous file contents are absent from the new request apart from any excerpts in the saved conversation.
 
+## P4.3.6 privacy and permission verification
+
+An isolated Windows Electron check used the real [review dialog](../apps/desktop/src/coding/ConfirmFileSend.tsx), sandboxed preload, IPC handlers and temporary files. Project storage and the Codex provider were simulated. No live account or workspace files were used.
+
+- Listing two files opened neither for reading. Canceling review made no provider request.
+- Changing the selected file after review blocked the send. Reviewing again and confirming sent only the updated file and its relative path with the question. Every observed file open in the sample folder was read-only and targeted the selected file.
+- The saved question contained only the typed message. The next request omitted the attachment. A model reply can quote the original text, and that reply remains in history.
+
+The desktop regression tests also cover both Codex connections and both Ollama categories. They check revoked source folders, links, stale callers, interrupted reads, unchanged file bytes, draft recovery and save retries. Simulated Codex App Server requests for file changes, commands and tools are blocked even when the attached text asks for a write.
+
+To repeat the focused offline checks from the repository root, run
+
+```powershell
+Set-Location apps\desktop
+npm.cmd test -- tests/codex-app-server.test.js tests/ipc.test.js tests/coding-send.test.tsx tests/coding-file-explorer.test.tsx --maxWorkers=4
+```
+
+Run on Windows to include junction, hard-link and local path checks. These tests verify Redstein’s handling of the request. They do not test a live provider’s retention practices.
+
 ## Desktop workspace checks
 
 Use sample projects and disposable chats for these checks. The desktop regression tests simulate provider replies and storage. The isolated Electron preview also checked the dividers and narrow layouts with sample data.
