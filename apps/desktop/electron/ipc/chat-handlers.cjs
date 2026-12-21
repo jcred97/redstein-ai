@@ -1,6 +1,6 @@
 const { requestOllama, isOllamaConnection, validOllamaModel } = require('./ollama.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
-const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
+const { registerRepositoryHandlers, readCodingContext, validLogo } = require('./repository-handlers.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
 const MESSAGE_OVERHEAD = 16
@@ -92,6 +92,16 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
   }
   function historyRequest(route, options, timeout) {
     return desktopRequest(`chats${route}`, options, timeout)
+  }
+  async function codingPrompt(event, input, signal) {
+    const trusted = () => !signal.aborted && !window.isDestroyed() && event.senderFrame === window.webContents.mainFrame
+    if (!trusted() || input.workspace !== 'coding' || !isChatId(input.projectId)) {
+      return { error: 'Could not verify the Coding project.' }
+    }
+    const result = await readCodingContext(input.projectId, input.contextFiles, desktopRequest, trusted)
+    if (!trusted()) return { error: 'File review was interrupted.' }
+    if (result.error) return result
+    return { prompt: input.prompt.trim() + '\n\n' + result.context }
   }
   function writeProject(route, method, name, logo) {
     const trimmed = typeof name === 'string' ? name.trim() : ''
@@ -490,7 +500,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       }
     }
     try {
-      ask.codexTurn = runCodexTurn(event, requestId, input, controller.signal, onUpdate)
+      ask.codexTurn = runCodexTurn(event, requestId, input, controller.signal, onUpdate, codingPrompt)
       const result = await ask.codexTurn
       if (controller.signal.aborted) return { status: 'failed' }
       if (result.status !== 'success') return result
@@ -521,6 +531,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
+        || (input?.contextFiles !== undefined && !coding)
         || (coding ? !local || !isChatId(projectId) : workspace !== undefined || projectId !== undefined)
         || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
         || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()) {
@@ -566,10 +577,16 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
         if (local && !history) return { error: 'Could not verify the local conversation. Reopen it and try again.' }
         if (!history) return { error: 'Could not verify the conversation for this account. Reopen the chat and try again.' }
       }
-      const message = prompt.trim()
+      const signal = controller.signal
+      let message = prompt.trim()
+      if (input.contextFiles !== undefined) {
+        const result = await codingPrompt(event, input, signal)
+        if (!current()) return interrupted
+        if (result.error) return result
+        message = result.prompt
+      }
       const contextError = chatGPTContextError(message, history)
       if (contextError) return { error: contextError }
-      const signal = controller.signal
       function onDelta(delta) {
         if (current() && typeof delta === 'string') window.webContents.send('redstein-update', requestId, { delta })
       }

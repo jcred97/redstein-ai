@@ -107,7 +107,8 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
   const selected = projects.find(project => project.id === chat.projectId)
   const sendProjectId = history.updating === chat.id ? undefined : selected?.id
   const files = history.draftFiles.filesFor(chat)
-  const session = useCodingSession(chat, active, sendProjectId, history.saved, history.updateStatus, files.length)
+  const clearFiles = () => history.draftFiles.clear(chat.id)
+  const session = useCodingSession(chat, active, sendProjectId, history.saved, history.updateStatus, files, clearFiles)
   const [target, setTarget] = useState<ExportTarget | null>(null)
   useLayoutEffect(() => { if (!active) setTarget(null) }, [active])
   const summary = history.summary
@@ -164,7 +165,7 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
         </div>
         <CodingComposer session={session} projectId={selected?.id} files={files}
           removeFile={file => history.draftFiles.remove(chat, file)}
-          openFiles={openFiles} clearFiles={() => history.draftFiles.clear(chat.id)} />
+          openFiles={openFiles} clearFiles={clearFiles} />
       </div>
     </main>
   )

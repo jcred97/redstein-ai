@@ -1,4 +1,5 @@
 import type { ReplyUsage } from './chat'
+import type { ReviewedFile } from './projects'
 import type { CodexModel, Speed } from './models'
 
 export type ProviderResult = { suffix: string | null } | { error: string }
@@ -24,12 +25,14 @@ export type CodexCatalogResult =
   | { status: Exclude<CodexPlanResult['status'], 'success'> }
 
 export type CodexTurnResult =
+  | { status: 'context-error'; error: string }
   | ({ status: 'success'; text: string } & ReplyUsage)
   | { status: Exclude<CodexPlanResult['status'], 'success'> | 'blocked' | 'project-required' | 'context-limit' | 'conflict' | 'interrupted' | 'api-unavailable' | 'speed-unavailable' }
 
 export interface ProviderBridge {
   sendCodexMessage(requestId: string, input: {
     chatId: string; model: string; prompt: string; previousTurnId?: string; effort?: string; speed?: Speed
+    contextFiles?: ReviewedFile[]
   } & (
     { connection?: never; accountKey: string; workspace?: 'coding'; projectId?: string }
     | { connection: 'openai-api'; accountKey?: never; workspace: 'coding'; projectId: string }

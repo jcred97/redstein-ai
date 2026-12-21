@@ -3,6 +3,8 @@ import type { ChatSummary, ReplyStatistics } from '../bridge/chat'
 import { modelName } from '../shared/modelName'
 import { chatGPTTitle } from '../chat/session/chatGPTTitle'
 import type { CodingChat, CodingStatus } from './useCodingHistory'
+import type { ReviewedFile } from '../bridge/projects'
+import type { DraftFile } from './useCodingDraftFiles'
 import type { LocalChoice } from '../chat/models/useChatBinding'
 import type { ChatGPTModel } from '../bridge/models'
 import { useChatSession } from '../chat/session/useChatSession'
@@ -20,8 +22,9 @@ export function useCodingSession(
   chat: CodingChat, active: boolean, projectId: string | undefined,
   onSaved: (summary: ChatSummary, turnId: string, statistics?: ReplyStatistics) => void,
   updateStatus: (id: string, status: CodingStatus | null) => void,
-  fileCount: number,
+  files: DraftFile[], clearFiles: () => void,
 ) {
+  const fileCount = files.length
   const { id: chatId, saved } = chat
   const catalog = useCodexCatalog()
   const remember = useRememberCodexModel()
@@ -56,6 +59,7 @@ export function useCodingSession(
             ...(plan && { accountKey: turn.accountKey }) }
       )
       if ('error' in result) throw new Error(result.error)
+      if (fileCount) clearFiles()
       onSaved({ id: chatId, projectId, title: result.title, updatedAt: result.updatedAt,
         ...(local ? { provider: 'ollama', connection: turn.connection, mode: 'chat', localOnly: turn.connection === 'ollama-uncensored' }
           : { provider: 'openai', connection: turn.connection, mode: 'codex' }) }, turn.id, turn.statistics)
@@ -108,7 +112,7 @@ export function useCodingSession(
   )
   const ready = session.localOnly ? localChoice?.connection === 'ollama-uncensored'
     : !!localChoice || !!apiModel || (!!model && (!bound || verified === true))
-  const canSend = !fileCount && !busy && ready && !!projectId && !!session.question.trim()
+  const canSend = fileCount <= 10 && !busy && ready && !!projectId && !!session.question.trim()
     && (!lockedConnection || choice?.connection === lockedConnection)
   const finishing = session.pending
     ? session.canSkipAnimation || session.exchanges.at(-1)?.activity?.at(-1)?.stage === 'finishing'
@@ -140,20 +144,22 @@ export function useCodingSession(
       ? { ...choice, effortError: 'Could not save your Codex intelligence level. Try again.' } : current)
   }
 
-  function send() {
+  function send(contextFiles?: ReviewedFile[]) {
     if (!canSend || !choice || !projectId) return
+    if ((contextFiles?.length ?? 0) !== fileCount || files.some((file, index) =>
+      file.source !== contextFiles?.[index].source || file.path !== contextFiles[index].path)) return
     const tier = speed === 'normal' ? {} : { speed }
     if (choice.connection === 'openai-api') {
       if (effort) saveEffort(choice.model, effort)
-      void session.sendPlan({ ...choice, effort, ...tier, projectId, mode: 'codex' })
+      void session.sendPlan({ ...choice, effort, ...tier, projectId, mode: 'codex', contextFiles })
       return
     }
     if (choice.connection !== 'chatgpt') {
-      void session.sendPlan({ ...choice, projectId })
+      void session.sendPlan({ ...choice, projectId, contextFiles })
       return
     }
     void session.sendPlan({
-      connection: 'chatgpt', mode: 'codex', projectId,
+      connection: 'chatgpt', mode: 'codex', projectId, contextFiles,
       model: choice.model.slug, accountKey: choice.accountKey, effort, ...tier,
     })
   }

@@ -1,7 +1,7 @@
 import type { Attachment, AttachmentInfo } from './attachments'
 import type { Speed } from './models'
 import type { CanvasBridge } from './canvas'
-import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace } from './projects'
+import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace, ReviewedFile } from './projects'
 
 export type ReplyStatus = 'thinking' | 'compacting' | 'searching' | 'finishing'
 export type ActivityEvent = { stage: ReplyStatus | 'started' | 'writing' | 'received' | 'stopped'; at: number }
@@ -79,7 +79,7 @@ export interface ChatBridge {
     connection: OllamaConnection
     model: string
     prompt: string
-  } & (CodingScope | { workspace?: never; projectId?: never })): Result<{ reply: string } & OllamaUsage>
+  } & ((CodingScope & { contextFiles?: ReviewedFile[] }) | { workspace?: never; projectId?: never })): Result<{ reply: string } & OllamaUsage>
   askChatGPT(requestId: string, input: {
     chatId: string
     previousTurnId?: string

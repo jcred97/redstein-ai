@@ -5,11 +5,12 @@ import type { DraftFile } from './useCodingDraftFiles'
 type AttachmentProps = {
   projectId?: string
   files: DraftFile[]
+  busy: boolean
   remove: (file: DraftFile) => void
   clear: () => void
 }
 
-export function CodingAttachments({ projectId, files, remove, clear }: AttachmentProps) {
+export function CodingAttachments({ projectId, files, busy, remove, clear }: AttachmentProps) {
   const [review, setReview] = useState<DraftFile>()
   return (
     <div className="coding-attachments" role="group" aria-label="Attached files">
@@ -19,18 +20,18 @@ export function CodingAttachments({ projectId, files, remove, clear }: Attachmen
           const label = `${path} from ${source}`
           return (
             <div className="coding-attachment" key={source + '/' + path}>
-              <button type="button" disabled={!projectId} aria-label={`Review ${label}`}
+              <button type="button" disabled={!projectId || busy} aria-label={`Review ${label}`}
                 title={source + '\\' + path.replaceAll('/', '\\')} onClick={() => setReview(file)}>
                 <small>{source.split('\\').at(-1)}</small>
                 <bdi>{path}</bdi>
               </button>
-              <button type="button" aria-label={`Remove ${label}`} title="Remove attachment"
+              <button type="button" disabled={busy} aria-label={`Remove ${label}`} title="Remove attachment"
                 onClick={() => remove(file)}>×</button>
             </div>
           )
         })}
       </div>
-      <button type="button" onClick={clear}>Clear attachments</button>
+      <button type="button" disabled={busy} onClick={clear}>Clear attachments</button>
       {projectId && review && files.includes(review) && (
         <AttachmentReview projectId={projectId} file={review} close={() => setReview(undefined)}
           remove={() => {

@@ -465,6 +465,103 @@ const apiCodex = { chatId: chat, projectId, workspace: 'coding', model, connecti
 const grantRoute = 'desktop/codex-api/turns'
 const releaseGrant = { method: 'DELETE', headers: { Authorization: 'Bearer synthetic-grant' } }
 
+function contextProject() {
+  const root = mkdtempSync(join(tmpdir(), 'redstein-send-'))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
+  const source = join(root, 'app')
+  mkdirSync(join(source, 'src'), { recursive: true })
+  writeFileSync(join(source, 'src', 'selected.ts'), 'const selectedValue = 42')
+  writeFileSync(join(source, 'private.txt'), 'unselected content')
+  writeFileSync(join(root, 'outside.txt'), 'outside content')
+  const apiRequest = vi.fn(async route => {
+    if (route === repositoryRoute) return { data: { ...settings, paths: [source] } }
+    if (route === grantRoute) return { data: { token: 'synthetic-grant' } }
+    return { data: { title: 'Saved' } }
+  })
+  const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
+  return { ...setupBridge(apiRequest, { withCodexAccess }), root, source,
+    contextFiles: [{ source, path: 'src/selected.ts', reviewedText: 'const selectedValue = 42' }] }
+}
+
+function checkSelectedPrompt(prompt, question, root) {
+  expect(prompt).toContain(question)
+  expect(prompt).toContain('src/selected.ts')
+  expect(prompt).toContain('const selectedValue = 42')
+  expect(prompt).not.toContain(root.split('\\').at(-1))
+  expect(prompt).not.toContain('unselected content')
+}
+
+test.runIf(process.platform === 'win32').each(['chatgpt', 'openai-api'])(
+  'Coding sends selected files to %s only for the current turn', async connection => {
+    const { bridge, apiRequest, sendCodexTurn, root, contextFiles } = contextProject()
+    const input = connection === 'chatgpt' ? codexInput : apiCodex
+    sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+      .mockResolvedValueOnce({ status: 'success', text: 'Next', threadId: projectId })
+    expect(await bridge.sendCodexMessage(documentId, { ...input, contextFiles })).toEqual({ status: 'success', text: 'OK' })
+    checkSelectedPrompt(sendCodexTurn.mock.lastCall[1].prompt, input.prompt, root)
+    const options = { connection, mode: 'codex', workspace: 'coding', accountKey: input.accountKey }
+    expect(await bridge.desktopChats.save(chat, documentId, input.prompt, 'OK', model, [], projectId, options))
+      .toEqual({ title: 'Saved' })
+    const saved = JSON.parse(apiRequest.mock.lastCall[1].body)
+    expect(saved).toMatchObject({ question: input.prompt, attachments: [] })
+    expect(JSON.stringify(apiRequest.mock.calls)).not.toContain('selectedValue')
+    apiRequest.mockResolvedValueOnce({ data: {
+      ...savedCodex, projectId, connection, accountKey: input.accountKey, codexThreadId: chat,
+      exchanges: [{ id: documentId, model, connection, question: saved.question, reply: saved.reply }],
+    } })
+    expect(await bridge.sendCodexMessage(fileId, { ...input, previousTurnId: documentId, prompt: 'Continue' }))
+      .toHaveProperty('status', 'success')
+    expect(sendCodexTurn.mock.lastCall[1]).toMatchObject({ prompt: 'Continue', history: [
+      { role: 'user', content: input.prompt }, { role: 'assistant', content: 'OK' },
+    ] })
+    expect(apiRequest.mock.calls.filter(([route]) => route === repositoryRoute)).toHaveLength(1)
+  })
+
+test.runIf(process.platform === 'win32')('Coding rejects an invalid file set before any inference or API grant', async () => {
+  const { bridge, apiRequest, sendCodexTurn, root, source, contextFiles } = contextProject()
+  writeFileSync(join(source, 'binary'), Buffer.from([0, 1]))
+  writeFileSync(join(source, 'large'), 'x'.repeat(48000))
+  const fetch = vi.fn()
+  vi.stubGlobal('fetch', fetch)
+  for (const bad of [
+    { source: root, path: 'outside.txt', reviewedText: 'outside content' },
+    { source, path: '../outside.txt', reviewedText: 'outside content' }, contextFiles[0],
+    { source, path: 'missing', reviewedText: '' }, { source, path: 'binary', reviewedText: '' },
+    { source, path: 'large', reviewedText: 'x'.repeat(48000) }, { source, path: 'private.txt' },
+  ]) {
+    const files = [...contextFiles, bad]
+    expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles: files }))
+      .toHaveProperty('status', 'context-error')
+    expect(await bridge.askOllama(turn, { chatId: chat, workspace: 'coding', projectId,
+      connection: 'ollama', model: 'standard', prompt: 'Review', contextFiles: files })).toHaveProperty('error')
+  }
+  const tooMany = Array.from({ length: 11 }, (_, index) => {
+    const path = index + '.txt'
+    writeFileSync(join(source, path), 'small')
+    return { source, path, reviewedText: 'small' }
+  })
+  expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles: tooMany })).toHaveProperty('status', 'context-error')
+  expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles, prompt: 'x'.repeat(64000) }))
+    .toHaveProperty('status', 'context-limit')
+  writeFileSync(join(source, 'src', 'selected.ts'), 'changed after review')
+  expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles }))
+    .toMatchObject({ status: 'context-error', error: expect.stringContaining('changed') })
+  expect(apiRequest.mock.calls.every(([route]) => route === repositoryRoute)).toBe(true)
+  expect(fetch).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+})
+
+test('Ask Redstein cannot submit Coding context references', async () => {
+  const { bridge, apiRequest, sendCodexTurn } = setupBridge()
+  const contextFiles = [{ source: settings.paths[0], path: 'private.txt', reviewedText: 'local only' }]
+  expect(await bridge.sendCodexMessage(documentId, { ...legacyInput, previousTurnId: fileId, contextFiles }))
+    .toHaveProperty('status', 'invalid')
+  expect(await bridge.askOllama(turn, { chatId: chat, connection: 'ollama', model: 'standard', prompt: 'Q', contextFiles }))
+    .toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+})
+
 test('Coding validates API speed before issuing a grant and passes the same speed to Codex', async () => {
   const { bridge, apiRequest, sendCodexTurn } = setupBridge()
   const send = speed => bridge.sendCodexMessage(documentId, { ...apiCodex, speed })
@@ -1056,6 +1153,23 @@ function mockOllama(name = qwen, info = { capabilities: ['completion'] }) {
   vi.stubGlobal('fetch', fetch)
   return fetch
 }
+
+test.runIf(process.platform === 'win32').each(['ollama', 'ollama-uncensored'])(
+  'Coding sends selected files locally through %s and saves only the question', async connection => {
+    const { bridge, root, contextFiles, routeRequest, apiRequest, sendCodexTurn } = contextProject()
+    const localOnly = connection === 'ollama-uncensored'
+    routeRequest.mockResolvedValueOnce({ data: { projectId, localOnly, exists: false } })
+    const model = localOnly ? qwen : 'standard'
+    const fetch = mockOllama(model).mockResolvedValueOnce(new Response('{"message":{"content":"OK"},"done":true}'))
+    const options = { workspace: 'coding', connection }
+    const input = { ...options, chatId: chat, projectId, model, prompt: 'Review', contextFiles }
+    expect(await bridge.askOllama(turn, input)).toEqual({ reply: 'OK' })
+    checkSelectedPrompt(JSON.parse(fetch.mock.lastCall[1].body).messages.at(-1).content, input.prompt, root)
+    expect(await bridge.desktopChats.save(chat, turn, input.prompt, 'OK', model, undefined, projectId, options))
+      .toEqual({ title: 'Saved' })
+    expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({ question: 'Review', reply: 'OK', model, connection, projectId })
+    expect(sendCodexTurn).not.toHaveBeenCalled()
+  })
 
 test('Coding locks, verifies and saves Uncensored replies in the selected project', async () => {
   const { bridge, apiRequest, routeRequest, chatGPTSignIn } = setupBridge()

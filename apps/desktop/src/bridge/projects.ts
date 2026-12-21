@@ -6,6 +6,7 @@ export type ProjectWorkspace = 'chat' | 'coding'
 
 export type CodingProjectSettings = Project & { paths: string[] }
 export type RepositoryEntry = { name: string; kind: 'directory' | 'file' }
+export type ReviewedFile = { source: string; path: string; reviewedText: string }
 type Result<T> = Promise<T | { error: string }>
 
 export interface CodingRepositoryBridge {

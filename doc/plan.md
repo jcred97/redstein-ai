@@ -200,6 +200,7 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 | P4.3 | Allow read-only exploration of selected context. | Review files before sending. Confirm unrelated files remain private and writes fail. |
 | [P4.3.3.1 · Complete](design/coding.md#model-switching-in-coding) | Switch models within a saved Coding connection. | Verify draft preservation, the change notice and the latest model on reopen. |
 | [P4.3.4 · Complete](setup.md#p434-attachment-review-verification) | [Review and remove individual attachments](design/coding.md#review-and-remove-attachments) in a Coding draft. | Verify only the requested file is read and removal preserves the draft and other files. |
+| [P4.3.5 · Complete](setup.md#p435-sending-selected-files-verification) | [Send reviewed files](design/coding.md#send-files-with-a-coding-message) with the current message. | Verify the model receives only confirmed content, changed files block sending and follow-ups omit the attachments. |
 | P4.4 | Show agent activity. | Identify the current action, completion and errors. |
 | P4.5 | Preview proposed file changes. | Inspect the affected paths and proposed content while files remain unchanged. |
 | P4.6 | Approve or reject edits. | Reject a change and verify the file is untouched. Approve another and check only that change applies. |

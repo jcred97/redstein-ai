@@ -252,6 +252,8 @@ In [P4.1](../design/coding.md#repository-tools), the sidebar’s **… → Local
 
 In [P4.2](../design/coding.md#local-file-tree), [useCodingFileExplorer](../../apps/desktop/src/coding/useCodingFileExplorer.ts) requests directory listings as the user browses. Electron reloads the Coding project's saved source folders for each listing, checks the requested source and rejects invalid paths, symbolic links and junctions along the route. It checks the resolved directory before and after listing. The renderer receives entry names and types. No file contents enter the chat or provider request.
 
+For [P4.3.5](../design/coding.md#send-files-with-a-coding-message), the confirmation dialog reads only attached files through the local preview bridge. On confirmation, Electron checks project ownership, reopens each file through the same guarded reader and compares its text with the reviewed copy. Any mismatch blocks the whole turn. The provider receives a numbered source, relative path and text per file as untrusted data. The original question stays separate for saving and history. A saved reply may contain excerpts.
+
 A saved path grants no filesystem permissions. A drive letter can represent a mapped drive, and a saved folder may move. Future operations must verify the actual location, workspace, repository scope and permissions outside React. Keep the text-only Codex path isolated from repository tools.
 
 ### Connecting features

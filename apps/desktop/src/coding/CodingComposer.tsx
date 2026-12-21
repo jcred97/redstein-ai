@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { AttachButton, ComposerInput, SendButton } from '../chat/composer/ChatComposer'
 import { CodexModelPicker, IntelligencePicker } from '../chat/models/ModelPicker'
 import { SpeedPicker } from '../chat/models/SpeedPicker'
 import type { useCodingSession } from './useCodingSession'
 import type { DraftFile } from './useCodingDraftFiles'
 import { CodingAttachments } from './CodingAttachments'
+import { ConfirmFileSend } from './ConfirmFileSend'
 
 type CodingComposerProps = {
   session: ReturnType<typeof useCodingSession>
@@ -18,18 +20,32 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
   const hasProject = !!projectId
   const { question, changeQuestion, busy, pending, historyBusy, error, retrySave, canSend, model } = session
   const stopLabel = session.canSkipAnimation ? 'Skip animation' : 'Stop response'
-  const notice = files.length ? 'Files are local only. Clear attachments to send a text message.'
+  const [review, setReview] = useState<DraftFile[]>()
+  const destination = session.localChoice ? 'Local Ollama · ' + session.localChoice.model
+    : session.apiModel ? 'OpenAI API · ' + session.apiModel
+    : 'OpenAI via ChatGPT · ' + model?.displayName
+  const notice = files.length > 10 ? 'Attach up to 10 files per message.'
     : !hasProject ? 'Choose a Coding project before sending.'
     : !model && !session.localChoice && !session.apiModel ? 'Select a model before sending.' : undefined
 
   return (
     <>
+      {review === files && projectId && canSend && (
+        <ConfirmFileSend projectId={projectId} files={files} destination={destination}
+          question={question.trim()} local={!!session.localChoice} cancel={() => setReview(undefined)}
+          confirm={reviewed => {
+            setReview(undefined)
+            session.send(reviewed)
+          }} />
+      )}
       <form className="chat-composer" onSubmit={event => {
         event.preventDefault()
-        session.send()
+        if (!canSend || review === files) return
+        if (files.length) setReview(files)
+        else session.send()
       }}>
         {files.length > 0 && (
-          <CodingAttachments projectId={projectId} files={files} remove={removeFile} clear={clearFiles} />
+          <CodingAttachments projectId={projectId} files={files} busy={busy} remove={removeFile} clear={clearFiles} />
         )}
         <ComposerInput aria-label="Coding message" placeholder="Describe what you want to build…"
           value={question} onChange={changeQuestion}
@@ -57,12 +73,13 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
             <button type="button" aria-label={stopLabel} title={stopLabel} onClick={session.stop}>
               <span className="stop-icon" aria-hidden="true" />
             </button>
-          ) : <SendButton disabled={!canSend} title={notice} />}
+          ) : <SendButton disabled={!canSend} title={notice ?? (files.length ? 'Review before sending' : undefined)} />}
         </div>
       </form>
       <div className="composer-notices">
         {session.finishing && <span role="status">Finishing…</span>}
         {error && <span role="alert">{error}</span>}
+        {!!files.length && !busy && !notice && !error && <span>Send opens a file review before sharing with {destination}.</span>}
         {retrySave && <button type="button" className="composer-recovery" disabled={historyBusy}
           onClick={retrySave}>Retry saving reply</button>}
         {(files.length > 0 || (!error && question.trim())) && notice && <span role="status">{notice}</span>}

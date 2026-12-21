@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
+import type { ReviewedFile } from '../../bridge/projects'
 import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes, OllamaUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
@@ -22,7 +23,9 @@ type IncomingReply = {
 }
 const CHECKPOINT_INTERVAL_MS = 1500
 
-type SessionRequest = PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })
+type SessionRequest = (PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })) & {
+  contextFiles?: ReviewedFile[]
+}
 
 type CompletedReply = { reply: string } & ReplyUsage & OllamaUsage
 type DocumentHandler = (markdown: string) => void
@@ -40,10 +43,11 @@ function composePrompt(question: string, document: boolean) {
 async function askPlan(id: string, request: SessionRequest, input: {
   chatId: string; prompt: string; model: string; previousTurnId?: string
 }): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
+  const context = request.projectId && request.contextFiles?.length ? { contextFiles: request.contextFiles } : {}
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
     const local = { ...input, connection: request.connection }
     return window.askOllama(id, request.projectId
-      ? { ...local, workspace: 'coding', projectId: request.projectId } : local)
+      ? { ...local, ...context, workspace: 'coding', projectId: request.projectId } : local)
       .catch(() => ({ error: 'Ollama could not complete the reply. Try again.' }))
   }
   const turn = { ...input, ...(request.effort && { effort: request.effort }), ...(request.speed && { speed: request.speed }) }
@@ -62,16 +66,19 @@ async function askPlan(id: string, request: SessionRequest, input: {
     interrupted: 'Codex stopped unexpectedly. Your draft is ready to edit or send again.',
     invalid: 'Could not complete this Codex request. Try a new chat.',
     blocked: 'Codex can only answer in text. File access and commands are disabled.',
-    'context-limit': 'This conversation is too long for Codex. Start a new chat to continue.',
+    'context-limit': request.contextFiles?.length
+      ? 'This request is too long for Codex. Remove files, shorten your message or start a new chat.'
+      : 'This conversation is too long for Codex. Start a new chat to continue.',
     'project-required': 'Choose an available Coding project before sending.',
     conflict: 'This Codex chat has changed. Reopen it before sending another message.',
     failed: 'Codex could not complete the reply. Try again.',
   }
   try {
     const result = await window.sendCodexMessage(id, request.connection === 'openai-api'
-      ? { ...turn, connection: request.connection, workspace: 'coding', projectId: request.projectId }
-      : { ...turn, accountKey: request.accountKey,
+      ? { ...turn, ...context, connection: request.connection, workspace: 'coding', projectId: request.projectId }
+      : { ...turn, ...context, accountKey: request.accountKey,
         ...(request.projectId && { workspace: 'coding', projectId: request.projectId }) })
+    if (result.status === 'context-error') return { error: result.error }
     if (result.status !== 'success') return { error: errors[result.status] }
     return { reply: result.text, outputTokens: result.outputTokens, reportedSpeed: result.reportedSpeed }
   } catch {

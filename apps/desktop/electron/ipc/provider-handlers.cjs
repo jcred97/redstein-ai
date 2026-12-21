@@ -186,7 +186,7 @@ function registerProviderHandlers({
     return turn
   }
 
-  async function requestCodexTurn({ requestId, input, signal, onUpdate }) {
+  async function requestCodexTurn({ event, requestId, input, signal, onUpdate, codingPrompt }) {
     const { chatId, accountKey, model, prompt, previousTurnId, workspace, projectId, connection = 'chatgpt' } = input ?? {}
     const api = connection === 'openai-api'
     if (api ? workspace !== 'coding' || accountKey !== undefined : connection !== 'chatgpt' || !validKey(accountKey)) {
@@ -199,7 +199,7 @@ function registerProviderHandlers({
     const { effort, speed } = input
     if (speed !== undefined && speed !== 'fast' && speed !== 'ultrafast') return { status: 'invalid' }
     if (effort !== undefined && (!coding || !isReasoningEffort(effort))) return { status: 'invalid' }
-    if (workspace !== undefined && !coding) return { status: 'invalid' }
+    if (!coding && (workspace !== undefined || input.contextFiles !== undefined)) return { status: 'invalid' }
     if (coding ? !validKey(projectId) : !previousTurnId || projectId !== undefined) {
       return { status: 'project-required' }
     }
@@ -215,6 +215,14 @@ function registerProviderHandlers({
     } else if (route.error || route.data?.exists !== false || route.data.localOnly !== false) {
       return { status: 'blocked' }
     }
+    let message = prompt
+    if (input.contextFiles !== undefined) {
+      const result = await codingPrompt(event, input, signal)
+      if (result.error) return { status: 'context-error', error: result.error }
+      message = result.prompt
+      const historyLength = context?.history.reduce((total, item) => total + item.content.length, 0) ?? 0
+      if (message.length + historyLength > 64000) return { status: 'context-limit' }
+    }
     const identity = (await readFile(join(__dirname, '../../../../shared/redstein-identity.txt'), 'utf8')).trim()
     if (!identity) return { status: 'failed' }
     const details = JSON.stringify({ connection: api ? 'Codex via OpenAI API' : 'Codex via ChatGPT', model })
@@ -226,9 +234,10 @@ function registerProviderHandlers({
     }
     function run(plan, serviceTier = speed) {
       signal.throwIfAborted()
+      if (window.isDestroyed() || event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
       const combined = AbortSignal.any([signal, plan.signal])
       return sendCodexTurn({ ...plan, signal: combined }, {
-        model, prompt, instructions, ...context,
+        model, prompt: message, instructions, ...context,
         ...(effort && { effort }), ...(serviceTier && { speed: serviceTier }),
         onDelta: delta => {
           if (!combined.aborted && typeof delta === 'string' && delta) onUpdate({ delta })
@@ -268,6 +277,7 @@ function registerProviderHandlers({
       if (controller.signal.aborted) return { status: 'unauthorized' }
       const { status, models } = result
       if (operation === 'turn') {
+        if (status === 'context-error') return result
         if (api && status === 'speed-unavailable') return { status }
         if (['blocked', 'project-required', 'context-limit', 'conflict', 'interrupted', 'api-unavailable'].includes(status)) return { status }
         if (status === 'success') return result
@@ -471,7 +481,8 @@ function registerProviderHandlers({
     return changeProvider({ method: 'DELETE' })
   })
 
-  return (event, requestId, input, signal, onUpdate) => runCodex(event, 'turn', { requestId, input, signal, onUpdate })
+  return (event, requestId, input, signal, onUpdate, codingPrompt) =>
+    runCodex(event, 'turn', { event, requestId, input, signal, onUpdate, codingPrompt })
 }
 
 module.exports = { registerProviderHandlers }

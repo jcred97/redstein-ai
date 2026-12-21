@@ -139,7 +139,7 @@ export function CodingFileExplorer({ project, open, onClose, canAttach, onAttach
             explorer.clearFiles()
           }}>Attach selected files</button>
         )}
-        <span><Icon name="lock" />Local only · No files shared</span>
+        <span><Icon name="lock" />Browsing and previews stay local</span>
       </footer>
     </aside>
   )

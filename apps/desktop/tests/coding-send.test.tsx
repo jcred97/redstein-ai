@@ -23,6 +23,7 @@ test('a saved plan chat switches models on send and restores the notice without 
   })
   repository.sources.mockResolvedValue({ paths: ['C:\\Demo'] })
   repository.list.mockResolvedValue({ entries: [{ name: 'app.ts', kind: 'file' }] })
+  repository.preview.mockResolvedValue({ text: 'const sample = true' })
   async function reopen() {
     await user.click(button('Coding'))
     await user.click(await screen.findByRole('button', { name: 'First task' }))
@@ -40,13 +41,28 @@ test('a saved plan chat switches models on send and restores the notice without 
   await user.click(button('GPT-6.2 Astra'))
   expect(draft).toHaveValue('Continue')
   expect(screen.getByLabelText('Attached files')).toHaveTextContent('app.ts')
-  expect(button('Send message')).toBeDisabled()
+  expect(button('Send message')).toBeEnabled()
   expect(screen.queryByLabelText('About model changes')).toBeNull()
   expect(send).not.toHaveBeenCalled()
-  await user.click(button('Clear attachments'))
   await user.click(button('Send message'))
+  expect(await screen.findByText('const sample = true')).toBeVisible()
+  expect(screen.getByRole('dialog')).toHaveTextContent('OpenAI via ChatGPT · GPT-6.2 Astra')
+  expect(send).not.toHaveBeenCalled()
+  send.mockResolvedValueOnce({ status: 'context-error', error: 'An attached file changed.' })
+  await user.click(button('Send with files'))
+  expect(await screen.findByText('An attached file changed.')).toBeVisible()
+  expect(draft).toHaveValue('Continue')
+  expect(screen.getByLabelText('Attached files')).toHaveTextContent('app.ts')
+  expect(codingChats.get('task')?.exchanges).toHaveLength(1)
+  await user.click(button('Send message'))
+  expect(await screen.findByText('const sample = true')).toBeVisible()
+  expect(send).toHaveBeenCalledOnce()
+  await user.click(button('Send with files'))
   await screen.findByText('Second reply')
+  expect(screen.queryByLabelText('Attached files')).toBeNull()
+  expect(codingChats.get('task')?.exchanges.at(-1)?.question).toBe('Continue')
   expect(send).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
+    prompt: 'Continue', contextFiles: [{ source: 'C:\\Demo', path: 'app.ts', reviewedText: 'const sample = true' }],
     chatId: 'task', previousTurnId: 'first', model: 'gpt-6.2-astra', accountKey: 'owner', projectId: 'app',
   }))
   const notice = 'Model changed from GPT-6.2 Sol to GPT-6.2 Astra.'
@@ -198,6 +214,42 @@ async function openOllama(tab: 'Local' | 'Uncensored') {
   await user.click(button('Desktop'))
   return { ...desktop, codex, input }
 }
+
+test('local file sends require confirmation and failures restore the draft for a fresh review', async () => {
+  const { bridge, user, input, repository, codex } = await openOllama('Local')
+  repository.sources.mockResolvedValue({ paths: ['C:\\Demo'] })
+  repository.list.mockResolvedValue({ entries: [{ name: 'app.ts', kind: 'file' }] })
+  repository.preview.mockResolvedValueOnce({ error: 'File unavailable' })
+    .mockResolvedValueOnce({ text: 'first version' }).mockResolvedValue({ text: 'second version' })
+  bridge.askOllama.mockResolvedValueOnce({ error: 'File changed. Review again.' }).mockResolvedValue({ reply: 'Local reply' })
+  await user.click(button('Files'))
+  await user.click(await screen.findByLabelText('Select app.ts'))
+  await user.click(button('Attach selected files'))
+  await user.click(button('Close files'))
+  await user.click(button('Send message'))
+  expect(await screen.findByRole('alert')).toHaveTextContent('File unavailable')
+  expect(button('Send with files')).toBeDisabled()
+  await user.click(button('Cancel'))
+  expect(bridge.askOllama).not.toHaveBeenCalled()
+  await user.click(button('Send message'))
+  expect(await screen.findByText('first version')).toBeVisible()
+  expect(screen.getByRole('dialog')).toHaveTextContent('Local Ollama')
+  await user.click(button('Send with files'))
+  expect(await screen.findByText('File changed. Review again.')).toBeVisible()
+  expect(input).toHaveValue('Local task')
+  expect(screen.getByLabelText('Attached files')).toBeVisible()
+  await user.click(button('Send message'))
+  expect(await screen.findByText('second version')).toBeVisible()
+  await user.click(button('Send with files'))
+  await screen.findByText('Local reply')
+  expect(bridge.askOllama.mock.calls[1][1]).toMatchObject({
+    prompt: 'Local task', contextFiles: [{ source: 'C:\\Demo', path: 'app.ts', reviewedText: 'second version' }],
+  })
+  expect(screen.queryByLabelText('Attached files')).toBeNull()
+  await user.type(input, 'Follow up{Enter}')
+  expect(bridge.askOllama.mock.calls[2][1]).not.toHaveProperty('contextFiles')
+  expect(codex).not.toHaveBeenCalled()
+})
 
 test.each(['Local', 'Uncensored'] as const)('%s uses the Coding project and resumes locally after a restart without ChatGPT', async tab => {
   const { bridge, user, remount, codex, codingChats, chats } = await openOllama(tab)

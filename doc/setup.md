@@ -412,7 +412,7 @@ To repeat the check manually, use a temporary Coding project with two [source fo
 
 1. Choose a Coding project and type a draft. Open **+**, check two files and choose **Attach selected files**. Confirm the paths appear above the unchanged text and the checkboxes reset.
 2. Attach one file again, then add a file with the same name from another source folder. Check that each distinct file appears once.
-3. Open a different chat and return to the draft. Check that only the original draft shows the files. Confirm Send and Enter cannot submit the draft with files attached.
+3. Open a different chat and return to the draft. Check that only the original draft shows the files. Confirm Send and Enter open a local review before submitting a draft with attachments. Cancel the review.
 4. Choose **Clear attachments**. Verify the message text remains and normal text sending is available with a configured model.
 
 ## P4.3.4 attachment review verification
@@ -421,6 +421,15 @@ To repeat the check manually, use a temporary Coding project with two [source fo
 2. Click the first attached filename. Check its source folder, relative path and plain text. Press **Escape** and confirm the draft, attachments and Files panel stay as they were.
 3. Open the second file and choose **Remove attachment**. Verify the first file remains. Use **×** beside the remaining filename to remove it without opening a preview.
 4. Check that your draft text is intact and no model request or file change occurred. With a model selected, text sending should be available again.
+
+## P4.3.5 sending selected files verification
+
+The desktop tests use simulated providers and temporary files. They cover both Codex connections, both Ollama categories, changed content, invalid paths and saving the original message.
+
+1. Attach a small sample file and type a question. Press **Enter** and verify the destination, message and file text. Cancel and confirm the draft stays intact.
+2. Open the review again, change the file on disk and choose **Send with files**. Verify the request stops with a message to review again.
+3. With a test connection and non-sensitive files, reopen the review. Check the updated text and confirm. Verify the saved question contains only your message and the attachments clear.
+4. Send a follow-up without attaching anything. Confirm the previous file contents are absent from the new request apart from any excerpts in the saved conversation.
 
 ## Desktop workspace checks
 

@@ -4,11 +4,11 @@ Open **Coding** from the navigation rail or the workspace selector below the Ask
 
 Drag the right edge of **Projects** to resize the Coding sidebar. Redstein remembers the width locally and makes room for the chat when the window narrows or **Files** opens. Double-click the divider to reset it. With the divider focused, use **Left** or **Right** to adjust the width and **Home** or **End** to reach either limit.
 
-Coding supports text-only conversations through Codex with your ChatGPT sign-in or saved OpenAI API key, and through Local or Uncensored with Ollama. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
+Coding supports messages and [reviewed text files](#send-files-with-a-coding-message) through Codex with your ChatGPT sign-in or saved OpenAI API key, and through Local or Uncensored with Ollama. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
 
 ## Starting a coding conversation
 
-Coding and Ask Redstein share Coding’s compact message box. It scales up to 864 px wide and uses 14 px text for the message and model name, with a 34 px send or stop button. In Coding, the **+** to the left of the model is disabled because conversations are text-only. The **+** beside **Projects** creates a project.
+Coding and Ask Redstein share Coding’s compact message box. It scales up to 864 px wide and uses 14 px text for the message and model name, with a 34 px send or stop button. In Coding, the **+** to the left of the model opens the selected project’s file tree. The **+** beside **Projects** creates a project.
 
 Type a draft before or after choosing a project. Use **Shift+Enter** for a new line. Selecting an existing project keeps your text in the composer. Switch to Ask Redstein and back to return to the same draft or follow a reply in progress.
 
@@ -149,4 +149,12 @@ Click an attached filename above the message to open **Review attachment**. Reds
 
 Choose **Remove attachment** in the dialog or click **×** beside a filename in the composer. This removes only that reference, even when another source has a file with the same name. You can remove a missing or unsupported file. **Clear attachments** removes all references from this draft. Your message and files on disk stay unchanged.
 
-Sending with files is still unavailable. Remove all attachments to send a text-only message.
+### Send files with a Coding message
+
+Type your message and choose **Send** or press **Enter**. With attachments, this opens **Review before sending**. Check the selected connection and model, your message and each file’s current text. Choose **Cancel** or press **Escape** to keep editing. Remove sensitive files before continuing.
+
+**Send with files** shares the relative paths and full text shown for this turn. ChatGPT and API connections send them to OpenAI. Local and Uncensored use Ollama on this device. Redstein substitutes a source number for each absolute folder path. Text inside files is sent as shown, including any secrets or paths it contains.
+
+Attach up to 10 UTF-8 files with a combined limit of 48,000 formatted characters, including paths and JSON formatting. The existing preview and conversation limits also apply. If a file is unavailable or its text changes after review, Redstein blocks the request. Review the draft again or remove the affected file.
+
+After a successful save, the attachments clear. The saved question contains your message alone. The reply may quote the files and becomes part of the chat history. Attach files again to include their full contents in another turn.

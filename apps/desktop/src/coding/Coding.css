@@ -329,6 +329,14 @@
 }
 .coding-review footer { align-items: center; }
 .coding-review footer p { margin-right: auto; }
+.coding-send-review > p strong { display: inline; color: #fff; }
+.coding-send-review > p { margin-top: 8px; }
+.coding-send-content { max-height: 48vh; overflow: auto; margin-top: 14px; }
+.coding-send-content > p { white-space: pre-wrap; }
+.coding-send-content section { margin-top: 16px; }
+.coding-send-content strong { margin-bottom: 6px; }
+.coding-send-content pre { max-height: 26vh; }
+.coding-send-review footer button:last-child { background: var(--crimson); color: white; }
 
 .coding-project-bar {
   display: flex;
