@@ -202,8 +202,8 @@ function startToolTurn(executeTool, allowed = async () => true) {
   return startTurn({}, undefined, { repositoryTools, executeTool, allowed }, repositoryTools)
 }
 
-function finishTurn(send) {
-  send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'reply' } } })
+function finishTurn(send, text = 'reply') {
+  send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text } } })
   send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
 }
 
@@ -227,6 +227,38 @@ test('an authorized plan turn advertises three tools and answers RPC zero once d
   expect(await pending).toEqual({ status: 'success', text: 'reply', threadId: 't1' })
   expect(executeTool).toHaveBeenCalledExactlyOnceWith('read_file', readCall.params.arguments)
   expect(messages.filter(message => message.id === 0)).toHaveLength(1)
+})
+
+test.each(['src/rate.ts', 'lib/discount.ts'])('one turn follows the returned import to %s', async target => {
+  const files = {
+    'main.ts': ["import { rate } from './" + target + "'"],
+    [target]: ['', '', 'export const rate = 42'],
+  }
+  const executeTool = vi.fn(async (_, { path, startLine }) => ({
+    path, startLine, endLine: startLine, text: files[path][startLine - 1], limited: false,
+  }))
+  const { pending, messages, send, child } = await startToolTurn(executeTool)
+  send(turnStart)
+  expect(JSON.stringify(messages)).not.toContain(target)
+
+  async function read(id, callId, path, startLine) {
+    send({ id, method: 'item/tool/call', params: {
+      ...ids, callId, tool: 'read_file', arguments: { source: 1, path, startLine },
+    } })
+    await vi.waitFor(() => expect(messages.at(-1)).toMatchObject({ id, result: { success: true } }))
+    return JSON.parse(messages.at(-1).result.contentItems[0].text)
+  }
+
+  const entry = await read(0, 'entry', 'main.ts', 1)
+  const imported = entry.text.match(/from '\.\/([^']+)'/)[1]
+  const definition = await read(1, 'definition', imported, 3)
+  expect(executeTool.mock.calls.map(([, args]) => args.path)).toEqual(['main.ts', target])
+  expect(messages.filter(message => message.result).map(message => message.id)).toEqual([0, 1])
+  finishTurn(send, `${entry.path}:${entry.startLine} imports ${definition.path}:${definition.startLine} — ${definition.text}`)
+  child.emit('close', 0)
+  expect(await pending).toEqual({
+    status: 'success', threadId: 't1', text: 'main.ts:1 imports ' + target + ':3 — export const rate = 42',
+  })
 })
 
 test.each([

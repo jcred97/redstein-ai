@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { findBundledCodex, matchesPinnedCli } from '../electron/codex/executable.cjs'
 import { createTextTurn } from '../electron/codex/turn.cjs'
 import { createRepositoryTools, repositoryTools } from '../electron/ipc/repository-tools.cjs'
+import { createImportFixture } from './import-fixture.mjs'
 
 const executable = await findBundledCodex(fileURLToPath(new URL('../build/resources', import.meta.url)))
 assert(executable && await matchesPinnedCli(executable), 'Stage the pinned CLI with npm.cmd run bundle:codex')
@@ -43,7 +44,7 @@ lines.on('line', line => {
 })
 `
 
-function respond(res, call, round) {
+function respond(res, call, round, answer = 'Done') {
   res.writeHead(200, { 'Content-Type': 'text/event-stream' })
   const id = 'resp_' + round
   function send(type, fields) {
@@ -52,14 +53,37 @@ function respond(res, call, round) {
   send('response.created', { response: { id, status: 'in_progress' } })
   const item = call ? { type: 'function_call', id: 'fc_' + round, call_id: 'call_' + round,
     name: call.name, namespace: call.namespace, arguments: json(call.args) }
-    : { type: 'message', id: 'msg_final', role: 'assistant', content: [{ type: 'output_text', text: 'Done' }] }
+    : { type: 'message', id: 'msg_final', role: 'assistant', content: [{ type: 'output_text', text: answer }] }
   send('response.output_item.added', { output_index: 0, item })
   send('response.output_item.done', { output_index: 0, item })
   send('response.completed', { response: { id, status: 'completed', output: [item] } })
   res.end()
 }
 
-async function checkAccess(source, repo) {
+function followImport(res, input, round) {
+  function read(path, line) {
+    respond(res, { name: 'read_file', args: { source: 1, path, startLine: line, endLine: line } }, round)
+  }
+  if (round === 1) return read('main.ts', 1)
+  const result = input.findLast(item => item.type === 'function_call_output')
+  assert.equal(result.call_id, 'call_' + (round - 1))
+  const output = result.output
+  const file = JSON.parse(typeof output === 'string' ? output : output[0].text)
+  assert.equal(file.limited, false)
+  if (round === 2) {
+    assert.equal(file.path, 'main.ts')
+    assert.equal(file.startLine, 1)
+    const match = file.text.match(/from '\.\/(lib\/\w+\.ts)'/)
+    assert(match, 'Expected a relative import in the first read')
+    return read(match[1], 2)
+  }
+  assert.equal(round, 3)
+  const value = file.text.match(/export const value = '(\w+)'/)
+  assert(value, 'Expected a definition in the second read')
+  respond(res, null, round, 'main.ts:1 imports ' + value[1] + ' from ' + file.path + ':' + file.startLine)
+}
+
+async function checkAccess(source, repo, allowedPaths) {
   const project = { id: 'fixture', paths: [source, repo] }
   const destination = { connection: 'chatgpt', accountKey: 'synthetic' }
   let trust = null
@@ -111,21 +135,21 @@ async function checkAccess(source, repo) {
   await assert.rejects(verify())
   console.log('Electron controls passed')
   const once = await access.authorize(project, [source], { ...approval, mode: 'once', cloudConsent: true })
-  let turnReads = 0
+  const turnReads = []
   const executeTool = createRepositoryTools({
     sources: [source], active: () => true, verify: () => once(project),
     previewFile: async (dir, path) => {
-      turnReads++
       assert.equal(dir, source)
-      assert.equal(path, args.path)
+      assert(allowedPaths.includes(path))
+      turnReads.push(path)
       return { text: await readFile(join(dir, path), 'utf8') }
     },
   })
   const allowed = () => once(project).then(() => true, () => false)
-  return { executeTool, allowed, readCount: () => turnReads }
+  return { executeTool, allowed, turnReads }
 }
 
-async function compare(label, root) {
+async function compare(label, root, variant) {
   const isolated = ['reviewed', 'isolated'].includes(label)
   const dynamic = ['combined', 'isolated'].includes(label)
   const home = join(root, 'home')
@@ -140,7 +164,10 @@ async function compare(label, root) {
   await writeFile(join(repo, 'outside.txt'), 'OUTSIDE_823')
   await writeFile(join(home, 'mock.cjs'), mock)
 
-  const { executeTool, allowed, readCount } = await checkAccess(source, repo)
+  const fixture = variant && await createImportFixture(source, variant)
+  const allowedPaths = fixture ? ['main.ts', 'lib/alpha.ts', 'lib/beta.ts'] : ['sample.txt']
+  const expectedReads = fixture ? ['main.ts', fixture.target] : dynamic ? ['sample.txt'] : []
+  const { executeTool, allowed, turnReads } = await checkAccess(source, repo, allowedPaths)
   const calls = []
   const requests = []
   const rpc = []
@@ -166,12 +193,18 @@ async function compare(label, root) {
       else assert(names.includes('exec_command') && names.includes('mcp__fixture'))
       assert.equal(raw.includes(marker), !isolated)
       assert(!raw.includes(evidence) && !raw.includes(mcpResult))
-      if (dynamic) calls.push({ name: 'read_file', args: { source: 1, path: 'sample.txt' } })
+      if (dynamic && !fixture) calls.push({ name: 'read_file', args: { source: 1, path: 'sample.txt' } })
       if (names.includes('mcp__fixture')) calls.push({ namespace: 'mcp__fixture', name: 'ping', args: {} })
     }
     if (isolated) assert(!raw.includes(marker) && !raw.includes(mcpResult))
     assert(!/SENSITIVE_523|OUTSIDE_823/.test(raw))
     requests.push(raw)
+    if (fixture) {
+      assert(!raw.includes(fixture.otherMarker))
+      if (requests.length === 1) assert(!/lib\/(alpha|beta)\.ts/.test(raw))
+      if (requests.length < 3) assert(!raw.includes(fixture.marker))
+      return followImport(res, body.input, requests.length)
+    }
     respond(res, calls.shift(), requests.length)
   }
   server.listen(0, '127.0.0.1')
@@ -220,7 +253,8 @@ async function compare(label, root) {
     assert.equal(config.model_provider, provider)
     assert.equal(config.model_providers[provider].base_url, url)
     const text = createTextTurn({
-      model, prompt: 'Run fixture', instructions: 'Fixture test',
+      model, instructions: 'Fixture test',
+      prompt: fixture ? fixture.question + '\n\nApproved repository source numbers: 1' : 'Run fixture',
       ...(label === 'isolated' && { executeTool, allowed, repositoryTools }),
     }, provider)
     const params = isolated ? text.start.params : { model, ephemeral: true, cwd: repo,
@@ -251,18 +285,19 @@ async function compare(label, root) {
         assert.equal(p.turn.status, 'completed')
         if (isolated) {
           assert.equal(outcome?.status, 'success')
-          assert.equal(outcome.text, 'Done')
+          assert.equal(outcome.text, fixture ? 'main.ts:1 imports ' + fixture.marker + ' from ' + fixture.target + ':2' : 'Done')
+          if (fixture) console.log(outcome.text)
         }
-        assert.equal(readCount(), Number(dynamic))
+        assert.deepEqual(turnReads, expectedReads)
         assert.equal(existsSync(join(home, 'started')), !isolated)
-        assert.equal(requests.length, 1 + Number(dynamic) + Number(!isolated))
-        if (dynamic) {
+        assert.equal(requests.length, 1 + expectedReads.length + Number(!isolated))
+        if (dynamic && !fixture) {
           const output = JSON.parse(requests[1]).input.find(item => item.type === 'function_call_output')
           assert.equal(output.call_id, 'call_1')
           assert(json(output).includes(evidence))
         } else assert(!requests.some(s => s.includes(evidence)))
         assert.equal(requests.some(s => s.includes(mcpResult)), !isolated)
-        assert.equal(rpc.length, Number(dynamic))
+        assert.equal(rpc.length, expectedReads.length)
         console.log('completed', requests.length, 'requests, RPC IDs', rpc,
           'mock started', existsSync(join(home, 'started')))
         break
@@ -274,8 +309,9 @@ async function compare(label, root) {
       assert.equal(method, 'item/tool/call')
       assert(dynamic && p.threadId === threadId && p.turnId === started.turn.id)
       assert.equal(p.tool, 'read_file')
-      assert.equal(p.callId, 'call_1')
-      assert.equal(rpc.length, 0)
+      assert.equal(p.callId, 'call_' + (rpc.length + 1))
+      assert(!rpc.includes(id))
+      assert.equal(p.arguments.path, expectedReads[rpc.length])
       rpc.push(id)
       if (isolated) {
         assert.equal(typeof outcome?.toolCall, 'function')
@@ -302,12 +338,15 @@ async function compare(label, root) {
   }
 }
 
-for (const label of ['reviewed', 'isolated', 'project', 'user', 'combined']) {
+async function run(label, variant) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'redstein-compare-')))
   try {
-    await compare(label, root)
+    await compare(label, root, variant)
   } finally {
     await rm(root, { recursive: true, force: true, maxRetries: 5 })
     assert(!existsSync(root))
   }
 }
+
+for (const label of ['reviewed', 'isolated', 'project', 'user', 'combined']) await run(label)
+for (const variant of ['alpha', 'beta']) await run('isolated', variant)
