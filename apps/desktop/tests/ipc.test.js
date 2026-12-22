@@ -521,6 +521,8 @@ test.runIf(process.platform === 'win32')('Codex via ChatGPT receives only the qu
   expect(input.prompt).toBe(codexInput.prompt + '\n\nApproved repository source numbers: 2')
   expect(input.executeTool).toBeTypeOf('function')
   expect(await input.allowed()).toBe(false)
+  expect(input.toolActive()).toBe(false)
+  expect(input.toolDeadline).toEqual(expect.any(Number))
   expect(input).not.toHaveProperty('accessId')
   const params = createTextTurn(input, 'openai_chatgpt_plan').start.params
   expect(params.dynamicTools.map(tool => tool.name)).toEqual(['list_directory', 'read_file', 'search_code'])

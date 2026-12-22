@@ -2,6 +2,7 @@ const fs = process.versions.electron ? require('original-fs').promises : require
 const { exploreRepository, contextHeader, jsonLimit } = require('./repository-exploration.cjs')
 const { createRepositoryAccess } = require('./repository-access.cjs')
 const { createRepositoryTools } = require('./repository-tools.cjs')
+const { toolTimeoutMs } = require('../repository-limits.cjs')
 const { randomUUID } = require('node:crypto')
 const fileNames = new Intl.Collator(undefined, { numeric: true })
 const previewLimit = 256 * 1024
@@ -13,7 +14,7 @@ function validFolder(path) {
     && !/^(con|conin\$|conout\$|aux|nul|prn|com[1-9¹²³]|lpt[1-9¹²³])\s*(?:\.|$)/i.test(part))
 }
 
-async function checkedTarget(source, relative, kind) {
+async function checkedTarget(source, relative, kind, active = () => true) {
   if (typeof relative !== 'string' || relative.includes('\\') || relative.length > 32767) return null
   if (kind === 'file' && !relative) return null
   const target = relative ? source + '\\' + relative.replaceAll('/', '\\') : source
@@ -22,6 +23,7 @@ async function checkedTarget(source, relative, kind) {
   let current = target.slice(0, 2)
   let file
   for (const part of target.slice(3).split('\\')) {
+    if (!active()) return null
     current += '\\' + part
     const info = await fs.lstat(current, { bigint: true })
     if (info.isSymbolicLink()) return null
@@ -30,15 +32,16 @@ async function checkedTarget(source, relative, kind) {
       file = info
     } else if (!info.isDirectory()) return null
   }
+  if (!active()) return null
   const canonical = await fs.realpath(target)
   if (canonical.toLowerCase() !== target.toLowerCase()) return null
   return { target, canonical, file }
 }
 
-async function listFolder(source, relative, limit, active) {
+async function listFolder(source, relative, limit, active = () => true) {
   const invalid = { error: 'Choose a folder inside the selected source folder.' }
-  const folder = await checkedTarget(source, relative, 'directory')
-  if (!folder) return invalid
+  const folder = await checkedTarget(source, relative, 'directory', active)
+  if (!folder || !active()) return invalid
   const { target, canonical } = folder
   let children
   let limited = false
@@ -46,7 +49,12 @@ async function listFolder(source, relative, limit, active) {
     children = await fs.readdir(target, { withFileTypes: true })
   } else {
     children = []
-    for await (const child of await fs.opendir(target)) {
+    const directory = await fs.opendir(target)
+    if (!active()) {
+      await directory.close()
+      return invalid
+    }
+    for await (const child of directory) {
       if (!active()) return invalid
       if (children.length === limit) {
         limited = true
@@ -55,7 +63,7 @@ async function listFolder(source, relative, limit, active) {
       children.push(child)
     }
   }
-  if (await fs.realpath(target) !== canonical) return invalid
+  if (!active() || await fs.realpath(target) !== canonical || !active()) return invalid
 
   const entries = children
     .filter(child => (child.isDirectory() || child.isFile()) && validFolder(target + '\\' + child.name))
@@ -64,29 +72,31 @@ async function listFolder(source, relative, limit, active) {
   return limit === undefined ? { entries } : { entries, limited, scanned: children.length }
 }
 
-async function previewFile(source, relative) {
+async function previewFile(source, relative, active = () => true) {
   const invalid = { error: 'Choose a regular file inside the selected source folder.' }
   const tooLarge = { error: 'Preview supports files up to 256 KiB.' }
   const unsupported = { error: 'Preview supports UTF-8 text files only.' }
-  const checked = await checkedTarget(source, relative, 'file')
-  if (!checked) return invalid
+  const checked = await checkedTarget(source, relative, 'file', active)
+  if (!checked || !active()) return invalid
   const { target, canonical, file } = checked
   if (file.size > previewLimit) return tooLarge
 
   const handle = await fs.open(target, 'r')
   try {
+    if (!active()) return invalid
     const opened = await handle.stat({ bigint: true })
-    if (!opened.isFile() || opened.nlink !== 1n || opened.dev !== file.dev || opened.ino !== file.ino
+    if (!active() || !opened.isFile() || opened.nlink !== 1n || opened.dev !== file.dev || opened.ino !== file.ino
       || await fs.realpath(target) !== canonical) return invalid
     const buffer = Buffer.alloc(previewLimit + 1)
     let length = 0
     while (length <= previewLimit) {
+      if (!active()) return invalid
       const { bytesRead } = await handle.read(buffer, length, buffer.length - length)
       if (!bytesRead) break
       length += bytesRead
     }
     if (length > previewLimit) return tooLarge
-    if (await fs.realpath(target) !== canonical) return invalid
+    if (!active() || await fs.realpath(target) !== canonical || !active()) return invalid
     try {
       const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, length))
       return /[\x00-\x08\x0b\x0e-\x1f\x7f-\x9f]/.test(text) ? unsupported : { text }
@@ -198,7 +208,8 @@ function registerRepositoryHandlers({
         grant.destination.connection !== (input.connection ?? 'chatgpt') ||
         grant.destination.accountKey !== input.accountKey || contextFiles !== undefined || accessId !== grant.accessId) return denied
     grant.claimed = true
-    const current = () => pending.get(chatId) === grant && trusted()
+    const deadline = Date.now() + toolTimeoutMs
+    const current = () => pending.get(chatId) === grant && trusted() && Date.now() < deadline
     async function allowed() {
       try {
         if (!current()) return false
@@ -214,13 +225,15 @@ function registerRepositoryHandlers({
     if (!await allowed()) return denied
     const numbers = grant.sources.flatMap((source, index) => source ? [index + 1] : [])
     const executeTool = createRepositoryTools({
-      sources: grant.sources, previewFile, active: current,
-      listFolder: (source, path, limit) => listFolder(source, path, limit, current),
+      sources: grant.sources, previewFile, listFolder, active: current, deadline,
       async verify() {
         if (!await allowed()) throw new Error('Repository permission expired.')
       },
     })
-    return { context: 'Approved repository source numbers: ' + numbers.join(', '), allowed, executeTool }
+    return {
+      context: 'Approved repository source numbers: ' + numbers.join(', '), allowed, executeTool,
+      toolDeadline: deadline, toolActive: current,
+    }
   }
 
   function clearSelections() {

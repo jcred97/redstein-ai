@@ -170,18 +170,53 @@ windowsTest('tools require a successful claim in the same chat and expire when t
   expect(await execute('read_file', fileArgs)).toHaveProperty('error')
 })
 
-windowsTest('revocation while a read is in flight discards its text and blocks later calls', async () => {
+windowsTest('revocation during open closes the file without reading and blocks later calls', async () => {
   const { claim, invoke } = await setup('trust')
   const execute = await claim()
   const original = fs.open
+  let read, close
   const open = vi.spyOn(fs, 'open').mockImplementationOnce(async (...args) => {
+    const handle = await original(...args)
+    read = vi.spyOn(handle, 'read')
+    close = vi.spyOn(handle, 'close')
     await invoke('revoke-trust')
-    return original(...args)
+    return handle
   })
   onTestFinished(() => open.mockRestore())
   const result = await execute('read_file', fileArgs)
   expect(open).toHaveBeenCalledTimes(1)
+  expect(read).not.toHaveBeenCalled()
+  expect(close).toHaveBeenCalledOnce()
   expect(result).toHaveProperty('error')
   expect(result).not.toHaveProperty('text')
   expect(await execute('list_directory', rootArgs)).toHaveProperty('error')
+})
+
+windowsTest('expiry during directory open closes it before scanning and prevents further reads', async () => {
+  const { input, repository } = await setup()
+  const { executeTool, toolDeadline, toolActive, allowed } = await repository.context(input, trusted)
+  const now = vi.spyOn(Date, 'now')
+  const original = fs.opendir
+  let read, close
+  const open = vi.spyOn(fs, 'opendir').mockImplementationOnce(async (...args) => {
+    const directory = await original(...args)
+    read = vi.spyOn(directory, 'read')
+    close = vi.spyOn(directory, 'close')
+    now.mockReturnValue(toolDeadline)
+    return directory
+  })
+  const file = vi.spyOn(fs, 'open')
+  onTestFinished(() => {
+    now.mockRestore()
+    open.mockRestore()
+    file.mockRestore()
+  })
+  expect(toolActive()).toBe(true)
+  expect(await executeTool('list_directory', rootArgs)).toHaveProperty('error')
+  expect(read).not.toHaveBeenCalled()
+  expect(close).toHaveBeenCalledOnce()
+  expect(toolActive()).toBe(false)
+  expect(await allowed()).toBe(false)
+  expect(await executeTool('read_file', fileArgs)).toHaveProperty('error')
+  expect(file).not.toHaveBeenCalled()
 })

@@ -26,7 +26,7 @@ test('the dispatcher lists, searches literally and reads the requested matching 
   expect(await execute('search_code', query)).toEqual({
     matches: [{ path: file.path, line: 2, text: 'a.b' }], limited: false,
   })
-  expect(listFolder).toHaveBeenLastCalledWith('D:\\app', 'src', 3998)
+  expect(listFolder).toHaveBeenLastCalledWith('D:\\app', 'src', 3998, expect.any(Function))
   expect(previewFile).toHaveBeenCalledTimes(1)
   expect(await execute('read_file', { ...file, startLine: 2, endLine: 3 })).toEqual({
     path: file.path, text: 'a.b\naXb', startLine: 2, endLine: 3, limited: false,
@@ -103,8 +103,8 @@ test('caps listings, line ranges, long lines, search results and total response 
 
 test('limits calls and time within one turn', async () => {
   const { execute, listFolder } = setup()
-  for (let i = 0; i < 20; i++) await execute('list_directory', root)
-  expect(await execute('list_directory', root)).toHaveProperty('error')
+  for (let i = 0; i < 20; i++) expect(await execute('list_directory', root)).toHaveProperty('entries')
+  expect(await execute('list_directory', root)).toMatchObject({ error: expect.any(String), limited: true })
   expect(listFolder).toHaveBeenCalledTimes(20)
   const next = setup()
   const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 61000)
@@ -113,5 +113,54 @@ test('limits calls and time within one turn', async () => {
     expect(next.previewFile).not.toHaveBeenCalled()
   } finally {
     now.mockRestore()
+  }
+})
+
+test.each([-1, 0, 1])('accounts for errors and escaped text at the 48,000 character boundary (%i)', async extra => {
+  const { execute, previewFile } = setup()
+  const invalid = await execute('read_file', { ...file, source: 1 })
+  expect(invalid).toHaveProperty('error')
+  let remaining = 48000 - JSON.stringify(invalid).length
+  previewFile.mockResolvedValue({ text: '"'.repeat(6000) })
+  for (let i = 0; i < 3; i++) remaining -= JSON.stringify(await execute('read_file', file)).length
+  const overhead = JSON.stringify({ path: file.path, startLine: 1, endLine: 1, text: '', limited: false }).length
+  previewFile.mockResolvedValue({ text: 'x'.repeat(remaining - overhead + extra) })
+  const result = await execute('read_file', file)
+  if (extra > 0) {
+    expect(result).toMatchObject({ error: expect.any(String), limited: true })
+    expect(result).not.toHaveProperty('text')
+  } else {
+    expect(JSON.stringify(result)).toHaveLength(remaining + extra)
+    if (extra < 0) expect(await execute('read_file', { ...file, source: 1 })).toBeNull()
+    expect(await execute('read_file', file)).toBeNull()
+    expect(previewFile).toHaveBeenCalledTimes(4)
+  }
+  expect(await setup().execute('read_file', file)).toHaveProperty('text')
+})
+
+test.each(['deadline', 'transport'])('%s invalidates a pending search and stops the next file', async reason => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(1000)
+  try {
+    const { execute, listFolder, previewFile } = setup()
+    let connected = true
+    clock.mockReturnValue(60999)
+    listFolder.mockImplementationOnce(async (_, __, ___, isActive) => {
+      expect(isActive()).toBe(true)
+      return { entries: ['first.ts', 'second.ts'].map(name => ({ name, kind: 'file' })) }
+    })
+    previewFile.mockImplementationOnce(async () => {
+      if (reason === 'deadline') clock.mockReturnValue(61000)
+      else connected = false
+      return { text: 'a.b private' }
+    })
+    const result = await execute('search_code', query, () => connected)
+    expect(result).toHaveProperty('error')
+    expect(result).not.toHaveProperty('matches')
+    expect(previewFile).toHaveBeenCalledOnce()
+    expect(previewFile.mock.calls[0][2]()).toBe(false)
+    expect(await execute('read_file', file, () => connected)).toHaveProperty('error')
+    expect(previewFile).toHaveBeenCalledOnce()
+  } finally {
+    clock.mockRestore()
   }
 })

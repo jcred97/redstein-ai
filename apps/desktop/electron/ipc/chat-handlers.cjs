@@ -101,7 +101,10 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     const result = await repository.context(input, trusted)
     if (!trusted()) return { error: 'File review was interrupted.' }
     if (result.error) return result
-    return { prompt: input.prompt.trim() + '\n\n' + result.context, allowed: result.allowed, executeTool: result.executeTool }
+    return {
+      prompt: input.prompt.trim() + '\n\n' + result.context, allowed: result.allowed, executeTool: result.executeTool,
+      toolDeadline: result.toolDeadline, toolActive: result.toolActive,
+    }
   }
   function writeProject(route, method, name, logo) {
     const trimmed = typeof name === 'string' ? name.trim() : ''

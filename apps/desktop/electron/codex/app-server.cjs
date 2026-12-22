@@ -86,7 +86,8 @@ function exchange(child, version, signal, timeoutMs, operation, turn, cleanup, p
     let expectedId = 1
     const catalog = operation === 'models' ? createModelCatalog() : null
     let payload
-    const timeout = setTimeout(() => fail('timeout'), timeoutMs)
+    const remaining = () => (turn?.toolDeadline ?? Infinity) - Date.now()
+    const timeout = setTimeout(() => fail('timeout'), Math.min(timeoutMs, remaining()))
     const abort = () => fail('failed')
     const exitStatus = turn ? 'interrupted' : 'failed'
     let closed = false
@@ -104,9 +105,11 @@ function exchange(child, version, signal, timeoutMs, operation, turn, cleanup, p
         if (!active()) return
         const reply = await toolCall(active)
         if (!active()) return
-        if (!reply) return fail('blocked')
+        const line = JSON.stringify(reply) + '\n'
+        if (remaining() <= 0) return fail('timeout')
+        if (!reply || !turn.toolActive()) return fail('blocked')
         pendingTools--
-        child.stdin.write(JSON.stringify(reply) + '\n')
+        child.stdin.write(line)
       }).catch(() => {
         if (!closed && !status) fail('failed')
       })
@@ -153,6 +156,8 @@ function exchange(child, version, signal, timeoutMs, operation, turn, cleanup, p
           return fail('invalid')
         }
         if (turn && expectedId === 3) {
+          if (remaining() <= 0) return fail('timeout')
+          if (turn.toolDeadline !== undefined && !turn.toolActive()) return fail('blocked')
           if (!message || typeof message !== 'object') return fail('invalid')
           if (pendingTools && message.method === 'turn/completed') return fail('blocked')
           const outcome = turn.handle(message)
@@ -232,6 +237,8 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
     const home = await mkdtemp(join(tmpdir(), 'redstein-codex-'))
     try {
       if (signal.aborted) return { status: 'failed' }
+      if (turn?.toolDeadline <= Date.now()) return { status: 'timeout' }
+      if (turn?.toolDeadline !== undefined && !turn.toolActive()) return { status: 'blocked' }
       const args = ['app-server', '--stdio']
       if (turn) args.push('-c', 'analytics.enabled=false')
       const env = isolatedEnvironment(home)

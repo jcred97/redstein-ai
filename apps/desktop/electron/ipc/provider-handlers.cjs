@@ -223,12 +223,16 @@ function registerProviderHandlers({
     let message = prompt
     let allowed
     let executeTool
+    let toolScope
     if (input.contextFiles !== undefined || input.accessId !== undefined) {
       if (!signal.aborted && input.contextFiles !== undefined) onUpdate({ status: 'reading' })
       const result = await codingPrompt(event, input, signal)
       if (result.error) return { status: 'context-error', error: result.error }
       allowed = result.allowed
       executeTool = result.executeTool
+      if (!api && typeof executeTool === 'function') {
+        toolScope = { repositoryTools, allowed, toolDeadline: result.toolDeadline, toolActive: result.toolActive }
+      }
       message = result.prompt
       const historyLength = context?.history.reduce((total, item) => total + item.content.length, 0) ?? 0
       if (message.length + historyLength > 64000) return { status: 'context-limit' }
@@ -255,7 +259,7 @@ function registerProviderHandlers({
         model, prompt: message, instructions, ...context,
         ...(coding && { verbosity: 'low' }),
         ...(executeTool && { executeTool }),
-        ...(coding && !api && typeof executeTool === 'function' && { repositoryTools, allowed }),
+        ...toolScope,
         ...(effort && { effort }), ...(serviceTier && { speed: serviceTier }),
         onDelta: delta => {
           if (!combined.aborted && typeof delta === 'string' && delta) onUpdate({ delta })

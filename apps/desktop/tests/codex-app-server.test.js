@@ -225,7 +225,7 @@ test('an authorized plan turn advertises three tools and answers RPC zero once d
   finishTurn(send)
   child.emit('close', 0)
   expect(await pending).toEqual({ status: 'success', text: 'reply', threadId: 't1' })
-  expect(executeTool).toHaveBeenCalledExactlyOnceWith('read_file', readCall.params.arguments)
+  expect(executeTool).toHaveBeenCalledExactlyOnceWith('read_file', readCall.params.arguments, expect.any(Function))
   expect(messages.filter(message => message.id === 0)).toHaveLength(1)
 })
 
@@ -305,6 +305,75 @@ test.each(['stop', 'revocation', 'premature completion', 'exit'])('%s discards p
   expect(await pending).toEqual({ status })
   expect(executeTool).toHaveBeenCalledOnce()
   expect(messages.at(-1).method).toBe('turn/start')
+})
+
+test.each(['read', 'delivery'])('a stalled %s cannot extend the original repository deadline', async stage => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => vi.useRealTimers())
+  const held = Promise.withResolvers()
+  const server = fixture({ verify: async () => true, timeoutMs: 120000 })
+  const executeTool = vi.fn(async () => stage === 'read' ? held.promise : readResult)
+  const allowed = vi.fn().mockResolvedValueOnce(true).mockImplementation(() => held.promise)
+  const toolDeadline = Date.now() + 60000
+  await vi.advanceTimersByTimeAsync(15000)
+  const { send, pending, messages, child } = await startTurn({}, server,
+    { repositoryTools, executeTool, allowed, toolDeadline }, repositoryTools)
+  send(turnStart)
+  send(readCall)
+  send({ ...readCall, id: 1, params: { ...readCall.params, callId: 'queued' } })
+  await vi.advanceTimersByTimeAsync(44999)
+  expect(executeTool).toHaveBeenCalledOnce()
+  expect(allowed).toHaveBeenCalledTimes(stage === 'read' ? 1 : 2)
+  expect(child.kill).not.toHaveBeenCalled()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(await pending).toEqual({ status: 'timeout' })
+  expect(executeTool.mock.calls[0][2]()).toBe(false)
+  held.resolve(stage === 'read' ? readResult : true)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(executeTool).toHaveBeenCalledOnce()
+  expect(messages.at(-1).method).toBe('turn/start')
+})
+
+test('revocation during the last permission check overrides a stale approval', async () => {
+  let current = true
+  const held = Promise.withResolvers()
+  const allowed = vi.fn().mockResolvedValueOnce(true).mockImplementation(() => held.promise)
+  const executeTool = vi.fn().mockResolvedValue(readResult)
+  const { pending, send, messages } = await startTurn({}, undefined,
+    { repositoryTools, executeTool, allowed, toolActive: () => current }, repositoryTools)
+  send(turnStart)
+  send(readCall)
+  await vi.waitFor(() => expect(allowed).toHaveBeenCalledTimes(2))
+  current = false
+  held.resolve(true)
+  expect(await pending).toEqual({ status: 'blocked' })
+  expect(messages.at(-1).method).toBe('turn/start')
+})
+
+test('a reviewed turn keeps its normal timeout past the repository deadline', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  onTestFinished(() => vi.useRealTimers())
+  const server = fixture({ verify: async () => true, timeoutMs: 120000 })
+  const { send, pending, child } = await startTurn({}, server)
+  send(turnStart)
+  await vi.advanceTimersByTimeAsync(60001)
+  expect(child.kill).not.toHaveBeenCalled()
+  finishTurn(send)
+  child.emit('close', 0)
+  expect(await pending).toHaveProperty('status', 'success')
+})
+
+test('the 21st tool request is blocked before dispatch', async () => {
+  const executeTool = vi.fn().mockResolvedValue(readResult)
+  const { send, messages, pending } = await startToolTurn(executeTool)
+  send(turnStart)
+  for (let id = 0; id < 21; id++) {
+    send({ ...readCall, id, params: { ...readCall.params, callId: 'read-' + id } })
+    await new Promise(resolve => setImmediate(resolve))
+  }
+  expect(await pending).toEqual({ status: 'blocked' })
+  expect(executeTool).toHaveBeenCalledTimes(20)
+  expect(messages.filter(message => message.result)).toHaveLength(20)
 })
 
 test.each([

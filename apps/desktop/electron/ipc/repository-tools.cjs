@@ -1,4 +1,5 @@
 const { safeEntry, safeText } = require('./repository-exploration.cjs')
+const { maxCalls, maxResultChars, toolTimeoutMs } = require('../repository-limits.cjs')
 
 function tool(name, description, fields = {}, required = []) {
   return {
@@ -105,28 +106,42 @@ async function search({ path, query }, list, read) {
   return { matches, limited }
 }
 
-function createRepositoryTools({ sources, listFolder, previewFile, active, verify }) {
+function createRepositoryTools({ sources, listFolder, previewFile, active, verify, deadline = Date.now() + toolTimeoutMs }) {
   const roots = [...sources]
-  const deadline = Date.now() + 60000
   let calls = 0
-  let remaining = 48000
+  let remaining = maxResultChars
   let busy = false
 
-  function checkActive() {
-    if (!active() || Date.now() >= deadline) throw new Error()
+  function account(result) {
+    let size = JSON.stringify(result).length
+    if (size > remaining) {
+      result = { error: 'Result too large. Narrow the request.', limited: true }
+      size = JSON.stringify(result).length
+      if (size > remaining) {
+        remaining = 0
+        return null
+      }
+    }
+    remaining -= size
+    return result
   }
 
-  return async function execute(name, args) {
-    if (busy || ++calls > 20 || !remaining) return { error: 'Repository tool limit reached.' }
+  return async function execute(name, args, transportActive = () => true) {
+    if (!remaining) return null
+    if (++calls > maxCalls || busy) return account({ error: 'Repository tool limit reached.', limited: true })
+    const isActive = () => active() && transportActive() && Date.now() < deadline
+    function checkActive() {
+      if (!isActive()) throw new Error()
+    }
     busy = true
     try {
-      if (!validRequest(name, args, roots.length)) return { error: 'Invalid repository tool request.' }
+      if (!validRequest(name, args, roots.length)) return account({ error: 'Invalid repository tool request.' })
       const source = roots[args.source - 1]
-      if (typeof source !== 'string' || !source) return { error: 'Choose an approved source.' }
+      if (typeof source !== 'string' || !source) return account({ error: 'Choose an approved source.' })
       args = { ...args }
       async function list(path, limit, skipUnavailable = false) {
         checkActive()
-        const result = await listFolder(source, path, limit).catch(() => null)
+        const result = await listFolder(source, path, limit, isActive).catch(() => null)
         checkActive()
         if (!result?.entries) {
           if (skipUnavailable) return { entries: [], scanned: 0, limited: true }
@@ -142,7 +157,7 @@ function createRepositoryTools({ sources, listFolder, previewFile, active, verif
       }
       async function read(path) {
         checkActive()
-        const { text } = await previewFile(source, path).catch(() => ({}))
+        const { text } = await previewFile(source, path, isActive).catch(() => ({}))
         checkActive()
         return typeof text === 'string' && safeText(text) ? text : null
       }
@@ -155,7 +170,7 @@ function createRepositoryTools({ sources, listFolder, previewFile, active, verif
         result = { entries, limited }
       } else if (name === 'read_file') {
         const text = await read(args.path)
-        if (text === null) return { error: 'File unavailable for reading.' }
+        if (text === null) return account({ error: 'File unavailable for reading.' })
         result = readLines(text, args)
       } else {
         result = await search(args, list, read)
@@ -163,12 +178,10 @@ function createRepositoryTools({ sources, listFolder, previewFile, active, verif
       checkActive()
       await verify()
       checkActive()
-      const size = JSON.stringify(result).length
-      if (size > remaining) return { error: 'Result too large. Narrow the request.' }
-      remaining -= size
-      return result
+      return account(result)
     } catch {
-      return { error: 'Repository operation unavailable. Check permissions and scope.' }
+      if (Date.now() >= deadline) return account({ error: 'Repository tool time limit reached.', limited: true })
+      return account({ error: 'Repository operation unavailable. Check permissions and scope.' })
     } finally {
       busy = false
     }

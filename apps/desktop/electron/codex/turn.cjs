@@ -146,7 +146,7 @@ function createTextTurn(input, provider) {
     if (method === 'error' && !params?.willRetry) return { status: 'failed' }
   }
 
-  return { start, handle }
+  return { start, handle, toolDeadline: tools.deadline, toolActive: tools.current }
 }
 
 module.exports = { createTextTurn }
