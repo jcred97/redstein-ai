@@ -6,6 +6,8 @@ import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
+const MAX_DISPLAY_LAG_MS = 120
+
 export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
 type IncomingReply = {
   activity: ActivityEvent[]
@@ -16,7 +18,6 @@ type IncomingReply = {
   model: string
   text: string
   shown: number
-  complete: boolean
   plan: boolean
   accountKey?: string
   startedAt: number
@@ -180,7 +181,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
 
   useEffect(() => window.onRedsteinUpdate((requestId, update) => {
     const reply = incoming.current
-    if (reply?.id !== requestId || reply.complete) return
+    if (reply?.id !== requestId) return
     if ('delta' in update) {
       if (!reply.text && update.delta) {
         reply.firstTokenMs = performance.now() - reply.startedAt
@@ -199,14 +200,14 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       if (!reply || reply.id !== pending) return
       const next = reply.text.codePointAt(reply.shown)
       if (next !== undefined) {
-        reply.shown = motionEnabled() ? reply.shown + String.fromCodePoint(next).length : reply.text.length
-        if (!reply.complete && !reply.plan) hasUnsavedReply.current = true
+        const queuedMs = (reply.text.length - reply.shown) * CHARACTER_DELAY_MS
+        reply.shown = queuedMs >= MAX_DISPLAY_LAG_MS || !motionEnabled()
+          ? reply.text.length
+          : reply.shown + String.fromCodePoint(next).length
+        if (!reply.plan) hasUnsavedReply.current = true
         showReply(pending, reply.text.slice(0, reply.shown))
       }
-      if (reply.complete && reply.shown >= reply.text.length) {
-        incoming.current = null
-        setPending('')
-      } else if (!reply.plan && !reply.complete && reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
+      if (!reply.plan && reply.shown > savedLength && !checkpoint.current && Date.now() >= nextCheckpoint) {
         const length = reply.shown
         nextCheckpoint = Date.now() + CHECKPOINT_INTERVAL_MS
         const args = [reply.chatId, reply.id, reply.question, reply.text.slice(0, length), reply.model] as const
@@ -217,7 +218,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
           .then(result => {
             if ('error' in result) return
             savedLength = length
-            if (incoming.current === reply && !reply.complete && reply.shown === length) {
+            if (incoming.current === reply && reply.shown === length) {
               hasUnsavedReply.current = false
             }
           })
@@ -238,7 +239,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     const reply: IncomingReply = {
       activity: [{ stage: 'started', at: Date.now() }],
       id: requestId, chatId, question: plan ? question : submitted, model,
-      text: '', shown: 0, complete: false, plan, startedAt: performance.now(),
+      text: '', shown: 0, plan, startedAt: performance.now(),
     }
     setPending(requestId)
     const exchange: Exchange = {
@@ -264,13 +265,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     const statistics: ReplyStatistics = request.connection === 'chatgpt' || request.connection === 'openai-api'
       ? { ...measurements, requestedSpeed: request.speed ?? 'normal', reportedSpeed: result.reportedSpeed }
       : { ...measurements, generationNs: result.generationNs }
-    const text = result.reply
-    if (reply.shown && !text.startsWith(reply.text.slice(0, reply.shown))) {
-      reply.shown = text.length
-      showReply(reply.id, text)
-    }
-    reply.text = text
-    reply.complete = true
+    incoming.current = null
+    setPending('')
+    showReply(reply.id, result.reply)
     updateActivity(reply, 'received', statistics)
     return statistics
   }
@@ -402,13 +399,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
 
   async function stop() {
     const reply = incoming.current
-    if (!reply || (historyBusy && !reply.complete)) return
+    if (!reply || historyBusy) return
     incoming.current = null
     setPending('')
-    if (reply.complete) {
-      showReply(reply.id, reply.text)
-      return
-    }
     if (reply.plan) {
       const visible = exchanges.find(item => item.id === reply.id)?.reply
       if (visible?.trim()) {
@@ -457,7 +450,6 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     connection, accountKey, localOnly,
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
     failedActivity,
-    canSkipAnimation: !!pending && !!exchanges.at(-1)?.activity?.some(event => event.stage === 'received'),
     send, sendPlan, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
   }
 }

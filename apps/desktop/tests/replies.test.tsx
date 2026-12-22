@@ -192,7 +192,7 @@ test('streamed text appears before completion and the final reply is saved once 
   ])
 })
 
-test('reopening mid-animation restores the entire reply without later partial saves', async () => {
+test('completion and reopening show the entire reply without later partial saves', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   try {
     const { bridge, finish, remount, user } = await startReply()
@@ -200,7 +200,7 @@ test('reopening mid-animation restores the entire reply without later partial sa
     await act(async () => finish(0, reply))
     expect(bridge.desktopChats.save.mock.calls[1][3]).toBe(reply)
     await act(async () => { vi.advanceTimersByTime(1800) })
-    expect(screen.getByLabelText('Redstein’s reply').textContent).toBe(reply.slice(0, 300))
+    expect(screen.getByLabelText('Redstein’s reply').textContent).toBe(reply)
     expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
     expect(closeBlocked()).toBe(false)
 
@@ -212,7 +212,7 @@ test('reopening mid-animation restores the entire reply without later partial sa
   }
 })
 
-test('skipping reveals the full reply and closing stays guarded until a failed save is retried successfully', async () => {
+test('completion reveals the full reply and closing stays guarded until a failed save is retried successfully', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   try {
     const { bridge, finish, user, chats, requests } = await startReply()
@@ -226,7 +226,7 @@ test('skipping reveals the full reply and closing stays guarded until a failed s
     const reply = 'The entire answer'
     await act(async () => finish(0, reply))
     expect(closeBlocked()).toBe(true)
-    await user.click(screen.getByRole('button', { name: 'Skip animation' }))
+    expect(screen.queryByRole('button', { name: 'Skip animation' })).toBeNull()
     expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(reply)
     expect(bridge.stopRedstein).not.toHaveBeenCalled()
     expect(save).toHaveBeenCalledTimes(2)

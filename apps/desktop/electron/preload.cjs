@@ -5,8 +5,13 @@ contextBridge.exposeInMainWorld('codingRepository', {
   discardNew: draftId => ipcRenderer.invoke('coding-repository-discard-new', draftId),
   create: (draftId, name, paths, logo) => ipcRenderer.invoke('coding-repository-create', draftId, name, paths, logo),
   sources: projectId => ipcRenderer.invoke('coding-repository-sources', projectId),
-  explore: (projectId, requestId, sources, question, manual) =>
-    ipcRenderer.invoke('coding-repository-explore', projectId, requestId, sources, question, manual),
+  access: (projectId, destination) => ipcRenderer.invoke('coding-repository-access', projectId, destination),
+  trust: projectId => ipcRenderer.invoke('coding-repository-trust', projectId),
+  revokeTrust: projectId => ipcRenderer.invoke('coding-repository-revoke-trust', projectId),
+  explore: (projectId, requestId, sources, question, manual, access) =>
+    access === undefined
+      ? ipcRenderer.invoke('coding-repository-explore', projectId, requestId, sources, question, manual)
+      : ipcRenderer.invoke('coding-repository-agent-explore', projectId, requestId, sources, question, manual, access),
   cancelExplore: (projectId, requestId) => ipcRenderer.invoke('coding-repository-cancel-explore', projectId, requestId),
   onExploreProgress: callback => {
     const listener = (_event, progress) => callback(progress)

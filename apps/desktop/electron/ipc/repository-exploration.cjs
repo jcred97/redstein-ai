@@ -8,6 +8,19 @@ const manifest = /^(package\.json|pyproject\.toml|requirements\.txt|cargo\.toml|
 const code = /\.(?:[cm]?[jt]sx?|py|go|rs|java|kt|swift|c|cpp|cs|h|rb|php|vue|svelte|dart|cls|html|css|md|rst)$/i
 const genericTerm = /^(what|where|who|why|how|can|you|say|about|the|this|that|repo|repository|project|does|explain|show|tell|and|for|with|from|which|are|please)$/i
 
+function safeEntry(name, kind) {
+  if (typeof name !== 'string' || !name || /^\.|[\\/:]/.test(name) ||
+      excluded.test(name) || sensitiveName.test(name) || /^private(?:[._-]|$)/i.test(name)) return false
+  if (kind === 'directory') return true
+  if (kind !== 'file' || /\.(min|bundle|generated)\.[^.]+$/i.test(name)) return false
+  return readme.test(name) || manifest.test(name) || code.test(name) ||
+    /\.(?:txt|json|ya?ml|toml|xml|sql|sh|ps1|scss|hpp|cc|cshtml|trigger|apex)$/i.test(name)
+}
+
+function safeText(text) {
+  return typeof text === 'string' && !sensitiveText.test(text)
+}
+
 function relevance(name, path, terms) {
   let score = 0
   if (readme.test(name)) score = 60
@@ -56,7 +69,7 @@ async function exploreRepository({ sources, question, listFolder, previewFile, a
         break
       }
       remaining--
-      if (/^\.|[\\/:]/.test(name) || excluded.test(name) || sensitiveName.test(name)) {
+      if (!safeEntry(name, kind)) {
         skipped++
         continue
       }
@@ -90,7 +103,7 @@ async function exploreRepository({ sources, question, listFolder, previewFile, a
     const result = await previewFile(source, path).catch(() => null)
     if (!active()) return cancelled
     const text = result?.text
-    if (!text?.trim() || sensitiveText.test(text)) {
+    if (!safeText(text) || !text.trim()) {
       skipped++
     } else {
       const length = JSON.stringify({ source: savedPaths.indexOf(source) + 1, path, text }).length + (files.length ? 1 : 0)
@@ -107,4 +120,4 @@ async function exploreRepository({ sources, question, listFolder, previewFile, a
   return active() ? { files, folders, skipped, limited, jsonLimit } : cancelled
 }
 
-module.exports = { exploreRepository, contextHeader, jsonLimit }
+module.exports = { exploreRepository, contextHeader, jsonLimit, safeEntry, safeText }

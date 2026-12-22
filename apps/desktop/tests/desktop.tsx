@@ -39,6 +39,11 @@ export function setupDesktop() {
     sources: vi.fn<Window['codingRepository']['sources']>(async id =>
       codingProjects.has(id) ? { paths: [...(folders.get(id) ?? [])] } : { error: 'Missing project' }),
     list: vi.fn<Window['codingRepository']['list']>().mockResolvedValue({ entries: [] }),
+    access: vi.fn<Window['codingRepository']['access']>().mockResolvedValue({
+      identity: 'test-id', label: 'Test account', trusted: [],
+    }),
+    trust: vi.fn<Window['codingRepository']['trust']>().mockResolvedValue({ trust: null }),
+    revokeTrust: vi.fn<Window['codingRepository']['revokeTrust']>().mockResolvedValue({ trust: null }),
     explore: vi.fn<Window['codingRepository']['explore']>().mockResolvedValue({
       files: [], folders: 1, skipped: 0, limited: false, jsonLimit: 47884,
     }),

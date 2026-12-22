@@ -448,9 +448,11 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
   expect(sendCodexTurn).toHaveBeenCalledExactlyOnceWith({ ...plan, signal: expect.any(AbortSignal) }, {
     onDelta: expect.any(Function),
     onFinishing: expect.any(Function),
+    verbosity: 'low',
     model, prompt: codexInput.prompt, effort: 'high', speed: 'fast',
     instructions: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()),
   })
+  expect(sendCodexTurn.mock.calls[0][1].instructions).toContain('short summary')
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: ' ' })
   expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'invalid' })
   sendCodexTurn.mockRejectedValueOnce(new Error('private'))
@@ -493,6 +495,126 @@ function checkSelectedPrompt(prompt, question, root) {
   expect(prompt).not.toContain(root.split('\\').at(-1))
   expect(prompt).not.toContain('unselected content')
 }
+
+async function accessProject() {
+  const project = contextProject()
+  const { bridge, apiRequest, source } = project
+  const repository = bridge.codingRepository
+  const original = apiRequest.getMockImplementation()
+  let trust = null
+  const api = { accountKey: 'a'.repeat(64), label: 'API key ending 1234' }
+  apiRequest.mockImplementation(async (route, options) => {
+    if (route.endsWith('/repository/api-identity?workspace=coding')) return { data: api }
+    if (route.endsWith('/repository/trust?workspace=coding')) {
+      if (options?.method === 'PUT') trust = JSON.parse(options.body)
+      if (options?.method === 'DELETE') trust = null
+      return { data: { trust } }
+    }
+    return original(route, options)
+  })
+  const destination = { connection: 'openai-api' }
+  const { identity } = await repository.access(projectId, destination)
+  const explore = (mode, cloudConsent = true) => repository.explore(projectId, turn, [source], apiCodex.prompt, [], {
+    mode, cloudConsent, identity, destination, chatId: chat,
+  })
+  const send = (contextFiles, changes) => bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles, ...changes })
+  return { ...project, repository, explore, send, api, destination }
+}
+
+test.runIf(process.platform === 'win32')('Allow once binds the question, chat, destination and files to one send', async () => {
+  const { root, explore, send, repository, sendCodexTurn } = await accessProject()
+  expect(await explore('once', false)).toHaveProperty('error')
+  expect(await explore('trusted')).toHaveProperty('error')
+  const { files } = await explore('once')
+  expect(files).toMatchObject([{ path: 'src/selected.ts', reviewedText: '', accessId: expect.any(String) }])
+  expect(await repository.trust(projectId)).toEqual({ trust: null })
+  expect(await send(files, { chatId: fileId })).toHaveProperty('status', 'context-error')
+  expect(await send(files, { prompt: 'Another question' })).toHaveProperty('status', 'context-error')
+  expect(await send(files)).toHaveProperty('status', 'context-error')
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  const retry = await explore('once')
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+  expect(await send(retry.files)).toHaveProperty('status', 'success')
+  checkSelectedPrompt(sendCodexTurn.mock.lastCall[1].prompt, apiCodex.prompt, root)
+  expect(await send(retry.files)).toHaveProperty('status', 'context-error')
+  expect(sendCodexTurn).toHaveBeenCalledTimes(1)
+})
+
+test.runIf(process.platform === 'win32')('a simulated Coding provider can use tools only during the approved turn', async () => {
+  const { explore, send, sendCodexTurn, source } = await accessProject()
+  const { files } = await explore('once')
+  const args = { source: 1, path: '' }
+  let execute
+  const results = []
+  sendCodexTurn.mockImplementationOnce(async (_, input) => {
+    execute = input.executeTool
+    results.push(await execute('list_directory', args))
+    const search = await execute('search_code', { ...args, query: 'selectedValue' })
+    results.push(search)
+    const { path, line } = search.matches[0]
+    results.push(await execute('read_file', { source: 1, path, startLine: line, endLine: line }))
+    return { status: 'success', text: 'OK', threadId: chat }
+  })
+  expect(await send(files)).toHaveProperty('status', 'success')
+  expect(results[0].entries).toContainEqual({ kind: 'directory', name: 'src' })
+  expect(results[1].matches).toMatchObject([{ path: 'src/selected.ts', line: 1 }])
+  expect(results[2].text).toBe('const selectedValue = 42')
+  expect(await execute('list_directory', args)).toHaveProperty('error')
+  const manual = [{ source, path: 'src/selected.ts', reviewedText: results[2].text }]
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+  expect(await send(manual)).toHaveProperty('status', 'success')
+  expect(sendCodexTurn.mock.lastCall[1]).not.toHaveProperty('executeTool')
+})
+
+test.runIf(process.platform === 'win32')('the tool checks the API identity again before returning file text', async () => {
+  const { explore, send, sendCodexTurn, api } = await accessProject()
+  const { files } = await explore('once')
+  const openFile = fsPromises.open
+  const open = vi.spyOn(fsPromises, 'open')
+  onTestFinished(() => open.mockRestore())
+  let result
+  sendCodexTurn.mockImplementationOnce(async (_, input) => {
+    open.mockImplementationOnce(async (...args) => {
+      api.accountKey = 'b'.repeat(64)
+      return openFile(...args)
+    })
+    result = await input.executeTool('read_file', { source: 1, path: 'src/selected.ts' })
+    return { status: 'failed' }
+  })
+  await send(files)
+  expect(api.accountKey).toBe('b'.repeat(64))
+  expect(result).toEqual({ error: expect.any(String) })
+})
+
+test.runIf(process.platform === 'win32')('saved trust cannot send after revocation, file changes or API replacement', async () => {
+  const { source, repository, explore, send, api, destination, sendCodexTurn } = await accessProject()
+  const first = await explore('trust')
+  expect((await repository.access(projectId, destination)).trusted).toEqual([source])
+  expect(await repository.revokeTrust(projectId)).toEqual({ trust: null })
+  expect(await send(first.files)).toHaveProperty('status', 'context-error')
+  expect(await explore('trusted', false)).toHaveProperty('error')
+  const second = await explore('trust')
+  writeFileSync(join(source, 'src', 'selected.ts'), 'changed')
+  expect(await send(second.files)).toHaveProperty('status', 'context-error')
+  const third = await explore('trusted', false)
+  expect(third.files).toHaveLength(1)
+  api.accountKey = 'b'.repeat(64)
+  expect(await send(third.files)).toHaveProperty('status', 'context-error')
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+})
+
+test.runIf(process.platform === 'win32')('revoking while API access is being prepared blocks delivery', async () => {
+  const { repository, explore, send, apiRequest, sendCodexTurn } = await accessProject()
+  const { files } = await explore('trust')
+  const original = apiRequest.getMockImplementation()
+  apiRequest.mockImplementation(async (route, options) => {
+    if (route === grantRoute && options.method === 'POST') await repository.revokeTrust(projectId)
+    return original(route, options)
+  })
+  expect(await send(files)).toHaveProperty('status', 'context-error')
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  expect(apiRequest).toHaveBeenCalledWith(grantRoute, releaseGrant)
+})
 
 test.runIf(process.platform === 'win32')('exploration reports counts locally and sends only the reviewed subset', async () => {
   const { bridge, root, source, apiRequest, sendCodexTurn } = contextProject()
@@ -1272,7 +1394,9 @@ test.runIf(process.platform === 'win32').each(['ollama', 'ollama-uncensored'])(
     expect(updates.mock.calls).toEqual([
       [turn, { status: 'verifying' }], [turn, { status: 'reading' }], [turn, { status: 'requesting' }], [turn, { delta: 'OK' }],
     ])
-    checkSelectedPrompt(JSON.parse(fetch.mock.lastCall[1].body).messages.at(-1).content, input.prompt, root)
+    const messages = JSON.parse(fetch.mock.lastCall[1].body).messages
+    expect(messages[0]).toMatchObject({ role: 'system', content: expect.stringContaining('short summary') })
+    checkSelectedPrompt(messages.at(-1).content, input.prompt, root)
     expect(await bridge.desktopChats.save(chat, turn, input.prompt, 'OK', model, undefined, projectId, options))
       .toEqual({ title: 'Saved' })
     expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({ question: 'Review', reply: 'OK', model, connection, projectId })

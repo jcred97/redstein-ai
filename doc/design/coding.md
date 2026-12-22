@@ -70,7 +70,9 @@ New drafts use the last model you chose under **Codex → Codex** for this accou
 
 **Send** requires a project, a model and a nonempty message. Press **Enter** or **Send** to use the selected model. Redstein verifies the project before sending. If the project is unavailable, your draft stays in the composer.
 
-You can type your next message while Redstein replies. **Finishing…** appears during Codex cleanup or while Redstein finishes displaying or saving the reply. **Enter** and **Send** wait until the turn is ready. Nothing sends automatically. If a request fails or you stop it before any text appears, Redstein restores the original prompt above your new draft.
+Coding replies default to a concise answer. Ask for a detailed walkthrough when you want one.
+
+You can type your next message while Redstein replies. The complete answer appears as soon as it arrives. Reply activity shows Codex cleanup and saving. **Enter** and **Send** wait until the turn is ready. Nothing sends automatically. If a request fails or you stop it before any text appears, Redstein restores the original prompt above your new draft.
 
 ### Agent activity
 
@@ -147,11 +149,36 @@ Closing Files or switching source folders discards the preview. Returning to the
 
 In Coding, ask **What can you say about this repo?** and press **Enter**. With no attachments, phrases such as “this repo”, “codebase” or “my project” open **Explore repository?**. For any other wording, or to include manual attachments, type your question and choose **Explore** beside the project picker.
 
-The primary source folder starts checked. Select the folders Redstein may read for this question and choose **Explore locally**. **Cancel** keeps the draft. **Send without exploration** sends the question alone. If you attached files, **Review attachments only** opens their usual review.
+The primary source folder starts checked. Select the folders Redstein may read for this question. With **Review files** selected, choose **Explore locally**. **Cancel** keeps the draft. **Send without exploration** sends the question alone. If you attached files, **Review attachments only** opens their usual review.
 
 Redstein looks for relevant names, README files, manifests and entry points. It considers up to 80 folders, 4,000 entries and 32 candidate files. The activity row shows progress, skipped items and whether a limit was reached. Results are a sample of the repository. Hidden entries, common generated folders, links and likely credentials are filtered out. The filters can miss private text, so check every file.
 
-In **Review before sending**, use **Remove** to exclude files. Check the destination and remaining text before choosing [Send with files](#send-files-with-a-coding-message). A cancelled review discards discoveries and preserves manual attachments. Each new exploration requires permission. Redstein cannot edit files or run terminal commands through this feature.
+In **Review before sending**, use **Remove** to exclude files. Check the destination and remaining text before choosing [Send with files](#send-files-with-a-coding-message). A cancelled review discards discoveries and preserves manual attachments. Redstein cannot edit files or run terminal commands through this feature.
+
+### Repository access permissions
+
+Open **Explore** with a question and no manual attachments. These choices control how Redstein shares files found through local discovery. Electron has [read-only repository tools](../engineering/architecture.md#read-only-repository-tools). Models still receive up to ten selected files until the tool execution loop is connected.
+
+| Choice | What happens |
+|---|---|
+| **Review files** | The default lets you inspect and remove files before sending. Manual attachments always use review. |
+| **Allow once** | **Explore and send** shares the files found in the checked folders for this question in this chat. There is no individual file review. |
+| **Trust this project** | **Trust and send** saves the checked folders and destination locally, replacing any previous trust for this project. The permission persists across chats and restarts, even if you cancel the search or it finds no files. |
+| **Use saved trust** | When the folders and destination still match, choose this option and **Explore and send** to reuse permission. The saved folders appear checked. |
+
+For ChatGPT or the OpenAI API, confirm the displayed account or API key suffix and check the separate sharing box when granting permission. A saved local permission cannot authorize a cloud request. Automated filters can miss secrets. Keep **Review files** selected for folders containing private material.
+
+Choose **… → Local project settings → Repository access → Revoke trust** to remove saved permission immediately. This also blocks pending sends that still need authorization. It cannot recall data already shared. Saving a changed source list clears trust. Replacing a folder, switching accounts or resaving the API key requires fresh approval for the new destination or folder.
+
+### Agent-directed exploration
+
+[Planned for P4.4.2.3](../plan.md#p4423--ai-directed-tool-execution-loop). **Review files** will remain the default. With review or manual attachments, the model receives only the files you confirm and cannot request more.
+
+With **Allow once**, **Trust this project** or matching **Use saved trust**, a supported model will choose what to inspect inside the approved folders. For example, when you ask where sign-in happens, it can list the project root, read an entry point, follow an import and search for the sign-in function. It can reach files outside today's ten-file sample. It cannot edit files or run commands.
+
+Ollama keeps the results local. For Codex, separate sharing consent covers relative paths, directory entries, search matches and file text sent to the displayed destination during exploration. If the selected connection or model lacks tool support, Redstein will offer **Review files** and wait for your choice.
+
+The answer should cite the paths it used and explain any gaps. **Stop** or revoking access will block further reads and discard results still waiting to be shared. Ending the turn discards the working context. Saved answers can still quote authorized content. [P4.4.2.4](../plan.md#p4424--live-exploration-activity) will add live details to the activity row.
 
 ### Attach files to a Coding draft
 

@@ -385,7 +385,8 @@ test.each(['dialog failure', 'keep waiting', 'close while waiting', 'reject afte
 
 test.each([null, 'final_answer'])('streams only the matching answer before completion (%s)', async phase => {
   const onFinishing = vi.fn()
-  const { pending, child, messages, send, onDelta } = await startTurn({}, undefined, { onFinishing })
+  const { pending, child, messages, send, onDelta } = await startTurn({}, undefined, { onFinishing, verbosity: 'low' })
+  expect(messages.find(message => message.method === 'thread/start').params.config).toEqual({ model_verbosity: 'low' })
   expect(messages.at(-1)).toEqual({ id: 4, method: 'turn/start', params: {
     threadId: 't1', input: [{ type: 'text', text: turnInput.prompt }], environments: [], serviceTier: null,
   } })

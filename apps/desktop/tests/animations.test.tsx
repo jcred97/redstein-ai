@@ -82,6 +82,27 @@ test('Animations follows the system by default and remembers a desktop override 
   expect(await openAnimations()).toHaveDisplayValue('System default')
 })
 
+test('a large streaming burst catches up in one tick with motion enabled', async () => {
+  mockReducedMotion(false)
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    const { user, requests, emit, finish } = setupDesktop()
+    await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+    await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Hello{Enter}')
+    await waitFor(() => expect(requests).toHaveLength(1))
+    const burst = 'Streaming text. '.repeat(80).trim()
+    act(() => {
+      emit(0, burst)
+      vi.advanceTimersByTime(6)
+    })
+    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(burst)
+    await act(async () => finish(0, burst + ' Done.'))
+    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(burst + ' Done.')
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test('reducing motion during a reply reveals buffered text and keeps streaming and saving', async () => {
   const setReduced = mockReducedMotion(false)
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })

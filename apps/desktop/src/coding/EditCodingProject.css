@@ -79,6 +79,8 @@
 }
 
 .coding-edit footer { margin-top: 20px; }
+.coding-trust ul { max-height: 16vh; overflow: auto; padding-left: 20px; margin: 8px 0; }
+.coding-trust button { margin-top: 8px; }
 .coding-edit .coding-remove { margin-right: auto; background: #502f36; color: #ff999e; }
 .coding-edit .coding-remove:enabled:hover { background: var(--crimson); color: white; }
 .coding-edit button[type="submit"] { background: #a33344; color: white; }

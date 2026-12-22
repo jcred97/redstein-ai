@@ -6,7 +6,19 @@ export type ProjectWorkspace = 'chat' | 'coding'
 
 export type CodingProjectSettings = Project & { paths: string[] }
 export type RepositoryEntry = { name: string; kind: 'directory' | 'file' }
-export type ReviewedFile = { source: string; path: string; reviewedText: string }
+export type ReviewedFile = { source: string; path: string; reviewedText: string; accessId?: string }
+export type RepositoryDestination = {
+  connection: 'chatgpt' | 'openai-api' | 'ollama' | 'ollama-uncensored'
+  accountKey?: string
+}
+export type RepositoryTrust = { sources: string[]; connection: RepositoryDestination['connection']; label: string }
+export type RepositoryAccess = {
+  mode: 'once' | 'trust' | 'trusted'
+  chatId: string
+  destination: RepositoryDestination
+  identity: string
+  cloudConsent: boolean
+}
 export type ExplorationProgress = { requestId: string; folders: number; skipped: number; selected: number }
 export type ExplorationResult = { files: ReviewedFile[]; folders: number; skipped: number; limited: boolean; jsonLimit: number }
 type Result<T> = Promise<T | { error: string }>
@@ -17,8 +29,11 @@ export interface CodingRepositoryBridge {
     discardNew(draftId: string): Result<{ discarded: true }>
     create(draftId: string, name: string, paths: string[], logo: string): Result<Project>
     sources(projectId: string): Result<{ paths: string[] }>
+    access(projectId: string, destination: RepositoryDestination): Result<{ identity: string; label: string; trusted: string[] }>
+    trust(projectId: string): Result<{ trust: RepositoryTrust | null }>
+    revokeTrust(projectId: string): Result<{ trust: null }>
     explore(projectId: string, requestId: string, sources: string[], question: string,
-      manual: { source: string; path: string }[]): Result<ExplorationResult>
+      manual: { source: string; path: string }[], access?: RepositoryAccess): Result<ExplorationResult>
     cancelExplore(projectId: string, requestId: string): Result<{ cancelled: boolean }>
     onExploreProgress(callback: (event: ExplorationProgress) => void): () => void
     list(projectId: string, sourcePath: string, relativePath: string): Result<{ entries: RepositoryEntry[] }>

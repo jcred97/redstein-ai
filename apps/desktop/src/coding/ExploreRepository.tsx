@@ -1,11 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ExplorationProgress, ExplorationResult } from '../bridge/projects'
+import type { ExplorationProgress, ExplorationResult, RepositoryDestination, ReviewedFile } from '../bridge/projects'
+import { useRepositoryAccess } from './useRepositoryAccess'
 import { Dialog } from '../shared/ui/Dialog'
 import type { DraftFile } from './useCodingDraftFiles'
 
 type Progress = Omit<ExplorationProgress, 'requestId'>
 export type Exploration = ExplorationResult & { paths: string[] }
-type Props = {
+type Props = RepositoryDestination & {
+  chatId: string
+  destination: string
+  send: (files: ReviewedFile[]) => void
   projectId: string
   question: string
   files: DraftFile[]
@@ -24,7 +28,7 @@ export function ExplorationActivity({ result }: { result: ExplorationResult | Pr
   )
 }
 
-export function ExploreRepository({ projectId, question, files, cancel, skip, complete }: Props) {
+export function ExploreRepository({ projectId, chatId, question, files, cancel, skip, complete, destination, connection, accountKey, send }: Props) {
   const title = useId()
   const [paths, setPaths] = useState<string[]>()
   const [selected, setSelected] = useState<string[]>([])
@@ -33,6 +37,10 @@ export function ExploreRepository({ projectId, question, files, cancel, skip, co
   const running = activity && !('files' in activity)
   const pending = useRef<string | null>(null)
   const repository = window.codingRepository
+  const access = useRepositoryAccess(projectId, chatId, connection, accountKey, files.length > 0)
+  const { scope, mode, grant } = access
+  const sources = mode === 'trusted' ? scope?.trusted ?? [] : selected
+  const permitted = sources.length > 0 && (mode === 'review' || !!grant)
 
   useEffect(() => {
     let active = true
@@ -58,29 +66,36 @@ export function ExploreRepository({ projectId, question, files, cancel, skip, co
   }, [projectId, repository])
 
   async function explore() {
-    if (pending.current || !selected.length || !paths) return
+    if (pending.current || !permitted || !paths) return
     const id = crypto.randomUUID()
     pending.current = id
     setActivity({ folders: 0, skipped: 0, selected: 0 })
     setError('')
-    const result = await repository.explore(projectId, id, selected, question, files)
+    const result = await (grant
+      ? repository.explore(projectId, id, sources, question, files, grant)
+      : repository.explore(projectId, id, sources, question, files))
       .catch(() => ({ error: 'Could not explore these folders.' }))
     if (pending.current !== id) return
     pending.current = null
+    access.setConsent(false)
     if ('error' in result) {
       setActivity(undefined)
       setError(result.error)
     } else if (!result.files.length) {
       setActivity(result)
       setError('No additional files found. Try another folder or attach files manually.')
-    } else complete({ ...result, paths })
+    } else if (!grant) complete({ ...result, paths })
+    else if (result.files.every(file => file.accessId && sources.includes(file.source))) send(result.files)
+    else {
+      setActivity(undefined)
+      setError('Could not verify file permissions. Try again.')
+    }
   }
 
   return (
     <Dialog className="coding-review coding-send-review" aria-labelledby={title} onCancel={cancel}>
       <h2 id={title}>Explore repository?</h2>
-      <p>Allow Redstein to search the checked folders and read relevant text locally for this question only.
-        You can review files before sharing. No edits or commands.</p>
+      <p>Redstein can search the checked folders and read relevant text. No edits or commands.</p>
       <p>Up to 10 files and 48,000 formatted characters, including manual attachments.</p>
       <div className="coding-send-content">
         <p>{question}</p>
@@ -88,19 +103,55 @@ export function ExploreRepository({ projectId, question, files, cancel, skip, co
         {paths?.length === 0 && <p>Add a source folder in Local project settings to explore this project.</p>}
         {paths?.map(path => (
           <label className="coding-source-choice" key={path}>
-            <input type="checkbox" checked={selected.includes(path)} disabled={running}
-              onChange={event => setSelected(event.target.checked ? [...selected, path] : selected.filter(p => p !== path))} />
+            <input type="checkbox" checked={sources.includes(path)} disabled={running || mode === 'trusted'}
+              onChange={event => {
+                access.setConsent(false)
+                setSelected(event.target.checked ? [...selected, path] : selected.filter(p => p !== path))
+              }} />
             <bdi>{path}</bdi>
           </label>
         ))}
       </div>
+      {scope && !!paths?.length && (
+        <fieldset className="coding-permission" disabled={running}>
+          <legend>Repository access</legend>
+          {(['review', 'once', 'trust', 'trusted'] as const).map(option =>
+            option === 'trusted' && !scope.trusted.length ? null : (
+              <label key={option}>
+                <input type="radio" name="repository-access" checked={mode === option}
+                  onChange={() => access.choose(option)} />
+                {{ review: 'Review files', once: 'Allow once', trust: 'Trust this project', trusted: 'Use saved trust' }[option]}
+              </label>
+            ))}
+        </fieldset>
+      )}
+      {access.error && <p role="alert">{access.error}</p>}
+      {mode === 'review' ? <p>Review the files and destination before sharing for this question only.</p> : (
+        <>
+          <p>Send discovered files without review to <strong>{destination}</strong> · {scope?.label}.</p>
+          {mode === 'once' && <p>Access ends after this turn.</p>}
+          {mode === 'trust' && <p>Trust is saved before discovery and replaces previous permission across chats and restarts.
+            Cancelling the search keeps trust. Revoke it in Local project settings.</p>}
+          {mode === 'trusted' && <p>Using saved permission for the checked folders. Revoke it in Local project settings.</p>}
+          {access.needsConsent && (
+            <label className="coding-source-choice">
+              <input type="checkbox" disabled={running} checked={access.consent}
+                onChange={event => access.setConsent(event.target.checked)} />
+              Allow sharing paths, search matches and file text with OpenAI ({scope?.label}){' '}
+              {mode === 'once' ? 'for this turn only' : 'until trust is revoked'}.
+            </label>
+          )}
+        </>
+      )}
       {activity && <ExplorationActivity result={activity} />}
       {error && <p role="alert">{error}</p>}
       <footer>
         <button type="button" onClick={cancel}>Cancel</button>
         {!running && <>
           <button type="button" onClick={skip}>{files.length ? 'Review attachments only' : 'Send without exploration'}</button>
-          <button type="button" disabled={!selected.length} onClick={explore}>Explore locally</button>
+          <button type="button" disabled={!permitted} onClick={explore}>
+            {mode === 'review' ? 'Explore locally' : mode === 'trust' ? 'Trust and send' : 'Explore and send'}
+          </button>
         </>}
       </footer>
     </Dialog>

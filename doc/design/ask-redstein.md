@@ -103,7 +103,7 @@ In both ChatGPT and OpenAI API chats, warnings appear directly below the message
 
 Send a message and expand **Working…** to see elapsed time and the steps reported for this request. The dots stay still when reduced motion is enabled. Web search and conversation compaction appear only when reported. **Writing reply…** appears when text starts streaming.
 
-**Worked for** measures the time from sending the message until the full response arrives. The text can finish appearing afterward. Expand the row to see when each step started. If the response has arrived and the text is still appearing, **Skip animation** reveals the rest immediately.
+**Worked for** measures the time from sending the message until the full response arrives. Redstein displays any remaining text immediately when the response completes. Expand the row to see when each step started.
 
 For ChatGPT, select **Stop response** before any text appears to restore your draft. Once text appears, stopping keeps the visible portion marked **Stopped** until you exit Redstein. Later messages skip the stopped question and partial reply. Other chats continue streaming.
 

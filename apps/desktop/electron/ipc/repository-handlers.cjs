@@ -1,5 +1,8 @@
 const fs = process.versions.electron ? require('original-fs').promises : require('node:fs/promises')
 const { exploreRepository, contextHeader, jsonLimit } = require('./repository-exploration.cjs')
+const { createRepositoryAccess } = require('./repository-access.cjs')
+const { createRepositoryTools } = require('./repository-tools.cjs')
+const { randomUUID } = require('node:crypto')
 const fileNames = new Intl.Collator(undefined, { numeric: true })
 const previewLimit = 256 * 1024
 
@@ -32,19 +35,33 @@ async function checkedTarget(source, relative, kind) {
   return { target, canonical, file }
 }
 
-async function listFolder(source, relative) {
+async function listFolder(source, relative, limit, active) {
   const invalid = { error: 'Choose a folder inside the selected source folder.' }
   const folder = await checkedTarget(source, relative, 'directory')
   if (!folder) return invalid
   const { target, canonical } = folder
-  const children = await fs.readdir(target, { withFileTypes: true })
+  let children
+  let limited = false
+  if (limit === undefined) {
+    children = await fs.readdir(target, { withFileTypes: true })
+  } else {
+    children = []
+    for await (const child of await fs.opendir(target)) {
+      if (!active()) return invalid
+      if (children.length === limit) {
+        limited = true
+        break
+      }
+      children.push(child)
+    }
+  }
   if (await fs.realpath(target) !== canonical) return invalid
 
   const entries = children
     .filter(child => (child.isDirectory() || child.isFile()) && validFolder(target + '\\' + child.name))
     .map(child => ({ name: child.name, kind: child.isDirectory() ? 'directory' : 'file' }))
   entries.sort((a, b) => a.kind.localeCompare(b.kind) || fileNames.compare(a.name, b.name))
-  return { entries }
+  return limit === undefined ? { entries } : { entries, limited, scanned: children.length }
 }
 
 async function previewFile(source, relative) {
@@ -148,14 +165,70 @@ function organizationChange(change) {
   return section === null || validLabel(section) ? { section } : null
 }
 
-function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId }) {
+function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId, chatGPTSignIn }) {
+  const permissions = createRepositoryAccess({ desktopRequest, chatGPTSignIn, checkedTarget, isChatId })
+  const pending = new Map()
+  const authorizing = new Map()
+  const revoking = new Set()
   const edits = new Map()
   const drafts = new Map()
   const explorations = new Map()
+  function invalidate(id) {
+    explorations.delete(id)
+    for (const [chatId, grant] of pending) {
+      if (grant.id === id) pending.delete(chatId)
+    }
+  }
+
+  function discard(input) {
+    const grant = pending.get(input.chatId)
+    if (grant && grant.accessId === input.contextFiles?.[0]?.accessId) pending.delete(input.chatId)
+  }
+
+  async function context(input, trusted) {
+    const { projectId, chatId, contextFiles } = input
+    if (!Array.isArray(contextFiles) || !contextFiles.some(file => file?.accessId !== undefined)) {
+      return readCodingContext(projectId, contextFiles, desktopRequest, trusted)
+    }
+    const denied = { error: 'Repository access changed or expired. Check the folders and connection again.' }
+    const grant = pending.get(chatId)
+    if (input.workspace !== 'coding' || !grant || grant.claimed || grant.id !== projectId || grant.question !== input.prompt.trim() ||
+        grant.destination.connection !== (input.connection ?? 'chatgpt') ||
+        grant.destination.accountKey !== input.accountKey || contextFiles.length !== grant.files.length ||
+        !contextFiles.every((file, i) => file?.accessId === grant.accessId &&
+          file.source === grant.files[i].source && file.path === grant.files[i].path)) return denied
+    grant.claimed = true
+    const current = () => pending.get(chatId) === grant && trusted()
+    async function allowed() {
+      try {
+        if (!current()) return false
+        const saved = await desktopRequest('projects/' + projectId + '/repository?workspace=coding')
+        if (!current() || !validProject(saved, projectId) ||
+            grant.sources.some((source, index) => source && saved.paths[index] !== source)) return false
+        await grant.recheck(saved)
+        return current()
+      } catch {
+        return false
+      }
+    }
+    if (!await allowed()) return denied
+    const result = await readCodingContext(projectId, grant.files, desktopRequest, current)
+    if (result.error) return result
+    const executeTool = createRepositoryTools({
+      sources: grant.sources, previewFile, active: current,
+      listFolder: (source, path, limit) => listFolder(source, path, limit, current),
+      async verify() {
+        if (!await allowed()) throw new Error('Repository permission expired.')
+      },
+    })
+    return { ...result, allowed, executeTool }
+  }
+
   function clearSelections() {
     edits.clear()
     drafts.clear()
     explorations.clear()
+    pending.clear()
   }
   window.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) clearSelections()
@@ -193,8 +266,28 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
         }
       }
       const route = 'projects/' + id + '/repository?workspace=coding'
-      if (action === 'explore' || action === 'cancel-explore') {
-        const [requestId, sources, question, manual] = args
+      if (action === 'access' || action === 'trust' || action === 'revoke-trust') {
+        const error = { error: 'Could not verify repository permissions. Check the project and connection.' }
+        if (revoking.has(id)) return error
+        try {
+          if (action === 'revoke-trust') {
+            revoking.add(id)
+            invalidate(id)
+            await authorizing.get(id)?.catch(() => {})
+          }
+          const saved = await desktopRequest(route)
+          if (!trusted() || !validProject(saved, id)) return error
+          const method = action === 'revoke-trust' ? 'revokeTrust' : action
+          const result = await permissions[method](saved, args[0])
+          return trusted() ? result : error
+        } catch {
+          return error
+        } finally {
+          if (action === 'revoke-trust') revoking.delete(id)
+        }
+      }
+      if (action === 'explore' || action === 'agent-explore' || action === 'cancel-explore') {
+        const [requestId, sources, question, manual, approval] = args
         const invalid = { error: 'Check the project and selected folders before exploring.' }
         if (!isChatId(requestId)) return invalid
         if (action === 'cancel-explore') {
@@ -204,6 +297,8 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
             new Set(sources).size !== sources.length || typeof question !== 'string' || !question.trim() ||
             !Array.isArray(manual) || manual.length >= 10) return invalid
 
+        if (action === 'agent-explore' &&
+            (!isChatId(approval?.chatId) || manual.length || authorizing.has(id) || revoking.has(id))) return invalid
         const run = { requestId }
         explorations.set(id, run)
         const active = () => explorations.get(id) === run && trusted()
@@ -216,11 +311,40 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
               !sources.every(source => saved.paths.includes(source)) ||
               !manual.every(file => saved.paths.includes(file?.source) && typeof file.path === 'string' &&
                 !file.path.includes('\\') && validFolder(file.source + '\\' + file.path.replaceAll('/', '\\')))) return invalid
+          let recheck
+          if (approval) {
+            const authorization = permissions.authorize(saved, sources, approval, active)
+            authorizing.set(id, authorization)
+            try {
+              recheck = await authorization
+            } finally {
+              authorizing.delete(id)
+            }
+            if (!active()) return invalid
+          }
           const result = await exploreRepository({
             sources, savedPaths: saved.paths, question, manual, active, progress, listFolder, previewFile,
           })
+          if (active() && recheck && result.files?.length) {
+            const latest = await desktopRequest(route)
+            if (!active() || !validProject(latest, id)) return invalid
+            await recheck(latest)
+            if (!active()) return invalid
+            const accessId = randomUUID()
+            const { chatId, destination } = approval
+            const grant = {
+              id, accessId, destination, question: question.trim(), files: result.files, recheck,
+              sources: latest.paths.map(path => sources.includes(path) ? path : null),
+            }
+            pending.set(chatId, grant)
+            setTimeout(() => {
+              if (pending.get(chatId)?.accessId === accessId) pending.delete(chatId)
+            }, 120000).unref()
+            return { ...result, files: result.files.map(({ source, path }) => ({ source, path, reviewedText: '', accessId })) }
+          }
           return active() ? result : { error: 'Exploration cancelled.' }
         } catch {
+          if (approval) return { error: 'Could not verify access. Reopen Explore and check the folders and account.' }
           return { error: 'Could not explore the selected folders. Check folder access and try again.' }
         } finally {
           if (explorations.get(id) === run) explorations.delete(id)
@@ -274,7 +398,7 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
           return { path }
         }
         if (action === 'remove') {
-          explorations.delete(id)
+          invalidate(id)
           const result = await desktopRequest('projects/' + id + '?workspace=coding', { method: 'DELETE' })
           if (!current()) return expired
           if (result?.deleted !== true || result.error) {
@@ -296,7 +420,7 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
         if (new Set(paths.map(path => path.toLowerCase())).size !== paths.length) {
           return { error: 'Choose each source folder only once.' }
         }
-        if (!creating) explorations.delete(id)
+        if (!creating) invalidate(id)
         const updated = await desktopRequest(creating ? 'projects?workspace=coding' : route, {
           method: creating ? 'POST' : 'PUT', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(creating ? { name, logo, paths } : { name, paths, logo }),
@@ -322,6 +446,10 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
   handle('discard-new', 0, drafts)
   handle('create', 3, drafts)
   handle('sources')
+  handle('access', 1)
+  handle('trust')
+  handle('revoke-trust')
+  handle('agent-explore', 5)
   handle('explore', 4)
   handle('cancel-explore', 1)
   handle('list', 2)
@@ -333,6 +461,7 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
   handle('archive-chats')
   handle('discard')
   handle('remove')
+  return { context, discard }
 }
 
 module.exports = { registerRepositoryHandlers, validLogo, readCodingContext }

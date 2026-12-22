@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P4.4.2, Agent-directed repository exploration](#p442--agent-directed-repository-exploration).** Start with P4.4.2.1, repository access permissions. [P4.4.1, automatic file discovery and review](#p441--autonomous-read-only-repository-exploration), is complete.
+**Next · [P4.4.2.3.1, verify the native Codex protocol](#p4423--ai-directed-tool-execution-loop).** [P4.4.2.2, directory listing, file reading and code search tools](setup.md#p4422-repository-tool-verification), is complete.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -205,9 +205,9 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 | [P4.4 · Complete](setup.md#p44-agent-activity-verification) | Show agent activity. | Identify the current action, completion and errors. |
 | [P4.4.1 · Complete](setup.md#p441-repository-exploration-verification) | [Autonomous read-only repository exploration](#p441--autonomous-read-only-repository-exploration). | Ask “What can you say about this repo?” without attaching files. Verify the answer cites reviewed files and explains gaps. |
 | [P4.4.2](#p442--agent-directed-repository-exploration) | Agent-directed repository exploration. | Ask “What can you say about this repo?” and verify the model chooses what to inspect next based on earlier results. |
-| P4.4.2.1 | Repository access permissions. | Compare **Review files**, **Allow once** and **Trust this project**. Verify the approved folders, destination and duration. |
-| P4.4.2.2 | Directory listing, file reading and code search tools. | List a folder, search for a symbol and read matching lines. Verify Electron blocks access outside approved folders. |
-| P4.4.2.3 | AI-directed tool execution loop. | Follow an import first seen in a tool result. Cite the relevant paths and explain gaps when limits apply. |
+| [P4.4.2.1 · Complete](setup.md#p4421-repository-access-verification) | [Repository access permissions](design/coding.md#repository-access-permissions). | Compare **Review files**, **Allow once** and **Trust this project**. Verify the approved folders, destination and duration. |
+| [P4.4.2.2 · Complete](setup.md#p4422-repository-tool-verification) | Directory listing, file reading and code search tools. | List a folder, search for a symbol and read matching lines. Verify Electron blocks access outside approved folders. |
+| [P4.4.2.3](#p4423--ai-directed-tool-execution-loop) | AI-directed tool execution loop. | Follow an import first seen in a tool result. Cite the relevant paths and explain gaps when limits apply. |
 | P4.4.2.4 | Live exploration activity. | Show actions, relative paths, limits and errors. Choose **Stop** and verify late results are discarded. |
 | P4.4.2.5 | Verification and privacy checks. | Test restart, revocation, scope changes, cancellation and isolation between projects and providers. Confirm no unapproved data is sent. |
 | P4.5 | Preview proposed file changes. | Inspect the affected paths and proposed content while files remain unchanged. |
@@ -232,7 +232,9 @@ The [isolated checks](setup.md#p441-repository-exploration-verification) use tem
 
 Let the model decide what to inspect as it learns about the repository. For example, it can list the root, read a manifest, open the entry point it identifies and search for an imported function before answering. Keep [P4.4.1](#p441--autonomous-read-only-repository-exploration) available for users who want to review files themselves.
 
-**P4.4.2.1 · Repository access permissions**
+**P4.4.2.1 · Repository access permissions · Complete**
+
+These permissions apply to local file discovery and scope the tools available for a Coding turn. Choose **Use saved trust** to reuse a matching grant.
 
 | Choice | Access |
 |---|---|
@@ -242,13 +244,33 @@ Let the model decide what to inspect as it learns about the repository. For exam
 
 For either agent option, require separate, explicit consent before sharing discovered paths, search matches or file text with a named cloud connection and account. Match the consent duration to the chosen option. Local access never grants cloud access. Require new approval for new or changed folders, connections or accounts. Saving a path grants no permission. Trust never authorizes edits or terminal commands.
 
-**P4.4.2.2–P4.4.2.4 · Tools and activity**
+**P4.4.2.2 · Read-only tools · Complete**
+
+Electron can list directories, search code for literal text and read line ranges within an approved turn. A [simulated provider](setup.md#p4422-repository-tool-verification) verified that a search can lead to a file outside the initial ten. Live models still receive the initial selection until the next step connects the tools.
+
+##### P4.4.2.3 · AI-directed tool execution loop
+
+The [hybrid architecture](engineering/architecture.md#hybrid-repository-exploration) is approved. Implementation and runtime verification are pending. Start with Codex through the ChatGPT plan. Verify each step in isolation and review it before continuing. Keep [Review files](design/coding.md#agent-directed-exploration) available throughout.
+
+| Step | Scope | Evidence required |
+|---|---|---|
+| P4.4.2.3.1 · Next | Verify the pinned Codex App Server protocol. | Use a temporary profile and repository, synthetic credentials and a simulated provider. Confirm isolation, a dynamic tool call and a matching result without contacting a live provider. |
+| P4.4.2.3.2 | Separate permission from file selection. | Start with approved source numbers even when discovery selected no files. Verify the initial prompt contains no automatically selected file text. |
+| P4.4.2.3.3 | Register tools for authorized Codex turns. | Inspect the advertised tools. Only list, read and search are available. Reviewed sends expose none. |
+| P4.4.2.3.4 | Handle a native request and response. | Read a temporary file through Electron once and match the response to the original RPC request. Reject stale and duplicate calls. |
+| P4.4.2.3.5 | Follow multiple results. | Change an import between runs. Verify Codex follows the new path beyond the initial sample and cites the relevant lines. |
+| P4.4.2.3.6 | Enforce cancellation and budgets. | Stop or revoke during a read. Drop pending results, block further reads and test call, time and size limits. |
+| P4.4.2.3.7 | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
+| P4.4.2.3.8 | Add the local Ollama loop. | Exercise tool-only replies and follow-ups in Local and Uncensored. Verify all processing stays local. |
+| P4.4.2.3.9 | Verify compatibility across connections. | Offer review for unsupported models. Confirm no silent provider switch, tool access on reviewed sends or tool context in later turns. |
 
 Expose only read-only tools to the selected model. Electron must verify the project, folder boundaries and destination before each operation and before returning results. Reject links, path escapes and sensitive files. Treat repository text as untrusted data. Bound tool calls, elapsed time and returned text per turn. Keep provider isolation and show when a connection lacks tool support. Offer reviewed files without silently switching providers.
 
+##### P4.4.2.4 · Live exploration activity
+
 Show progress as the model works. Stopping or revoking access must halt further reads and sharing, discard pending results and preserve the draft. Discard tool context after the turn. A saved answer may quote reviewed or authorized content.
 
-**P4.4.2.5 · Verification and privacy checks**
+##### P4.4.2.5 · Verification and privacy checks
 
 Use a temporary repository and simulated providers. Change an import between runs and verify the agent follows the new path. Confirm that one-turn access expires, saved trust survives restart only within its approved scope and revocation during a read blocks pending results. Test denied access, unsupported providers, cross-project requests, writes and commands.
 

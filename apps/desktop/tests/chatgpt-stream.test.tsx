@@ -502,14 +502,14 @@ test('a failed stop keeps the visible partial reply and reports the cancellation
   expectIsolated(desktop)
 })
 
-test('skipping the animation after ChatGPT completion shows the whole reply without cancelling', async () => {
+test('ChatGPT completion shows the whole reply immediately without cancelling', async () => {
   localStorage.setItem('redstein.motion', 'enabled')
   const desktop = await openChatGPT()
   const { user, bridge, planRequests } = desktop
   await user.type(composer(), 'Long answer{Enter}')
   const answer = 'Full answer. '.repeat(80).trim()
   await act(async () => planRequests[0].resolve({ reply: answer }))
-  fireEvent.click(screen.getByRole('button', { name: 'Skip animation' }))
+  expect(screen.queryByRole('button', { name: 'Skip animation' })).toBeNull()
   expect(await reply()).toHaveTextContent(answer)
   expect(bridge.stopRedstein).not.toHaveBeenCalled()
   expect(screen.queryByText('Stopped')).toBeNull()
@@ -583,9 +583,8 @@ test('direct ChatGPT measures through completion before animation and keeps stat
     clock.mockReturnValue(6000)
     const result = { reply: 'Hello'.repeat(100), outputTokens: 120, reportedSpeed: 'standard' as const }
     await act(async () => planRequests[0].resolve(result))
-    expect(screen.queryByLabelText('Reply statistics')).toBeNull()
+    expect(screen.getByLabelText('Reply statistics')).toBeVisible()
     clock.mockReturnValue(12000)
-    fireEvent.click(screen.getByRole('button', { name: 'Skip animation' }))
   } finally {
     clock.mockRestore()
   }

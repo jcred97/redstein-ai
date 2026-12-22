@@ -124,7 +124,7 @@ Electron translates HTTP and stream failures into safe messages. Only an explici
 
 The session displays text updates for its own request ID. A failed stream restores the draft and removes only the provisional exchange. A stopped partial stays visible in memory and is excluded from subsequent requests. Only completed exchanges go to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.
 
-**Stop response** clears the active request in the renderer before calling `window.stopRedstein(requestId)`. Electron removes that request and aborts its stream. Late updates and completion are ignored. The session restores the draft if no text is visible, otherwise it keeps only the visible text marked **Stopped**. After completion, **Skip animation** reveals the full reply locally.
+**Stop response** clears the active request in the renderer before calling `window.stopRedstein(requestId)`. Electron removes that request and aborts its stream. Late updates and completion are ignored. The session restores the draft if no text is visible, otherwise it keeps only the visible text marked **Stopped**. On successful completion, the renderer displays the final reply immediately without waiting for animation.
 
 **OpenAI API** uses the saved conversation flow below.
 
@@ -258,7 +258,50 @@ For [P4.4](../setup.md#p44-agent-activity-verification), Electron reports projec
 
 For [P4.4.1](../design/coding.md#explore-a-repository), the composer offers exploration before sending. Electron validates the caller and saved Coding sources, then runs [bounded discovery](../../apps/desktop/electron/ipc/repository-exploration.cjs) through the same guarded listing and preview functions. Ranking uses question terms and relative paths locally. Progress events contain a request ID and counts. Cancellation, navigation and project edits invalidate the run. Only the reviewed subset enters the existing send checks. Providers never receive a directory listing or a filesystem tool.
 
+For [P4.4.2.1](../design/coding.md#repository-access-permissions), [Electron](../../apps/desktop/electron/ipc/repository-access.cjs) checks the connection, account and filesystem identity of approved folders. Saved trust lives in [SQLite](backend.md#coding-project-storage). When the user skips review, Electron keeps the discovered text and returns relative paths and a one-use access ID to the composer. A pending send is tied to the project, chat, question, destination and exact file list. Electron compares the files again and rechecks authorization before provider delivery. Unused IDs expire after two minutes.
+
+### Read-only repository tools
+
+For [P4.4.2.2](../setup.md#p4422-repository-tool-verification), [repository-handlers.cjs](../../apps/desktop/electron/ipc/repository-handlers.cjs) creates an internal `executeTool` callback only after a successful one-turn permission check. The callback stays in Electron. The renderer has no tool execution endpoint. The current Codex and Ollama integrations still send text. P4.4.2.3 will connect the model request loop.
+
+The [tool definitions and dispatcher](../../apps/desktop/electron/ipc/repository-tools.cjs) accept the same one-based source numbers as file context. A source outside the grant remains unavailable even if it belongs to the project. Paths use forward slashes relative to that source. An empty directory path means the source root.
+
+| Tool | Result and limits |
+|---|---|
+| `list_directory` | Names and entry kinds from the first 150 directory entries. No file contents. |
+| `read_file` | An inclusive, one-based line range from an eligible UTF-8 file up to 256 KiB. Returns up to 200 lines or 12,000 characters. |
+| `search_code` | Case-sensitive literal search below a directory. Returns up to 30 matches with relative paths, line numbers and excerpts. Scans up to 40 folders, 4,000 entries and 100 files. |
+
+Each turn allows up to 20 calls, 60 seconds and 48,000 serialized result characters. Results indicate partial coverage with `limited`. The dispatcher checks permissions before each call and before returning its result. It uses the guarded filesystem readers, filters likely secrets and treats results as untrusted data. Ending the turn or revoking access invalidates the callback.
+
 A saved path grants no filesystem permissions. A drive letter can represent a mapped drive, and a saved folder may move. Future operations must verify the actual location, workspace, repository scope and permissions outside React. Keep the text-only Codex path isolated from repository tools.
+
+### Hybrid repository exploration
+
+Approved design for [P4.4.2.3](../plan.md#p4423--ai-directed-tool-execution-loop). The model chooses what to inspect next. Electron alone validates and executes [repository tools](#read-only-repository-tools). React collects [permission](../design/coding.md#repository-access-permissions) and displays progress. FastAPI retains ownership of persistence and the OpenAI API key.
+
+| Coding connection | Who runs the loop | Integration |
+|---|---|---|
+| Codex via ChatGPT plan | Bundled Codex App Server | Verify this route first with a simulated provider. Codex requests standalone functions over stdio. |
+| Codex via OpenAI API | Same Codex adapter | Enable after the FastAPI proxy supports bounded continuations. |
+| Local and Uncensored | Electron with Ollama | For compatible models, send the shared schemas, handle tool calls before requiring reply text and append results to the temporary local conversation until a final answer or limit. |
+
+#### Authorize one turn
+
+Separate the one-use access ID from the discovery file list. Bind it to the verified project, chat, question, approved folder identities and destination, including separate cloud consent. Preserve the original one-based source numbers even when only some folders are approved. Supply those numbers and the question without preloading discovered files. Keep the executor and absolute paths inside Electron. Reviewed sends, manual attachments and Ask Redstein stay tool-free. If support is missing, offer review and wait for the user.
+
+#### Native Codex exchange
+
+1. Follow the [pinned 0.179.0 isolated dynamic tool contract](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#isolated-dynamic-tools-experimental). Keep the temporary working directory, ephemeral thread, explicit instructions, empty environments, read-only sandbox and disabled sandbox network. Pass only the three standalone schemas through `dynamicTools`. Verify the echoed isolation flag, provider, model and empty workspace roots before injecting verified completed history or sending the prompt. Isolated threads reject resume.
+2. In [turn.cjs](../../apps/desktop/electron/codex/turn.cjs), accept only `item/tool/call` server requests for an authorized turn. Check thread and turn IDs, unique call and RPC IDs, standalone namespace, tool name and arguments. Treat `dynamicToolCall` item events as notifications only. Expose sanitized activity without logging raw events, arguments or file text.
+3. Keep protocol translation in a proposed `electron/codex/dynamic-tools.cjs`. Pass schemas and the executor through [provider-handlers.cjs](../../apps/desktop/electron/ipc/provider-handlers.cjs). In [app-server.cjs](../../apps/desktop/electron/codex/app-server.cjs), serialize asynchronous calls within a bounded queue while keeping cancellation responsive. Recheck scope and destination before reading and immediately before delivery. Reply on the original RPC ID with `success` and `contentItems` containing an `inputText` result. Treat all repository content as untrusted.
+4. Apply the shared limits across the entire turn. Report incomplete coverage when a limit is reached. Stop, revocation, disconnect or process exit invalidates queued work and pending results. Never write to a closed child or accept successful completion with unresolved calls. Preserve existing draft recovery, partial reply and cleanup rules. Save only the completed exchange and its thread association. Discard tool context after the turn.
+
+#### API and local continuations
+
+The [API proxy](../../services/api/app/api/codex_api.py) currently consumes a grant on the first request and accepts text messages only. Keep that path for reviewed sends. For authorized exploration, bind a separate expiring grant to the verified chat, project, latest turn, model and key identity. Limit rounds, validate allowed schemas and match outputs to outstanding call IDs. Recheck authorization on each request, disable upstream storage and invalidate the grant on completion, cancellation or connection changes. Keep the key in FastAPI.
+
+For [Ollama](../../apps/desktop/electron/ipc/ollama.cjs), isolate the proposed loop in `electron/ipc/ollama-tool-loop.cjs`. Reuse the same turn executor, cancellation signal and budgets. Keep intermediate messages in memory and never forward a local request to a cloud connection.
 
 ### Connecting features
 

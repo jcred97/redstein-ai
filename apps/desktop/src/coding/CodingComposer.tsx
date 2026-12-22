@@ -22,7 +22,6 @@ type CodingComposerProps = {
 export function CodingComposer({ session, projectId, files, openFiles, clearFiles, removeFile, children }: CodingComposerProps) {
   const hasProject = !!projectId
   const { question, changeQuestion, busy, pending, historyBusy, error, retrySave, canSend, model } = session
-  const stopLabel = session.canSkipAnimation ? 'Skip animation' : 'Stop response'
   const [review, setReview] = useState<'explore' | 'manual' | Exploration>()
   const destination = session.localChoice ? 'Local Ollama · ' + session.localChoice.model
     : session.apiModel ? 'OpenAI API · ' + session.apiModel
@@ -33,7 +32,7 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
 
   useLayoutEffect(() => {
     setReview(undefined)
-  }, [projectId, files, question, destination, session.accountKey, canSend])
+  }, [projectId, files, question, destination, session.accountKey, session.explorationAccount, session.localChoice?.connection, canSend])
 
   function sendDraft() {
     if (files.length) setReview('manual')
@@ -54,6 +53,12 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
       </div>
       {review === 'explore' && projectId && canSend && (
         <ExploreRepository projectId={projectId} question={question.trim()} files={files}
+          destination={destination} connection={session.localChoice?.connection ?? (session.apiModel ? 'openai-api' : 'chatgpt')}
+          accountKey={session.explorationAccount} chatId={session.chatId}
+          send={discovered => {
+            setReview(undefined)
+            if (!files.length) session.send(discovered, discovered)
+          }}
           cancel={() => setReview(undefined)} skip={sendDraft} complete={setReview} />
       )}
       {review && review !== 'explore' && projectId && canSend && (
@@ -98,14 +103,13 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
           )}
           <SpeedPicker choices={session.speeds} speed={session.speed} disabled={busy} onChoose={session.chooseSpeed} />
           {pending ? (
-            <button type="button" aria-label={stopLabel} title={stopLabel} onClick={session.stop}>
+            <button type="button" aria-label="Stop response" title="Stop response" onClick={session.stop}>
               <span className="stop-icon" aria-hidden="true" />
             </button>
           ) : <SendButton disabled={!canSend} title={notice ?? (files.length ? 'Review before sending' : undefined)} />}
         </div>
       </form>
       <div className="composer-notices">
-        {session.finishing && <span role="status">Finishing…</span>}
         {session.failedActivity && <ReplyActivity events={session.failedActivity} />}
         {error && <span role="alert">{error}</span>}
         {!!files.length && !busy && !notice && !error && <span>Send opens a file review before sharing with {destination}.</span>}

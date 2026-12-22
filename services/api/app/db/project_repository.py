@@ -1,4 +1,6 @@
 import base64
+import hashlib
+import json
 import sqlite3
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -156,6 +158,7 @@ def delete_project(project_id: UUID, *, workspace: Workspace):
             )
         connection.execute("DELETE FROM desktop_project_files WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_documents WHERE project_id = ?", (key,))
+        connection.execute("DELETE FROM coding_repository_trust WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_repositories WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM coding_project_organization WHERE project_id = ?", (key,))
         connection.execute("DELETE FROM desktop_projects WHERE id = ?", (key,))
@@ -180,6 +183,50 @@ def get_repository(project_id: UUID):
         return _repository_settings(connection, str(project_id))
 
 
+def _api_identity(connection):
+    row = connection.execute(
+        "SELECT encrypted_key, key_suffix FROM provider_credentials WHERE provider = 'openai'"
+    ).fetchone()
+    if not row or not row["encrypted_key"] or len(row["key_suffix"]) != 4:
+        raise ValueError("Connect OpenAI in Settings first.")
+    return {
+        "accountKey": hashlib.sha256(row["encrypted_key"]).hexdigest(),
+        "label": "API key ending " + row["key_suffix"],
+    }
+
+
+def repository_api_identity(project_id: UUID):
+    with _project_transaction(project_id, "coding") as connection:
+        return _api_identity(connection)
+
+
+def get_repository_trust(project_id: UUID):
+    with _project_transaction(project_id, "coding") as connection:
+        row = connection.execute(
+            "SELECT permission FROM coding_repository_trust WHERE project_id = ?", (str(project_id),)
+        ).fetchone()
+        return json.loads(row["permission"]) if row else None
+
+
+def set_repository_trust(project_id: UUID, permission: dict | None):
+    with _project_transaction(project_id, "coding", write=True) as connection:
+        key = str(project_id)
+        if permission is None:
+            connection.execute("DELETE FROM coding_repository_trust WHERE project_id = ?", (key,))
+            return
+        saved = _repository_settings(connection, key)
+        if not set(permission["sources"]).issubset(saved["paths"]):
+            raise ValueError("Choose saved source folders.")
+        if permission["connection"] == "openai-api":
+            if permission["accountKey"] != _api_identity(connection)["accountKey"]:
+                raise ValueError("The OpenAI connection changed. Review permissions again.")
+        connection.execute(
+            """INSERT INTO coding_repository_trust (project_id, permission) VALUES (?, ?)
+               ON CONFLICT(project_id) DO UPDATE SET permission = excluded.permission""",
+            (key, json.dumps(permission)),
+        )
+
+
 def set_repository(project_id: UUID, name: str, paths: list[str], *, logo: str | None | EllipsisType = ...):
     with _project_transaction(project_id, "coding", write=True) as connection:
         key = str(project_id)
@@ -190,8 +237,10 @@ def set_repository(project_id: UUID, name: str, paths: list[str], *, logo: str |
             )
         except sqlite3.IntegrityError:
             raise DuplicateProject("A project with that name already exists.") from None
-        connection.execute("DELETE FROM desktop_repositories WHERE project_id = ?", (key,))
-        _insert_source_folders(connection, key, paths)
+        if paths != _repository_settings(connection, key)["paths"]:
+            connection.execute("DELETE FROM coding_repository_trust WHERE project_id = ?", (key,))
+            connection.execute("DELETE FROM desktop_repositories WHERE project_id = ?", (key,))
+            _insert_source_folders(connection, key, paths)
         if logo is not ...:
             connection.execute(
                 """INSERT INTO coding_project_organization (project_id, logo) VALUES (?, ?)

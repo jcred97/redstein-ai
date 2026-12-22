@@ -73,12 +73,14 @@ Use this file as the operating guide for coding sessions. Follow
    [P4.3, Read-only exploration of selected context](doc/setup.md#p436-privacy-and-permission-verification), is complete.
    [P4.4, Show agent activity](doc/setup.md#p44-agent-activity-verification), is complete.
    [P4.4.1, Autonomous read-only repository exploration](doc/setup.md#p441-repository-exploration-verification), is complete.
-   Next is [P4.4.2, Agent-directed repository exploration](doc/plan.md#p442--agent-directed-repository-exploration).
-   Start with P4.4.2.1, repository access permissions, before adding tools.
+   [P4.4.2.1, Repository access permissions](doc/setup.md#p4421-repository-access-verification), is complete.
+   [P4.4.2.2, Read-only repository tools](doc/setup.md#p4422-repository-tool-verification), is complete.
+   Next is [P4.4.2.3, AI-directed tool execution loop](doc/plan.md#p442--agent-directed-repository-exploration).
+   Use the turn's Electron tools only for approved sources. Keep reviewed sends tool-free.
    Keep the right panel closed by default. Saving a path grants no file access.
    Browse names locally within the selected source folder without reading file contents or sending model requests.
    Keep per-turn discovery permission and explicit review of files and destination
-   as the default. Planned agent access requires **Allow once** or **Trust this project**
+   as the default. Skipping review requires **Allow once** or **Trust this project**
    for selected folders and separate consent for cloud sharing. Neither grants writes or commands.
    Recheck permissions and file text in Electron. Keep attachments scoped to one turn.
    On disconnect or unexpected exit, discard incomplete output and restore

@@ -36,6 +36,70 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         return response.json()["id"]
 
+    def repository_fixture(self):
+        body = {"name": "Demo", "paths": [r"C:\Demo", r"D:\App"]}
+        project = self.client.post(self.projects + "?workspace=coding", json=body).json()
+        base = f"{self.projects}/{project['id']}/repository"
+        trust = {"connection": "ollama", "sources": body["paths"][:1], "folders": ["1:2:3"], "accountKey": None}
+        return base, body, trust
+
+    def test_trust_survives_restart_and_rename_but_not_revocation_folder_change_or_delete(self):
+        base, body, trust = self.repository_fixture()
+        scope = "?workspace=coding"
+        url = base + "/trust" + scope
+        self.assertEqual(self.client.get(url).json(), {"trust": None})
+        self.assertEqual(self.client.put(url, json=trust).json(), {"trust": trust})
+        session.init_db()
+        self.client.put(base + scope, json={**body, "name": "New"})
+        self.assertEqual(self.client.get(url).json(), {"trust": trust})
+        self.assertEqual(self.client.delete(url).json(), {"trust": None})
+        self.assertEqual(self.client.get(url).json(), {"trust": None})
+        cloud = {**trust, "connection": "chatgpt", "accountKey": str(uuid4())}
+        self.assertEqual(self.client.put(url, json=cloud).json(), {"trust": cloud})
+        self.client.put(base + scope, json={**body, "paths": trust["sources"]})
+        self.assertEqual(self.client.get(url).json(), {"trust": None})
+        self.assertEqual(self.client.put(url, json=trust).status_code, 200)
+        self.assertEqual(self.client.delete(base.removesuffix("/repository") + scope).status_code, 200)
+        self.assertIsNone(self.db.execute("SELECT * FROM coding_repository_trust").fetchone())
+
+    def test_trust_requires_a_coding_project_saved_sources_and_matching_account_type(self):
+        base, _, trust = self.repository_fixture()
+        url = base + "/trust?workspace=coding"
+        chat = f"{self.projects}/{self.create('Plan')}/repository/trust?workspace=coding"
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        self.assertEqual(self.client.put(chat, json=trust).status_code, 404)
+        self.assertEqual(self.client.delete(chat).status_code, 404)
+        self.assertEqual(self.client.get(base + "/trust?workspace=chat").status_code, 422)
+        self.assertEqual(self.client.put(url, json={**trust, "sources": [r"C:\Other"]}).status_code, 409)
+        for invalid in [
+            {"folders": []}, {"sources": []}, {"folders": ["invalid"]}, {"accountKey": str(uuid4())},
+            {"connection": "chatgpt"}, {"connection": "openai-api"}, {"write": True},
+            {"sources": [r"C:\Demo\..\Other"]},
+        ]:
+            self.assertEqual(self.client.put(url, json={**trust, **invalid}).status_code, 422)
+        self.assertEqual(self.client.get(url).json(), {"trust": None})
+
+    def test_api_trust_matches_the_saved_credential_even_with_identical_suffixes(self):
+        base, _, trust = self.repository_fixture()
+        identity = base + "/api-identity?workspace=coding"
+        url = base + "/trust?workspace=coding"
+        self.assertEqual(self.client.get(identity).status_code, 409)
+        with self.db:
+            self.db.execute(
+                "INSERT INTO provider_credentials (provider, encrypted_key, key_suffix) VALUES ('openai', ?, '1234')",
+                (b"synthetic-encrypted-value",),
+            )
+        response = self.client.get(identity)
+        self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(response.json()["label"], "API key ending 1234")
+        self.assertNotIn("synthetic", response.text)
+        permission = {**trust, "connection": "openai-api", "accountKey": response.json()["accountKey"]}
+        self.assertEqual(self.client.put(url, json=permission).json(), {"trust": permission})
+        with self.db:
+            self.db.execute("UPDATE provider_credentials SET encrypted_key = ?", (b"another-value",))
+        self.assertNotEqual(response.json()["accountKey"], self.client.get(identity).json()["accountKey"])
+        self.assertEqual(self.client.put(url, json=permission).status_code, 409)
+
     def test_project_names_and_chat_membership_are_scoped_to_workspace(self):
         chat = self.create("Plan")
         coding = self.projects + "?workspace=coding"

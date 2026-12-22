@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.ai.attachments import Attachment
 from app.db import project_repository as projects
@@ -62,6 +62,30 @@ class RepositorySelection(ProjectName):
 
 class ProjectCreate(RepositorySelection):
     paths: SourceFolders = Field(default_factory=list)
+
+
+class RepositoryTrust(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    sources: SourceFolders = Field(min_length=1)
+    folders: list[Annotated[str, Field(max_length=100, pattern=r"^[0-9]+:[0-9]+:-?[0-9]+$")]]
+    connection: Literal["chatgpt", "openai-api", "ollama", "ollama-uncensored"]
+    accountKey: str | None
+
+    @model_validator(mode="after")
+    def check_scope(self):
+        RepositorySelection.local_folders(self.sources)
+        if len(self.folders) != len(self.sources):
+            raise ValueError("Each source must have a folder identity.")
+        if self.connection == "chatgpt":
+            if not self.accountKey or str(UUID(self.accountKey)) != self.accountKey.lower():
+                raise ValueError("Choose a ChatGPT account.")
+        elif self.connection == "openai-api":
+            if not re.fullmatch(r"[a-f0-9]{64}", self.accountKey or ""):
+                raise ValueError("Choose an OpenAI connection.")
+        elif self.accountKey is not None:
+            raise ValueError("Local access cannot use a cloud account.")
+        return self
 
 
 class ProjectInstructions(BaseModel):
@@ -166,6 +190,48 @@ def set_repository(project_id: UUID, workspace: Literal["coding"], body: Reposit
         raise HTTPException(409, str(error)) from None
     except projects.ProjectNotFound as error:
         raise HTTPException(404, str(error)) from None
+
+
+@router.get("/{project_id}/repository/api-identity")
+def repository_api_identity(project_id: UUID, workspace: Literal["coding"], response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return projects.repository_api_identity(project_id)
+    except projects.ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@router.get("/{project_id}/repository/trust")
+def get_repository_trust(project_id: UUID, workspace: Literal["coding"], response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        return {"trust": projects.get_repository_trust(project_id)}
+    except projects.ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
+
+
+@router.put("/{project_id}/repository/trust")
+def set_repository_trust(project_id: UUID, workspace: Literal["coding"], body: RepositoryTrust, response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        projects.set_repository_trust(project_id, body.model_dump())
+    except projects.ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from None
+    return {"trust": body}
+
+
+@router.delete("/{project_id}/repository/trust")
+def revoke_repository_trust(project_id: UUID, workspace: Literal["coding"], response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        projects.set_repository_trust(project_id, None)
+    except projects.ProjectNotFound as error:
+        raise HTTPException(404, str(error)) from None
+    return {"trust": None}
 
 
 @router.get("/{project_id}/context")

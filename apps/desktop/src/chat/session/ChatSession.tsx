@@ -64,7 +64,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, onDocument, ke
   const {
     connection, accountKey, localOnly,
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
-    send, sendPlan, stop, savedRetryForDraft, retrySave, canSkipAnimation,
+    send, sendPlan, stop, savedRetryForDraft, retrySave,
   } = useChatSession({ chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey })
   const isNewChat = exchanges.length === 0
   const { request, planRequest, planTurn, onPlanFailure, ...binding } = useChatBinding(
@@ -230,7 +230,6 @@ export function ChatSession({ ProjectContextBar, chatId, project, onDocument, ke
         inputRef={input}
         question={edit?.text ?? question}
         pending={!!pending}
-        canSkipAnimation={canSkipAnimation}
         historyBusy={historyBusy || branching}
         error={branchError || (edit ? '' : error) || historyError}
         selection={selection}

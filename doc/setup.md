@@ -150,7 +150,7 @@ These live checks use ChatGPT plan allowance.
 2. Send again and stop while text is streaming. Check that the visible text stays in the transcript with a **Stopped** label and no further words appear.
 3. Once Send is available, ask a different question. Only the new answer should stream. The stopped reply remains in memory and is excluded from the new request.
 
-If the answer has already arrived and the text is still animating, the button changes to **Skip animation**. Selecting it reveals the full reply.
+When the full answer arrives, Redstein displays any remaining text immediately.
 
 ### Recover an interrupted Codex reply
 
@@ -476,12 +476,41 @@ npm.cmd test -- tests/repository-exploration.test.js tests/repository-exploratio
 2. Verify that local discovery skips links, hidden entries and likely secrets. Cancel while reading and check that late progress cannot reopen the review.
 3. Review the destination and text, remove a file and confirm only the retained files reach the simulated provider. Check that changing a reviewed file or removing a source blocks sending. A follow-up should omit the files.
 
+## P4.4.2.1 repository access verification
+
+Run the [repository access](design/coding.md#repository-access-permissions) checks from the repository root. Tests use disposable folders, synthetic credentials, simulated providers and a test database.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd test -- tests/repository-access.test.js tests/coding-exploration.test.tsx tests/coding-projects.test.tsx tests/ipc.test.js --maxWorkers=4
+Set-Location ..\..\services\api
+..\..\.venv\Scripts\python.exe -m unittest discover -s tests -p test_desktop_projects.py
+```
+
+1. Confirm **Review files** starts selected. With manual attachments, verify review stays required.
+2. Choose **Allow once** and a cloud connection. Check that changing folders resets the sharing checkbox and that a second send cannot reuse the first permission.
+3. Save **Trust this project** and reopen the same project. Check that **Use saved trust** selects only approved folders. Try a different connection, account or replacement folder and verify that permission does not transfer.
+4. Choose **Revoke trust** in **Local project settings**. Verify that pending results cannot be sent and the saved permission disappears without saving other project edits.
+
+## P4.4.2.2 repository tool verification
+
+Run these checks from the repository root on Windows. They use temporary folders and simulated providers. No live model or terminal tool is required.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd test -- tests/repository-tools.test.js tests/repository-tools-ipc.test.js tests/ipc.test.js tests/repository-exploration.test.js tests/repository-exploration-ipc.test.js --maxWorkers=4
+```
+
+The [tool tests](../apps/desktop/tests/repository-tools.test.js) check literal searches, line ranges, input validation, cancellation and limits. The [Windows checks](../apps/desktop/tests/repository-tools-ipc.test.js) search beyond the initial ten files, follow a match to its source line and verify that a long directory listing leaves the Files panel unaffected. They also check unapproved folders, links, likely credentials, revocation during a read and calls after the turn ends.
+
+The [simulated provider](../apps/desktop/tests/ipc.test.js) uses all three tools during an approved request. A changed API identity blocks the result. A manually reviewed request receives no tools. Live model calls are planned for P4.4.2.3.
+
 ## Desktop workspace checks
 
 Use sample projects and disposable chats for these checks. The desktop regression tests simulate provider replies and storage. The isolated Electron preview also checked the dividers and narrow layouts with sample data.
 
 1. **Create a project from a saved chat.** Type a follow-up and choose **+** beside **Projects**. Cancel once and check that the text remains. Create a second project. Its chat should be blank. Reopen the first chat and check the follow-up. For an unsaved conversation, use **Search projects → Drafts** before closing Redstein.
-2. **Check a reply in progress.** In the simulated Coding send tests, type a follow-up during streaming. Verify that **Finishing…** keeps Send and Enter from submitting it. Creating another project during a reply should leave the reply and follow-up in the original chat.
+2. **Check a reply in progress.** In the simulated Coding send tests, type a follow-up during streaming. Verify that Send and Enter wait for cleanup and saving without a **Finishing…** label below the composer. Creating another project during a reply should leave the reply and follow-up in the original chat.
 3. **Manage a saved chat.** Give a sample chat a long title. Verify that the title shortens when Pin and Archive appear and that both icons hide while the menu is open. Check Copy title, Move to project, Archive and Unarchive. Cancel Delete before confirming it on a disposable chat.
 4. **Resize both workspaces.** Drag the dashed grips beside Projects and Files in Coding, then chat history and Canvas in Ask Redstein. Check that each width survives a workspace switch. Focus a divider and try the arrow keys, Home and End. Double-click to reset only that panel.
 5. **Check narrow windows.** Files should overlay Coding at 850 px. An open Canvas should fill Ask Redstein at that width. Widen the window and check that the previous widths return. Both conversation areas should have a rounded upper-left corner against the charcoal panel background.

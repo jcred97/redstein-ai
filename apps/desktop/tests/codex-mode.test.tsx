@@ -631,13 +631,12 @@ test.each([
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
-test('skipping a completed Codex animation reveals the full reply without cancelling', async () => {
+test('Codex completion reveals the full reply immediately without cancelling', async () => {
   localStorage.setItem('redstein.motion', 'enabled')
   const { bridge, finish } = await startCodex()
   const answer = 'Full answer. '.repeat(80).trim()
   await act(async () => finish[0](answer))
-  fireEvent.click(screen.getByRole('button', { name: 'Skip animation' }))
-  expect(await screen.findByText(answer)).toBeVisible()
+  expect(screen.getByText(answer)).toBeVisible()
   expect(bridge.stopRedstein).not.toHaveBeenCalled()
   expect(screen.queryByText('Stopped')).toBeNull()
 })

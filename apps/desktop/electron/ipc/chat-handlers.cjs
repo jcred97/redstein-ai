@@ -1,6 +1,6 @@
 const { requestOllama, isOllamaConnection, validOllamaModel } = require('./ollama.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
-const { registerRepositoryHandlers, readCodingContext, validLogo } = require('./repository-handlers.cjs')
+const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
 const MESSAGE_OVERHEAD = 16
@@ -98,10 +98,10 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     if (!trusted() || input.workspace !== 'coding' || !isChatId(input.projectId)) {
       return { error: 'Could not verify the Coding project.' }
     }
-    const result = await readCodingContext(input.projectId, input.contextFiles, desktopRequest, trusted)
+    const result = await repository.context(input, trusted)
     if (!trusted()) return { error: 'File review was interrupted.' }
     if (result.error) return result
-    return { prompt: input.prompt.trim() + '\n\n' + result.context }
+    return { prompt: input.prompt.trim() + '\n\n' + result.context, allowed: result.allowed, executeTool: result.executeTool }
   }
   function writeProject(route, method, name, logo) {
     const trimmed = typeof name === 'string' ? name.trim() : ''
@@ -116,7 +116,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     if (workspace === 'coding') return `${path}?workspace=coding`
     return null
   }
-  registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId })
+  const repository = registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId, chatGPTSignIn })
   ipcMain.handle('desktop-projects-list', (event, workspace) => {
     const route = workspaceRoute(event, workspace, 'projects')
     if (!route) return { error: 'Invalid project request.' }
@@ -518,6 +518,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
         ...(Number.isSafeInteger(outputTokens) && outputTokens >= 0 && { outputTokens }),
       }
     } finally {
+      repository.discard(input)
       if (activeAsks.get(requestId) === ask) activeAsks.delete(requestId)
     }
   })
@@ -587,11 +588,14 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       }
       const signal = controller.signal
       let message = prompt.trim()
+      let executeTool
       if (input.contextFiles !== undefined) {
         codingStatus('reading')
         const result = await codingPrompt(event, input, signal)
         if (!current()) return interrupted
         if (result.error) return result
+        if (result.allowed && !await result.allowed()) return { error: 'Repository access changed. Check permissions again.' }
+        executeTool = result.executeTool
         message = result.prompt
       }
       const contextError = chatGPTContextError(message, history)
@@ -601,7 +605,8 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       }
       if (local) {
         codingStatus('requesting')
-        const reply = await requestOllama({ connection, model, prompt: message, history: history ?? [], signal, onDelta })
+        const reply = await requestOllama({ connection, model, prompt: message, history: history ?? [], signal, onDelta, coding,
+          ...(executeTool && { executeTool }) })
         return current() ? reply : interrupted
       }
       const result = await chatGPTSignIn.requestText({ accountKey, model, effort, ...(speed && { speed }), prompt: message }, {
@@ -614,6 +619,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     } catch {
       return interrupted
     } finally {
+      repository.discard(input)
       if (current()) activeAsks.delete(requestId)
     }
   }

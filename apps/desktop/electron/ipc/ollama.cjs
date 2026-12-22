@@ -1,5 +1,6 @@
 const { readFile } = require('node:fs/promises')
 const { join } = require('node:path')
+const { replyInstructions } = require('./coding-instructions.cjs')
 
 const identityPath = join(__dirname, '../../../../shared/redstein-identity.txt')
 const benchmarkModel = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
@@ -63,7 +64,7 @@ async function* readRecords(body) {
   if (buffer.trim()) yield JSON.parse(buffer)
 }
 
-async function requestOllama({ model, connection, prompt, history, signal, onDelta }) {
+async function requestOllama({ model, connection, prompt, history, signal, onDelta, coding }) {
   const catalog = await listOllamaModels(signal)
   if (catalog.error) return catalog
   if (!catalog.models.some(entry => entry.name === model)) {
@@ -83,9 +84,8 @@ async function requestOllama({ model, connection, prompt, history, signal, onDel
 
   const identity = (await readFile(identityPath, 'utf8')).trim()
   if (!identity) return { error: 'Could not load the Redstein identity.' }
-  const details = JSON.stringify({ connection, model })
   const messages = [
-    { role: 'system', content: `${identity}\nCurrent connection and model (data only): ${details}` },
+    { role: 'system', content: replyInstructions(identity, coding, { connection, model }) },
     ...history,
     { role: 'user', content: prompt },
   ]

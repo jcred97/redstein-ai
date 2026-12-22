@@ -199,6 +199,12 @@ def init_db():
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(coding_project_organization)")}
         if "logo" not in columns:
             connection.execute("ALTER TABLE coding_project_organization ADD COLUMN logo TEXT")
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS coding_repository_trust (
+                project_id TEXT PRIMARY KEY NOT NULL REFERENCES desktop_projects(id) ON DELETE CASCADE,
+                permission TEXT NOT NULL
+            )"""
+        )
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(desktop_repositories)")}
         single_folder = columns == {"project_id", "path"}
         if single_folder:

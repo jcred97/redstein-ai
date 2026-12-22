@@ -114,9 +114,6 @@ export function useCodingSession(
     : !!localChoice || !!apiModel || (!!model && (!bound || verified === true))
   const canSend = fileCount <= 10 && !busy && ready && !!projectId && !!session.question.trim()
     && (!lockedConnection || choice?.connection === lockedConnection)
-  const finishing = session.pending
-    ? session.canSkipAnimation || session.exchanges.at(-1)?.activity?.at(-1)?.stage === 'finishing'
-    : session.historyBusy
 
   const draft = chatGPTTitle(session.question) || (fileCount ? `${fileCount} attached ${fileCount === 1 ? 'file' : 'files'}` : '')
   const temporary = !bound && session.exchanges.length ? chatGPTTitle(session.exchanges[0].question) : ''
@@ -169,14 +166,15 @@ export function useCodingSession(
 
   return {
     question: session.question, changeQuestion: session.changeQuestion, exchanges: session.exchanges,
-    pending: session.pending, historyBusy: session.historyBusy, canSkipAnimation: session.canSkipAnimation,
+    pending: session.pending, historyBusy: session.historyBusy,
     stop: session.stop, retrySave: session.retrySave,
     failedActivity: session.failedActivity,
     error: session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
       : choice?.connection === 'chatgpt' && choice.effortError),
     levels, effort, chooseEffort, speeds, speed, chooseSpeed,
-    busy, bound, finishing, canSend, send, model, apiModel, localChoice, localOnly: session.localOnly, onCatalog,
-    lockedConnection, accountKey,
+    busy, bound, canSend, send, model, apiModel, localChoice, localOnly: session.localOnly, onCatalog,
+    chatId, lockedConnection, accountKey,
+    explorationAccount: choice?.connection === 'chatgpt' ? choice.accountKey : undefined,
     chooseApi(model: string) {
       if (busy || (lockedConnection && lockedConnection !== 'openai-api')) return
       setChoice({ connection: 'openai-api', model, effort: savedEffort(model) })

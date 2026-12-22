@@ -7,6 +7,7 @@ const question = 'What can you say about this repo?'
 const source = 'C:\\Demo'
 const readme = { source, path: 'README.md', reviewedText: 'Project overview' }
 const result = { folders: 3, skipped: 4, limited: true, files: [readme], jsonLimit: 47884 }
+const authorized = { ...readme, reviewedText: '', accessId: 'turn-access' }
 
 async function setup() {
   const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: 'API reply' })
@@ -45,6 +46,92 @@ test('repository questions prompt for scoped permission and send only retained f
   await user.type(input, 'Continue{Enter}')
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
   expect(send.mock.calls[1][1]).not.toHaveProperty('contextFiles')
+})
+
+test.each(['once', 'trust'] as const)('%s requires explicit cloud consent for the exact scope', async mode => {
+  const { user, input, repository, send } = await setup()
+  repository.explore.mockResolvedValue({ ...result, files: [authorized] })
+  await user.type(input, question + '{Enter}')
+  expect(await screen.findByLabelText('Review files')).toBeChecked()
+  await user.click(screen.getByLabelText(mode === 'trust' ? 'Trust this project' : 'Allow once'))
+  const submit = button(mode === 'trust' ? 'Trust and send' : 'Explore and send')
+  expect(submit).toBeDisabled()
+  const consent = screen.getByLabelText(/Allow sharing paths.*Test account/)
+  await user.click(consent)
+  await user.click(screen.getByLabelText('D:\\Other'))
+  expect(consent).not.toBeChecked()
+  expect(submit).toBeDisabled()
+  await user.click(consent)
+  expect(repository.explore).not.toHaveBeenCalled()
+  await user.click(submit)
+  await screen.findByText('API reply')
+  expect(repository.explore).toHaveBeenCalledWith('app', expect.any(String), [source, 'D:\\Other'], question, [], {
+    mode, chatId: send.mock.calls[0][1].chatId, destination: { connection: 'openai-api' },
+    identity: 'test-id', cloudConsent: true,
+  })
+  expect(send.mock.calls[0][1].contextFiles).toEqual([authorized])
+})
+
+test('saved trust reuses only the approved folders on explicit request', async () => {
+  const { user, input, repository, send } = await setup()
+  const other = 'D:\\Other'
+  repository.access.mockResolvedValue({ identity: 'test-id', label: 'Test account', trusted: [other] })
+  repository.explore.mockResolvedValue({ ...result, files: [{ ...authorized, source: other }] })
+  await user.type(input, question + '{Enter}')
+  expect(await screen.findByLabelText('Review files')).toBeChecked()
+  await user.click(screen.getByLabelText('Use saved trust'))
+  expect(screen.getByLabelText(source)).not.toBeChecked()
+  expect(screen.getByLabelText(other)).toBeDisabled()
+  expect(send).not.toHaveBeenCalled()
+  await user.click(button('Explore and send'))
+  await screen.findByText('API reply')
+  expect(repository.explore).toHaveBeenCalledWith('app', expect.any(String), [other], question, [],
+    expect.objectContaining({ mode: 'trusted', cloudConsent: false }))
+})
+
+test('local exploration stays on the chosen connection and fails closed without a turn grant', async () => {
+  const codex = vi.fn()
+  vi.stubGlobal('sendCodexMessage', codex)
+  vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
+  vi.stubGlobal('listOllamaModels', async () => ({ models: [
+    { name: 'llama3.1:latest', category: 'standard', size: 4_900_000_000 },
+  ] }))
+  const { user, codingProjects, repository, bridge } = setupDesktop()
+  codingProjects.set('app', 'Desktop')
+  repository.sources.mockResolvedValue({ paths: [source] })
+  repository.access.mockResolvedValue({ identity: 'local', label: 'On device', trusted: [] })
+  repository.explore.mockResolvedValueOnce(result).mockResolvedValue({ ...result, files: [authorized] })
+  bridge.askOllama.mockResolvedValue({ reply: 'Local reply' })
+  await user.click(button('Coding'))
+  await user.click(button('Desktop'))
+  await user.click(button('Select model'))
+  await user.click(button('Local'))
+  await user.click(await screen.findByRole('button', { name: 'Llama 3.1' }))
+  await user.type(screen.getByLabelText('Coding message'), question + '{Enter}')
+  await user.click(await screen.findByLabelText('Allow once'))
+  expect(screen.queryByLabelText(/Allow sharing paths/)).toBeNull()
+  await user.click(button('Explore and send'))
+  await screen.findByText('Could not verify file permissions. Try again.')
+  expect(bridge.askOllama).not.toHaveBeenCalled()
+  await user.click(button('Explore and send'))
+  await screen.findByText('Local reply')
+  expect(repository.explore).toHaveBeenCalledWith('app', expect.any(String), [source], question, [],
+    expect.objectContaining({ destination: { connection: 'ollama' }, cloudConsent: false }))
+  expect(bridge.askOllama.mock.calls[0][1]).toMatchObject({ contextFiles: [authorized] })
+  expect(codex).not.toHaveBeenCalled()
+})
+
+test('project settings show and revoke the saved scope immediately', async () => {
+  const { user, repository } = await setup()
+  repository.trust.mockResolvedValue({ trust: { sources: [source], connection: 'openai-api', label: 'OpenAI API · Test account' } })
+  await user.click(button('Project options for Desktop'))
+  await user.click(button('Local project settings'))
+  await screen.findByText(source)
+  expect(screen.getByRole('dialog')).toHaveTextContent('OpenAI API · Test account')
+  await user.click(button('Revoke trust'))
+  expect(repository.revokeTrust).toHaveBeenCalledWith('app')
+  await screen.findByText(/No saved trust/)
+  expect(repository.save).not.toHaveBeenCalled()
 })
 
 test('sending the question alone bypasses discovery and file access', async () => {
@@ -107,6 +194,8 @@ test('explicit exploration preserves manual attachments and permits a smaller co
   await user.type(input, 'Explain the architecture')
   await user.click(button('Explore'))
   await screen.findByLabelText(source)
+  expect(screen.queryByLabelText('Trust this project')).toBeNull()
+  expect(repository.access).not.toHaveBeenCalled()
   await user.click(button('Explore locally'))
   await screen.findByText('Project overview')
   expect(button('Send with files')).toBeDisabled()

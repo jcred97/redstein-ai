@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import { Dialog } from '../shared/ui/Dialog'
 import { CodingLogoPicker } from './CodingLogo'
+import { ProjectTrust } from './ProjectTrust'
 import { useCodingProjectEditor, type EditorProps } from './useCodingProjectEditor'
 import './EditCodingProject.css'
 
@@ -74,6 +75,7 @@ export function EditCodingProject(props: EditorProps) {
             </button> :
             <button type="button" className="coding-folder" onClick={editor.retry}>Retry</button>}
         </div>
+        {props.project && ready && <ProjectTrust key={props.project.id} projectId={props.project.id} busy={busy} />}
         {editor.error && <p role="alert">{editor.error}</p>}
         <footer>
           {!creating && <button type="button" className="coding-remove" disabled={busy || !ready} onClick={editor.confirmRemoval}>Remove local project</button>}
