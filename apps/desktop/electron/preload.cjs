@@ -5,6 +5,14 @@ contextBridge.exposeInMainWorld('codingRepository', {
   discardNew: draftId => ipcRenderer.invoke('coding-repository-discard-new', draftId),
   create: (draftId, name, paths, logo) => ipcRenderer.invoke('coding-repository-create', draftId, name, paths, logo),
   sources: projectId => ipcRenderer.invoke('coding-repository-sources', projectId),
+  explore: (projectId, requestId, sources, question, manual) =>
+    ipcRenderer.invoke('coding-repository-explore', projectId, requestId, sources, question, manual),
+  cancelExplore: (projectId, requestId) => ipcRenderer.invoke('coding-repository-cancel-explore', projectId, requestId),
+  onExploreProgress: callback => {
+    const listener = (_event, progress) => callback(progress)
+    ipcRenderer.on('coding-repository-progress', listener)
+    return () => ipcRenderer.removeListener('coding-repository-progress', listener)
+  },
   list: (projectId, sourcePath, relativePath) =>
     ipcRenderer.invoke('coding-repository-list', projectId, sourcePath, relativePath),
   preview: (projectId, sourcePath, relativePath) =>

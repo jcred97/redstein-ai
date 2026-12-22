@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useState, type ReactNode } from 'react'
 import { AttachButton, ComposerInput, SendButton } from '../chat/composer/ChatComposer'
 import { CodexModelPicker, IntelligencePicker } from '../chat/models/ModelPicker'
 import { SpeedPicker } from '../chat/models/SpeedPicker'
@@ -7,8 +7,10 @@ import type { useCodingSession } from './useCodingSession'
 import type { DraftFile } from './useCodingDraftFiles'
 import { CodingAttachments } from './CodingAttachments'
 import { ConfirmFileSend } from './ConfirmFileSend'
+import { ExploreRepository, type Exploration } from './ExploreRepository'
 
 type CodingComposerProps = {
+  children: ReactNode
   session: ReturnType<typeof useCodingSession>
   projectId?: string
   files: DraftFile[]
@@ -17,11 +19,11 @@ type CodingComposerProps = {
   clearFiles: () => void
 }
 
-export function CodingComposer({ session, projectId, files, openFiles, clearFiles, removeFile }: CodingComposerProps) {
+export function CodingComposer({ session, projectId, files, openFiles, clearFiles, removeFile, children }: CodingComposerProps) {
   const hasProject = !!projectId
   const { question, changeQuestion, busy, pending, historyBusy, error, retrySave, canSend, model } = session
   const stopLabel = session.canSkipAnimation ? 'Skip animation' : 'Stop response'
-  const [review, setReview] = useState<DraftFile[]>()
+  const [review, setReview] = useState<'explore' | 'manual' | Exploration>()
   const destination = session.localChoice ? 'Local Ollama · ' + session.localChoice.model
     : session.apiModel ? 'OpenAI API · ' + session.apiModel
     : 'OpenAI via ChatGPT · ' + model?.displayName
@@ -29,21 +31,46 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
     : !hasProject ? 'Choose a Coding project before sending.'
     : !model && !session.localChoice && !session.apiModel ? 'Select a model before sending.' : undefined
 
+  useLayoutEffect(() => {
+    setReview(undefined)
+  }, [projectId, files, question, destination, session.accountKey, canSend])
+
+  function sendDraft() {
+    if (files.length) setReview('manual')
+    else {
+      setReview(undefined)
+      session.send()
+    }
+  }
+
   return (
     <>
-      {review === files && projectId && canSend && (
+      <div className="coding-project-bar">
+        {children}
+        {hasProject && <button type="button" className="coding-explore" disabled={!canSend || files.length >= 10}
+          title="Type a question to explore project files for this message" onClick={() => setReview('explore')}>
+          Explore
+        </button>}
+      </div>
+      {review === 'explore' && projectId && canSend && (
+        <ExploreRepository projectId={projectId} question={question.trim()} files={files}
+          cancel={() => setReview(undefined)} skip={sendDraft} complete={setReview} />
+      )}
+      {review && review !== 'explore' && projectId && canSend && (
         <ConfirmFileSend projectId={projectId} files={files} destination={destination}
+          exploration={review === 'manual' ? undefined : review}
           question={question.trim()} local={!!session.localChoice} cancel={() => setReview(undefined)}
           confirm={reviewed => {
             setReview(undefined)
-            session.send(reviewed)
+            session.send(reviewed, review === 'manual' ? undefined : review.files)
           }} />
       )}
       <form className="chat-composer" onSubmit={event => {
         event.preventDefault()
-        if (!canSend || review === files) return
-        if (files.length) setReview(files)
-        else session.send()
+        if (!canSend || review) return
+        if (!files.length && /\b(repo(?:sitory)?|codebase|(?:this|my|our) (?:project|workspace|folder))\b/i.test(question)) {
+          setReview('explore')
+        } else sendDraft()
       }}>
         {files.length > 0 && (
           <CodingAttachments projectId={projectId} files={files} busy={busy} remove={removeFile} clear={clearFiles} />

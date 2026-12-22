@@ -158,14 +158,13 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
           followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
         }} onOpenSource={window.openChatSource} />
       <div className="coding-composer">
-        <div className="coding-project-bar">
+        <CodingComposer session={session} projectId={selected?.id} files={files}
+          removeFile={file => history.draftFiles.remove(chat, file)}
+          openFiles={openFiles} clearFiles={clearFiles}>
           <CodingProjectPicker disabled={busy || bound} projects={projects} selected={selected}
             loading={loading} error={error} onRetry={retry}
             onSelect={history.selectProject} onCreate={onCreate} />
-        </div>
-        <CodingComposer session={session} projectId={selected?.id} files={files}
-          removeFile={file => history.draftFiles.remove(chat, file)}
-          openFiles={openFiles} clearFiles={clearFiles} />
+        </CodingComposer>
       </div>
     </main>
   )

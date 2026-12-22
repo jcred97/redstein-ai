@@ -1,10 +1,10 @@
 # Redstein desktop plan
 
-**Next · [P4.5, Preview proposed file changes](#p4--local-repositories-and-coding-agents).** Inspect proposed changes without modifying files. [P4.4, Show agent activity](setup.md#p44-agent-activity-verification), is complete.
+**Next · [P4.4.2, Agent-directed repository exploration](#p442--agent-directed-repository-exploration).** Start with P4.4.2.1, repository access permissions. [P4.4.1, automatic file discovery and review](#p441--autonomous-read-only-repository-exploration), is complete.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
-**Later** · Add scoped repository access and approvals in [P4](#p4--local-repositories-and-coding-agents).
+**Later** · Add approvals for edits and terminal commands in [P4](#p4--local-repositories-and-coding-agents).
 
 ## Development focus
 
@@ -203,6 +203,13 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 | [P4.3.5 · Complete](setup.md#p435-sending-selected-files-verification) | [Send reviewed files](design/coding.md#send-files-with-a-coding-message) with the current message. | Verify the model receives only confirmed content, changed files block sending and follow-ups omit the attachments. |
 | [P4.3.6 · Complete](setup.md#p436-privacy-and-permission-verification) | Verify file privacy and read-only permissions. | Check cancellation, retries, source removal, write denial and follow-ups. |
 | [P4.4 · Complete](setup.md#p44-agent-activity-verification) | Show agent activity. | Identify the current action, completion and errors. |
+| [P4.4.1 · Complete](setup.md#p441-repository-exploration-verification) | [Autonomous read-only repository exploration](#p441--autonomous-read-only-repository-exploration). | Ask “What can you say about this repo?” without attaching files. Verify the answer cites reviewed files and explains gaps. |
+| [P4.4.2](#p442--agent-directed-repository-exploration) | Agent-directed repository exploration. | Ask “What can you say about this repo?” and verify the model chooses what to inspect next based on earlier results. |
+| P4.4.2.1 | Repository access permissions. | Compare **Review files**, **Allow once** and **Trust this project**. Verify the approved folders, destination and duration. |
+| P4.4.2.2 | Directory listing, file reading and code search tools. | List a folder, search for a symbol and read matching lines. Verify Electron blocks access outside approved folders. |
+| P4.4.2.3 | AI-directed tool execution loop. | Follow an import first seen in a tool result. Cite the relevant paths and explain gaps when limits apply. |
+| P4.4.2.4 | Live exploration activity. | Show actions, relative paths, limits and errors. Choose **Stop** and verify late results are discarded. |
+| P4.4.2.5 | Verification and privacy checks. | Test restart, revocation, scope changes, cancellation and isolation between projects and providers. Confirm no unapproved data is sent. |
 | P4.5 | Preview proposed file changes. | Inspect the affected paths and proposed content while files remain unchanged. |
 | P4.6 | Approve or reject edits. | Reject a change and verify the file is untouched. Approve another and check only that change applies. |
 | P4.7 | Show file differences. | Compare additions and deletions with the approved preview. |
@@ -211,6 +218,39 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 | P4.10 | Display Git status and changes. | Compare with Git and verify existing edits remain intact. |
 | P4.11 | Enable subagents where supported. | Delegate a small task and verify the same access limits apply. |
 | P4.12 | Display progress per subagent. | Track two tasks independently through completion, failure or cancellation. |
+
+#### P4.4.1 · Autonomous read-only repository exploration
+
+1. Ask permission to explore specific source folders in the active Coding project for this turn. Saving a folder path grants no access. Keep manual attachments available.
+2. Discover relevant files locally, starting with the folder structure, README, dependency manifests and source entry points. Show progress, skipped files and limits in the activity row. Allow cancellation.
+3. Enforce folder boundaries in Electron. Skip links, sensitive files and unsupported formats. Apply the existing [file and size limits](design/coding.md#send-files-with-a-coding-message). Allow no writes or terminal commands.
+4. Show the proposed paths, text and destination in **Review before sending**. Let the user remove files. Recheck permissions and file contents in Electron before sending only confirmed context. Discard exploration context after the turn.
+
+The [isolated checks](setup.md#p441-repository-exploration-verification) use temporary repositories and simulated providers. They cover denied access, cancellation, paths outside approved folders, changed files and follow-ups without attachments. Citation quality depends on the selected model.
+
+#### P4.4.2 · Agent-directed repository exploration
+
+Let the model decide what to inspect as it learns about the repository. For example, it can list the root, read a manifest, open the entry point it identifies and search for an imported function before answering. Keep [P4.4.1](#p441--autonomous-read-only-repository-exploration) available for users who want to review files themselves.
+
+**P4.4.2.1 · Repository access permissions**
+
+| Choice | Access |
+|---|---|
+| **Review files** (default) | Keep the existing per-turn folder permission and review the destination, paths and text before sending. |
+| **Allow once** | Let the agent explore selected folders and receive results without individual file prompts for this turn only. |
+| **Trust this project** | Save permission locally for the verified Coding project, selected folders and connection across chats and restarts. Show the active scope and **Revoke trust** in **Local project settings**. |
+
+For either agent option, require separate, explicit consent before sharing discovered paths, search matches or file text with a named cloud connection and account. Match the consent duration to the chosen option. Local access never grants cloud access. Require new approval for new or changed folders, connections or accounts. Saving a path grants no permission. Trust never authorizes edits or terminal commands.
+
+**P4.4.2.2–P4.4.2.4 · Tools and activity**
+
+Expose only read-only tools to the selected model. Electron must verify the project, folder boundaries and destination before each operation and before returning results. Reject links, path escapes and sensitive files. Treat repository text as untrusted data. Bound tool calls, elapsed time and returned text per turn. Keep provider isolation and show when a connection lacks tool support. Offer reviewed files without silently switching providers.
+
+Show progress as the model works. Stopping or revoking access must halt further reads and sharing, discard pending results and preserve the draft. Discard tool context after the turn. A saved answer may quote reviewed or authorized content.
+
+**P4.4.2.5 · Verification and privacy checks**
+
+Use a temporary repository and simulated providers. Change an import between runs and verify the agent follows the new path. Confirm that one-turn access expires, saved trust survives restart only within its approved scope and revocation during a read blocks pending results. Test denied access, unsupported providers, cross-project requests, writes and commands.
 
 ## Ideas to revisit
 

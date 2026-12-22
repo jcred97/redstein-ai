@@ -357,6 +357,21 @@
 .coding-send-content section { margin-top: 16px; }
 .coding-send-content strong { margin-bottom: 6px; }
 .coding-send-content pre { max-height: 26vh; }
+.coding-review-remove { float: right; }
+.coding-source-choice { display: flex; gap: 8px; align-items: center; margin-top: 12px; font-size: 14px; }
+.coding-source-choice input { accent-color: var(--crimson); }
+.coding-exploration-activity { background: #202126; border-radius: 8px; padding: 8px 12px; }
+.coding-explore {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 9px;
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.coding-explore:hover:enabled { background: #404147; }
+.coding-explore:disabled { color: var(--muted); cursor: default; }
 .coding-send-review footer button:last-child { background: var(--crimson); color: white; }
 
 .coding-project-bar {

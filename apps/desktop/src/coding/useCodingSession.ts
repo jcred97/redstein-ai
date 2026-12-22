@@ -144,9 +144,12 @@ export function useCodingSession(
       ? { ...choice, effortError: 'Could not save your Codex intelligence level. Try again.' } : current)
   }
 
-  function send(contextFiles?: ReviewedFile[]) {
+  function send(contextFiles?: ReviewedFile[], discovered?: ReviewedFile[]) {
     if (!canSend || !choice || !projectId) return
-    if ((contextFiles?.length ?? 0) !== fileCount || files.some((file, index) =>
+    if (discovered) {
+      if (!contextFiles?.length || contextFiles.length > 10 || contextFiles.some(file =>
+        !discovered.includes(file) && !files.some(item => item.source === file.source && item.path === file.path))) return
+    } else if ((contextFiles?.length ?? 0) !== fileCount || files.some((file, index) =>
       file.source !== contextFiles?.[index].source || file.path !== contextFiles[index].path)) return
     const tier = speed === 'normal' ? {} : { speed }
     if (choice.connection === 'openai-api') {

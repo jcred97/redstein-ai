@@ -39,6 +39,11 @@ export function setupDesktop() {
     sources: vi.fn<Window['codingRepository']['sources']>(async id =>
       codingProjects.has(id) ? { paths: [...(folders.get(id) ?? [])] } : { error: 'Missing project' }),
     list: vi.fn<Window['codingRepository']['list']>().mockResolvedValue({ entries: [] }),
+    explore: vi.fn<Window['codingRepository']['explore']>().mockResolvedValue({
+      files: [], folders: 1, skipped: 0, limited: false, jsonLimit: 47884,
+    }),
+    cancelExplore: vi.fn<Window['codingRepository']['cancelExplore']>().mockResolvedValue({ cancelled: true }),
+    onExploreProgress: vi.fn<Window['codingRepository']['onExploreProgress']>(() => () => {}),
     preview: vi.fn<Window['codingRepository']['preview']>().mockResolvedValue({ text: '' }),
     organize: vi.fn<Window['codingRepository']['organize']>(async (id, change) => {
       const name = codingProjects.get(id)

@@ -45,7 +45,9 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 In Coding, use the [project menu](doc/design/coding.md#project-menu) to pin a project, move it to a section, archive its chats or remove it. Open [Local project settings](doc/design/coding.md#local-project-settings) to change the name, choose an icon or emoji and manage source folders. Redstein [saves these settings locally](doc/design/coding.md#where-project-settings-are-saved). Select a project and choose **Files** to browse its [local file tree](doc/design/coding.md#local-file-tree) on the right without sharing files with a model.
 
-To [send selected files](doc/design/coding.md#send-files-with-a-coding-message), attach them to a Coding draft, check the destination and file text, then choose **Send with files**. ChatGPT and API connections share the relative paths and file text with OpenAI. Ollama processes them locally. Attachments apply to one turn. Saved replies can quote file contents.
+Ask **What can you say about this repo?** in Coding or type a question and choose [Explore](doc/design/coding.md#explore-a-repository). Check the source folders and choose **Explore locally** to find relevant files. You can also [attach files manually](doc/design/coding.md#attach-files-to-a-coding-draft).
+
+Check the destination and file text, then choose **Send with files**. ChatGPT and API connections share the relative paths and file text with OpenAI. Ollama processes them locally. Attachments apply to one turn. Saved replies can quote file contents.
 
 Expand the [activity row](doc/design/coding.md#agent-activity) above a Coding reply to see elapsed times for project checks, attachment checks, generation and saving. **Reply saved** confirms local storage. If you see **Save failed**, choose **Retry saving reply** to save the existing reply without contacting the model again. If you see **Request failed**, expand it beside the restored draft before editing.
 

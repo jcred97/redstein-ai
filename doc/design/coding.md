@@ -143,6 +143,16 @@ Click a filename to see its relative path and open a **Read-only preview** below
 
 Closing Files or switching source folders discards the preview. Returning to the folder restores the path without reading the file again. Browsing, checking files and previewing leave the chat draft unchanged.
 
+### Explore a repository
+
+In Coding, ask **What can you say about this repo?** and press **Enter**. With no attachments, phrases such as “this repo”, “codebase” or “my project” open **Explore repository?**. For any other wording, or to include manual attachments, type your question and choose **Explore** beside the project picker.
+
+The primary source folder starts checked. Select the folders Redstein may read for this question and choose **Explore locally**. **Cancel** keeps the draft. **Send without exploration** sends the question alone. If you attached files, **Review attachments only** opens their usual review.
+
+Redstein looks for relevant names, README files, manifests and entry points. It considers up to 80 folders, 4,000 entries and 32 candidate files. The activity row shows progress, skipped items and whether a limit was reached. Results are a sample of the repository. Hidden entries, common generated folders, links and likely credentials are filtered out. The filters can miss private text, so check every file.
+
+In **Review before sending**, use **Remove** to exclude files. Check the destination and remaining text before choosing [Send with files](#send-files-with-a-coding-message). A cancelled review discards discoveries and preserves manual attachments. Each new exploration requires permission. Redstein cannot edit files or run terminal commands through this feature.
+
 ### Attach files to a Coding draft
 
 Open **Files** or choose **+** in the composer. Check files and choose **Attach selected files**. The composer shows each source folder and relative path above your message. Hover over a file for its full path. The checkboxes reset for the current source. Repeat with another source to add more files. Attaching the same path from the same source twice adds it only once.

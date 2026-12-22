@@ -72,10 +72,14 @@ Use this file as the operating guide for coding sessions. Follow
    [P4.2, Local file tree](doc/setup.md#p42-local-file-tree-verification), is complete.
    [P4.3, Read-only exploration of selected context](doc/setup.md#p436-privacy-and-permission-verification), is complete.
    [P4.4, Show agent activity](doc/setup.md#p44-agent-activity-verification), is complete.
-   Next is [P4.5, Preview proposed file changes](doc/plan.md#p4--local-repositories-and-coding-agents).
+   [P4.4.1, Autonomous read-only repository exploration](doc/setup.md#p441-repository-exploration-verification), is complete.
+   Next is [P4.4.2, Agent-directed repository exploration](doc/plan.md#p442--agent-directed-repository-exploration).
+   Start with P4.4.2.1, repository access permissions, before adding tools.
    Keep the right panel closed by default. Saving a path grants no file access.
    Browse names locally within the selected source folder without reading file contents or sending model requests.
-   Require explicit confirmation of the destination and reviewed files before sending.
+   Keep per-turn discovery permission and explicit review of files and destination
+   as the default. Planned agent access requires **Allow once** or **Trust this project**
+   for selected folders and separate consent for cloud sharing. Neither grants writes or commands.
    Recheck permissions and file text in Electron. Keep attachments scoped to one turn.
    On disconnect or unexpected exit, discard incomplete output and restore
    the draft. Never resend automatically. Wait for Codex cleanup on quit.

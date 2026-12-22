@@ -320,7 +320,9 @@ test('Coding settings reject malformed project logos in either direction', async
 
 test('repository controls reject foreign callers, malformed ids and unverified projects', async () => {
   const { bridge, dialog, event, webContents, apiRequest } = setupBridge()
-  for (const call of Object.values(bridge.codingRepository)) {
+  const { onExploreProgress, ...requests } = bridge.codingRepository
+  expect(onExploreProgress).toBeTypeOf('function')
+  for (const call of Object.values(requests)) {
     event.senderFrame = {}
     expect(await call(projectId)).toHaveProperty('error')
     event.senderFrame = webContents.mainFrame
@@ -491,6 +493,34 @@ function checkSelectedPrompt(prompt, question, root) {
   expect(prompt).not.toContain(root.split('\\').at(-1))
   expect(prompt).not.toContain('unselected content')
 }
+
+test.runIf(process.platform === 'win32')('exploration reports counts locally and sends only the reviewed subset', async () => {
+  const { bridge, root, source, apiRequest, sendCodexTurn } = contextProject()
+  writeFileSync(join(source, 'README.md'), 'A sample project')
+  const repository = bridge.codingRepository
+  const progress = vi.fn()
+  const unsubscribe = repository.onExploreProgress(progress)
+  const question = 'What can you say about this repo?'
+  const result = await repository.explore(projectId, turn, [source], question, [])
+  expect(result.files).toHaveLength(2)
+  expect(progress).toHaveBeenLastCalledWith({
+    requestId: turn, folders: result.folders, selected: 2, skipped: result.skipped,
+  })
+  unsubscribe()
+  progress.mockClear()
+  await repository.explore(projectId, fileId, [source], question, [])
+  expect(progress).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  expect(apiRequest.mock.calls.every(([route]) => route === repositoryRoute)).toBe(true)
+
+  const contextFiles = result.files.filter(file => file.path === 'src/selected.ts')
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+  await bridge.sendCodexMessage(documentId, { ...apiCodex, prompt: question, contextFiles })
+  const { prompt } = sendCodexTurn.mock.lastCall[1]
+  checkSelectedPrompt(prompt, question, root)
+  expect(prompt).not.toContain('A sample project')
+  expect(prompt).toContain('Cite relevant paths')
+})
 
 test.runIf(process.platform === 'win32').each(['chatgpt', 'openai-api'])(
   'Coding sends selected files to %s only for the current turn', async connection => {

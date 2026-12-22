@@ -3,13 +3,14 @@ import { useState } from 'react'
 export type DraftFile = { source: string; path: string }
 type DraftOwner = { id: string; projectId: string | null }
 type Draft = { projectId: string; files: DraftFile[] }
+const emptyFiles: DraftFile[] = []
 
 export function useCodingDraftFiles() {
   const [drafts, setDrafts] = useState(new Map<string, Draft>())
 
   function filesFor(chat: DraftOwner) {
     const draft = drafts.get(chat.id)
-    return draft?.projectId === chat.projectId ? draft.files : []
+    return draft?.projectId === chat.projectId ? draft.files : emptyFiles
   }
 
   function attach(chat: DraftOwner, source: string, paths: Set<string>) {

@@ -256,6 +256,8 @@ For [P4.3.5](../design/coding.md#send-files-with-a-coding-message), the confirma
 
 For [P4.4](../setup.md#p44-agent-activity-verification), Electron reports project checks, optional file checks and model requests through `redstein-update`. The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) accepts updates only for the active request in that chat. It records the first text, reply completion and save outcome separately. A failed request leaves its activity beside the restored draft. A failed save keeps the reply available for a storage retry. The [activity row](../../apps/desktop/src/chat/transcript/ReplyActivity.tsx) displays these events from memory.
 
+For [P4.4.1](../design/coding.md#explore-a-repository), the composer offers exploration before sending. Electron validates the caller and saved Coding sources, then runs [bounded discovery](../../apps/desktop/electron/ipc/repository-exploration.cjs) through the same guarded listing and preview functions. Ranking uses question terms and relative paths locally. Progress events contain a request ID and counts. Cancellation, navigation and project edits invalidate the run. Only the reviewed subset enters the existing send checks. Providers never receive a directory listing or a filesystem tool.
+
 A saved path grants no filesystem permissions. A drive letter can represent a mapped drive, and a saved folder may move. Future operations must verify the actual location, workspace, repository scope and permissions outside React. Keep the text-only Codex path isolated from repository tools.
 
 ### Connecting features

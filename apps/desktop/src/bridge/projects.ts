@@ -7,6 +7,8 @@ export type ProjectWorkspace = 'chat' | 'coding'
 export type CodingProjectSettings = Project & { paths: string[] }
 export type RepositoryEntry = { name: string; kind: 'directory' | 'file' }
 export type ReviewedFile = { source: string; path: string; reviewedText: string }
+export type ExplorationProgress = { requestId: string; folders: number; skipped: number; selected: number }
+export type ExplorationResult = { files: ReviewedFile[]; folders: number; skipped: number; limited: boolean; jsonLimit: number }
 type Result<T> = Promise<T | { error: string }>
 
 export interface CodingRepositoryBridge {
@@ -15,6 +17,10 @@ export interface CodingRepositoryBridge {
     discardNew(draftId: string): Result<{ discarded: true }>
     create(draftId: string, name: string, paths: string[], logo: string): Result<Project>
     sources(projectId: string): Result<{ paths: string[] }>
+    explore(projectId: string, requestId: string, sources: string[], question: string,
+      manual: { source: string; path: string }[]): Result<ExplorationResult>
+    cancelExplore(projectId: string, requestId: string): Result<{ cancelled: boolean }>
+    onExploreProgress(callback: (event: ExplorationProgress) => void): () => void
     list(projectId: string, sourcePath: string, relativePath: string): Result<{ entries: RepositoryEntry[] }>
     preview(projectId: string, sourcePath: string, relativePath: string): Result<{ text: string }>
     organize(projectId: string, change: ProjectOrganization): Result<Project>

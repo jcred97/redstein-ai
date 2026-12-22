@@ -463,6 +463,19 @@ Check that a plain request skips the attached file step. Expand the row during a
 
 An isolated Electron check expanded the activity row using simulated events and verified the elapsed times, saved state and failure indicator. It used a temporary profile without a live connection.
 
+## P4.4.1 repository exploration verification
+
+Run the [repository exploration](design/coding.md#explore-a-repository) checks from the repository root on Windows. They use temporary folders and simulated providers.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd test -- tests/repository-exploration.test.js tests/repository-exploration-ipc.test.js tests/coding-exploration.test.tsx tests/ipc.test.js --maxWorkers=4
+```
+
+1. In a sample Coding project with two source folders, ask **What can you say about this repo?**. Cancel and confirm the question remains. Try again and allow only the primary folder.
+2. Verify that local discovery skips links, hidden entries and likely secrets. Cancel while reading and check that late progress cannot reopen the review.
+3. Review the destination and text, remove a file and confirm only the retained files reach the simulated provider. Check that changing a reviewed file or removing a source blocks sending. A follow-up should omit the files.
+
 ## Desktop workspace checks
 
 Use sample projects and disposable chats for these checks. The desktop regression tests simulate provider replies and storage. The isolated Electron preview also checked the dividers and narrow layouts with sample data.
