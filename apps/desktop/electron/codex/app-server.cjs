@@ -91,6 +91,26 @@ function exchange(child, version, signal, timeoutMs, operation, turn, cleanup, p
     const exitStatus = turn ? 'interrupted' : 'failed'
     let closed = false
     const onError = () => { if (!closed) fail(exitStatus) }
+    let toolQueue = Promise.resolve()
+    let pendingTools = 0
+
+    function active() {
+      return !status && !closed && !signal.aborted && child.stdin.writable
+    }
+
+    function enqueue(toolCall) {
+      pendingTools++
+      toolQueue = toolQueue.then(async () => {
+        if (!active()) return
+        const reply = await toolCall(active)
+        if (!active()) return
+        if (!reply) return fail('blocked')
+        pendingTools--
+        child.stdin.write(JSON.stringify(reply) + '\n')
+      }).catch(() => {
+        if (!closed && !status) fail('failed')
+      })
+    }
 
     function requestPage(cursor) {
       expectedId++
@@ -134,8 +154,13 @@ function exchange(child, version, signal, timeoutMs, operation, turn, cleanup, p
         }
         if (turn && expectedId === 3) {
           if (!message || typeof message !== 'object') return fail('invalid')
+          if (pendingTools && message.method === 'turn/completed') return fail('blocked')
           const outcome = turn.handle(message)
           if (!outcome) continue
+          if (outcome.toolCall) {
+            enqueue(outcome.toolCall)
+            continue
+          }
           if (outcome.request) {
             child.stdin.write(JSON.stringify(outcome.request) + '\n')
             continue

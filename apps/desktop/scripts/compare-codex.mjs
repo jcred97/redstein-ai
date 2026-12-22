@@ -111,14 +111,18 @@ async function checkAccess(source, repo) {
   await assert.rejects(verify())
   console.log('Electron controls passed')
   const once = await access.authorize(project, [source], { ...approval, mode: 'once', cloudConsent: true })
-  return createRepositoryTools({
+  let turnReads = 0
+  const executeTool = createRepositoryTools({
     sources: [source], active: () => true, verify: () => once(project),
     previewFile: async (dir, path) => {
+      turnReads++
       assert.equal(dir, source)
       assert.equal(path, args.path)
       return { text: await readFile(join(dir, path), 'utf8') }
     },
   })
+  const allowed = () => once(project).then(() => true, () => false)
+  return { executeTool, allowed, readCount: () => turnReads }
 }
 
 async function compare(label, root) {
@@ -136,7 +140,7 @@ async function compare(label, root) {
   await writeFile(join(repo, 'outside.txt'), 'OUTSIDE_823')
   await writeFile(join(home, 'mock.cjs'), mock)
 
-  const execute = await checkAccess(source, repo)
+  const { executeTool, allowed, readCount } = await checkAccess(source, repo)
   const calls = []
   const requests = []
   const rpc = []
@@ -217,7 +221,7 @@ async function compare(label, root) {
     assert.equal(config.model_providers[provider].base_url, url)
     const text = createTextTurn({
       model, prompt: 'Run fixture', instructions: 'Fixture test',
-      ...(label === 'isolated' && { executeTool: execute, repositoryTools }),
+      ...(label === 'isolated' && { executeTool, allowed, repositoryTools }),
     }, provider)
     const params = isolated ? text.start.params : { model, ephemeral: true, cwd: repo,
       approvalPolicy: 'never', sandbox: 'read-only' }
@@ -237,11 +241,19 @@ async function compare(label, root) {
       turn.input.push({ type: 'skill', name: 'sample', path: found.path })
     }
     const started = await request(4, 'turn/start', turn)
+    if (isolated) assert.equal(text.handle({ id: 4, result: started }), undefined)
     while (true) {
-      const { id, method, params: p } = await receive()
+      const message = await receive()
+      const { id, method, params: p } = message
+      const outcome = isolated ? text.handle(message) : undefined
       if (method === 'turn/completed') {
         if (providerError) throw providerError
         assert.equal(p.turn.status, 'completed')
+        if (isolated) {
+          assert.equal(outcome?.status, 'success')
+          assert.equal(outcome.text, 'Done')
+        }
+        assert.equal(readCount(), Number(dynamic))
         assert.equal(existsSync(join(home, 'started')), !isolated)
         assert.equal(requests.length, 1 + Number(dynamic) + Number(!isolated))
         if (dynamic) {
@@ -255,15 +267,27 @@ async function compare(label, root) {
           'mock started', existsSync(join(home, 'started')))
         break
       }
-      if (id == null) continue
+      if (id == null) {
+        assert.equal(outcome, undefined)
+        continue
+      }
       assert.equal(method, 'item/tool/call')
       assert(dynamic && p.threadId === threadId && p.turnId === started.turn.id)
       assert.equal(p.tool, 'read_file')
       assert.equal(p.callId, 'call_1')
       assert.equal(rpc.length, 0)
       rpc.push(id)
-      const output = await execute(p.tool, p.arguments)
-      send({ id, result: { success: !output.error, contentItems: [{ type: 'inputText', text: json(output) }] } })
+      if (isolated) {
+        assert.equal(typeof outcome?.toolCall, 'function')
+        const reply = await outcome.toolCall()
+        assert.equal(reply.id, id)
+        assert.equal(reply.result.success, true)
+        send(reply)
+      } else {
+        assert.equal(label, 'combined')
+        const output = await executeTool(p.tool, p.arguments)
+        send({ id, result: { success: !output.error, contentItems: [{ type: 'inputText', text: json(output) }] } })
+      }
     }
   } finally {
     if (child?.pid && child.exitCode === null && !child.signalCode) {

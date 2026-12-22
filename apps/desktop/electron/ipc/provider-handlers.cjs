@@ -255,7 +255,7 @@ function registerProviderHandlers({
         model, prompt: message, instructions, ...context,
         ...(coding && { verbosity: 'low' }),
         ...(executeTool && { executeTool }),
-        ...(coding && !api && typeof executeTool === 'function' && { repositoryTools }),
+        ...(coding && !api && typeof executeTool === 'function' && { repositoryTools, allowed }),
         ...(effort && { effort }), ...(serviceTier && { speed: serviceTier }),
         onDelta: delta => {
           if (!combined.aborted && typeof delta === 'string' && delta) onUpdate({ delta })

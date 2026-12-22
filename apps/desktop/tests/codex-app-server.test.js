@@ -113,7 +113,7 @@ const thread = {
 test.each([true, false])('Codex API checks the local provider and disables retries before sending, valid=%s', async valid => {
   const { engine, child, started, messages, launch } = fixture({ verify: async () => true })
   const access = { signal: new AbortController().signal, connection: 'openai-api', accessToken: 'synthetic-grant' }
-  const pending = engine.sendTurn(access, { ...turnInput, repositoryTools, executeTool: vi.fn() })
+  const pending = engine.sendTurn(access, { ...turnInput, repositoryTools, executeTool: vi.fn(), allowed: async () => true })
   await started
   const [, args, { env }] = launch.mock.calls[0]
   expect(env.ACCESS_TOKEN).toBe('synthetic-grant')
@@ -193,23 +193,91 @@ const saved = {
   history: [{ role: 'user', content: 'old question' }, { role: 'assistant', content: 'old answer' }],
 }
 
-test('an authorized plan turn advertises only the three repository schemas without dispatching calls', async () => {
-  const executeTool = vi.fn()
-  const { pending, messages, send } = await startTurn({}, undefined, { repositoryTools, executeTool }, repositoryTools)
+const readCall = { id: 0, method: 'item/tool/call', params: {
+  ...ids, callId: 'read-1', tool: 'read_file', arguments: { source: 1, path: 'README.md' },
+} }
+const readResult = { path: 'README.md', text: 'fixture evidence' }
+
+function startToolTurn(executeTool, allowed = async () => true) {
+  return startTurn({}, undefined, { repositoryTools, executeTool, allowed }, repositoryTools)
+}
+
+function finishTurn(send) {
+  send({ method: 'item/completed', params: { ...ids, item: { id: 'm1', type: 'agentMessage', text: 'reply' } } })
+  send({ method: 'turn/completed', params: { threadId: 't1', turn: { id: 'a', status: 'completed' } } })
+}
+
+test('an authorized plan turn advertises three tools and answers RPC zero once despite item notifications', async () => {
+  const executeTool = vi.fn().mockResolvedValue(readResult)
+  const { pending, messages, send, child } = await startToolTurn(executeTool)
   const params = messages.find(message => message.method === 'thread/start').params
   expect(params.dynamicTools).toStrictEqual(repositoryTools)
   expect(params.dynamicTools.map(tool => tool.name)).toEqual(['list_directory', 'read_file', 'search_code'])
   expect(params.developerInstructions).not.toContain('no direct filesystem, command or tool access')
   send(turnStart)
-  send({ id: 0, method: 'item/tool/call', params: {
-    ...ids, callId: 'read-1', tool: 'read_file', arguments: { source: 1, path: 'README.md' },
-  } })
+  const item = { type: 'dynamicToolCall', id: 'read-1', tool: 'read_file', arguments: readCall.params.arguments }
+  send({ method: 'item/started', params: { ...ids, item } })
+  send(readCall)
+  await vi.waitFor(() => expect(messages.at(-1)).toEqual({
+    id: 0, result: { success: true, contentItems: [{ type: 'inputText', text: JSON.stringify(readResult) }] },
+  }))
+  send({ method: 'item/completed', params: { ...ids, item: { ...item, success: true } } })
+  finishTurn(send)
+  child.emit('close', 0)
+  expect(await pending).toEqual({ status: 'success', text: 'reply', threadId: 't1' })
+  expect(executeTool).toHaveBeenCalledExactlyOnceWith('read_file', readCall.params.arguments)
+  expect(messages.filter(message => message.id === 0)).toHaveLength(1)
+})
+
+test.each([
+  { threadId: 'old' }, { turnId: 'old' }, { callId: '' }, { namespace: 'foreign' },
+  { tool: 'write_file' }, { tool: 'exec_command' }, { arguments: null }, { arguments: [] },
+  { arguments: JSON.stringify(readCall.params.arguments) },
+])('blocks stale or malformed tool requests before dispatch %#', async overrides => {
+  const executeTool = vi.fn()
+  const { pending, messages, send } = await startToolTurn(executeTool)
+  send(turnStart)
+  send({ ...readCall, params: { ...readCall.params, ...overrides } })
   expect(await pending).toEqual({ status: 'blocked' })
   expect(executeTool).not.toHaveBeenCalled()
   expect(messages.at(-1).method).toBe('turn/start')
 })
 
-test.each([{ repositoryTools }, { executeTool: vi.fn() }])('incomplete registration stays tool-free %#', async input => {
+test.each([[0, 'read-2'], [1, 'read-1']])('rejects reused RPC or call IDs (%s, %s)', async (id, callId) => {
+  const executeTool = vi.fn().mockResolvedValue(readResult)
+  const { pending, messages, send } = await startToolTurn(executeTool)
+  send(turnStart)
+  send(readCall)
+  await vi.waitFor(() => expect(messages.at(-1).id).toBe(0))
+  send({ ...readCall, id, params: { ...readCall.params, callId } })
+  expect(await pending).toEqual({ status: 'blocked' })
+  expect(executeTool).toHaveBeenCalledOnce()
+  expect(messages.filter(message => message.result)).toHaveLength(1)
+})
+
+test.each(['stop', 'revocation', 'premature completion', 'exit'])('%s discards pending and queued reads', async reason => {
+  const reading = Promise.withResolvers()
+  let authorized = true
+  const executeTool = vi.fn(() => reading.promise)
+  const { pending, messages, send, controller, child } = await startToolTurn(executeTool, async () => authorized)
+  send(turnStart)
+  send(readCall)
+  await vi.waitFor(() => expect(executeTool).toHaveBeenCalledOnce())
+  send({ ...readCall, id: 1, params: { ...readCall.params, callId: 'read-2' } })
+  if (reason === 'stop') controller.abort()
+  else if (reason === 'exit') child.emit('close', 1)
+  else if (reason === 'revocation') authorized = false
+  else finishTurn(send)
+  reading.resolve(readResult)
+  const status = { stop: 'failed', exit: 'interrupted' }[reason] ?? 'blocked'
+  expect(await pending).toEqual({ status })
+  expect(executeTool).toHaveBeenCalledOnce()
+  expect(messages.at(-1).method).toBe('turn/start')
+})
+
+test.each([
+  { repositoryTools }, { executeTool: vi.fn() }, { repositoryTools, executeTool: vi.fn() },
+])('incomplete registration stays tool-free %#', async input => {
   const { pending, child } = await startTurn({}, undefined, input)
   child.emit('close', 1)
   expect(await pending).toEqual({ status: 'interrupted' })
@@ -217,7 +285,7 @@ test.each([{ repositoryTools }, { executeTool: vi.fn() }])('incomplete registrat
 
 test('repository tools cannot release history or the question before isolation is verified', async () => {
   const { pending, messages } = await startTurn({ isolatedDynamicTools: false }, undefined,
-    { ...saved, repositoryTools, executeTool: vi.fn() }, repositoryTools)
+    { ...saved, repositoryTools, executeTool: vi.fn(), allowed: async () => true }, repositoryTools)
   expect(await pending).toEqual({ status: 'blocked' })
   expect(messages.at(-1).method).toBe('thread/start')
   expect(JSON.stringify(messages)).not.toContain(saved.history[0].content)
