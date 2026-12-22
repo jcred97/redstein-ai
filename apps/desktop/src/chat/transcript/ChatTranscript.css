@@ -119,7 +119,6 @@
   max-width: 100%;
   margin-bottom: 12px;
   border-radius: 12px;
-  background: var(--surface);
   color: var(--muted);
   font-size: .84375rem;
   line-height: 1.5;
@@ -142,6 +141,13 @@
 
 .reply-activity button:hover {
   color: white;
+}
+
+.reply-activity[data-done="true"] {
+  background: var(--surface);
+}
+
+.reply-activity[data-done="true"] button:hover {
   background: #ffffff08;
 }
 

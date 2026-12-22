@@ -46,7 +46,7 @@ export const ReplyActivity = memo(function ReplyActivity({ events }: { events: A
   const summary = failed ? status : stopped ? 'Stopped' :
     latest.stage === 'saved' ? `Reply saved · ${time}` : `Worked for ${time}`
   return (
-    <div className="reply-activity">
+    <div className="reply-activity" data-done={done}>
       <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(!expanded)}>
         {failed ? (
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#ffaaaa" strokeWidth="1.5" aria-hidden="true">
