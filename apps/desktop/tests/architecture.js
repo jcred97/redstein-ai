@@ -51,6 +51,10 @@ function boundary(from, to) {
   const [root, source] = from.split('/')
   const [otherRoot, target] = to.split('/')
   if (root !== otherRoot) return 'Keep renderer and Electron modules separate'
+  if (root === 'electron' && source === 'harness' && ['ipc', 'agents', 'codex'].includes(target)) {
+    return 'Keep the harness independent of IPC and provider implementations'
+  }
+  if (root === 'electron' && source === 'agents' && target === 'ipc') return 'Keep adapters independent of IPC'
   if (root === 'electron' || source === target) return
   if (source === 'shared' && !['bridge', 'styles'].includes(target)) return 'Shared code must be feature-independent'
   if (source === 'bridge') return 'Bridge declarations must be independent of UI code'

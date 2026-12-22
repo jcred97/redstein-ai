@@ -1,6 +1,7 @@
 const { requestOllama, isOllamaConnection, validOllamaModel } = require('./ollama.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
+const { createTurnCoordinator } = require('../harness/turn-coordinator.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
 const MESSAGE_OVERHEAD = 16
@@ -393,10 +394,19 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     })
   })
 
-  const activeAsks = new Map()
+  const turns = createTurnCoordinator()
   const locking = new Set()
+  function beginTurn(event, requestId, chatId) {
+    if (locking.has(chatId)) return { error: 'This request is already in progress.' }
+    const sender = event.senderFrame
+    return turns.begin(requestId, chatId, (id, update) => {
+      if (!window.isDestroyed() && sender === window.webContents.mainFrame) {
+        window.webContents.send('redstein-update', id, update)
+      }
+    })
+  }
   async function changeCodingChat(chatId, change) {
-    if (locking.has(chatId) || completedCodex.has(chatId) || [...activeAsks.values()].some(ask => ask.chatId === chatId)) {
+    if (locking.has(chatId) || completedCodex.has(chatId) || turns.busy(chatId)) {
       return { error: 'Wait for the current reply to finish saving before updating this chat.' }
     }
     locking.add(chatId)
@@ -422,7 +432,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
         || (coding ? !isChatId(accountOrProject.projectId) : accountOrProject !== undefined && !isChatId(accountOrProject))) {
       return { error: 'Invalid chat request.' }
     }
-    if (locking.has(chatId) || [...activeAsks.values()].some(ask => ask.chatId === chatId)) {
+    if (locking.has(chatId) || turns.busy(chatId)) {
       return { error: 'Wait for the current request to finish.' }
     }
     locking.add(chatId)
@@ -445,8 +455,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     return { error: 'Could not mark this chat as local only. Reopen it and try again.' }
   })
   function stopAllAsks() {
-    for (const { controller } of activeAsks.values()) controller.abort()
-    activeAsks.clear()
+    turns.stopAll()
     completedCodex.clear()
   }
   window.webContents.on('did-start-navigation', details => {
@@ -456,11 +465,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
   window.webContents.once('destroyed', stopAllAsks)
   ipcMain.handle('stop-redstein', async (event, requestId) => {
     if (event.senderFrame !== window.webContents.mainFrame) return
-    const ask = activeAsks.get(requestId)
-    if (!ask) return
-    if (!ask.codexTurn) activeAsks.delete(requestId)
-    ask.controller.abort()
-    if (ask.codexTurn) await ask.codexTurn
+    await turns.stop(requestId)
   })
   function textHistory(chat, connection, accountKey, previousTurnId, requestId) {
     const local = isOllamaConnection(connection)
@@ -494,21 +499,11 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
     const chatId = input?.chatId
     if (!isChatId(requestId) || !isChatId(chatId)) return { status: 'invalid' }
-    if (locking.has(chatId) || activeAsks.has(requestId) ||
-        [...activeAsks.values()].some(ask => ask.chatId === chatId)) return { status: 'busy' }
-    const controller = new AbortController()
-    const ask = { chatId, controller }
-    activeAsks.set(requestId, ask)
-    function onUpdate(update) {
-      if (activeAsks.get(requestId) === ask && !controller.signal.aborted && !window.isDestroyed() &&
-          event.senderFrame === window.webContents.mainFrame) {
-        window.webContents.send('redstein-update', requestId, update)
-      }
-    }
+    const turn = beginTurn(event, requestId, chatId)
+    if (turn.error) return { status: 'busy' }
     try {
-      ask.codexTurn = runCodexTurn(event, requestId, input, controller.signal, onUpdate, codingPrompt)
-      const result = await ask.codexTurn
-      if (controller.signal.aborted) return { status: 'failed' }
+      const result = await turn.trackCleanup(runCodexTurn(event, requestId, input, turn.signal, turn.update, codingPrompt))
+      if (!turn.current()) return { status: 'failed' }
       if (result.status !== 'success') return result
       completedCodex.set(chatId, {
         connection: input.connection ?? 'chatgpt',
@@ -524,7 +519,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       }
     } finally {
       repository.discard(input)
-      if (activeAsks.get(requestId) === ask) activeAsks.delete(requestId)
+      turn.finish()
     }
   })
   ipcMain.handle('ask-chatgpt', (event, requestId, input) => askText(event, requestId, input, false))
@@ -544,18 +539,11 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
         || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()) {
       return { error: local ? 'Invalid local model request.' : 'Invalid ChatGPT request.' }
     }
-    if (locking.has(chatId) || activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
-    const controller = new AbortController()
-    for (const ask of activeAsks.values()) {
-      if (ask.chatId === chatId) return { error: 'A reply is already in progress in this chat.' }
-    }
-    activeAsks.set(requestId, { controller, chatId })
-    const current = () => activeAsks.get(requestId)?.controller === controller
+    const turn = beginTurn(event, requestId, chatId)
+    if (turn.error) return turn
+    const { current, signal } = turn
     function codingStatus(status) {
-      if (coding && current() && !controller.signal.aborted && !window.isDestroyed() &&
-          event.senderFrame === window.webContents.mainFrame) {
-        window.webContents.send('redstein-update', requestId, { status })
-      }
+      if (coding) turn.update({ status })
     }
     const interrupted = local ? { error: 'Ollama did not finish the reply. Try again.' } : chatGPTFailure('interrupted')
     try {
@@ -564,7 +552,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       const scope = coding ? '?workspace=coding' : ''
       const project = coding && !previousTurnId ? `&project_id=${projectId}` : ''
       codingStatus('verifying')
-      const route = await historyRequest(path + scope + project, { signal: controller.signal })
+      const route = await historyRequest(path + scope + project, { signal })
       if (!current()) return interrupted
       if (coding && route?.projectId !== projectId) return { error: 'Choose an available Coding project before sending.' }
       if (!route || route.error || typeof route.localOnly !== 'boolean' || (!previousTurnId && route.exists !== false)) {
@@ -591,7 +579,6 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
         if (local && !history) return { error: 'Could not verify the local conversation. Reopen it and try again.' }
         if (!history) return { error: 'Could not verify the conversation for this account. Reopen the chat and try again.' }
       }
-      const signal = controller.signal
       let message = prompt.trim()
       let executeTool
       if (input.contextFiles !== undefined || input.accessId !== undefined) {
@@ -606,7 +593,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       const contextError = chatGPTContextError(message, history)
       if (contextError) return { error: contextError }
       function onDelta(delta) {
-        if (current() && typeof delta === 'string') window.webContents.send('redstein-update', requestId, { delta })
+        turn.update({ delta })
       }
       if (local) {
         codingStatus('requesting')
@@ -625,7 +612,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       return interrupted
     } finally {
       repository.discard(input)
-      if (current()) activeAsks.delete(requestId)
+      turn.finish()
     }
   }
   ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort, accountKey, speed) => {
@@ -642,12 +629,8 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     if (speed !== undefined && speed !== 'fast' && speed !== 'ultrafast') {
       return { error: 'Select a valid speed.' }
     }
-    if (locking.has(chatId) || activeAsks.has(requestId)) return { error: 'This request is already in progress.' }
-    for (const ask of activeAsks.values()) {
-      if (ask.chatId === chatId) return { error: 'A reply is already in progress in this chat.' }
-    }
-    const controller = new AbortController()
-    activeAsks.set(requestId, { chatId, controller })
+    const turn = beginTurn(event, requestId, chatId)
+    if (turn.error) return turn
     let result
     try {
       if (accountKey !== undefined && !await matchesAccount(accountKey)) return { error: 'Check your ChatGPT account.' }
@@ -657,12 +640,10 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
           question: question.trim(), chat_id: chatId, turn_id: requestId, model, reasoning_effort: reasoningEffort,
           account_key: accountKey, speed
         }),
-        signal: controller.signal
-      }, 300000, update => {
-        if (activeAsks.get(requestId)?.controller === controller) window.webContents.send('redstein-update', requestId, update)
-      })
+        signal: turn.signal
+      }, 300000, turn.update)
     } finally {
-      if (activeAsks.get(requestId)?.controller === controller) activeAsks.delete(requestId)
+      turn.finish()
     }
     if (result.error) return result
     const reply = result.data?.reply

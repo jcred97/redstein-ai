@@ -6,7 +6,7 @@ Use [feature ownership](#feature-ownership) to decide where code belongs and the
 
 Redstein is a local-first personal AI platform. Its agent harness coordinates a task from the user’s request through tool use, progress, cancellation and delivery of the result. [Coding is the first workspace](../plan.md#p4--local-repositories-and-coding-agents) to implement this design.
 
-**Current state.** Electron already manages the selected connection, project permissions, context, streaming and process cleanup. FastAPI owns the API key and SQLite persistence. Electron’s [read-only tools](#read-only-repository-tools) have been tested with a simulated provider. Live models still receive selected file text.
+**Current state.** Electron coordinates turns and enforces project permissions. FastAPI owns the API key and SQLite persistence. The bundled CLI has completed multi-step reads with a simulated provider. Live repository exploration remains disabled. Use **Review files** to send selected text.
 
 **Approved design.** Each agent turn has exactly one owner of the loop that requests model output, handles tool calls and feeds results back until the task ends.
 
@@ -24,7 +24,16 @@ For example, if a model reads an entry point and follows an import, Codex or Ele
 2. **Run.** Route the turn to one adapter. Apply the [repository limits and permission checks](#hybrid-repository-exploration) in Electron, including separate consent for cloud sharing. Translate provider events into request-scoped progress for React. Keep raw tool data out of activity logs.
 3. **Finish.** Reconcile the final answer once and save the completed exchange through FastAPI. On Stop, keep visible partial text or restore the draft if no text appeared. On disconnect or unexpected exit, discard incomplete output and restore the draft. Never resend automatically. Discard tool context and wait for cleanup before another send in that chat.
 
-As shared behavior emerges, use `apps/desktop/electron/harness/` for turn coordination, context, cancellation and activity events. Use `apps/desktop/electron/agents/` for adapters that translate provider requests and events. Keep the [Codex engine](#codex-engine) in `apps/desktop/electron/codex/` and caller validation in IPC. These are ownership guidelines for future modules. Introduce them incrementally with the feature that needs them.
+The [harness foundation](../plan.md#p442361--redstein-agent-harness-foundation) separates shared turn state from provider behavior.
+
+| Electron module | Responsibility |
+|---|---|
+| [Turn coordinator](../../apps/desktop/electron/harness/turn-coordinator.cjs) | Track requests per window, allow one reply per chat and deliver recognized statuses or text deltas for the current request. Stop aborts the request and waits for tracked Codex cleanup. |
+| [Repository turns](../../apps/desktop/electron/harness/repository-turns.cjs) | Issue, claim and invalidate one-use grants. Recheck the project, source positions and destination before releasing results. |
+| [Repository limits](../../apps/desktop/electron/harness/repository-limits.cjs) | Define the call, time and serialized output limits shared by the executor and Codex transport. |
+| [Codex adapter](../../apps/desktop/electron/agents/codex-agent.cjs) | Combine turn and connection cancellation, translate verified inputs into a Codex request and report progress and text. The [Codex engine](#codex-engine) owns the protocol and the App Server drives the loop. |
+
+IPC validates the caller, supplies guarded filesystem operations and verifies completed exchanges before saving. The harness receives project lookup, tool creation and update delivery as callbacks.
 
 ## Runtime boundaries
 
@@ -282,11 +291,11 @@ For [P4.4](../setup.md#p44-agent-activity-verification), Electron reports projec
 
 For [P4.4.1](../design/coding.md#explore-a-repository), the composer offers exploration before sending. Electron validates the caller and saved Coding sources, then runs [bounded discovery](../../apps/desktop/electron/ipc/repository-exploration.cjs) through the same guarded listing and preview functions. Ranking uses question terms and relative paths locally. Progress events contain a request ID and counts. Cancellation, navigation and project edits invalidate the run. Only the reviewed subset enters the existing send checks. Providers never receive a directory listing or a filesystem tool.
 
-For [P4.4.2.1](../design/coding.md#repository-access-permissions), [Electron](../../apps/desktop/electron/ipc/repository-access.cjs) checks the connection, account and filesystem identity of approved folders. Saved trust lives in [SQLite](backend.md#coding-project-storage). When the user skips review, Electron keeps the discovered text and returns relative paths and a one-use access ID to the composer. A pending send is tied to the project, chat, question, destination and exact file list. Electron compares the files again and rechecks authorization before provider delivery. Unused IDs expire after two minutes.
+For [P4.4.2.1](../design/coding.md#repository-access-permissions), [Electron](../../apps/desktop/electron/ipc/repository-access.cjs) checks the connection, account and filesystem identity of approved folders. Saved trust lives in [SQLite](backend.md#coding-project-storage). On a supported agent turn, the composer receives a one-use access ID bound to the project, chat, question, destination and approved folders. The initial prompt contains the question and original source numbers. No file selection is required. Unused IDs expire after two minutes.
 
 ### Read-only repository tools
 
-For [P4.4.2.2](../setup.md#p4422-repository-tool-verification), [repository-handlers.cjs](../../apps/desktop/electron/ipc/repository-handlers.cjs) creates an internal `executeTool` callback only after a successful one-turn permission check. The callback stays in Electron. The renderer has no tool execution endpoint. The current Codex and Ollama integrations still send text. P4.4.2.3 will connect the model request loop.
+For [P4.4.2.2](../setup.md#p4422-repository-tool-verification), [repository-handlers.cjs](../../apps/desktop/electron/ipc/repository-handlers.cjs) supplies guarded readers to the harness. Claiming a verified grant creates a turn-scoped `executeTool` callback. The callback stays in Electron. The renderer has no tool execution endpoint.
 
 The [tool definitions and dispatcher](../../apps/desktop/electron/ipc/repository-tools.cjs) accept the same one-based source numbers as file context. A source outside the grant remains unavailable even if it belongs to the project. Paths use forward slashes relative to that source. An empty directory path means the source root.
 
@@ -319,7 +328,7 @@ Use the [Codex skill format](https://developers.openai.com/codex/skills/). Ident
 
 Redstein [launches Codex](../../apps/desktop/electron/codex/app-server.cjs) with a temporary home and working directory. The [pinned isolation contract](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L150-L172) excludes inherited instructions, built-in tools and MCP. Creating a folder alone does not make its contents available to these threads. For isolated turns, Electron can supply reviewed instructions explicitly and register only the functions authorized for that turn. Enabling a skill grants no file, command, network or cloud-sharing permission.
 
-[P4.4.2.3.1](../plan.md#p44231--codex-capability-comparison) will test whether ordinary Codex threads can combine native tools, approved skills, MCP and Redstein functions while preserving the same restrictions. Keep ordinary threads confined to the investigation. The [hybrid design](#hybrid-repository-exploration) remains the implementation baseline pending review.
+The [capability comparison](codex-capability-comparison.md) showed that native MCP calls and selected skills can reach the provider independently of Redstein’s permission checks. Keep ordinary threads confined to the investigation and use isolated threads for Coding.
 
 ### Hybrid repository exploration
 
@@ -335,7 +344,7 @@ Separate the one-use access ID from the discovery file list. Bind it to the veri
 
 1. Follow the [pinned 0.179.0 isolated dynamic tool contract](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/README.md#isolated-dynamic-tools-experimental). Keep the temporary working directory, ephemeral thread, explicit instructions, empty environments, read-only sandbox and disabled sandbox network. Pass only the three standalone schemas through `dynamicTools`. Verify the echoed isolation flag, provider, model and empty workspace roots before injecting verified completed history or sending the prompt. Isolated threads reject resume.
 2. In [turn.cjs](../../apps/desktop/electron/codex/turn.cjs), accept only `item/tool/call` server requests for an authorized turn. Check thread and turn IDs, unique call and RPC IDs, standalone namespace, tool name and arguments. Treat `dynamicToolCall` item events as notifications only. Expose sanitized activity without logging raw events, arguments or file text.
-3. Keep protocol translation in a proposed `electron/codex/dynamic-tools.cjs`. Pass schemas and the executor through [provider-handlers.cjs](../../apps/desktop/electron/ipc/provider-handlers.cjs). In [app-server.cjs](../../apps/desktop/electron/codex/app-server.cjs), serialize asynchronous calls within a bounded queue while keeping cancellation responsive. Recheck scope and destination before reading and immediately before delivery. Reply on the original RPC ID with `success` and `contentItems` containing an `inputText` result. Treat all repository content as untrusted.
+3. [Provider IPC](../../apps/desktop/electron/ipc/provider-handlers.cjs) supplies the schemas and executor to the Codex adapter. [dynamic-tools.cjs](../../apps/desktop/electron/codex/dynamic-tools.cjs) translates requests and replies. In [app-server.cjs](../../apps/desktop/electron/codex/app-server.cjs), serialize asynchronous calls within a bounded queue while keeping cancellation responsive. Recheck scope and destination before reading and immediately before delivery. Reply on the original RPC ID with `success` and `contentItems` containing an `inputText` result. Treat all repository content as untrusted.
 4. Apply the shared limits across the entire turn. Report incomplete coverage when a limit is reached. Stop, revocation, disconnect or process exit invalidates queued work and pending results. Never write to a closed child or accept successful completion with unresolved calls. Preserve existing draft recovery, partial reply and cleanup rules. Save only the completed exchange and its thread association. Discard tool context after the turn.
 
 #### API and local continuations
@@ -374,6 +383,7 @@ From `apps/desktop`, run `npm.cmd run check:architecture` for a quick check. The
 The [dependency checker](../../apps/desktop/tests/architecture.js) visits every module in `src/` and `electron/`, including files outside the main entry points.
 
 - Keep local imports resolvable and free of cycles, including type-only imports. Keep Electron and renderer modules separate.
+- Keep `electron/harness/` independent of IPC, adapters and Codex. Adapters in `electron/agents/` receive verified inputs from IPC and cannot import IPC handlers.
 - The renderer entry loads the app shell. The shell loads screens. Pass screen actions into features through props or callbacks.
 - Keep `shared/` independent of features. It can use bridge declarations and global styles. Keep `bridge/` independent of UI modules and `documents/` independent of its callers.
 - Features can reuse other features where appropriate. For example, project context reuses the chat attachment preview.

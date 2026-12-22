@@ -1,5 +1,5 @@
 const { safeEntry, safeText } = require('./repository-exploration.cjs')
-const { maxCalls, maxResultChars, toolTimeoutMs } = require('../repository-limits.cjs')
+const { maxCalls, maxResultChars, toolTimeoutMs } = require('../harness/repository-limits.cjs')
 
 function tool(name, description, fields = {}, required = []) {
   return {

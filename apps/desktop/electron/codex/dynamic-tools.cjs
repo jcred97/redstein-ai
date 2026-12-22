@@ -1,4 +1,4 @@
-const { maxCalls, toolTimeoutMs } = require('../repository-limits.cjs')
+const { maxCalls, toolTimeoutMs } = require('../harness/repository-limits.cjs')
 const readOnlyTools = new Set(['list_directory', 'read_file', 'search_code'])
 
 function validId(id) {

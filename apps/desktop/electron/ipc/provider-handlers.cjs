@@ -1,5 +1,6 @@
 const { readFile } = require('node:fs/promises')
 const { join } = require('node:path')
+const { runCodexAgent } = require('../agents/codex-agent.cjs')
 const { listOllamaModels } = require('./ollama.cjs')
 const { replyInstructions } = require('./coding-instructions.cjs')
 const { repositoryTools } = require('./repository-tools.cjs')
@@ -221,19 +222,12 @@ function registerProviderHandlers({
       return { status: 'blocked' }
     }
     let message = prompt
-    let allowed
-    let executeTool
-    let toolScope
+    let repository
     if (input.contextFiles !== undefined || input.accessId !== undefined) {
       if (!signal.aborted && input.contextFiles !== undefined) onUpdate({ status: 'reading' })
-      const result = await codingPrompt(event, input, signal)
-      if (result.error) return { status: 'context-error', error: result.error }
-      allowed = result.allowed
-      executeTool = result.executeTool
-      if (!api && typeof executeTool === 'function') {
-        toolScope = { repositoryTools, allowed, toolDeadline: result.toolDeadline, toolActive: result.toolActive }
-      }
-      message = result.prompt
+      repository = await codingPrompt(event, input, signal)
+      if (repository.error) return { status: 'context-error', error: repository.error }
+      message = repository.prompt
       const historyLength = context?.history.reduce((total, item) => total + item.content.length, 0) ?? 0
       if (message.length + historyLength > 64000) return { status: 'context-limit' }
     }
@@ -249,24 +243,13 @@ function registerProviderHandlers({
     }
     async function run(plan, serviceTier = speed) {
       signal.throwIfAborted()
-      if (allowed && !await allowed()) {
+      if (repository?.allowed && !await repository.allowed()) {
         return { status: 'context-error', error: 'Repository access changed. Check permissions again.' }
       }
       if (window.isDestroyed() || event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
-      const combined = AbortSignal.any([signal, plan.signal])
-      if (coding && !combined.aborted) onUpdate({ status: 'requesting' })
-      return sendCodexTurn({ ...plan, signal: combined }, {
-        model, prompt: message, instructions, ...context,
-        ...(coding && { verbosity: 'low' }),
-        ...(executeTool && { executeTool }),
-        ...toolScope,
-        ...(effort && { effort }), ...(serviceTier && { speed: serviceTier }),
-        onDelta: delta => {
-          if (!combined.aborted && typeof delta === 'string' && delta) onUpdate({ delta })
-        },
-        ...(coding && { onFinishing: () => {
-          if (!combined.aborted) onUpdate({ status: 'finishing' })
-        } }),
+      return runCodexAgent(sendCodexTurn, plan, {
+        signal, onUpdate, coding, api, model, prompt: message, instructions, context, effort,
+        speed: serviceTier, repository, repositoryTools,
       })
     }
     const result = api ? await withCodexApiAccess(input, signal, run) : await chatGPTSignIn.withCodexAccess(run, access)

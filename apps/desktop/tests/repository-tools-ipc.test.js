@@ -170,6 +170,19 @@ windowsTest('tools require a successful claim in the same chat and expire when t
   expect(await execute('read_file', fileArgs)).toHaveProperty('error')
 })
 
+windowsTest('a replaced grant cannot read or discard the next grant in the same chat', async () => {
+  const { repository, input, claim, authorize, empty } = await setup()
+  const previous = await claim()
+  const next = await authorize([empty])
+  expect(next.accessId).toEqual(expect.any(String))
+  expect(next.accessId).not.toBe(input.accessId)
+  repository.discard(input)
+  expect(await previous('read_file', fileArgs)).toHaveProperty('error')
+  const current = await repository.context({ ...input, ...next }, trusted)
+  expect(current.toolActive()).toBe(true)
+  expect(await current.executeTool('list_directory', rootArgs)).toHaveProperty('error')
+})
+
 windowsTest('revocation during open closes the file without reading and blocks later calls', async () => {
   const { claim, invoke } = await setup('trust')
   const execute = await claim()

@@ -2,8 +2,7 @@ const fs = process.versions.electron ? require('original-fs').promises : require
 const { exploreRepository, contextHeader, jsonLimit } = require('./repository-exploration.cjs')
 const { createRepositoryAccess } = require('./repository-access.cjs')
 const { createRepositoryTools } = require('./repository-tools.cjs')
-const { toolTimeoutMs } = require('../repository-limits.cjs')
-const { randomUUID } = require('node:crypto')
+const { createRepositoryTurns } = require('../harness/repository-turns.cjs')
 const fileNames = new Intl.Collator(undefined, { numeric: true })
 const previewLimit = 256 * 1024
 
@@ -179,68 +178,34 @@ function registerRepositoryHandlers({
   ipcMain, window, dialog, desktopRequest, isChatId, chatGPTSignIn, supportsRepositoryTools = () => false,
 }) {
   const permissions = createRepositoryAccess({ desktopRequest, chatGPTSignIn, checkedTarget, isChatId })
-  const pending = new Map()
+  const turns = createRepositoryTurns({
+    async loadProject(id) {
+      const saved = await desktopRequest('projects/' + id + '/repository?workspace=coding')
+      return validProject(saved, id) ? saved : null
+    },
+    createTools: scope => createRepositoryTools({ ...scope, previewFile, listFolder }),
+  })
   const authorizing = new Map()
   const revoking = new Set()
   const edits = new Map()
   const drafts = new Map()
   const explorations = new Map()
+
   function invalidate(id) {
     explorations.delete(id)
-    for (const [chatId, grant] of pending) {
-      if (grant.id === id) pending.delete(chatId)
-    }
+    turns.invalidate(id)
   }
 
-  function discard(input) {
-    const grant = pending.get(input.chatId)
-    if (grant && grant.accessId === input.accessId) pending.delete(input.chatId)
-  }
-
-  async function context(input, trusted) {
-    const { projectId, chatId, contextFiles, accessId } = input
-    if (accessId === undefined) {
-      return readCodingContext(projectId, contextFiles, desktopRequest, trusted)
-    }
-    const denied = { error: 'Repository access changed or expired. Check the folders and connection again.' }
-    const grant = pending.get(chatId)
-    if (input.workspace !== 'coding' || !grant || grant.claimed || grant.id !== projectId || grant.question !== input.prompt.trim() ||
-        grant.destination.connection !== (input.connection ?? 'chatgpt') ||
-        grant.destination.accountKey !== input.accountKey || contextFiles !== undefined || accessId !== grant.accessId) return denied
-    grant.claimed = true
-    const deadline = Date.now() + toolTimeoutMs
-    const current = () => pending.get(chatId) === grant && trusted() && Date.now() < deadline
-    async function allowed() {
-      try {
-        if (!current()) return false
-        const saved = await desktopRequest('projects/' + projectId + '/repository?workspace=coding')
-        if (!current() || !validProject(saved, projectId) ||
-            grant.sources.some((source, index) => source && saved.paths[index] !== source)) return false
-        await grant.recheck(saved)
-        return current()
-      } catch {
-        return false
-      }
-    }
-    if (!await allowed()) return denied
-    const numbers = grant.sources.flatMap((source, index) => source ? [index + 1] : [])
-    const executeTool = createRepositoryTools({
-      sources: grant.sources, previewFile, listFolder, active: current, deadline,
-      async verify() {
-        if (!await allowed()) throw new Error('Repository permission expired.')
-      },
-    })
-    return {
-      context: 'Approved repository source numbers: ' + numbers.join(', '), allowed, executeTool,
-      toolDeadline: deadline, toolActive: current,
-    }
+  function context(input, trusted) {
+    if (input.accessId !== undefined) return turns.claim(input, trusted)
+    return readCodingContext(input.projectId, input.contextFiles, desktopRequest, trusted)
   }
 
   function clearSelections() {
     edits.clear()
     drafts.clear()
     explorations.clear()
-    pending.clear()
+    turns.clear()
   }
   window.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) clearSelections()
@@ -343,17 +308,7 @@ function registerRepositoryHandlers({
                 saved.paths.some((path, index) => sources.includes(path) && latest.paths[index] !== path)) return invalid
             await recheck(latest)
             if (!active()) return invalid
-            const accessId = randomUUID()
-            const { chatId, destination } = approval
-            const grant = {
-              id, accessId, destination, question: question.trim(), recheck,
-              sources: saved.paths.map(path => sources.includes(path) ? path : null),
-            }
-            pending.set(chatId, grant)
-            setTimeout(() => {
-              if (pending.get(chatId)?.accessId === accessId) pending.delete(chatId)
-            }, 120000).unref()
-            return { accessId }
+            return turns.issue({ project: saved, sources, question, approval, recheck })
           }
           const result = await exploreRepository({
             sources, savedPaths: saved.paths, question, manual, active, progress, listFolder, previewFile,
@@ -477,7 +432,7 @@ function registerRepositoryHandlers({
   handle('archive-chats')
   handle('discard')
   handle('remove')
-  return { context, discard }
+  return { context, discard: turns.discard }
 }
 
 module.exports = { registerRepositoryHandlers, validLogo, readCodingContext }

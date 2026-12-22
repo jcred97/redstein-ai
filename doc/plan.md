@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P4.4.2.3.4, handle a native Codex tool request and response](#p4423--ai-directed-tool-execution-loop).** Tool registration is verified through P4.4.2.3.3. Complete the read-only Codex workflow and its safety checks before the [Redstein Agent Harness Foundation](#p442361--redstein-agent-harness-foundation).
+**Next · [P4.4.2.3.7, extend the FastAPI proxy for Codex via OpenAI API](#p4423--ai-directed-tool-execution-loop).** Review the [Redstein Agent Harness Foundation](#p442361--redstein-agent-harness-foundation) before starting API work. Live repository exploration remains disabled.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -269,11 +269,11 @@ The [hybrid architecture](engineering/architecture.md#hybrid-repository-explorat
 | P4.4.2.3.1 · Complete | [Compare native Codex tools, skills and MCP with isolated dynamic tools](#p44231--codex-capability-comparison). | The [comparison report](engineering/codex-capability-comparison.md) records the tool round trip and isolation checks. See the [skills and tools roadmap](#skills-and-tools-roadmap). |
 | P4.4.2.3.2 · Complete | Separate permission from file selection. | An empty approved folder retained its original source number. The initial prompt contained no automatically selected file text. |
 | P4.4.2.3.3 · Complete | Register tools for authorized Codex turns. | The [CLI comparison](../apps/desktop/scripts/compare-codex.mjs) verified list, read and search on authorized isolated turns and no tools on reviewed sends. |
-| P4.4.2.3.4 · Next | Handle a native request and response. | Read a temporary file through Electron once and match the response to the original RPC request. Reject stale and duplicate calls. |
-| P4.4.2.3.5 | Follow multiple results. | Change an import between runs. Verify Codex follows the new path beyond the initial sample and cites the relevant lines. |
-| P4.4.2.3.6 | Enforce cancellation and budgets. | Stop or revoke during a read. Drop pending results, block further reads and test call, time and size limits. |
-| [P4.4.2.3.6.1](#p442361--redstein-agent-harness-foundation) | Redstein Agent Harness Foundation. | Run the same Codex scenarios before and after extraction. Verify identical permissions, activity, limits, cleanup and results. |
-| P4.4.2.3.7 | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
+| P4.4.2.3.4 · Complete | Handle a native request and response. | Electron read a temporary file once and answered the original RPC ID. Tests rejected stale and duplicate calls. |
+| P4.4.2.3.5 · Complete | Follow multiple results. | Changing the import changed the second read and the simulated provider’s citation. Both targets were outside the initial ten-file sample. |
+| P4.4.2.3.6 · Complete | Enforce cancellation and budgets. | Tests covered interrupted reads and the limits of 20 calls, 60 seconds and 48,000 serialized result characters per authorized turn. |
+| [P4.4.2.3.6.1 · Complete](#p442361--redstein-agent-harness-foundation) | Redstein Agent Harness Foundation. | Run the same Codex scenarios before and after extraction. Verify identical permissions, activity, limits, cleanup and results. |
+| P4.4.2.3.7 · Next | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
 | P4.4.2.3.8 | Add the local Ollama loop. | Exercise tool-only replies and follow-ups in Local and Uncensored. Verify all processing stays local. |
 | P4.4.2.3.9 | Verify compatibility across connections. | Offer review for unsupported models. Confirm no silent provider switch, tool access on reviewed sends or tool context in later turns. |
 
@@ -294,12 +294,12 @@ For each case, record what Codex discovered, what the simulated provider saw and
 
 ###### P4.4.2.3.6.1 · Redstein Agent Harness Foundation
 
-After P4.4.2.3.6, use the verified ChatGPT-plan Codex workflow as the baseline for a refactor. Review the result before extending the FastAPI proxy in P4.4.2.3.7.
+The [shared harness and Codex adapter](engineering/architecture.md#turn-lifecycle-and-ownership) preserve the read-only ChatGPT-plan workflow verified through P4.4.2.3.6. The App Server still owns the Codex loop. IPC still validates callers and manages persistence through FastAPI.
 
-- Create `apps/desktop/electron/harness/` for shared turn coordination, permission checks, execution limits, cancellation and cleanup. Standardize progress events by request ID and keep raw tool data out of activity logs.
-- Define the [provider adapter boundary](engineering/architecture.md#turn-lifecycle-and-ownership) in `apps/desktop/electron/agents/`. Keep Codex protocol handling in `electron/codex/` and caller validation in IPC. The bundled App Server remains the sole owner of the Codex loop.
-- Repeat the same simulated multi-step read before and after extraction. Verify reviewed sends stay tool-free, limits apply across the whole turn, and Stop or revocation prevents pending results from reaching the provider. Confirm each completed exchange saves once and the next turn inherits no tool context.
-- Run the [desktop tests and build](setup.md#useful-checks) and check the affected Coding UI before moving on.
+- The [CLI comparison](../apps/desktop/scripts/compare-codex.mjs) runs seven scenarios against a simulated provider. Before and after extraction, the two import variants followed different files and cited the correct lines. Reviewed sends advertised no tools.
+- [Turn coordination tests](../apps/desktop/tests/turn-coordinator.test.js) cover concurrent chats, stale updates and Stop during cleanup. [Adapter tests](../apps/desktop/tests/codex-agent.test.js) check cancellation, progress events and which turns receive tools.
+- [IPC tests](../apps/desktop/tests/ipc.test.js) verify that saving a completed turn a second time does not write it again. The follow-up receives the saved question and reply without the previous grant or tool results.
+- Repeat the [desktop tests and build](setup.md#useful-checks) and the Coding UI checks for file review, activity, Stop and draft recovery when changing this boundary.
 
 ##### P4.4.2.4 · Live exploration activity
 

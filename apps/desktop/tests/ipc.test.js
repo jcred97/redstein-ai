@@ -514,11 +514,16 @@ test.runIf(process.platform === 'win32')('Codex via ChatGPT receives only the qu
     mode: 'once', cloudConsent: true, identity, destination, chatId: chat,
   })
   expect(grant).toEqual({ accessId: expect.any(String) })
-  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+  let listing
+  sendCodexTurn.mockImplementationOnce(async (_, input) => {
+    listing = await input.executeTool('list_directory', { source: 2, path: '' })
+    return { status: 'success', text: 'OK', threadId: chat }
+  })
   const forged = { repositoryTools: [{ name: 'write_file' }], dynamicTools: [{ name: 'exec_command' }] }
   expect(await bridge.sendCodexMessage(documentId, { ...codexInput, ...grant, ...forged })).toHaveProperty('status', 'success')
   const input = sendCodexTurn.mock.lastCall[1]
   expect(input.prompt).toBe(codexInput.prompt + '\n\nApproved repository source numbers: 2')
+  expect(listing).toEqual({ entries: [], limited: false })
   expect(input.executeTool).toBeTypeOf('function')
   expect(await input.allowed()).toBe(false)
   expect(input.toolActive()).toBe(false)
@@ -529,10 +534,26 @@ test.runIf(process.platform === 'win32')('Codex via ChatGPT receives only the qu
   expect(JSON.stringify(params)).not.toContain(grant.accessId)
   expect(JSON.stringify(params)).not.toContain(JSON.stringify(root).slice(1, -1))
 
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Saved' } })
+  const save = () => bridge.desktopChats.save(chat, documentId, codexInput.prompt, 'OK', model, [], projectId,
+    { ...destination, mode: 'codex', workspace: 'coding' })
+  expect(await save()).toEqual({ title: 'Saved' })
+  expect(await save()).toHaveProperty('error')
+  const writes = apiRequest.mock.calls.filter(([, options]) => options?.method === 'PUT')
+  expect(writes).toHaveLength(1)
+  expect(JSON.parse(writes[0][1].body)).toMatchObject({ question: codexInput.prompt, reply: 'OK', codexThreadId: chat })
+  expect(writes[0][1].body).not.toContain(grant.accessId)
+  apiRequest.mockResolvedValueOnce({ data: {
+    ...savedCodex, projectId, codexThreadId: chat,
+    exchanges: [{ id: documentId, model, connection: 'chatgpt', question: codexInput.prompt, reply: 'OK' }],
+  } })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: fileId })
-  expect(await bridge.sendCodexMessage(fileId, { ...codexInput, ...forged, executeTool: true }))
+  expect(await bridge.sendCodexMessage(fileId, {
+    ...codexInput, ...forged, executeTool: true, previousTurnId: documentId, prompt: 'Continue',
+  }))
     .toHaveProperty('status', 'success')
   const next = sendCodexTurn.mock.lastCall[1]
+  expect(next.history).toEqual([{ role: 'user', content: codexInput.prompt }, { role: 'assistant', content: 'OK' }])
   expect(next).not.toHaveProperty('executeTool')
   expect(createTextTurn(next, 'openai_chatgpt_plan').start.params.dynamicTools).toEqual([])
 })
