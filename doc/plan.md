@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P4.4.2.3.1, verify the native Codex protocol](#p4423--ai-directed-tool-execution-loop).** [P4.4.2.2, directory listing, file reading and code search tools](setup.md#p4422-repository-tool-verification), is complete.
+**Next · [P4.4.2.3.4, handle a native Codex tool request and response](#p4423--ai-directed-tool-execution-loop).** Tool registration is verified through P4.4.2.3.3. Complete the read-only Codex workflow and its safety checks before the [Redstein Agent Harness Foundation](#p442361--redstein-agent-harness-foundation).
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -191,6 +191,18 @@ The [live Llama 3.1 check](setup.md#p31110-standard-local-verification) verified
 
 ### P4 · Local repositories and coding agents
 
+The [Redstein agent harness](engineering/architecture.md#redstein-agent-harness) is part of the desktop architecture. Build it first in Coding. Redstein hosts the Codex loop for both Codex connections and will run its own local loop for compatible Ollama models. Each turn has one loop owner. Electron enforces repository permissions across both paths.
+
+| Milestones | Harness responsibility |
+|---|---|
+| [P4.4.2.3.1](#p44231--codex-capability-comparison) | Compare native and isolated capabilities before choosing which operations to expose. |
+| [P4.4.2.3.2–P4.4.2.3.6](#p4423--ai-directed-tool-execution-loop) | Verify authorized, multi-step reads through Codex on the ChatGPT plan, including cancellation, revocation and limits. |
+| [P4.4.2.3.6.1](#p442361--redstein-agent-harness-foundation) | Extract shared turn coordination and controls while preserving the verified Codex workflow. |
+| [P4.4.2.3.7–P4.4.2.3.9](#p4423--ai-directed-tool-execution-loop) | Extend the harness to the API proxy and local Ollama loop. Verify consistent permissions, cancellation and provider isolation. |
+| P4.4.2.4–P4.4.2.5 | Show consistent activity across adapters and verify that stopped or revoked turns cannot share pending results. |
+| P4.5–P4.10 | Add change previews, edit approvals, command approvals, tests and Git inspection in order. |
+| P4.11–P4.12 | Delegate Coding tasks within the parent turn’s permissions and track each subagent independently. |
+
 At Step 8.1.14, add development tools to the selected project in Coding. Use `apps/desktop/src/coding/` for the file tree, change previews, approval prompts and command output. Keep each permission separate so browsing a repository never grants permission to change it.
 
 | Step | Change | Review check |
@@ -246,39 +258,71 @@ For either agent option, require separate, explicit consent before sharing disco
 
 **P4.4.2.2 · Read-only tools · Complete**
 
-Electron can list directories, search code for literal text and read line ranges within an approved turn. A [simulated provider](setup.md#p4422-repository-tool-verification) verified that a search can lead to a file outside the initial ten. Live models still receive the initial selection until the next step connects the tools.
+Electron can list directories, search code for literal text and read line ranges within an approved turn. A [simulated provider](setup.md#p4422-repository-tool-verification) verified that a search can lead to a file outside the initial ten.
 
 ##### P4.4.2.3 · AI-directed tool execution loop
 
-The [hybrid architecture](engineering/architecture.md#hybrid-repository-exploration) is approved. Implementation and runtime verification are pending. Start with Codex through the ChatGPT plan. Verify each step in isolation and review it before continuing. Keep [Review files](design/coding.md#agent-directed-exploration) available throughout.
+The [hybrid architecture](engineering/architecture.md#hybrid-repository-exploration) is approved. The pinned CLI advertised only the three authorized tools to a simulated provider. Live tool execution remains disabled. Keep [Review files](design/coding.md#agent-directed-exploration) available throughout. Verify and review each step before continuing.
 
 | Step | Scope | Evidence required |
 |---|---|---|
-| P4.4.2.3.1 · Next | Verify the pinned Codex App Server protocol. | Use a temporary profile and repository, synthetic credentials and a simulated provider. Confirm isolation, a dynamic tool call and a matching result without contacting a live provider. |
-| P4.4.2.3.2 | Separate permission from file selection. | Start with approved source numbers even when discovery selected no files. Verify the initial prompt contains no automatically selected file text. |
-| P4.4.2.3.3 | Register tools for authorized Codex turns. | Inspect the advertised tools. Only list, read and search are available. Reviewed sends expose none. |
-| P4.4.2.3.4 | Handle a native request and response. | Read a temporary file through Electron once and match the response to the original RPC request. Reject stale and duplicate calls. |
+| P4.4.2.3.1 · Complete | [Compare native Codex tools, skills and MCP with isolated dynamic tools](#p44231--codex-capability-comparison). | The [comparison report](engineering/codex-capability-comparison.md) records the tool round trip and isolation checks. See the [skills and tools roadmap](#skills-and-tools-roadmap). |
+| P4.4.2.3.2 · Complete | Separate permission from file selection. | An empty approved folder retained its original source number. The initial prompt contained no automatically selected file text. |
+| P4.4.2.3.3 · Complete | Register tools for authorized Codex turns. | The [CLI comparison](../apps/desktop/scripts/compare-codex.mjs) verified list, read and search on authorized isolated turns and no tools on reviewed sends. |
+| P4.4.2.3.4 · Next | Handle a native request and response. | Read a temporary file through Electron once and match the response to the original RPC request. Reject stale and duplicate calls. |
 | P4.4.2.3.5 | Follow multiple results. | Change an import between runs. Verify Codex follows the new path beyond the initial sample and cites the relevant lines. |
 | P4.4.2.3.6 | Enforce cancellation and budgets. | Stop or revoke during a read. Drop pending results, block further reads and test call, time and size limits. |
+| [P4.4.2.3.6.1](#p442361--redstein-agent-harness-foundation) | Redstein Agent Harness Foundation. | Run the same Codex scenarios before and after extraction. Verify identical permissions, activity, limits, cleanup and results. |
 | P4.4.2.3.7 | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
 | P4.4.2.3.8 | Add the local Ollama loop. | Exercise tool-only replies and follow-ups in Local and Uncensored. Verify all processing stays local. |
 | P4.4.2.3.9 | Verify compatibility across connections. | Offer review for unsupported models. Confirm no silent provider switch, tool access on reviewed sends or tool context in later turns. |
 
 Expose only read-only tools to the selected model. Electron must verify the project, folder boundaries and destination before each operation and before returning results. Reject links, path escapes and sensitive files. Treat repository text as untrusted data. Bound tool calls, elapsed time and returned text per turn. Keep provider isolation and show when a connection lacks tool support. Offer reviewed files without silently switching providers.
 
+###### P4.4.2.3.1 · Codex capability comparison
+
+Use the pinned Windows CLI, synthetic credentials, a simulated provider and a fresh temporary home and repository for each case. Use harmless fixture files, a marker-only `SKILL.md` and a local mock MCP server. Keep personal profiles, real projects, downloaded scripts and live providers out of the investigation.
+
+| Case | What to verify |
+|---|---|
+| Reviewed send | Confirm no tools, skill instructions or MCP results reach the model. |
+| Isolated dynamic tools | Verify the isolation response before sending evidence. Trace one `item/tool/call` through Electron and match the reply to the RPC ID. Check that native tools, inherited skill instructions and MCP stay unavailable. |
+| Ordinary Codex thread | Inventory native tools. Test project and user skill discovery separately, then check whether the model receives the selected marker. Verify a harmless mock MCP call and result. |
+| Combined configuration | Try a Redstein function alongside native tools, a skill and mock MCP. Identify which operations pass through Electron and which can bypass its checks. |
+
+For each case, record what Codex discovered, what the simulated provider saw and what actually ran or loaded. Check unapproved folders, synthetic sensitive files, cloud consent, write and command denial, cancellation, revocation and cleanup. Record unsupported or unverified behavior explicitly. Review the evidence before P4.4.2.3.2. Keep isolated execution if any required protection cannot be demonstrated.
+
+###### P4.4.2.3.6.1 · Redstein Agent Harness Foundation
+
+After P4.4.2.3.6, use the verified ChatGPT-plan Codex workflow as the baseline for a refactor. Review the result before extending the FastAPI proxy in P4.4.2.3.7.
+
+- Create `apps/desktop/electron/harness/` for shared turn coordination, permission checks, execution limits, cancellation and cleanup. Standardize progress events by request ID and keep raw tool data out of activity logs.
+- Define the [provider adapter boundary](engineering/architecture.md#turn-lifecycle-and-ownership) in `apps/desktop/electron/agents/`. Keep Codex protocol handling in `electron/codex/` and caller validation in IPC. The bundled App Server remains the sole owner of the Codex loop.
+- Repeat the same simulated multi-step read before and after extraction. Verify reviewed sends stay tool-free, limits apply across the whole turn, and Stop or revocation prevents pending results from reaching the provider. Confirm each completed exchange saves once and the next turn inherits no tool context.
+- Run the [desktop tests and build](setup.md#useful-checks) and check the affected Coding UI before moving on.
+
 ##### P4.4.2.4 · Live exploration activity
 
-Show progress as the model works. Stopping or revoking access must halt further reads and sharing, discard pending results and preserve the draft. Discard tool context after the turn. A saved answer may quote reviewed or authorized content.
+Translate each adapter’s events into the same activity row for the active request. Show progress as the model works. Stopping or revoking access must halt further reads and sharing, discard pending results and preserve the draft. Discard tool context after the turn. A saved answer may quote reviewed or authorized content.
 
 ##### P4.4.2.5 · Verification and privacy checks
 
 Use a temporary repository and simulated providers. Change an import between runs and verify the agent follows the new path. Confirm that one-turn access expires, saved trust survives restart only within its approved scope and revocation during a read blocks pending results. Test denied access, unsupported providers, cross-project requests, writes and commands.
 
+#### Skills and tools roadmap
+
+Follow the [folder ownership and permission rules](engineering/architecture.md#skills-and-tools). Introduce folders as their features land. The comparison above does not enable extensions or change the order of the repository milestones.
+
+1. Establish `shared/skills/` for bundled instructions and `apps/desktop/electron/tools/` for trusted operations. Verify the existing read-only tools before and after any later move.
+2. After the repository loop, add skill discovery in `apps/desktop/electron/skills/`. Verify bundled skills in the Windows package, then test user and project skills with separate scopes.
+3. Add reviewed, revision-pinned GitHub imports. Verify an imported skill stays disabled until approved and cannot run a script on discovery.
+4. Evaluate explicit MCP server registration in `apps/desktop/electron/mcp/` and a Settings view for managing skills and tools. Verify disabling a source removes access.
+
 ## Ideas to revisit
 
 These questions can wait. They do not change the [build order](#build-order).
 
-- **A Redstein agent harness.** Which personal tasks would benefit from Redstein managing a loop of model requests, tool calls and result checks? P4.11–P4.12 already cover coding subagents. Coordinating personal agents is a separate question.
+- **Personal workflows beyond Coding.** Which tasks in Ask Redstein, My desk or Finance would benefit from the [agent harness](engineering/architecture.md#redstein-agent-harness)? Define workspace-specific permissions and data boundaries before extending it. P4.11–P4.12 cover Coding subagents only.
 - **Local inference without a separate Ollama installation.** Could a bundled engine such as llama.cpp run existing GGUF model files reliably on Windows? Compare loading, reply quality, memory use and cancellation with Ollama before deciding. Preserve local-only conversations.
 
 ## Product phases

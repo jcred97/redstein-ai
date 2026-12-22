@@ -2,6 +2,30 @@
 
 Use [feature ownership](#feature-ownership) to decide where code belongs and the [architecture cleanup](#architecture-cleanup) to find regression checks for future moves. The [desktop plan](../plan.md#build-order) tracks product milestones. The [backend guide](backend.md) covers FastAPI and SQLite.
 
+## Redstein agent harness
+
+Redstein is a local-first personal AI platform. Its agent harness coordinates a task from the user’s request through tool use, progress, cancellation and delivery of the result. [Coding is the first workspace](../plan.md#p4--local-repositories-and-coding-agents) to implement this design.
+
+**Current state.** Electron already manages the selected connection, project permissions, context, streaming and process cleanup. FastAPI owns the API key and SQLite persistence. Electron’s [read-only tools](#read-only-repository-tools) have been tested with a simulated provider. Live models still receive selected file text.
+
+**Approved design.** Each agent turn has exactly one owner of the loop that requests model output, handles tool calls and feeds results back until the task ends.
+
+| Coding connection | Loop owner | Redstein’s role |
+|---|---|---|
+| Codex via ChatGPT plan | Bundled Codex App Server | Host the native loop. Verify this route first with a simulated provider. Handle approved tool requests over stdio. |
+| Codex via OpenAI API | Same Codex App Server | Use the same adapter once FastAPI supports bounded continuations. Keep the API key in FastAPI. |
+| Local and Uncensored | Redstein in Electron | Send tool schemas to a compatible Ollama model, execute authorized calls and return results through the temporary local conversation. |
+
+For example, if a model reads an entry point and follows an import, Codex or Electron requests the next model response according to the table. In both cases Electron checks each read and its destination before releasing the result. Hosting Codex’s loop does not enable its native filesystem, shell, skills or MCP integrations. See the [capability investigation](../plan.md#p44231--codex-capability-comparison).
+
+### Turn lifecycle and ownership
+
+1. **Prepare.** Bind the request to the verified workspace, project, chat, connection and account. Assemble verified history and only the [skills and tools](#skills-and-tools) authorized for this turn. Reviewed sends, manual attachments and Ask Redstein stay tool-free.
+2. **Run.** Route the turn to one adapter. Apply the [repository limits and permission checks](#hybrid-repository-exploration) in Electron, including separate consent for cloud sharing. Translate provider events into request-scoped progress for React. Keep raw tool data out of activity logs.
+3. **Finish.** Reconcile the final answer once and save the completed exchange through FastAPI. On Stop, keep visible partial text or restore the draft if no text appeared. On disconnect or unexpected exit, discard incomplete output and restore the draft. Never resend automatically. Discard tool context and wait for cleanup before another send in that chat.
+
+As shared behavior emerges, use `apps/desktop/electron/harness/` for turn coordination, context, cancellation and activity events. Use `apps/desktop/electron/agents/` for adapters that translate provider requests and events. Keep the [Codex engine](#codex-engine) in `apps/desktop/electron/codex/` and caller validation in IPC. These are ownership guidelines for future modules. Introduce them incrementally with the feature that needs them.
+
 ## Runtime boundaries
 
 ```mermaid
@@ -276,15 +300,32 @@ Each turn allows up to 20 calls, 60 seconds and 48,000 serialized result charact
 
 A saved path grants no filesystem permissions. A drive letter can represent a mapped drive, and a saved folder may move. Future operations must verify the actual location, workspace, repository scope and permissions outside React. Keep the text-only Codex path isolated from repository tools.
 
+### Skills and tools
+
+These are planned locations. A skill describes how to approach a task. A tool performs an operation. For example, a code review skill can suggest following an import, but only an authorized tool can read the imported file.
+
+| Location | Ownership and scope |
+|---|---|
+| `shared/skills/<name>/SKILL.md` | Versioned Redstein instructions and optional references for compatible agents. Explicitly include reviewed assets in the [Windows package](../../apps/desktop/scripts/package-windows.mjs) and verify discovery in the packaged app. |
+| `<userData>/skills/<name>/` | User-created skills and local copies imported from GitHub. Resolve the [Redstein profile](../setup.md#windows-profile) through Electron and keep these files outside Git. |
+| `.agents/skills/<name>/SKILL.md` | Project skills inside approved sources. Limit discovery to the selected project and require review before enabling instructions. Opening a project grants no access. |
+| `apps/desktop/electron/skills/` | Discover and validate skill metadata, track origin and enabled scope, and load approved instructions for the selected agent. |
+| `apps/desktop/electron/tools/` | Register trusted tool schemas and implementations, dispatch requests and enforce permissions. Reuse the existing [repository dispatcher](../../apps/desktop/electron/ipc/repository-tools.cjs) in place during P4.4.2.3. |
+| `apps/desktop/electron/mcp/` | Future Model Context Protocol (MCP) integration for explicitly configured servers and allowed tools. Keep server execution separate from skill discovery. |
+
+Use the [Codex skill format](https://developers.openai.com/codex/skills/). Identify skills by source and name so an import cannot silently replace a built-in skill. For GitHub imports, record the repository URL, path, commit and license. Keep imports disabled until reviewed and review updates before activation. Treat scripts as executable code requiring separate authorization. Never load downloaded modules directly into Electron or pass the whole user profile to an agent.
+
+#### Codex capability boundaries
+
+Redstein [launches Codex](../../apps/desktop/electron/codex/app-server.cjs) with a temporary home and working directory. The [pinned isolation contract](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/v2/thread.rs#L150-L172) excludes inherited instructions, built-in tools and MCP. Creating a folder alone does not make its contents available to these threads. For isolated turns, Electron can supply reviewed instructions explicitly and register only the functions authorized for that turn. Enabling a skill grants no file, command, network or cloud-sharing permission.
+
+[P4.4.2.3.1](../plan.md#p44231--codex-capability-comparison) will test whether ordinary Codex threads can combine native tools, approved skills, MCP and Redstein functions while preserving the same restrictions. Keep ordinary threads confined to the investigation. The [hybrid design](#hybrid-repository-exploration) remains the implementation baseline pending review.
+
 ### Hybrid repository exploration
 
 Approved design for [P4.4.2.3](../plan.md#p4423--ai-directed-tool-execution-loop). The model chooses what to inspect next. Electron alone validates and executes [repository tools](#read-only-repository-tools). React collects [permission](../design/coding.md#repository-access-permissions) and displays progress. FastAPI retains ownership of persistence and the OpenAI API key.
 
-| Coding connection | Who runs the loop | Integration |
-|---|---|---|
-| Codex via ChatGPT plan | Bundled Codex App Server | Verify this route first with a simulated provider. Codex requests standalone functions over stdio. |
-| Codex via OpenAI API | Same Codex adapter | Enable after the FastAPI proxy supports bounded continuations. |
-| Local and Uncensored | Electron with Ollama | For compatible models, send the shared schemas, handle tool calls before requiring reply text and append results to the temporary local conversation until a final answer or limit. |
+Follow the [agent harness ownership rules](#redstein-agent-harness) for each connection. Handle tool calls before requiring final reply text, including when the model returns only a tool request.
 
 #### Authorize one turn
 
