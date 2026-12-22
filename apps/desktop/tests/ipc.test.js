@@ -515,11 +515,23 @@ test.runIf(process.platform === 'win32')('Codex via ChatGPT receives only the qu
   })
   expect(grant).toEqual({ accessId: expect.any(String) })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
-  expect(await bridge.sendCodexMessage(documentId, { ...codexInput, ...grant })).toHaveProperty('status', 'success')
+  const forged = { repositoryTools: [{ name: 'write_file' }], dynamicTools: [{ name: 'exec_command' }] }
+  expect(await bridge.sendCodexMessage(documentId, { ...codexInput, ...grant, ...forged })).toHaveProperty('status', 'success')
   const input = sendCodexTurn.mock.lastCall[1]
   expect(input.prompt).toBe(codexInput.prompt + '\n\nApproved repository source numbers: 2')
   expect(input.executeTool).toBeTypeOf('function')
   expect(input).not.toHaveProperty('accessId')
+  const params = createTextTurn(input, 'openai_chatgpt_plan').start.params
+  expect(params.dynamicTools.map(tool => tool.name)).toEqual(['list_directory', 'read_file', 'search_code'])
+  expect(JSON.stringify(params)).not.toContain(grant.accessId)
+  expect(JSON.stringify(params)).not.toContain(JSON.stringify(root).slice(1, -1))
+
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: fileId })
+  expect(await bridge.sendCodexMessage(fileId, { ...codexInput, ...forged, executeTool: true }))
+    .toHaveProperty('status', 'success')
+  const next = sendCodexTurn.mock.lastCall[1]
+  expect(next).not.toHaveProperty('executeTool')
+  expect(createTextTurn(next, 'openai_chatgpt_plan').start.params.dynamicTools).toEqual([])
 })
 
 test('Ask Redstein rejects repository grants before routing a request', async () => {
@@ -591,6 +603,7 @@ test.runIf(process.platform === 'win32')('a simulated Coding provider can use to
     return { status: 'success', text: 'OK', threadId: chat }
   })
   expect(await send(grant)).toHaveProperty('status', 'success')
+  expect(sendCodexTurn.mock.lastCall[1]).not.toHaveProperty('repositoryTools')
   expect(results[0].entries).toContainEqual({ kind: 'directory', name: 'src' })
   expect(results[1].matches).toMatchObject([{ path: 'src/selected.ts', line: 1 }])
   expect(results[2].text).toBe('const selectedValue = 42')
@@ -698,6 +711,8 @@ test.runIf(process.platform === 'win32').each(['chatgpt', 'openai-api'])(
       [documentId, { status: 'verifying' }], [documentId, { status: 'reading' }], [documentId, { status: 'requesting' }],
     ])
     checkSelectedPrompt(sendCodexTurn.mock.lastCall[1].prompt, input.prompt, root)
+    expect(sendCodexTurn.mock.lastCall[1]).not.toHaveProperty('repositoryTools')
+    expect(sendCodexTurn.mock.lastCall[1]).not.toHaveProperty('executeTool')
     const options = { connection, mode: 'codex', workspace: 'coding', accountKey: input.accountKey }
     expect(await bridge.desktopChats.save(chat, documentId, input.prompt, 'OK', model, [], projectId, options))
       .toEqual({ title: 'Saved' })

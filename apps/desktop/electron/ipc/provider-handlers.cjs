@@ -2,6 +2,7 @@ const { readFile } = require('node:fs/promises')
 const { join } = require('node:path')
 const { listOllamaModels } = require('./ollama.cjs')
 const { replyInstructions } = require('./coding-instructions.cjs')
+const { repositoryTools } = require('./repository-tools.cjs')
 const { codexContext, validThreadId } = require('./codex-history.cjs')
 const { displayChatGPTModel, displayCodexModels, displaySpeeds, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 
@@ -254,6 +255,7 @@ function registerProviderHandlers({
         model, prompt: message, instructions, ...context,
         ...(coding && { verbosity: 'low' }),
         ...(executeTool && { executeTool }),
+        ...(coding && !api && typeof executeTool === 'function' && { repositoryTools }),
         ...(effort && { effort }), ...(serviceTier && { speed: serviceTier }),
         onDelta: delta => {
           if (!combined.aborted && typeof delta === 'string' && delta) onUpdate({ delta })

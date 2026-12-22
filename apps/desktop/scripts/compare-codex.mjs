@@ -16,7 +16,7 @@ import { createRepositoryTools, repositoryTools } from '../electron/ipc/reposito
 const executable = await findBundledCodex(fileURLToPath(new URL('../build/resources', import.meta.url)))
 assert(executable && await matchesPinnedCli(executable), 'Stage the pinned CLI with npm.cmd run bundle:codex')
 const model = 'gpt-5.4'
-const provider = 'comparison'
+const provider = 'openai_chatgpt_plan'
 const json = JSON.stringify
 const marker = 'SKILL_BODY_729'
 const evidence = 'FILE_RESULT_853'
@@ -156,7 +156,7 @@ async function compare(label, root) {
     if (!requests.length) {
       console.log(label, names.join(', '), 'skill body', raw.includes(marker))
       if (isolated) {
-        assert.deepEqual(names, dynamic ? repositoryTools.map(t => t.name) : [])
+        assert.deepEqual(names, dynamic ? ['list_directory', 'read_file', 'search_code'] : [])
         assert(!raw.includes('Fixture skill'))
       }
       else assert(names.includes('exec_command') && names.includes('mcp__fixture'))
@@ -176,8 +176,8 @@ async function compare(label, root) {
   try {
     const url = 'http://127.0.0.1:' + server.address().port + '/v1'
     await writeFile(join(codex, 'config.toml'), [
-      'model_provider="comparison"', 'analytics.enabled=false', 'check_for_update_on_startup=false',
-      '[model_providers.comparison]', 'name="Comparison"', 'base_url=' + json(url),
+      'model_provider=' + json(provider), 'analytics.enabled=false', 'check_for_update_on_startup=false',
+      '[model_providers.' + provider + ']', 'name="Comparison"', 'base_url=' + json(url),
       'env_key="FIXTURE_TOKEN"', 'wire_api="responses"', 'supports_websockets=false',
       '[projects.' + json(repo) + ']', 'trust_level="trusted"',
       '[mcp_servers.fixture]', 'command=' + json(process.execPath),
@@ -215,10 +215,13 @@ async function compare(label, root) {
     const config = (await request(2, 'config/read', {})).config
     assert.equal(config.model_provider, provider)
     assert.equal(config.model_providers[provider].base_url, url)
-    const text = createTextTurn({ model, prompt: 'Run fixture', instructions: 'Fixture test' }, provider)
+    const text = createTextTurn({
+      model, prompt: 'Run fixture', instructions: 'Fixture test',
+      ...(label === 'isolated' && { executeTool: execute, repositoryTools }),
+    }, provider)
     const params = isolated ? text.start.params : { model, ephemeral: true, cwd: repo,
       approvalPolicy: 'never', sandbox: 'read-only' }
-    if (dynamic) {
+    if (label === 'combined') {
       params.dynamicTools = repositoryTools
       params.developerInstructions = 'Read only approved fixture data.'
     }

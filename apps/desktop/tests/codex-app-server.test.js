@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { createCodexServerCheck } from '../electron/codex/app-server.cjs'
+import { repositoryTools } from '../electron/ipc/repository-tools.cjs'
 
 function fixture({ installed = true, timeoutMs = 3000, verify, askRetry, retryMs } = {}) {
   const resourcesPath = mkdtempSync(join(tmpdir(), 'redstein-check-'))
@@ -112,7 +113,7 @@ const thread = {
 test.each([true, false])('Codex API checks the local provider and disables retries before sending, valid=%s', async valid => {
   const { engine, child, started, messages, launch } = fixture({ verify: async () => true })
   const access = { signal: new AbortController().signal, connection: 'openai-api', accessToken: 'synthetic-grant' }
-  const pending = engine.sendTurn(access, turnInput)
+  const pending = engine.sendTurn(access, { ...turnInput, repositoryTools, executeTool: vi.fn() })
   await started
   const [, args, { env }] = launch.mock.calls[0]
   expect(env.ACCESS_TOKEN).toBe('synthetic-grant')
@@ -132,6 +133,7 @@ test.each([true, false])('Codex API checks the local provider and disables retri
   child.stdout.write(reply)
   child.stdout.write(JSON.stringify({ id: 2, result: { config } }) + '\n')
   if (valid) {
+    expect(messages.at(-1)).toMatchObject({ method: 'thread/start', params: { dynamicTools: [] } })
     child.stdout.write(JSON.stringify({ id: 3, result: { ...thread, modelProvider: 'redstein_openai_api' } }) + '\n')
     expect(messages.at(-1).method).toBe('turn/start')
     child.emit('close', 1)
@@ -142,7 +144,7 @@ test.each([true, false])('Codex API checks the local provider and disables retri
   expect(await pending).toEqual({ status: valid ? 'interrupted' : 'invalid' })
 })
 
-async function startTurn(overrides = {}, server = fixture({ verify: async () => true }), saved = {}) {
+async function startTurn(overrides = {}, server = fixture({ verify: async () => true }), saved = {}, expectedTools = []) {
   const { engine, child, started, messages, launch } = server
   const controller = new AbortController()
   const onDelta = vi.fn()
@@ -162,7 +164,7 @@ async function startTurn(overrides = {}, server = fixture({ verify: async () => 
   const config = { model_provider: 'openai_chatgpt_plan', model_providers: { openai_chatgpt_plan: provider } }
   send({ id: 2, result: { config } })
   expect(messages.at(-1)).toMatchObject({ id: 3, method: 'thread/start', params: {
-    isolatedDynamicTools: true, dynamicTools: [], environments: [], ephemeral: true,
+    isolatedDynamicTools: true, dynamicTools: expectedTools, environments: [], ephemeral: true,
     approvalPolicy: 'never', sandbox: 'read-only', baseInstructions: 'Redstein', model: 'alpha',
   } })
   expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
@@ -190,6 +192,37 @@ const saved = {
   threadId: 'prior',
   history: [{ role: 'user', content: 'old question' }, { role: 'assistant', content: 'old answer' }],
 }
+
+test('an authorized plan turn advertises only the three repository schemas without dispatching calls', async () => {
+  const executeTool = vi.fn()
+  const { pending, messages, send } = await startTurn({}, undefined, { repositoryTools, executeTool }, repositoryTools)
+  const params = messages.find(message => message.method === 'thread/start').params
+  expect(params.dynamicTools).toStrictEqual(repositoryTools)
+  expect(params.dynamicTools.map(tool => tool.name)).toEqual(['list_directory', 'read_file', 'search_code'])
+  expect(params.developerInstructions).not.toContain('no direct filesystem, command or tool access')
+  send(turnStart)
+  send({ id: 0, method: 'item/tool/call', params: {
+    ...ids, callId: 'read-1', tool: 'read_file', arguments: { source: 1, path: 'README.md' },
+  } })
+  expect(await pending).toEqual({ status: 'blocked' })
+  expect(executeTool).not.toHaveBeenCalled()
+  expect(messages.at(-1).method).toBe('turn/start')
+})
+
+test.each([{ repositoryTools }, { executeTool: vi.fn() }])('incomplete registration stays tool-free %#', async input => {
+  const { pending, child } = await startTurn({}, undefined, input)
+  child.emit('close', 1)
+  expect(await pending).toEqual({ status: 'interrupted' })
+})
+
+test('repository tools cannot release history or the question before isolation is verified', async () => {
+  const { pending, messages } = await startTurn({ isolatedDynamicTools: false }, undefined,
+    { ...saved, repositoryTools, executeTool: vi.fn() }, repositoryTools)
+  expect(await pending).toEqual({ status: 'blocked' })
+  expect(messages.at(-1).method).toBe('thread/start')
+  expect(JSON.stringify(messages)).not.toContain(saved.history[0].content)
+  expect(JSON.stringify(messages)).not.toContain(turnInput.prompt)
+})
 
 test('restores only saved messages in a fresh isolated thread before sending the follow-up', async () => {
   const { pending, messages, child, send } = await startTurn({}, undefined, { ...saved, effort: 'high', speed: 'ultrafast' })
