@@ -65,4 +65,4 @@ The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-
 
 - **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
 - **Planning** · [Desktop plan](doc/plan.md) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [Ask Redstein and legacy Codex chats](doc/design/ask-redstein.md#chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
-- **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)
+- **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Codex capability comparison](doc/engineering/codex-capability-comparison.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)
