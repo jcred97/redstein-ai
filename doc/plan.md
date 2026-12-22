@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next · [P4.4.2.3.7, extend the FastAPI proxy for Codex via OpenAI API](#p4423--ai-directed-tool-execution-loop).** Review the [Redstein Agent Harness Foundation](#p442361--redstein-agent-harness-foundation) before starting API work. Live repository exploration remains disabled.
+**In progress · [P4.4.2.3.6.2, live Codex exploration through ChatGPT](setup.md#p442362-live-codex-exploration).** Confirm that the live turn follows the import and returns the expected value before starting API work.
 
 **Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -198,6 +198,7 @@ The [Redstein agent harness](engineering/architecture.md#redstein-agent-harness)
 | [P4.4.2.3.1](#p44231--codex-capability-comparison) | Compare native and isolated capabilities before choosing which operations to expose. |
 | [P4.4.2.3.2–P4.4.2.3.6](#p4423--ai-directed-tool-execution-loop) | Verify authorized, multi-step reads through Codex on the ChatGPT plan, including cancellation, revocation and limits. |
 | [P4.4.2.3.6.1](#p442361--redstein-agent-harness-foundation) | Extract shared turn coordination and controls while preserving the verified Codex workflow. |
+| [P4.4.2.3.6.2](setup.md#p442362-live-codex-exploration) | Enable and verify live Codex agent exploration through ChatGPT. |
 | [P4.4.2.3.7–P4.4.2.3.9](#p4423--ai-directed-tool-execution-loop) | Extend the harness to the API proxy and local Ollama loop. Verify consistent permissions, cancellation and provider isolation. |
 | P4.4.2.4–P4.4.2.5 | Show consistent activity across adapters and verify that stopped or revoked turns cannot share pending results. |
 | P4.5–P4.10 | Add change previews, edit approvals, command approvals, tests and Git inspection in order. |
@@ -262,7 +263,7 @@ Electron can list directories, search code for literal text and read line ranges
 
 ##### P4.4.2.3 · AI-directed tool execution loop
 
-The [hybrid architecture](engineering/architecture.md#hybrid-repository-exploration) is approved. The pinned CLI advertised only the three authorized tools to a simulated provider. Live tool execution remains disabled. Keep [Review files](design/coding.md#agent-directed-exploration) available throughout. Verify and review each step before continuing.
+The [hybrid architecture](engineering/architecture.md#hybrid-repository-exploration) is approved. The pinned CLI advertised only the three authorized tools to a simulated provider. Authorized Coding turns can use these tools through Codex via ChatGPT. Keep [Review files](design/coding.md#agent-directed-exploration) available throughout. Verify and review each step before continuing.
 
 | Step | Scope | Evidence required |
 |---|---|---|
@@ -273,7 +274,8 @@ The [hybrid architecture](engineering/architecture.md#hybrid-repository-explorat
 | P4.4.2.3.5 · Complete | Follow multiple results. | Changing the import changed the second read and the simulated provider’s citation. Both targets were outside the initial ten-file sample. |
 | P4.4.2.3.6 · Complete | Enforce cancellation and budgets. | Tests covered interrupted reads and the limits of 20 calls, 60 seconds and 48,000 serialized result characters per authorized turn. |
 | [P4.4.2.3.6.1 · Complete](#p442361--redstein-agent-harness-foundation) | Redstein Agent Harness Foundation. | Run the same Codex scenarios before and after extraction. Verify identical permissions, activity, limits, cleanup and results. |
-| P4.4.2.3.7 · Next | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
+| [P4.4.2.3.6.2 · In progress](setup.md#p442362-live-codex-exploration) | Enable live Codex exploration through ChatGPT. | One live turn completed with two file previews. Confirm the import chain and exact answer in a separately approved check. |
+| P4.4.2.3.7 | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
 | P4.4.2.3.8 | Add the local Ollama loop. | Exercise tool-only replies and follow-ups in Local and Uncensored. Verify all processing stays local. |
 | P4.4.2.3.9 | Verify compatibility across connections. | Offer review for unsupported models. Confirm no silent provider switch, tool access on reviewed sends or tool context in later turns. |
 

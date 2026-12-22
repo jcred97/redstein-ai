@@ -122,6 +122,23 @@ Open **Coding → Select model → Local** and choose an installed standard Olla
 
 Choose a Coding project and open **Select model → Uncensored**. Only installed Uncensored Ollama models should appear. Choose a model and send a short test message. Restart Redstein and reopen the chat under its project. Verify the picker allows only Uncensored models and a follow-up uses the previous exchange locally. Start a new chat to return to Codex.
 
+### P4.4.2.3.6.2 live Codex exploration
+
+Restart the updated desktop app. In Coding, select a project and a Codex model through ChatGPT. Open **Explore**, check the intended folders and select **Allow once**. Confirm cloud sharing only for files you want the model to access. **Review files** remains the default. The read-only tools cannot edit files or run commands.
+
+The optional [development check](../apps/desktop/electron/check-codex-exploration.cjs) consumes ChatGPT plan allowance. Run it only with explicit approval for one live turn. Select a ChatGPT Codex model in Coding first, close Redstein and use the verified bundled CLI.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd run check:codex-exploration
+```
+
+The check uses the signed-in plan and a one-time grant for two temporary TypeScript files. It asks Codex to read `main.ts`, follow its import and return only the random exported value. It bypasses the chat UI and saved projects, saves no trust and makes no automatic retry. It removes the temporary files after the check.
+
+The first live turn completed with two file previews. The combined check failed and did not identify whether the import sequence or the exact reply failed. The updated check reports successful reads, import order and value matching separately without logging the reply. These diagnostics passed simulated tests. Live verification remains open.
+
+The desktop regression run passed 1,102 tests across 84 files. The production build passed. The bundled CLI followed different imports in two simulated repositories. These offline checks cover the desktop wiring and tool loop. Confirming the live answer requires a separately approved turn.
+
 ### Send a Codex message
 
 This live check uses ChatGPT plan allowance. Use a test profile without an OpenAI API key to verify the ChatGPT connection independently.

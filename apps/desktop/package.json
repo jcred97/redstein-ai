@@ -9,6 +9,7 @@
     "test": "vitest run",
     "check:architecture": "vitest run tests/architecture.test.js",
     "check:chatgpt": "electron . --check-chatgpt",
+    "check:codex-exploration": "electron . --check-codex-exploration",
     "prebuild": "npm run check:architecture",
     "build": "tsc --noEmit && vite build --base ./ --outDir out",
     "bundle:codex": "node scripts/bundle-codex.mjs",

@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises'
 import { runInNewContext } from 'node:vm'
 import { expect, test, vi } from 'vitest'
 import { registerProviderHandlers } from '../electron/ipc/provider-handlers.cjs'
+import { supportsRepositoryTools } from '../electron/agents/codex-agent.cjs'
 
 const main = readFileSync('electron/main.cjs', 'utf8')
 
@@ -29,6 +30,7 @@ function startDesktop(detectCodexCli, stopServer) {
     './auth/chatgpt-sign-in.cjs': { createChatGPTSignIn: () => ({ onCodexCatalogExpired: vi.fn() }) },
     './auth/chatgpt-storage.cjs': { createChatGPTStorage: vi.fn() },
     './auth/chatgpt-check.cjs': {},
+    './agents/codex-agent.cjs': { supportsRepositoryTools },
     './ipc/api-client.cjs': { createApiClient: () => ({ startLocalApi: vi.fn() }) },
     './ipc/chat-handlers.cjs': { registerChatHandlers: vi.fn() },
     './ipc/provider-handlers.cjs': { registerProviderHandlers },
@@ -38,8 +40,15 @@ function startDesktop(detectCodexCli, stopServer) {
   runInNewContext(main, {
     require: name => modules[name], __dirname: 'electron', process: { argv: [], platform: 'win32' },
   })
-  return { app, stopApi, detect: () => handlers.get('codex-cli-detect')({ senderFrame: mainFrame }) }
+  return { app, stopApi, registerChat: modules['./ipc/chat-handlers.cjs'].registerChatHandlers,
+    detect: () => handlers.get('codex-cli-detect')({ senderFrame: mainFrame }) }
 }
+
+test('desktop passes the Codex repository capability to chat handlers', async () => {
+  const { registerChat } = startDesktop(vi.fn(), vi.fn())
+  await setImmediate()
+  expect(registerChat).toHaveBeenCalledWith(expect.objectContaining({ supportsRepositoryTools }))
+})
 
 test.each(['CLI detection', 'server cleanup'])('repeated quit waits for pending %s', async pending => {
   const detection = Promise.withResolvers()

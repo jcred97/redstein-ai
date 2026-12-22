@@ -67,7 +67,9 @@ async function askPlan(id: string, request: SessionRequest, input: {
     timeout: 'Codex timed out before completing the reply.',
     interrupted: 'Codex stopped unexpectedly. Your draft is ready to edit or send again.',
     invalid: 'Could not complete this Codex request. Try a new chat.',
-    blocked: 'Codex can only answer in text. File access and commands are disabled.',
+    blocked: request.accessId
+      ? 'Codex could not complete repository exploration. Open Explore and choose Review files to continue.'
+      : 'Codex can only answer in text. File access and commands are disabled.',
     'context-limit': request.contextFiles?.length
       ? 'This request is too long for Codex. Remove files, shorten your message or start a new chat.'
       : 'This conversation is too long for Codex. Start a new chat to continue.',

@@ -6,7 +6,7 @@ Use [feature ownership](#feature-ownership) to decide where code belongs and the
 
 Redstein is a local-first personal AI platform. Its agent harness coordinates a task from the user’s request through tool use, progress, cancellation and delivery of the result. [Coding is the first workspace](../plan.md#p4--local-repositories-and-coding-agents) to implement this design.
 
-**Current state.** Electron coordinates turns and enforces project permissions. FastAPI owns the API key and SQLite persistence. The bundled CLI has completed multi-step reads with a simulated provider. Live repository exploration remains disabled. Use **Review files** to send selected text.
+**Current state.** Electron coordinates turns and enforces project permissions. FastAPI owns the API key and SQLite persistence. In Coding, the [Codex adapter](../../apps/desktop/electron/agents/codex-agent.cjs) enables repository tools only for ChatGPT-plan turns with an approved grant and cloud consent. [Live verification](../setup.md#p442362-live-codex-exploration) is pending. Reviewed sends and manual attachments stay tool-free. Other connections can use **Review files**. A failed plan turn never switches to an API key.
 
 **Approved design.** Each agent turn has exactly one owner of the loop that requests model output, handles tool calls and feeds results back until the task ends.
 

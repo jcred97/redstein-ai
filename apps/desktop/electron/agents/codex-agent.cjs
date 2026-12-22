@@ -1,3 +1,7 @@
+function supportsRepositoryTools(connection) {
+  return connection === 'chatgpt'
+}
+
 function runCodexAgent(sendCodexTurn, plan, {
   signal, onUpdate, coding, api, model, prompt, instructions, context, effort, speed, repository, repositoryTools,
 }) {
@@ -24,4 +28,4 @@ function runCodexAgent(sendCodexTurn, plan, {
   })
 }
 
-module.exports = { runCodexAgent }
+module.exports = { runCodexAgent, supportsRepositoryTools }

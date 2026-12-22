@@ -9,6 +9,7 @@ const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
 const { detectCodexCli } = require('./codex/detection.cjs')
 const { createCodexServerCheck } = require('./codex/app-server.cjs')
 const { checkChatGPT } = require('./auth/chatgpt-check.cjs')
+const { supportsRepositoryTools } = require('./agents/codex-agent.cjs')
 
 const localApi = createLocalApi()
 const codexOptions = {
@@ -29,6 +30,7 @@ const codexServer = createCodexServerCheck(codexOptions, {
 let detection
 const { startLocalApi, apiRequest } = createApiClient(localApi)
 const checkingChatGPT = !app.isPackaged && process.argv.includes('--check-chatgpt')
+const checkingExploration = !app.isPackaged && process.argv.includes('--check-codex-exploration')
 
 if (app.requestSingleInstanceLock()) {
   app.on('second-instance', () => {
@@ -36,9 +38,11 @@ if (app.requestSingleInstanceLock()) {
     if (window?.isMinimized()) window.restore()
     window?.focus()
   })
-  if (checkingChatGPT) {
+  if (checkingChatGPT || checkingExploration) {
     app.whenReady().then(async () => {
-      const result = await checkChatGPT(desktopSignIn())
+      const result = checkingExploration
+        ? await require('./check-codex-exploration.cjs').checkExploration(desktopSignIn(), codexServer)
+        : await checkChatGPT(desktopSignIn())
       console.log(result.message)
       app.exit(result.ok ? 0 : 1)
     }).catch(() => {
@@ -48,7 +52,7 @@ if (app.requestSingleInstanceLock()) {
   } else {
     app.whenReady().then(openDesktop)
   }
-} else if (checkingChatGPT) {
+} else if (checkingChatGPT || checkingExploration) {
   console.error('Close Redstein before running the ChatGPT check.')
   app.exit(1)
 } else {
@@ -105,7 +109,9 @@ function openDesktop() {
     listCodexModels: codexServer.listModels,
     sendCodexTurn: codexServer.sendTurn
   })
-  registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn })
+  registerChatHandlers({
+    ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools,
+  })
 
   window.once('ready-to-show', () => window.show())
   const devPort = process.argv.find(arg => /^--desktop-dev-port=\d+$/.test(arg))

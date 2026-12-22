@@ -1,6 +1,13 @@
 import { expect, test, vi } from 'vitest'
-import { runCodexAgent } from '../electron/agents/codex-agent.cjs'
+import { runCodexAgent, supportsRepositoryTools } from '../electron/agents/codex-agent.cjs'
 import { repositoryTools } from '../electron/ipc/repository-tools.cjs'
+
+test('repository tools require an explicit ChatGPT connection', () => {
+  expect(supportsRepositoryTools('chatgpt')).toBe(true)
+  for (const connection of ['openai-api', 'ollama', 'ollama-uncensored', 'unknown', undefined, null]) {
+    expect(supportsRepositoryTools(connection)).toBe(false)
+  }
+})
 
 function start(overrides = {}) {
   const turn = new AbortController()

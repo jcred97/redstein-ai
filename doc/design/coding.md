@@ -172,11 +172,11 @@ Choose **… → Local project settings → Repository access → Revoke trust**
 
 ### Agent-directed exploration
 
-[Planned for P4.4.2.3](../plan.md#p4423--ai-directed-tool-execution-loop). **Review files** will remain the default. With review or manual attachments, the model receives only the files you confirm and cannot request more.
+**Codex via ChatGPT** supports read-only exploration in Coding. [Live verification is in progress](../setup.md#p442362-live-codex-exploration). **Review files** remains the default. With review or manual attachments, the model receives only the files you confirm and cannot request more.
 
-With **Allow once**, **Trust this project** or matching **Use saved trust**, a supported model will choose what to inspect inside the approved folders. For example, when you ask where sign-in happens, it can list the project root, read an entry point, follow an import and search for the sign-in function. It can reach files outside today's ten-file sample. It cannot edit files or run commands.
+With **Allow once**, **Trust this project** or matching **Use saved trust**, Codex chooses what to inspect inside the approved folders. For example, when you ask where sign-in happens, it can list the project root, read an entry point, follow an import and search for the sign-in function. Each turn allows up to 20 calls, 60 seconds and 48,000 characters of tool results. Codex cannot edit files or run commands.
 
-Ollama keeps the results local. For Codex, separate sharing consent covers relative paths, directory entries, search matches and file text sent to the displayed destination during exploration. If the selected connection or model lacks tool support, Redstein will offer **Review files** and wait for your choice.
+Separate sharing consent covers relative paths, directory entries, search matches and file text sent to the displayed ChatGPT account during exploration. For OpenAI API and Ollama connections, choose **Review files**. Redstein never switches to an API key if the ChatGPT turn fails.
 
 The answer should cite the paths it used and explain any gaps. **Stop** or revoking access will block further reads and discard results still waiting to be shared. Ending the turn discards the working context. Saved answers can still quote authorized content. [P4.4.2.4](../plan.md#p4424--live-exploration-activity) will add live details to the activity row.
 

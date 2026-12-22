@@ -47,7 +47,9 @@ In Coding, use the [project menu](doc/design/coding.md#project-menu) to pin a pr
 
 Ask **What can you say about this repo?** in Coding or type a question and choose [Explore](doc/design/coding.md#explore-a-repository). Check the source folders and choose **Explore locally** to find relevant files. You can also [attach files manually](doc/design/coding.md#attach-files-to-a-coding-draft).
 
-By default, check the destination and file text, then choose **Send with files**. To skip individual file review during discovery, choose [Allow once or Trust this project](doc/design/coding.md#repository-access-permissions). ChatGPT and API connections share the relative paths and file text with OpenAI. Ollama processes them locally. Attachments apply to one turn. Saved replies can quote file contents.
+By default, check the destination and file text, then choose **Send with files**. ChatGPT and API connections share the approved paths and text with OpenAI. Ollama processes them locally. Attachments apply to one turn. Saved replies can quote file contents.
+
+With **Codex via ChatGPT**, you can let Codex choose what to read in the checked folders. Choose [Allow once or Trust this project](doc/design/coding.md#repository-access-permissions) and confirm cloud sharing. Codex can list folders, search and read files. It cannot edit files or run commands. [Live verification is in progress](doc/setup.md#p442362-live-codex-exploration).
 
 Expand the [activity row](doc/design/coding.md#agent-activity) above a Coding reply to see elapsed times for project checks, attachment checks, generation and saving. **Reply saved** confirms local storage. If you see **Save failed**, choose **Retry saving reply** to save the existing reply without contacting the model again. If you see **Request failed**, expand it beside the restored draft before editing.
 

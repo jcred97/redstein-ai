@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { createChatGPTSignIn } from '../electron/auth/chatgpt-sign-in.cjs'
+import { supportsRepositoryTools } from '../electron/agents/codex-agent.cjs'
 import { registerChatHandlers } from '../electron/ipc/chat-handlers.cjs'
 import { registerProviderHandlers } from '../electron/ipc/provider-handlers.cjs'
 import { createModelCatalog } from '../electron/codex/models.cjs'
@@ -497,10 +498,19 @@ function checkSelectedPrompt(prompt, question, root) {
   expect(prompt).not.toContain('unselected content')
 }
 
+test.each(['openai-api', 'ollama', 'ollama-uncensored'])(
+  '%s offers review before authorizing or saving trust', async connection => {
+    const { bridge, apiRequest, sendCodexTurn } = setupBridge(vi.fn(), undefined, supportsRepositoryTools)
+    const result = await bridge.codingRepository.explore(projectId, turn, settings.paths, codexInput.prompt, [], {
+      mode: 'trust', cloudConsent: true, identity: 'fixture', destination: { connection }, chatId: chat,
+    })
+    expect(result).toEqual({ error: 'Repository tools are unavailable for this connection. Choose Review files to continue.' })
+    expect(apiRequest).not.toHaveBeenCalled()
+    expect(sendCodexTurn).not.toHaveBeenCalled()
+  })
+
 test.runIf(process.platform === 'win32')('Codex via ChatGPT receives only the question and the empty second source number', async () => {
-  const { bridge, root, source, chatGPTSignIn, apiRequest, sendCodexTurn } = contextProject(
-    connection => connection === 'chatgpt',
-  )
+  const { bridge, root, source, chatGPTSignIn, apiRequest, sendCodexTurn } = contextProject(supportsRepositoryTools)
   const empty = join(root, 'empty')
   mkdirSync(empty)
   const destination = { connection: 'chatgpt', accountKey: turn }
@@ -510,6 +520,10 @@ test.runIf(process.platform === 'win32')('Codex via ChatGPT receives only the qu
     ? { data: { ...settings, paths: [source, empty] } } : { data: { trust: null } })
   const repository = bridge.codingRepository
   const { identity } = await repository.access(projectId, destination)
+  expect(await repository.explore(projectId, turn, [empty], codexInput.prompt, [], {
+    mode: 'trust', cloudConsent: false, identity, destination, chatId: chat,
+  })).toHaveProperty('error')
+  expect(apiRequest.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false)
   const grant = await repository.explore(projectId, turn, [empty], codexInput.prompt, [], {
     mode: 'once', cloudConsent: true, identity, destination, chatId: chat,
   })

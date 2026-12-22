@@ -9,19 +9,26 @@ const readme = { source, path: 'README.md', reviewedText: 'Project overview' }
 const result = { folders: 3, skipped: 4, limited: true, files: [readme], jsonLimit: 47884 }
 const authorized = { accessId: 'turn-access' }
 
-async function setup() {
-  const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: 'API reply' })
+async function setup(connection: 'openai-api' | 'chatgpt' = 'openai-api') {
+  const plan = connection === 'chatgpt'
+  const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: plan ? 'Plan reply' : 'API reply' })
   vi.stubGlobal('sendCodexMessage', send)
   vi.stubGlobal('openAISettings', { status: async () => ({ suffix: '1234' }) })
-  vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
+  vi.stubGlobal('codexModelPreference', { read: async () => plan
+    ? { accountKey: 'owner', model: 'gpt-6.3-astra', models: [{ id: 'one', model: 'gpt-6.3-astra' }] }
+    : { error: 'Signed out' } })
   const { user, codingProjects, repository } = setupDesktop()
   codingProjects.set('app', 'Desktop')
   repository.sources.mockResolvedValue({ paths: [source, 'D:\\Other'] })
   await user.click(button('Coding'))
   await user.click(button('Desktop'))
-  await user.click(button('Select model'))
-  await user.click(button('API'))
-  await user.click(await screen.findByRole('button', { name: 'GPT-6.2 Sol' }))
+  if (plan) {
+    await screen.findByRole('button', { name: 'Select model, current model GPT-6.3 Astra' })
+  } else {
+    await user.click(button('Select model'))
+    await user.click(button('API'))
+    await user.click(await screen.findByRole('button', { name: 'GPT-6.2 Sol' }))
+  }
   const input = screen.getByLabelText('Coding message')
   return { user, input, repository, send }
 }
@@ -49,8 +56,11 @@ test('repository questions prompt for scoped permission and send only retained f
   expect(send.mock.calls[1][1]).not.toHaveProperty('contextFiles')
 })
 
-test.each(['once', 'trust'] as const)('%s requires explicit cloud consent for the exact scope', async mode => {
-  const { user, input, repository, send } = await setup()
+test.each([
+  ['chatgpt', 'once'], ['chatgpt', 'trust'], ['openai-api', 'once'], ['openai-api', 'trust'],
+] as const)('%s %s requires explicit cloud consent for the exact scope', async (connection, mode) => {
+  const { user, input, repository, send } = await setup(connection)
+  const destination = connection === 'chatgpt' ? { connection, accountKey: 'owner' } : { connection }
   repository.explore.mockResolvedValue(authorized)
   await user.type(input, question + '{Enter}')
   expect(await screen.findByLabelText('Review files')).toBeChecked()
@@ -65,13 +75,18 @@ test.each(['once', 'trust'] as const)('%s requires explicit cloud consent for th
   await user.click(consent)
   expect(repository.explore).not.toHaveBeenCalled()
   await user.click(submit)
-  await screen.findByText('API reply')
+  await screen.findByText(connection === 'chatgpt' ? 'Plan reply' : 'API reply')
+  expect(repository.access).toHaveBeenCalledWith('app', destination)
   expect(repository.explore).toHaveBeenCalledWith('app', expect.any(String), [source, 'D:\\Other'], question, [], {
-    mode, chatId: send.mock.calls[0][1].chatId, destination: { connection: 'openai-api' },
+    mode, chatId: send.mock.calls[0][1].chatId, destination,
     identity: 'test-id', cloudConsent: true,
   })
   expect(send.mock.calls[0][1]).toMatchObject({ prompt: question, ...authorized })
   expect(send.mock.calls[0][1]).not.toHaveProperty('contextFiles')
+  if (connection === 'chatgpt') {
+    expect(send.mock.calls[0][1]).toMatchObject({ accountKey: 'owner', model: 'gpt-6.3-astra', workspace: 'coding' })
+    expect(send.mock.calls[0][1]).not.toHaveProperty('connection')
+  }
   await user.type(input, 'Continue{Enter}')
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
   expect(send.mock.calls[1][1]).not.toHaveProperty('accessId')
@@ -99,21 +114,43 @@ test('unavailable tools leave review available and wait for explicit approval', 
   expect(send.mock.calls[0][1]).not.toHaveProperty('accessId')
 })
 
-test('saved trust reuses only the approved folders on explicit request', async () => {
-  const { user, input, repository, send } = await setup()
+test.each(['chatgpt', 'openai-api'] as const)('%s saved trust reuses only the approved folders on explicit request', async connection => {
+  const { user, input, repository, send } = await setup(connection)
   const other = 'D:\\Other'
   repository.access.mockResolvedValue({ identity: 'test-id', label: 'Test account', trusted: [other] })
   repository.explore.mockResolvedValue(authorized)
   await user.type(input, question + '{Enter}')
   expect(await screen.findByLabelText('Review files')).toBeChecked()
   await user.click(screen.getByLabelText('Use saved trust'))
+  expect(screen.queryByLabelText(/Allow sharing paths/)).toBeNull()
   expect(screen.getByLabelText(source)).not.toBeChecked()
   expect(screen.getByLabelText(other)).toBeDisabled()
   expect(send).not.toHaveBeenCalled()
   await user.click(button('Explore and send'))
-  await screen.findByText('API reply')
+  await screen.findByText(connection === 'chatgpt' ? 'Plan reply' : 'API reply')
   expect(repository.explore).toHaveBeenCalledWith('app', expect.any(String), [other], question, [],
     expect.objectContaining({ mode: 'trusted', cloudConsent: false }))
+})
+
+test('blocked plan exploration restores the question and waits for a reviewed send', async () => {
+  const { user, input, repository, send } = await setup('chatgpt')
+  repository.explore.mockResolvedValueOnce(authorized).mockResolvedValue(result)
+  send.mockResolvedValueOnce({ status: 'blocked' })
+  await user.type(input, question + '{Enter}')
+  await user.click(await screen.findByLabelText('Allow once'))
+  await user.click(screen.getByLabelText(/Allow sharing paths.*Test account/))
+  await user.click(button('Explore and send'))
+  await screen.findByText(/Open Explore and choose Review files/)
+  expect(input).toHaveValue(question)
+  await user.click(button('Explore'))
+  expect(await screen.findByLabelText('Review files')).toBeChecked()
+  await user.click(button('Explore locally'))
+  await screen.findByText('Project overview')
+  expect(send).toHaveBeenCalledTimes(1)
+  await user.click(button('Send with files'))
+  await screen.findByText('Plan reply')
+  expect(send.mock.calls[1][1]).toMatchObject({ accountKey: 'owner', prompt: question, contextFiles: [readme] })
+  expect(send.mock.calls[1][1]).not.toHaveProperty('accessId')
 })
 
 test('local exploration stays on the chosen connection and fails closed without a turn grant', async () => {

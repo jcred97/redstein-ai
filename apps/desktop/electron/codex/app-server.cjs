@@ -228,8 +228,10 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
   async function check(operation, plan, input) {
     const api = operation === 'turn' && plan.connection === 'openai-api'
     const providerName = api ? 'redstein_openai_api' : 'openai_chatgpt_plan'
-    const settings = api ? apiProvider : planProvider
     const turn = input && createTextTurn(input, providerName)
+    const settings = api ? apiProvider : turn?.toolDeadline !== undefined
+      ? { ...planProvider, request_max_retries: 0, stream_max_retries: 0 }
+      : planProvider
     const signal = plan ? AbortSignal.any([lifetime.signal, plan.signal]) : lifetime.signal
     const executable = plan ? await findBundledCodex(options.resourcesPath) : await findCodexExecutable(options)
     if (plan && (!executable || !await verify(executable))) return { status: 'unverified' }
