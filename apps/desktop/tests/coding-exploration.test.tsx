@@ -7,7 +7,7 @@ const question = 'What can you say about this repo?'
 const source = 'C:\\Demo'
 const readme = { source, path: 'README.md', reviewedText: 'Project overview' }
 const result = { folders: 3, skipped: 4, limited: true, files: [readme], jsonLimit: 47884 }
-const authorized = { ...readme, reviewedText: '', accessId: 'turn-access' }
+const authorized = { accessId: 'turn-access' }
 
 async function setup() {
   const send = vi.fn<Window['sendCodexMessage']>().mockResolvedValue({ status: 'success', text: 'API reply' })
@@ -43,6 +43,7 @@ test('repository questions prompt for scoped permission and send only retained f
   await user.click(button('Send with files'))
   await screen.findByText('API reply')
   expect(send.mock.calls[0][1]).toMatchObject({ prompt: question, contextFiles: [readme] })
+  expect(send.mock.calls[0][1]).not.toHaveProperty('accessId')
   await user.type(input, 'Continue{Enter}')
   await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
   expect(send.mock.calls[1][1]).not.toHaveProperty('contextFiles')
@@ -50,7 +51,7 @@ test('repository questions prompt for scoped permission and send only retained f
 
 test.each(['once', 'trust'] as const)('%s requires explicit cloud consent for the exact scope', async mode => {
   const { user, input, repository, send } = await setup()
-  repository.explore.mockResolvedValue({ ...result, files: [authorized] })
+  repository.explore.mockResolvedValue(authorized)
   await user.type(input, question + '{Enter}')
   expect(await screen.findByLabelText('Review files')).toBeChecked()
   await user.click(screen.getByLabelText(mode === 'trust' ? 'Trust this project' : 'Allow once'))
@@ -69,14 +70,40 @@ test.each(['once', 'trust'] as const)('%s requires explicit cloud consent for th
     mode, chatId: send.mock.calls[0][1].chatId, destination: { connection: 'openai-api' },
     identity: 'test-id', cloudConsent: true,
   })
-  expect(send.mock.calls[0][1].contextFiles).toEqual([authorized])
+  expect(send.mock.calls[0][1]).toMatchObject({ prompt: question, ...authorized })
+  expect(send.mock.calls[0][1]).not.toHaveProperty('contextFiles')
+  await user.type(input, 'Continue{Enter}')
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+  expect(send.mock.calls[1][1]).not.toHaveProperty('accessId')
+})
+
+test('unavailable tools leave review available and wait for explicit approval', async () => {
+  const { user, input, repository, send } = await setup()
+  const error = 'Repository tools are unavailable for this connection. Choose Review files to continue.'
+  repository.explore.mockResolvedValueOnce({ error }).mockResolvedValue(result)
+  await user.type(input, question + '{Enter}')
+  await user.click(await screen.findByLabelText('Allow once'))
+  await user.click(screen.getByLabelText(/Allow sharing paths.*Test account/))
+  await user.click(button('Explore and send'))
+  expect(await screen.findByText(error)).toBeVisible()
+  expect(repository.explore).toHaveBeenCalledTimes(1)
+  expect(send).not.toHaveBeenCalled()
+  await user.click(screen.getByLabelText('Review files'))
+  expect(screen.queryByText(error)).toBeNull()
+  await user.click(button('Explore locally'))
+  expect(await screen.findByText('Project overview')).toBeVisible()
+  expect(send).not.toHaveBeenCalled()
+  await user.click(button('Send with files'))
+  await screen.findByText('API reply')
+  expect(send.mock.calls[0][1]).toMatchObject({ prompt: question, contextFiles: [readme] })
+  expect(send.mock.calls[0][1]).not.toHaveProperty('accessId')
 })
 
 test('saved trust reuses only the approved folders on explicit request', async () => {
   const { user, input, repository, send } = await setup()
   const other = 'D:\\Other'
   repository.access.mockResolvedValue({ identity: 'test-id', label: 'Test account', trusted: [other] })
-  repository.explore.mockResolvedValue({ ...result, files: [{ ...authorized, source: other }] })
+  repository.explore.mockResolvedValue(authorized)
   await user.type(input, question + '{Enter}')
   expect(await screen.findByLabelText('Review files')).toBeChecked()
   await user.click(screen.getByLabelText('Use saved trust'))
@@ -100,7 +127,7 @@ test('local exploration stays on the chosen connection and fails closed without 
   codingProjects.set('app', 'Desktop')
   repository.sources.mockResolvedValue({ paths: [source] })
   repository.access.mockResolvedValue({ identity: 'local', label: 'On device', trusted: [] })
-  repository.explore.mockResolvedValueOnce(result).mockResolvedValue({ ...result, files: [authorized] })
+  repository.explore.mockResolvedValueOnce(result).mockResolvedValue(authorized)
   bridge.askOllama.mockResolvedValue({ reply: 'Local reply' })
   await user.click(button('Coding'))
   await user.click(button('Desktop'))
@@ -117,7 +144,8 @@ test('local exploration stays on the chosen connection and fails closed without 
   await screen.findByText('Local reply')
   expect(repository.explore).toHaveBeenCalledWith('app', expect.any(String), [source], question, [],
     expect.objectContaining({ destination: { connection: 'ollama' }, cloudConsent: false }))
-  expect(bridge.askOllama.mock.calls[0][1]).toMatchObject({ contextFiles: [authorized] })
+  expect(bridge.askOllama.mock.calls[0][1]).toMatchObject({ prompt: question, ...authorized })
+  expect(bridge.askOllama.mock.calls[0][1]).not.toHaveProperty('contextFiles')
   expect(codex).not.toHaveBeenCalled()
 })
 

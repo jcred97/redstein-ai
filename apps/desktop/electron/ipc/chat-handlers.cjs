@@ -71,7 +71,7 @@ function attachmentPayload(files) {
   return attachments
 }
 
-function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn }) {
+function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools }) {
   const completedCodex = new Map()
   ipcMain.handle('open-chat-source', async (event, href) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
@@ -116,7 +116,9 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     if (workspace === 'coding') return `${path}?workspace=coding`
     return null
   }
-  const repository = registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId, chatGPTSignIn })
+  const repository = registerRepositoryHandlers({
+    ipcMain, window, dialog, desktopRequest, isChatId, chatGPTSignIn, supportsRepositoryTools,
+  })
   ipcMain.handle('desktop-projects-list', (event, workspace) => {
     const route = workspaceRoute(event, workspace, 'projects')
     if (!route) return { error: 'Invalid project request.' }
@@ -533,7 +535,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
-        || (input?.contextFiles !== undefined && !coding)
+        || (!coding && (input?.contextFiles !== undefined || input?.accessId !== undefined))
         || (coding ? !local || !isChatId(projectId) : workspace !== undefined || projectId !== undefined)
         || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
         || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()) {
@@ -589,8 +591,8 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       const signal = controller.signal
       let message = prompt.trim()
       let executeTool
-      if (input.contextFiles !== undefined) {
-        codingStatus('reading')
+      if (input.contextFiles !== undefined || input.accessId !== undefined) {
+        if (input.contextFiles !== undefined) codingStatus('reading')
         const result = await codingPrompt(event, input, signal)
         if (!current()) return interrupted
         if (result.error) return result

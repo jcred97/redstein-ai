@@ -26,7 +26,7 @@ const receipt = 'data:image/png;base64,iVBORw0KGgo='
 function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   start: vi.fn(), cancel: vi.fn(), account: vi.fn(), disconnect: vi.fn(), listModels: vi.fn(),
   modelPreference: vi.fn(), requestText: vi.fn(),
-}) {
+}, supportsRepositoryTools) {
   const handlers = new Map()
   const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
   const ipcRenderer = new EventEmitter()
@@ -52,7 +52,8 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   })
 
   const dialog = { showOpenDialog: vi.fn() }
-  registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn })
+  registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
+    supportsRepositoryTools })
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
@@ -470,7 +471,7 @@ const apiCodex = { chatId: chat, projectId, workspace: 'coding', model, connecti
 const grantRoute = 'desktop/codex-api/turns'
 const releaseGrant = { method: 'DELETE', headers: { Authorization: 'Bearer synthetic-grant' } }
 
-function contextProject() {
+function contextProject(supportsRepositoryTools) {
   const root = mkdtempSync(join(tmpdir(), 'redstein-send-'))
   onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   const source = join(root, 'app')
@@ -484,7 +485,7 @@ function contextProject() {
     return { data: { title: 'Saved' } }
   })
   const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
-  return { ...setupBridge(apiRequest, { withCodexAccess }), root, source,
+  return { ...setupBridge(apiRequest, { withCodexAccess }, supportsRepositoryTools), root, source,
     contextFiles: [{ source, path: 'src/selected.ts', reviewedText: 'const selectedValue = 42' }] }
 }
 
@@ -496,8 +497,41 @@ function checkSelectedPrompt(prompt, question, root) {
   expect(prompt).not.toContain('unselected content')
 }
 
+test.runIf(process.platform === 'win32')('Codex via ChatGPT receives only the question and the empty second source number', async () => {
+  const { bridge, root, source, chatGPTSignIn, apiRequest, sendCodexTurn } = contextProject(
+    connection => connection === 'chatgpt',
+  )
+  const empty = join(root, 'empty')
+  mkdirSync(empty)
+  const destination = { connection: 'chatgpt', accountKey: turn }
+  chatGPTSignIn.account = async () => ({ planAccess: true })
+  chatGPTSignIn.modelPreference = async () => ({ accountKey: turn })
+  apiRequest.mockImplementation(async route => route === repositoryRoute
+    ? { data: { ...settings, paths: [source, empty] } } : { data: { trust: null } })
+  const repository = bridge.codingRepository
+  const { identity } = await repository.access(projectId, destination)
+  const grant = await repository.explore(projectId, turn, [empty], codexInput.prompt, [], {
+    mode: 'once', cloudConsent: true, identity, destination, chatId: chat,
+  })
+  expect(grant).toEqual({ accessId: expect.any(String) })
+  sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
+  expect(await bridge.sendCodexMessage(documentId, { ...codexInput, ...grant })).toHaveProperty('status', 'success')
+  const input = sendCodexTurn.mock.lastCall[1]
+  expect(input.prompt).toBe(codexInput.prompt + '\n\nApproved repository source numbers: 2')
+  expect(input.executeTool).toBeTypeOf('function')
+  expect(input).not.toHaveProperty('accessId')
+})
+
+test('Ask Redstein rejects repository grants before routing a request', async () => {
+  const { bridge, routeRequest } = setupBridge()
+  const input = { ...legacyInput, accessId: fileId }
+  expect(await bridge.sendCodexMessage(documentId, input)).toHaveProperty('status', 'invalid')
+  expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
+  expect(routeRequest).not.toHaveBeenCalled()
+})
+
 async function accessProject() {
-  const project = contextProject()
+  const project = contextProject(connection => connection === 'openai-api')
   const { bridge, apiRequest, source } = project
   const repository = bridge.codingRepository
   const original = apiRequest.getMockImplementation()
@@ -517,32 +551,33 @@ async function accessProject() {
   const explore = (mode, cloudConsent = true) => repository.explore(projectId, turn, [source], apiCodex.prompt, [], {
     mode, cloudConsent, identity, destination, chatId: chat,
   })
-  const send = (contextFiles, changes) => bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles, ...changes })
+  const send = (grant, changes) => bridge.sendCodexMessage(documentId, { ...apiCodex, ...grant, ...changes })
   return { ...project, repository, explore, send, api, destination }
 }
 
-test.runIf(process.platform === 'win32')('Allow once binds the question, chat, destination and files to one send', async () => {
-  const { root, explore, send, repository, sendCodexTurn } = await accessProject()
+test.runIf(process.platform === 'win32')('Allow once binds the question, chat and destination to one send', async () => {
+  const { explore, send, repository, sendCodexTurn, contextFiles } = await accessProject()
   expect(await explore('once', false)).toHaveProperty('error')
   expect(await explore('trusted')).toHaveProperty('error')
-  const { files } = await explore('once')
-  expect(files).toMatchObject([{ path: 'src/selected.ts', reviewedText: '', accessId: expect.any(String) }])
+  const grant = await explore('once')
+  expect(grant).toEqual({ accessId: expect.any(String) })
   expect(await repository.trust(projectId)).toEqual({ trust: null })
-  expect(await send(files, { chatId: fileId })).toHaveProperty('status', 'context-error')
-  expect(await send(files, { prompt: 'Another question' })).toHaveProperty('status', 'context-error')
-  expect(await send(files)).toHaveProperty('status', 'context-error')
+  expect(await send(grant, { chatId: fileId })).toHaveProperty('status', 'context-error')
+  expect(await send(grant, { prompt: 'Another question' })).toHaveProperty('status', 'context-error')
+  expect(await send(grant)).toHaveProperty('status', 'context-error')
+  expect(await send(await explore('once'), { contextFiles })).toHaveProperty('status', 'context-error')
   expect(sendCodexTurn).not.toHaveBeenCalled()
   const retry = await explore('once')
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
-  expect(await send(retry.files)).toHaveProperty('status', 'success')
-  checkSelectedPrompt(sendCodexTurn.mock.lastCall[1].prompt, apiCodex.prompt, root)
-  expect(await send(retry.files)).toHaveProperty('status', 'context-error')
+  expect(await send(retry)).toHaveProperty('status', 'success')
+  expect(sendCodexTurn.mock.lastCall[1].prompt).toBe(apiCodex.prompt + '\n\nApproved repository source numbers: 1')
+  expect(await send(retry)).toHaveProperty('status', 'context-error')
   expect(sendCodexTurn).toHaveBeenCalledTimes(1)
 })
 
 test.runIf(process.platform === 'win32')('a simulated Coding provider can use tools only during the approved turn', async () => {
   const { explore, send, sendCodexTurn, source } = await accessProject()
-  const { files } = await explore('once')
+  const grant = await explore('once')
   const args = { source: 1, path: '' }
   let execute
   const results = []
@@ -555,20 +590,20 @@ test.runIf(process.platform === 'win32')('a simulated Coding provider can use to
     results.push(await execute('read_file', { source: 1, path, startLine: line, endLine: line }))
     return { status: 'success', text: 'OK', threadId: chat }
   })
-  expect(await send(files)).toHaveProperty('status', 'success')
+  expect(await send(grant)).toHaveProperty('status', 'success')
   expect(results[0].entries).toContainEqual({ kind: 'directory', name: 'src' })
   expect(results[1].matches).toMatchObject([{ path: 'src/selected.ts', line: 1 }])
   expect(results[2].text).toBe('const selectedValue = 42')
   expect(await execute('list_directory', args)).toHaveProperty('error')
   const manual = [{ source, path: 'src/selected.ts', reviewedText: results[2].text }]
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'OK', threadId: chat })
-  expect(await send(manual)).toHaveProperty('status', 'success')
+  expect(await send({ contextFiles: manual })).toHaveProperty('status', 'success')
   expect(sendCodexTurn.mock.lastCall[1]).not.toHaveProperty('executeTool')
 })
 
 test.runIf(process.platform === 'win32')('the tool checks the API identity again before returning file text', async () => {
   const { explore, send, sendCodexTurn, api } = await accessProject()
-  const { files } = await explore('once')
+  const grant = await explore('once')
   const openFile = fsPromises.open
   const open = vi.spyOn(fsPromises, 'open')
   onTestFinished(() => open.mockRestore())
@@ -581,37 +616,43 @@ test.runIf(process.platform === 'win32')('the tool checks the API identity again
     result = await input.executeTool('read_file', { source: 1, path: 'src/selected.ts' })
     return { status: 'failed' }
   })
-  await send(files)
+  await send(grant)
   expect(api.accountKey).toBe('b'.repeat(64))
   expect(result).toEqual({ error: expect.any(String) })
 })
 
-test.runIf(process.platform === 'win32')('saved trust cannot send after revocation, file changes or API replacement', async () => {
+test.runIf(process.platform === 'win32')('trust binds folders and the API identity while reads use the latest file', async () => {
   const { source, repository, explore, send, api, destination, sendCodexTurn } = await accessProject()
   const first = await explore('trust')
   expect((await repository.access(projectId, destination)).trusted).toEqual([source])
   expect(await repository.revokeTrust(projectId)).toEqual({ trust: null })
-  expect(await send(first.files)).toHaveProperty('status', 'context-error')
+  expect(await send(first)).toHaveProperty('status', 'context-error')
   expect(await explore('trusted', false)).toHaveProperty('error')
   const second = await explore('trust')
   writeFileSync(join(source, 'src', 'selected.ts'), 'changed')
-  expect(await send(second.files)).toHaveProperty('status', 'context-error')
+  let read
+  sendCodexTurn.mockImplementationOnce(async (_, input) => {
+    read = await input.executeTool('read_file', { source: 1, path: 'src/selected.ts' })
+    return { status: 'success', text: 'OK', threadId: chat }
+  })
+  expect(await send(second)).toHaveProperty('status', 'success')
+  expect(read.text).toBe('changed')
   const third = await explore('trusted', false)
-  expect(third.files).toHaveLength(1)
+  expect(third.accessId).toEqual(expect.any(String))
   api.accountKey = 'b'.repeat(64)
-  expect(await send(third.files)).toHaveProperty('status', 'context-error')
-  expect(sendCodexTurn).not.toHaveBeenCalled()
+  expect(await send(third)).toHaveProperty('status', 'context-error')
+  expect(sendCodexTurn).toHaveBeenCalledTimes(1)
 })
 
 test.runIf(process.platform === 'win32')('revoking while API access is being prepared blocks delivery', async () => {
   const { repository, explore, send, apiRequest, sendCodexTurn } = await accessProject()
-  const { files } = await explore('trust')
+  const grant = await explore('trust')
   const original = apiRequest.getMockImplementation()
   apiRequest.mockImplementation(async (route, options) => {
     if (route === grantRoute && options.method === 'POST') await repository.revokeTrust(projectId)
     return original(route, options)
   })
-  expect(await send(files)).toHaveProperty('status', 'context-error')
+  expect(await send(grant)).toHaveProperty('status', 'context-error')
   expect(sendCodexTurn).not.toHaveBeenCalled()
   expect(apiRequest).toHaveBeenCalledWith(grantRoute, releaseGrant)
 })

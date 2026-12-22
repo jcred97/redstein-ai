@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ExplorationProgress, ExplorationResult, RepositoryDestination, ReviewedFile } from '../bridge/projects'
+import type { ExplorationProgress, ExplorationResult, RepositoryDestination } from '../bridge/projects'
 import { useRepositoryAccess } from './useRepositoryAccess'
 import { Dialog } from '../shared/ui/Dialog'
 import type { DraftFile } from './useCodingDraftFiles'
@@ -9,7 +9,7 @@ export type Exploration = ExplorationResult & { paths: string[] }
 type Props = RepositoryDestination & {
   chatId: string
   destination: string
-  send: (files: ReviewedFile[]) => void
+  send: (accessId: string) => void
   projectId: string
   question: string
   files: DraftFile[]
@@ -81,22 +81,22 @@ export function ExploreRepository({ projectId, chatId, question, files, cancel, 
     if ('error' in result) {
       setActivity(undefined)
       setError(result.error)
+    } else if (grant || 'accessId' in result) {
+      setActivity(undefined)
+      if (grant && 'accessId' in result && typeof result.accessId === 'string' && result.accessId.trim() && !('files' in result)) {
+        send(result.accessId)
+      } else setError('Could not verify file permissions. Try again.')
     } else if (!result.files.length) {
       setActivity(result)
       setError('No additional files found. Try another folder or attach files manually.')
-    } else if (!grant) complete({ ...result, paths })
-    else if (result.files.every(file => file.accessId && sources.includes(file.source))) send(result.files)
-    else {
-      setActivity(undefined)
-      setError('Could not verify file permissions. Try again.')
-    }
+    } else complete({ ...result, paths })
   }
 
   return (
     <Dialog className="coding-review coding-send-review" aria-labelledby={title} onCancel={cancel}>
       <h2 id={title}>Explore repository?</h2>
       <p>Redstein can search the checked folders and read relevant text. No edits or commands.</p>
-      <p>Up to 10 files and 48,000 formatted characters, including manual attachments.</p>
+      {mode === 'review' && <p>Up to 10 files and 48,000 formatted characters, including manual attachments.</p>}
       <div className="coding-send-content">
         <p>{question}</p>
         {!paths && !error && <p role="status">Loading source folders…</p>}
@@ -119,7 +119,11 @@ export function ExploreRepository({ projectId, chatId, question, files, cancel, 
             option === 'trusted' && !scope.trusted.length ? null : (
               <label key={option}>
                 <input type="radio" name="repository-access" checked={mode === option}
-                  onChange={() => access.choose(option)} />
+                  onChange={() => {
+                    setActivity(undefined)
+                    setError('')
+                    access.choose(option)
+                  }} />
                 {{ review: 'Review files', once: 'Allow once', trust: 'Trust this project', trusted: 'Use saved trust' }[option]}
               </label>
             ))}
@@ -128,10 +132,10 @@ export function ExploreRepository({ projectId, chatId, question, files, cancel, 
       {access.error && <p role="alert">{access.error}</p>}
       {mode === 'review' ? <p>Review the files and destination before sharing for this question only.</p> : (
         <>
-          <p>Send discovered files without review to <strong>{destination}</strong> · {scope?.label}.</p>
+          <p>Let <strong>{destination}</strong> · {scope?.label} search and read the checked folders without file review.</p>
           {mode === 'once' && <p>Access ends after this turn.</p>}
-          {mode === 'trust' && <p>Trust is saved before discovery and replaces previous permission across chats and restarts.
-            Cancelling the search keeps trust. Revoke it in Local project settings.</p>}
+          {mode === 'trust' && <p>Saving trust replaces the previous permission across chats and restarts.
+            Stopping a turn keeps saved trust. Revoke it in Local project settings.</p>}
           {mode === 'trusted' && <p>Using saved permission for the checked folders. Revoke it in Local project settings.</p>}
           {access.needsConsent && (
             <label className="coding-source-choice">
@@ -143,7 +147,8 @@ export function ExploreRepository({ projectId, chatId, question, files, cancel, 
           )}
         </>
       )}
-      {activity && <ExplorationActivity result={activity} />}
+      {activity && (mode === 'review' ? <ExplorationActivity result={activity} />
+        : <p role="status">Checking repository access…</p>)}
       {error && <p role="alert">{error}</p>}
       <footer>
         <button type="button" onClick={cancel}>Cancel</button>

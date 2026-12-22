@@ -16,11 +16,15 @@ const fileArgs = { source: 1, path: 'src/main.ts' }
 const code = 'export const rate = 2\r\nexport function calculateTotal() {\r\n  return rate\r\n}'
 const trusted = () => true
 
-async function setup(mode = 'once', extraFiles = []) {
+async function setup(mode = 'once', extraFiles = [], supported = true) {
   const root = mkdtempSync(join(tmpdir(), 'redstein-tools-'))
   onTestFinished(() => rmSync(root, { recursive: true, force: true }))
   const source = join(root, 'app')
   const other = join(root, 'unapproved')
+  const empty = join(root, 'empty')
+  const second = join(root, 'second')
+  mkdirSync(empty)
+  mkdirSync(second)
   mkdirSync(join(source, 'src'), { recursive: true })
   mkdirSync(other)
   writeFileSync(join(source, fileArgs.path), code)
@@ -35,7 +39,7 @@ async function setup(mode = 'once', extraFiles = []) {
   const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
   const webContents = Object.assign(new EventEmitter(), { mainFrame: {}, send: vi.fn() })
   const window = { webContents, isDestroyed: () => false }
-  const project = { id: projectId, name: 'Sample', paths: [source, other] }
+  const project = { id: projectId, name: 'Sample', paths: [source, other, empty, second] }
   let trust = null
   async function desktopRequest(route, options) {
     if (route === 'projects/' + projectId + '/repository?workspace=coding') return project
@@ -46,24 +50,53 @@ async function setup(mode = 'once', extraFiles = []) {
   }
   const repository = registerRepositoryHandlers({
     ipcMain, window, desktopRequest, isChatId: id => [projectId, chatId, requestId].includes(id),
+    supportsRepositoryTools: supported ? connection => connection === 'ollama' : undefined,
   })
   const invoke = (action, ...args) => handlers.get('coding-repository-' + action)(
     { senderFrame: webContents.mainFrame }, projectId, ...args)
   const destination = { connection: 'ollama' }
   const { identity } = await invoke('access', destination)
-  const result = await invoke('agent-explore', requestId, [source], prompt, [], {
+  const authorize = sources => invoke('agent-explore', requestId, sources, prompt, [], {
     mode, chatId, destination, identity, cloudConsent: false,
   })
-  expect(result.files).toHaveLength(Math.min(10, extraFiles.length + 1))
-  const input = { chatId, projectId, workspace: 'coding', ...destination, prompt, contextFiles: result.files }
+  const result = await authorize([source])
+  if (!supported) return { result, trust }
+  expect(result).toEqual({ accessId: expect.any(String) })
+  const input = { chatId, projectId, workspace: 'coding', ...destination, prompt, accessId: result.accessId }
   async function claim() {
     const result = await repository.context(input, trusted)
-    expect(result).toHaveProperty('context')
+    expect(result.context).toBe('Approved repository source numbers: 1')
     expect(result.executeTool).toBeTypeOf('function')
     return result.executeTool
   }
-  return { source, input, claim, invoke, repository }
+  return { source, input, claim, invoke, repository, authorize, empty, second }
 }
+
+windowsTest('unsupported providers offer review without saving trust', async () => {
+  const { result, trust } = await setup('trust', [], false)
+  expect(result).toEqual({ error: 'Repository tools are unavailable for this connection. Choose Review files to continue.' })
+  expect(trust).toBeNull()
+})
+
+windowsTest('empty folders keep their original numbers without discovery or preloading', async () => {
+  const { input, repository, authorize, empty, second } = await setup()
+  const read = vi.spyOn(fs, 'open')
+  const list = vi.spyOn(fs, 'readdir')
+  const scan = vi.spyOn(fs, 'opendir')
+  onTestFinished(() => {
+    read.mockRestore()
+    list.mockRestore()
+    scan.mockRestore()
+  })
+  const { accessId } = await authorize([second, empty])
+  const { context, executeTool } = await repository.context({ ...input, accessId }, trusted)
+  expect(context).toBe('Approved repository source numbers: 3, 4')
+  expect(read).not.toHaveBeenCalled()
+  expect(list).not.toHaveBeenCalled()
+  expect(scan).not.toHaveBeenCalled()
+  expect(await executeTool('list_directory', rootArgs)).toHaveProperty('error')
+  expect(await executeTool('list_directory', { source: 4, path: '' })).toMatchObject({ entries: [] })
+})
 
 windowsTest('an approved turn lists, searches and reads numbered lines without returning the local root', async () => {
   const { source, claim } = await setup()
@@ -78,10 +111,10 @@ windowsTest('an approved turn lists, searches and reads numbered lines without r
   expect(JSON.stringify([listing, search, read])).not.toContain(JSON.stringify(source).slice(1, -1))
 })
 
-windowsTest('search and read can follow a match beyond the initial ten discovered files', async () => {
+windowsTest('search and read can follow a match beyond the reviewed file limit', async () => {
   const files = Array.from({ length: 12 }, (_, index) => 'src/item' + index + '.ts')
-  const { input, claim } = await setup('once', files)
-  const path = files.find(path => !input.contextFiles.some(file => file.path === path))
+  const { claim } = await setup('once', files)
+  const path = files.at(-1)
   const execute = await claim()
   const { matches } = await execute('search_code', { source: 1, path: 'src', query: path })
   expect(matches).toMatchObject([{ path, line: 1 }])
@@ -120,13 +153,15 @@ windowsTest('tools require a successful claim in the same chat and expire when t
     expect(result).toHaveProperty('error')
     expect(result.executeTool).toBeUndefined()
   }
-  const manual = await repository.context({ ...input, contextFiles: [
-    { source, path: fileArgs.path, reviewedText: code },
-  ] }, trusted)
+  const file = { source, path: fileArgs.path, reviewedText: code }
+  const manual = await repository.context({ ...input, accessId: undefined, contextFiles: [file] }, trusted)
   expect(manual).toHaveProperty('context')
   expect(manual.executeTool).toBeUndefined()
   await denied({ ...input, chatId: requestId })
   await denied({ ...input, connection: 'openai-api' })
+  await denied({ ...input, accessId: requestId })
+  await denied({ ...input, contextFiles: [file] })
+  await denied({ ...input, accessId: undefined, contextFiles: [{ ...file, accessId: input.accessId }] })
   await denied({ ...input, contextFiles: [] })
   const execute = await claim()
   await denied(input)

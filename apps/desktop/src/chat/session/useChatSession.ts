@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
-import type { ReviewedFile } from '../../bridge/projects'
+import type { RepositoryContext } from '../../bridge/projects'
 import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes, OllamaUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
@@ -25,9 +25,7 @@ type IncomingReply = {
 }
 const CHECKPOINT_INTERVAL_MS = 1500
 
-type SessionRequest = (PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })) & {
-  contextFiles?: ReviewedFile[]
-}
+type SessionRequest = (PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })) & RepositoryContext
 
 type CompletedReply = { reply: string } & ReplyUsage & OllamaUsage
 type DocumentHandler = (markdown: string) => void
@@ -45,7 +43,9 @@ function composePrompt(question: string, document: boolean) {
 async function askPlan(id: string, request: SessionRequest, input: {
   chatId: string; prompt: string; model: string; previousTurnId?: string
 }): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
-  const context = request.projectId && request.contextFiles?.length ? { contextFiles: request.contextFiles } : {}
+  const context: RepositoryContext = !request.projectId ? {}
+    : request.accessId ? { accessId: request.accessId }
+    : request.contextFiles?.length ? { contextFiles: request.contextFiles } : {}
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
     const local = { ...input, connection: request.connection }
     return window.askOllama(id, request.projectId

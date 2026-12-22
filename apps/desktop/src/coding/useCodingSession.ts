@@ -3,7 +3,7 @@ import type { ChatSummary, ReplyStatistics } from '../bridge/chat'
 import { modelName } from '../shared/modelName'
 import { chatGPTTitle } from '../chat/session/chatGPTTitle'
 import type { CodingChat, CodingStatus } from './useCodingHistory'
-import type { ReviewedFile } from '../bridge/projects'
+import type { RepositoryContext, ReviewedFile } from '../bridge/projects'
 import type { DraftFile } from './useCodingDraftFiles'
 import type { LocalChoice } from '../chat/models/useChatBinding'
 import type { ChatGPTModel } from '../bridge/models'
@@ -141,9 +141,12 @@ export function useCodingSession(
       ? { ...choice, effortError: 'Could not save your Codex intelligence level. Try again.' } : current)
   }
 
-  function send(contextFiles?: ReviewedFile[], discovered?: ReviewedFile[]) {
+  function send(context: RepositoryContext = {}, discovered?: ReviewedFile[]) {
     if (!canSend || !choice || !projectId) return
-    if (discovered) {
+    const { accessId, contextFiles } = context
+    if (accessId !== undefined) {
+      if (!accessId.trim() || fileCount || discovered || contextFiles) return
+    } else if (discovered) {
       if (!contextFiles?.length || contextFiles.length > 10 || contextFiles.some(file =>
         !discovered.includes(file) && !files.some(item => item.source === file.source && item.path === file.path))) return
     } else if ((contextFiles?.length ?? 0) !== fileCount || files.some((file, index) =>
@@ -151,15 +154,15 @@ export function useCodingSession(
     const tier = speed === 'normal' ? {} : { speed }
     if (choice.connection === 'openai-api') {
       if (effort) saveEffort(choice.model, effort)
-      void session.sendPlan({ ...choice, effort, ...tier, projectId, mode: 'codex', contextFiles })
+      void session.sendPlan({ ...choice, effort, ...tier, projectId, mode: 'codex', ...context })
       return
     }
     if (choice.connection !== 'chatgpt') {
-      void session.sendPlan({ ...choice, projectId, contextFiles })
+      void session.sendPlan({ ...choice, projectId, ...context })
       return
     }
     void session.sendPlan({
-      connection: 'chatgpt', mode: 'codex', projectId, contextFiles,
+      connection: 'chatgpt', mode: 'codex', projectId, ...context,
       model: choice.model.slug, accountKey: choice.accountKey, effort, ...tier,
     })
   }

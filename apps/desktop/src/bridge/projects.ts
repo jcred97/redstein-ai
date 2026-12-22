@@ -6,7 +6,10 @@ export type ProjectWorkspace = 'chat' | 'coding'
 
 export type CodingProjectSettings = Project & { paths: string[] }
 export type RepositoryEntry = { name: string; kind: 'directory' | 'file' }
-export type ReviewedFile = { source: string; path: string; reviewedText: string; accessId?: string }
+export type ReviewedFile = { source: string; path: string; reviewedText: string }
+export type RepositoryContext =
+  | { contextFiles?: ReviewedFile[]; accessId?: never }
+  | { accessId: string; contextFiles?: never }
 export type RepositoryDestination = {
   connection: 'chatgpt' | 'openai-api' | 'ollama' | 'ollama-uncensored'
   accountKey?: string
@@ -33,7 +36,7 @@ export interface CodingRepositoryBridge {
     trust(projectId: string): Result<{ trust: RepositoryTrust | null }>
     revokeTrust(projectId: string): Result<{ trust: null }>
     explore(projectId: string, requestId: string, sources: string[], question: string,
-      manual: { source: string; path: string }[], access?: RepositoryAccess): Result<ExplorationResult>
+      manual: { source: string; path: string }[], access?: RepositoryAccess): Result<ExplorationResult | { accessId: string }>
     cancelExplore(projectId: string, requestId: string): Result<{ cancelled: boolean }>
     onExploreProgress(callback: (event: ExplorationProgress) => void): () => void
     list(projectId: string, sourcePath: string, relativePath: string): Result<{ entries: RepositoryEntry[] }>

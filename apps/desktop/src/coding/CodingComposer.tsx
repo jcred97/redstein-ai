@@ -55,9 +55,9 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
         <ExploreRepository projectId={projectId} question={question.trim()} files={files}
           destination={destination} connection={session.localChoice?.connection ?? (session.apiModel ? 'openai-api' : 'chatgpt')}
           accountKey={session.explorationAccount} chatId={session.chatId}
-          send={discovered => {
+          send={accessId => {
             setReview(undefined)
-            if (!files.length) session.send(discovered, discovered)
+            if (!files.length) session.send({ accessId })
           }}
           cancel={() => setReview(undefined)} skip={sendDraft} complete={setReview} />
       )}
@@ -67,7 +67,7 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
           question={question.trim()} local={!!session.localChoice} cancel={() => setReview(undefined)}
           confirm={reviewed => {
             setReview(undefined)
-            session.send(reviewed, review === 'manual' ? undefined : review.files)
+            session.send({ contextFiles: reviewed }, review === 'manual' ? undefined : review.files)
           }} />
       )}
       <form className="chat-composer" onSubmit={event => {

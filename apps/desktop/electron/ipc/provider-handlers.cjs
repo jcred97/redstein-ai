@@ -200,7 +200,9 @@ function registerProviderHandlers({
     const { effort, speed } = input
     if (speed !== undefined && speed !== 'fast' && speed !== 'ultrafast') return { status: 'invalid' }
     if (effort !== undefined && (!coding || !isReasoningEffort(effort))) return { status: 'invalid' }
-    if (!coding && (workspace !== undefined || input.contextFiles !== undefined)) return { status: 'invalid' }
+    if (!coding && (workspace !== undefined || input.contextFiles !== undefined || input.accessId !== undefined)) {
+      return { status: 'invalid' }
+    }
     if (coding ? !validKey(projectId) : !previousTurnId || projectId !== undefined) {
       return { status: 'project-required' }
     }
@@ -220,8 +222,8 @@ function registerProviderHandlers({
     let message = prompt
     let allowed
     let executeTool
-    if (input.contextFiles !== undefined) {
-      if (!signal.aborted) onUpdate({ status: 'reading' })
+    if (input.contextFiles !== undefined || input.accessId !== undefined) {
+      if (!signal.aborted && input.contextFiles !== undefined) onUpdate({ status: 'reading' })
       const result = await codingPrompt(event, input, signal)
       if (result.error) return { status: 'context-error', error: result.error }
       allowed = result.allowed

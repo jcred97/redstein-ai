@@ -165,7 +165,9 @@ function organizationChange(change) {
   return section === null || validLabel(section) ? { section } : null
 }
 
-function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, isChatId, chatGPTSignIn }) {
+function registerRepositoryHandlers({
+  ipcMain, window, dialog, desktopRequest, isChatId, chatGPTSignIn, supportsRepositoryTools = () => false,
+}) {
   const permissions = createRepositoryAccess({ desktopRequest, chatGPTSignIn, checkedTarget, isChatId })
   const pending = new Map()
   const authorizing = new Map()
@@ -182,21 +184,19 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
 
   function discard(input) {
     const grant = pending.get(input.chatId)
-    if (grant && grant.accessId === input.contextFiles?.[0]?.accessId) pending.delete(input.chatId)
+    if (grant && grant.accessId === input.accessId) pending.delete(input.chatId)
   }
 
   async function context(input, trusted) {
-    const { projectId, chatId, contextFiles } = input
-    if (!Array.isArray(contextFiles) || !contextFiles.some(file => file?.accessId !== undefined)) {
+    const { projectId, chatId, contextFiles, accessId } = input
+    if (accessId === undefined) {
       return readCodingContext(projectId, contextFiles, desktopRequest, trusted)
     }
     const denied = { error: 'Repository access changed or expired. Check the folders and connection again.' }
     const grant = pending.get(chatId)
     if (input.workspace !== 'coding' || !grant || grant.claimed || grant.id !== projectId || grant.question !== input.prompt.trim() ||
         grant.destination.connection !== (input.connection ?? 'chatgpt') ||
-        grant.destination.accountKey !== input.accountKey || contextFiles.length !== grant.files.length ||
-        !contextFiles.every((file, i) => file?.accessId === grant.accessId &&
-          file.source === grant.files[i].source && file.path === grant.files[i].path)) return denied
+        grant.destination.accountKey !== input.accountKey || contextFiles !== undefined || accessId !== grant.accessId) return denied
     grant.claimed = true
     const current = () => pending.get(chatId) === grant && trusted()
     async function allowed() {
@@ -212,8 +212,7 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
       }
     }
     if (!await allowed()) return denied
-    const result = await readCodingContext(projectId, grant.files, desktopRequest, current)
-    if (result.error) return result
+    const numbers = grant.sources.flatMap((source, index) => source ? [index + 1] : [])
     const executeTool = createRepositoryTools({
       sources: grant.sources, previewFile, active: current,
       listFolder: (source, path, limit) => listFolder(source, path, limit, current),
@@ -221,7 +220,7 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
         if (!await allowed()) throw new Error('Repository permission expired.')
       },
     })
-    return { ...result, allowed, executeTool }
+    return { context: 'Approved repository source numbers: ' + numbers.join(', '), allowed, executeTool }
   }
 
   function clearSelections() {
@@ -297,8 +296,13 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
             new Set(sources).size !== sources.length || typeof question !== 'string' || !question.trim() ||
             !Array.isArray(manual) || manual.length >= 10) return invalid
 
-        if (action === 'agent-explore' &&
-            (!isChatId(approval?.chatId) || manual.length || authorizing.has(id) || revoking.has(id))) return invalid
+        if (action === 'agent-explore') {
+          if (!isChatId(approval?.chatId) || !approval.destination || manual.length ||
+              authorizing.has(id) || revoking.has(id)) return invalid
+          if (!supportsRepositoryTools(approval.destination.connection)) {
+            return { error: 'Repository tools are unavailable for this connection. Choose Review files to continue.' }
+          }
+        }
         const run = { requestId }
         explorations.set(id, run)
         const active = () => explorations.get(id) === run && trusted()
@@ -311,8 +315,8 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
               !sources.every(source => saved.paths.includes(source)) ||
               !manual.every(file => saved.paths.includes(file?.source) && typeof file.path === 'string' &&
                 !file.path.includes('\\') && validFolder(file.source + '\\' + file.path.replaceAll('/', '\\')))) return invalid
-          let recheck
           if (approval) {
+            let recheck
             const authorization = permissions.authorize(saved, sources, approval, active)
             authorizing.set(id, authorization)
             try {
@@ -321,27 +325,26 @@ function registerRepositoryHandlers({ ipcMain, window, dialog, desktopRequest, i
               authorizing.delete(id)
             }
             if (!active()) return invalid
-          }
-          const result = await exploreRepository({
-            sources, savedPaths: saved.paths, question, manual, active, progress, listFolder, previewFile,
-          })
-          if (active() && recheck && result.files?.length) {
             const latest = await desktopRequest(route)
-            if (!active() || !validProject(latest, id)) return invalid
+            if (!active() || !validProject(latest, id) ||
+                saved.paths.some((path, index) => sources.includes(path) && latest.paths[index] !== path)) return invalid
             await recheck(latest)
             if (!active()) return invalid
             const accessId = randomUUID()
             const { chatId, destination } = approval
             const grant = {
-              id, accessId, destination, question: question.trim(), files: result.files, recheck,
-              sources: latest.paths.map(path => sources.includes(path) ? path : null),
+              id, accessId, destination, question: question.trim(), recheck,
+              sources: saved.paths.map(path => sources.includes(path) ? path : null),
             }
             pending.set(chatId, grant)
             setTimeout(() => {
               if (pending.get(chatId)?.accessId === accessId) pending.delete(chatId)
             }, 120000).unref()
-            return { ...result, files: result.files.map(({ source, path }) => ({ source, path, reviewedText: '', accessId })) }
+            return { accessId }
           }
+          const result = await exploreRepository({
+            sources, savedPaths: saved.paths, question, manual, active, progress, listFolder, previewFile,
+          })
           return active() ? result : { error: 'Exploration cancelled.' }
         } catch {
           if (approval) return { error: 'Could not verify access. Reopen Explore and check the folders and account.' }
