@@ -44,9 +44,9 @@ test.each([
   ['src/bridge/window.d.ts', "type X = import('../chat/model').X", 'src/chat/model.ts', 'Bridge declarations'],
   ['src/chat/view.ts', "import '../app/App'", 'src/app/App.tsx', 'renderer entry'],
   ['electron/main.cjs', "require('../src/chat/view')", 'src/chat/view.ts', 'renderer and Electron'],
-  ['electron/harness/turn.cjs', "require('../ipc/chat.cjs')", 'electron/ipc/chat.cjs', 'harness independent'],
-  ['electron/harness/turn.cjs', "require('../agents/plan.cjs')", 'electron/agents/plan.cjs', 'harness independent'],
-  ['electron/harness/turn.cjs', "require('../codex/turn.cjs')", 'electron/codex/turn.cjs', 'harness independent'],
+  ['electron/agent-harness/turn.cjs', "require('../ipc/chat.cjs')", 'electron/ipc/chat.cjs', 'harness independent'],
+  ['electron/agent-harness/turn.cjs', "require('../agents/plan.cjs')", 'electron/agents/plan.cjs', 'harness independent'],
+  ['electron/agent-harness/turn.cjs', "require('../codex/turn.cjs')", 'electron/codex/turn.cjs', 'harness independent'],
   ['electron/agents/plan.cjs', "require('../ipc/chat.cjs')", 'electron/ipc/chat.cjs', 'adapters independent'],
 ])('%s cannot depend on %s', (file, code, target, reason) => {
   const errors = scan({ [file]: code, [target]: '' })

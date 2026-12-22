@@ -51,7 +51,7 @@ function boundary(from, to) {
   const [root, source] = from.split('/')
   const [otherRoot, target] = to.split('/')
   if (root !== otherRoot) return 'Keep renderer and Electron modules separate'
-  if (root === 'electron' && source === 'harness' && ['ipc', 'agents', 'codex'].includes(target)) {
+  if (root === 'electron' && source === 'agent-harness' && ['ipc', 'agents', 'codex'].includes(target)) {
     return 'Keep the harness independent of IPC and provider implementations'
   }
   if (root === 'electron' && source === 'agents' && target === 'ipc') return 'Keep adapters independent of IPC'

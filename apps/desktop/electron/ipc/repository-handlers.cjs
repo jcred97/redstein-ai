@@ -2,7 +2,7 @@ const fs = process.versions.electron ? require('original-fs').promises : require
 const { exploreRepository, contextHeader, jsonLimit } = require('./repository-exploration.cjs')
 const { createRepositoryAccess } = require('./repository-access.cjs')
 const { createRepositoryTools } = require('./repository-tools.cjs')
-const { createRepositoryTurns } = require('../harness/repository-turns.cjs')
+const { createRepositoryTurns } = require('../agent-harness/repository-turns.cjs')
 const fileNames = new Intl.Collator(undefined, { numeric: true })
 const previewLimit = 256 * 1024
 

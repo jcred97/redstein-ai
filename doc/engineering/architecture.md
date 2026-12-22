@@ -28,9 +28,9 @@ The [harness foundation](../plan.md#p442361--redstein-agent-harness-foundation) 
 
 | Electron module | Responsibility |
 |---|---|
-| [Turn coordinator](../../apps/desktop/electron/harness/turn-coordinator.cjs) | Track requests per window, allow one reply per chat and deliver recognized statuses or text deltas for the current request. Stop aborts the request and waits for tracked Codex cleanup. |
-| [Repository turns](../../apps/desktop/electron/harness/repository-turns.cjs) | Issue, claim and invalidate one-use grants. Recheck the project, source positions and destination before releasing results. |
-| [Repository limits](../../apps/desktop/electron/harness/repository-limits.cjs) | Define the call, time and serialized output limits shared by the executor and Codex transport. |
+| [Turn coordinator](../../apps/desktop/electron/agent-harness/turn-coordinator.cjs) | Track requests per window, allow one reply per chat and deliver recognized statuses or text deltas for the current request. Stop aborts the request and waits for tracked Codex cleanup. |
+| [Repository turns](../../apps/desktop/electron/agent-harness/repository-turns.cjs) | Issue, claim and invalidate one-use grants. Recheck the project, source positions and destination before releasing results. |
+| [Repository limits](../../apps/desktop/electron/agent-harness/repository-limits.cjs) | Define the call, time and serialized output limits shared by the executor and Codex transport. |
 | [Codex adapter](../../apps/desktop/electron/agents/codex-agent.cjs) | Combine turn and connection cancellation, translate verified inputs into a Codex request and report progress and text. The [Codex engine](#codex-engine) owns the protocol and the App Server drives the loop. |
 
 IPC validates the caller, supplies guarded filesystem operations and verifies completed exchanges before saving. The harness receives project lookup, tool creation and update delivery as callbacks.
@@ -383,7 +383,7 @@ From `apps/desktop`, run `npm.cmd run check:architecture` for a quick check. The
 The [dependency checker](../../apps/desktop/tests/architecture.js) visits every module in `src/` and `electron/`, including files outside the main entry points.
 
 - Keep local imports resolvable and free of cycles, including type-only imports. Keep Electron and renderer modules separate.
-- Keep `electron/harness/` independent of IPC, adapters and Codex. Adapters in `electron/agents/` receive verified inputs from IPC and cannot import IPC handlers.
+- Keep `electron/agent-harness/` independent of IPC, adapters and Codex. Adapters in `electron/agents/` receive verified inputs from IPC and cannot import IPC handlers.
 - The renderer entry loads the app shell. The shell loads screens. Pass screen actions into features through props or callbacks.
 - Keep `shared/` independent of features. It can use bridge declarations and global styles. Keep `bridge/` independent of UI modules and `documents/` independent of its callers.
 - Features can reuse other features where appropriate. For example, project context reuses the chat attachment preview.

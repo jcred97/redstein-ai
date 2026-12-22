@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { createTurnCoordinator } from '../electron/harness/turn-coordinator.cjs'
+import { createTurnCoordinator } from '../electron/agent-harness/turn-coordinator.cjs'
 
 test('each request owns one chat and sends only scoped reply updates', () => {
   const turns = createTurnCoordinator()

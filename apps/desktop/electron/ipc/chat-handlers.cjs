@@ -1,7 +1,7 @@
 const { requestOllama, isOllamaConnection, validOllamaModel } = require('./ollama.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
-const { createTurnCoordinator } = require('../harness/turn-coordinator.cjs')
+const { createTurnCoordinator } = require('../agent-harness/turn-coordinator.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
 const MESSAGE_OVERHEAD = 16

@@ -3,7 +3,7 @@ const { mkdtemp, readFile, realpath, rm, writeFile } = require('node:fs/promises
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { runCodexAgent, supportsRepositoryTools } = require('./agents/codex-agent.cjs')
-const { createRepositoryTurns } = require('./harness/repository-turns.cjs')
+const { createRepositoryTurns } = require('./agent-harness/repository-turns.cjs')
 const { createRepositoryAccess } = require('./ipc/repository-access.cjs')
 const { createRepositoryTools, repositoryTools } = require('./ipc/repository-tools.cjs')
 
