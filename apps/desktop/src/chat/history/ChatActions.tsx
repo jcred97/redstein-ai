@@ -34,7 +34,7 @@ export function ChatActions({ chat, onRename, onMoveToCoding, onExport, onUpdate
   return (
     <>
       <button className="chat-more" type="button" title="More" aria-label={`More options for ${chat.title}`}
-        popoverTarget={menuId}>â€¦</button>
+        popoverTarget={menuId}>&hellip;</button>
       <div ref={menu} id={menuId} className="chat-menu chat-actions" popover="auto" role="group" aria-label="Chat actions">
         {action('Rename', 'M3 13 13 3a2.83 2.83 0 0 1 4 4L7 17l-5 1 1-5Zm9-9 4 4', () => onRename(chat))}
         {chat.mode === 'codex' && chat.connection === 'chatgpt' &&

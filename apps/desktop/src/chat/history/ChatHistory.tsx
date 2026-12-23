@@ -36,17 +36,14 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
   const searchInput = useRef<HTMLInputElement>(null)
   const query = search?.trim().toLocaleLowerCase()
   const words = query ? query.split(/\s+/) : []
-  const matches = chats.filter(chat => {
+  const visibleChats = chats.filter(chat => {
+    if (filter === 'recent' && chat.archived) return false
+    if (filter === 'archived' && !chat.archived) return false
+    if (filter === 'pinned' && (!chat.pinned || chat.archived)) return false
     const title = chat.title.toLocaleLowerCase()
     return words.every(word => title.includes(word))
-  })
-  const selected = matches.find(chat => chat.id === selectedId)
-  matches.sort((a, b) => updatedTime(b) - updatedTime(a))
-  const visibleChats = matches.filter(chat => {
-    if (filter === 'all') return true
-    if (filter === 'archived') return chat.archived
-    return !chat.archived && (filter === 'recent' || chat.pinned)
-  })
+  }).sort((a, b) => updatedTime(b) - updatedTime(a))
+  const selected = visibleChats.find(chat => chat.id === selectedId)
 
   function chatControl(chat: ChatHistoryProps['chats'][number]) {
     if (busyIds.has(chat.id)) {
@@ -59,19 +56,34 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
 
   return (
     <nav id="chat-history" className="chat-history" aria-label="Chat history">
-      <button className="new-chat" type="button" onClick={() => {
-        setSearch(null)
-        setFilter('recent')
-        onNew()
-      }} disabled={disabled}>
-        <span aria-hidden="true">{'\uE70F'}</span>
-        New chat
-      </button>
-      <button className="search-chats" type="button" aria-label="Search chats" ref={searchButton} aria-expanded={search !== null}
-        onClick={() => setSearch(search === null ? '' : null)}>
-        <span aria-hidden="true">{'\uE721'}</span>
-        <span className="search-label">Search chats</span>
-      </button>
+      <div className="history-header">
+        <div className="history-filter">
+          <select aria-label="Filter chats" value={filter} onChange={event => setFilter(event.target.value)}>
+            <option value="all">All chats</option>
+            <option value="recent">Active chats</option>
+            <option value="archived">Archived chats</option>
+            <option value="pinned">Pinned chats</option>
+          </select>
+        </div>
+        <button type="button" aria-label="New chat" title="New chat" disabled={disabled} onClick={() => {
+          setSearch(null)
+          setFilter('recent')
+          onNew()
+        }}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M9 4H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-4M8 12l1-3 7-7 2 2-7 7-3 1Z" />
+          </svg>
+        </button>
+        <button type="button" aria-label="Search chats" title="Search chats" ref={searchButton}
+          aria-expanded={search !== null} onClick={() => setSearch(search === null ? '' : null)}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 20 20" fill="none"
+            stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
+            <circle cx="8.5" cy="8.5" r="5.75" />
+            <path d="m13 13 4.25 4.25" />
+          </svg>
+        </button>
+      </div>
       {search !== null && (
         <div className="chat-search" onKeyDown={event => {
           if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
@@ -85,18 +97,10 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
             <button type="button" aria-label="Clear search" onClick={() => {
               setSearch('')
               searchInput.current?.focus()
-            }}>Ã—</button>
+            }}>×</button>
           )}
         </div>
       )}
-      <div className="history-filter">
-        <select aria-label="Filter chats" value={filter} onChange={event => setFilter(event.target.value)}>
-          <option value="recent">Recents</option>
-          <option value="pinned">Pinned</option>
-          <option value="archived">Archived</option>
-          <option value="all">All chats</option>
-        </select>
-      </div>
       {query && !visibleChats.length && <p role="status">No matching chats</p>}
       {!query && !visibleChats.length && filter !== 'recent' && (
         <p role="status">{filter === 'archived' ? 'No archived chats' : filter === 'pinned' ? 'No pinned chats' : 'No chats yet'}</p>
@@ -114,10 +118,10 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
         ))}
       </ul>
       <div className="compact-history">
-        <select aria-label="Recent chats" title={selected && chatTooltip(selected)} value={selected?.id ?? ''} disabled={disabled || !matches.length}
+        <select aria-label="Recent chats" title={selected && chatTooltip(selected)} value={selected?.id ?? ''} disabled={disabled || !visibleChats.length}
           onChange={event => onOpen(event.target.value)}>
-          <option value="" disabled>{query ? (matches.length === 1 ? '1 match' : `${matches.length} matches`) : 'Recents'}</option>
-          {matches.map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}
+          <option value="" disabled>{query ? (visibleChats.length === 1 ? '1 match' : `${visibleChats.length} matches`) : 'Select chat'}</option>
+          {visibleChats.map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}
         </select>
         {selected && chatControl(selected)}
       </div>

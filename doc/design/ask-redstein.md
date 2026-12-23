@@ -67,7 +67,7 @@ Search by name or model ID. Search filters the loaded list locally. **Refresh** 
 
 In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection. If you explicitly chose ChatGPT and then switch to an account without a saved model, select a model for that account before sending.
 
-**ChatGPT** supports text follow-ups. Continue in the same chat or reopen it from **Recents**. Each message includes that chat’s saved questions and completed replies. Choose **New chat** for a fresh conversation. Attachments, branching and regeneration are unavailable for ChatGPT.
+**ChatGPT** supports text follow-ups. Continue in the same chat or reopen it from **Active chats**. Each message includes that chat’s saved questions and completed replies. Choose **New chat** for a fresh conversation. Attachments, branching and regeneration are unavailable for ChatGPT.
 
 You can switch chats while a reply streams. If the stream fails, Redstein restores your draft and keeps earlier messages. Redstein saves the question and completed reply together. If saving fails, choose **Retry saving reply** before continuing. This retries the local save without sending another prompt.
 
@@ -83,7 +83,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 In a new Ask Redstein chat, choose **ChatGPT → ChatGPT** for direct plan replies. Start new text-only Codex conversations in [Coding](coding.md#sending-a-message). Both workspaces share your ChatGPT sign-in and remember separate model choices.
 
-Older Codex chats remain in Ask Redstein. Reopen one from **Recents** to continue with its original model and saved exchanges. The composer omits the **ChatGPT · Codex** label in both workspaces. Use **… → Move to Coding** to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat).
+Older Codex chats remain in Ask Redstein. Reopen one from **Active chats** to continue with its original model and saved exchanges. The composer omits the **ChatGPT · Codex** label in both workspaces. Use **… → Move to Coding** to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat).
 
 ## Step 8.1.5 · Active conversations
 
@@ -128,13 +128,13 @@ The setting applies throughout the desktop app. **Disabled** keeps the dots and 
 
 ## Step 8.1.7 · Message actions
 
-Hover over a message or use **Tab** to see its saved date and time alongside the actions. Touchscreens show both directly. Times use your device’s local time zone. In **Recents**, hover over a chat title to see when it was last updated. **Copy message** copies your question. **Copy reply** preserves Markdown, including tables and code. Neither includes the timestamp.
+Hover over a message or use **Tab** to see its saved date and time alongside the actions. Touchscreens show both directly. Times use your device’s local time zone. In **Active chats**, hover over a chat title to see when it was last updated. **Copy message** copies your question. **Copy reply** preserves Markdown, including tables and code. Neither includes the timestamp.
 
 In API chats without a linked ChatGPT account, **Edit message** opens the question in the composer. While editing, you can select another API model. Select **Cancel edit** below the message box or press **Escape** to restore your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
 
-Both actions create a separate local conversation labeled **Branch ·** in Recents. It contains only the history before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
+Both actions create a separate local conversation labeled **Branch ·** in **Active chats**. It contains only the history before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
 
-If you switch chats or workspaces while Redstein creates a branch, the reply starts in the background. Open the branch in **Recents** to follow the reply or retry a failed request.
+If you switch chats or workspaces while Redstein creates a branch, the reply starts in the background. Open the branch in **Active chats** to follow the reply or retry a failed request.
 
 For OpenAI API chats, **Retry** appears on the latest unanswered question after a failure or stop, even after reopening. It reuses that turn with the original model. If the chat is linked to ChatGPT, select the original API model to retry. Linked chats do not support branching. In unlinked chats, retrying with a different model starts a separate chat.
 
@@ -142,13 +142,15 @@ If Redstein restores a saved question to the composer after a failed reply, pres
 
 ## Step 8.1.8 · Conversation management
 
-For ChatGPT, the heading and **Recents** preview the first question on one line. Redstein shortens long titles to 60 characters or fewer, keeping whole words where possible and ending with an ellipsis. It saves the title locally with the first completed reply. A stopped first attempt stays temporary. Follow-ups keep the saved title.
+For ChatGPT, the heading and **Active chats** preview the first question on one line. Redstein shortens long titles to 60 characters or fewer, keeping whole words where possible and ending with an ellipsis. It saves the title locally with the first completed reply. A stopped first attempt stays temporary. Follow-ups keep the saved title.
 
-Once the reply finishes saving, open **More** (…) beside the chat heading or in **Recents** to rename, pin, archive or delete the conversation. A name you choose takes priority over an automatic title. Deletion requires confirmation.
+Once the reply finishes saving, open **More** (…) beside the chat heading or in **Active chats** to rename, pin, archive or delete the conversation. A name you choose takes priority over an automatic title. Deletion requires confirmation.
 
-**Recents** shows chats in one list, most recently updated first. Renaming, pinning and archiving leave that date unchanged. Use the dropdown to switch to **Pinned**, **Archived** or **All chats**. **Search chats** filters titles locally, matching every word in any order and ignoring case.
+The dropdown at the top of the sidebar defaults to **Active chats**, with the most recently updated chats first. It includes pinned chats and excludes archived ones. Choose **All chats**, **Archived chats** or **Pinned chats** to change the view. Renaming, pinning and archiving leave the update date unchanged.
 
-Archiving keeps the conversation available in **Archived**. The open chat and draft stay in place. Choose **Restore chat** to return it to Recents with its pin preserved. In narrow windows, the conversation dropdown includes archived chats and the menu acts on the selected chat.
+Choose the pencil icon for **New chat**. This clears the search and restores **Active chats**. The magnifying glass opens **Search chats**, which matches every word in the title in any order, ignoring case.
+
+Archiving keeps the conversation available in **Archived chats**. The open chat and draft stay in place. Choose **Restore chat** to return it to **Active chats** with its pin preserved. In narrow windows, the conversation picker follows the same filter and search.
 
 ## Step 8.1.9 · Chat attachments
 
@@ -194,7 +196,7 @@ Each chat keeps its own open document and unsaved changes while the app is runni
 
 ## Step 8.1.13.1 · Chat and reply export
 
-Open **… → Export chat** beside a saved chat title or in Recents. Choose **Word (.docx)** for an editable transcript, **PDF (.pdf)** for printing or **Markdown (.md)** for the original reply formatting. To save just one answer, hover over it or use Tab and choose **Export reply**.
+Open **… → Export chat** beside a saved chat title or in **Active chats**. Choose **Word (.docx)** for an editable transcript, **PDF (.pdf)** for printing or **Markdown (.md)** for the original reply formatting. To save just one answer, hover over it or use Tab and choose **Export reply**.
 
 Redstein generates the file locally. A chat export reads the saved messages in order, including available local timestamps and attachment names. It excludes attachment contents, unsent drafts, Canvas documents and temporary activity. Reply exports omit the chat title, questions and other turns. Neither action calls OpenAI.
 

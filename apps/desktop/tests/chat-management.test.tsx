@@ -27,6 +27,59 @@ async function setupChats() {
   return { ...desktop, choose }
 }
 
+test('the sidebar starts on Active chats and resets after New chat or a restart', async () => {
+  const { user, remount } = await setupChats()
+  expect(filter()).toHaveDisplayValue('Active chats')
+  const newChat = screen.getByRole('button', { name: 'New chat' })
+  const search = screen.getByRole('button', { name: 'Search chats' })
+  expect(newChat).not.toHaveTextContent('New chat')
+  expect(search).not.toHaveTextContent('Search chats')
+  await user.selectOptions(filter(), 'archived')
+  await user.click(search)
+  await user.type(screen.getByRole('searchbox', { name: 'Search chats' }), 'photos')
+  expect(chat('Cebu photos')).toBeVisible()
+  await user.click(newChat)
+  expect(screen.queryByRole('searchbox', { name: 'Search chats' })).toBeNull()
+  expect(filter()).toHaveDisplayValue('Active chats')
+  expect(chat('Cebu photos')).toBeNull()
+  expect(chat('Weekend budget')).toBeVisible()
+  await user.selectOptions(filter(), 'all')
+  remount()
+  await history().findByRole('button', { name: 'Weekend budget' })
+  expect(filter()).toHaveDisplayValue('Active chats')
+  expect(chat('Cebu photos')).toBeNull()
+})
+
+test('the chat list and compact picker use the same filter and search', async () => {
+  const { user, choose } = await setupChats()
+  await choose('Weekend budget', 'Pin chat')
+  const picker = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Recent chats' })
+  function expectChats(...titles: string[]) {
+    expect(history().queryAllByRole('listitem')).toHaveLength(titles.length)
+    for (const title of titles) expect(chat(title)).toBeVisible()
+    const options = Array.from(picker().options).filter(option => option.value)
+    expect(options.map(option => option.text).sort()).toEqual(titles.sort())
+  }
+
+  expectChats('Cebu weekend plans', 'Weekend budget')
+  await user.selectOptions(filter(), 'all')
+  expect(filter()).toHaveDisplayValue('All chats')
+  expectChats('Cebu weekend plans', 'Weekend budget', 'Cebu photos')
+  await user.selectOptions(filter(), 'archived')
+  expect(filter()).toHaveDisplayValue('Archived chats')
+  expectChats('Cebu photos')
+  await user.selectOptions(filter(), 'pinned')
+  expect(filter()).toHaveDisplayValue('Pinned chats')
+  expectChats('Weekend budget')
+  await user.click(screen.getByRole('button', { name: 'Search chats' }))
+  await user.type(screen.getByRole('searchbox', { name: 'Search chats' }), 'Cebu')
+  expectChats()
+  expect(picker()).toBeDisabled()
+  await user.selectOptions(filter(), 'recent')
+  expectChats('Cebu weekend plans')
+  expect(picker()).toBeEnabled()
+})
+
 test('Ask Redstein opens saved project chats without loading or showing project tools', async () => {
   const { chats, user, remount, bridge } = setupDesktop()
   chats.set('plans', {
@@ -42,7 +95,9 @@ test('Ask Redstein opens saved project chats without loading or showing project 
   for (const name of ['All projects', 'New project', 'Project context']) {
     expect(screen.queryByRole('button', { name })).toBeNull()
   }
-  await user.click(history().getByRole('button', { name: 'More options for Itinerary' }))
+  const more = history().getByRole('button', { name: 'More options for Itinerary' })
+  expect(more.textContent).toBe('\u2026')
+  await user.click(more)
   expect(history().getByRole('button', { name: 'Rename' })).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Move to project' })).toBeNull()
   expect(bridge.desktopChats.update).not.toHaveBeenCalled()
@@ -60,7 +115,7 @@ test('delete focuses Cancel and dismisses without deleting the chat', async () =
   expect(chat('Weekend budget')).toBeVisible()
 })
 
-test('canceling a rename preserves the draft and saving a rename updates the active chat and Recents', async () => {
+test('canceling a rename preserves the draft and saving a rename updates the active chat and sidebar', async () => {
   const { user, choose, bridge, remount } = await setupChats()
   await user.click(chat('Cebu weekend plans')!)
   await user.type(composer(), 'Keep my draft')
