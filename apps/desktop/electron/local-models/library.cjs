@@ -4,6 +4,7 @@ const { basename, dirname, extname, isAbsolute, join, normalize } = require('nod
 const { inspectGguf } = require('./gguf.cjs')
 
 const libraryFile = 'local-models.json'
+const llama31InstructQ4KM = '7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c'
 
 function validCategory(value) {
   return value === 'standard' || value === 'uncensored'
@@ -83,6 +84,9 @@ async function displayModel(row) {
   const fileName = validPath(row.path) ? basename(row.path) : 'Ollama model file'
   const model = { id, name, fileName, size, category, architecture, quantization, hasChatTemplate, status }
   if (!validPath(row.path)) model.storage = 'ollama'
+  else if (category === 'standard' && status === 'available' && size === 4920739232 && row.sha256 === llama31InstructQ4KM) {
+    model.redsteinStandard = true
+  }
   return model
 }
 

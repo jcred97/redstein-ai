@@ -265,6 +265,10 @@ If the check fails, read the message and choose **Retry load** after correcting 
 
 ### Chat with llama.cpp
 
+**Redstein Standard** is the default under **Local** for new Ask Redstein chats. To register it on another PC, use [Add GGUF](#local-model-library) with the [Llama 3.1 8B Instruct Q4_K_M file](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/blob/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf) and choose **Standard**. You can edit the display name to **Redstein Standard**. Redstein uses the registered file fingerprint to identify this version.
+
+In **Select model → Local**, the available default appears first even when unloaded. Choose it or press Enter in the empty search field if no Standard Local model is selected. Browsing alone leaves the current model unchanged. A new Ask chat with a Standard Local preference and no saved model uses this entry automatically. Saved model choices, cloud defaults, existing conversations and Coding stay unchanged. Load the model explicitly before sending.
+
 1. [Load a library model](#test-a-local-model) and wait for **Local chat check passed**. You can close Settings. No Ollama service or provider key is required.
 2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the name marked **llama.cpp**. An Ollama tag for the same weights uses a different connection.
 3. Send “Remember the code TULIP-572 and reply OK.” Check that the reply streams, then ask “Which code did I give you?” Check the generation rate and output token count when reported. **Stop** keeps a visible partial reply in memory or restores the draft if nothing appeared. Only completed exchanges enter saved history.

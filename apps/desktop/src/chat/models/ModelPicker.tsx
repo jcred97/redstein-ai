@@ -66,7 +66,10 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const [provider, setProvider] = useState<Provider>('OpenAI')
   const [localRequested, setLocalRequested] = useState(false)
   const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
-  const localModels = useLocalPicker(localRequested, category, !!allowLlama)
+  const localModels = useLocalPicker(localRequested, category, !!allowLlama, true)
+  const currentLocal = localChoice?.model && !isUncensored(localChoice.connection)
+  const emptyChoice = provider !== 'Local' ? undefined
+    : localModels.checkingLibrary || (currentLocal && localModels.defaultOption) ? null : localModels.defaultOption
   const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'API'
   const localProvider = isUncensored(localChoice?.connection) ? 'Uncensored' : 'Local'
   const [connection, setConnection] = useState<typeof connections[number]>()
@@ -178,7 +181,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
         )}
         <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
           selected={selected} saved={browsingPlan ? chatGPT.preference?.model : undefined} blocked={blocked}
-          localCategory={local ? category : undefined} loading={loading} error={error}
+          localCategory={local ? category : undefined} loading={loading} error={error} emptyChoice={emptyChoice}
           disabledModel={disabledModel} choose={choose} />
         {cloudLocked ? (
           <p className="plan-chat-note" role="status">This chat is local only because it used an Uncensored or Abliterated model. Start a new chat to use cloud models.</p>
@@ -207,13 +210,14 @@ type ModelSearchProps = {
   saved?: string | null
   blocked?: boolean
   localCategory?: string
+  emptyChoice?: ChatGPTModel | null
   loading: boolean
   error?: string
   disabledModel: (slug: string) => boolean
   choose: (model: ChatGPTModel) => void
 }
 
-function ModelSearch({ search, query, setQuery, models, selected, saved, blocked, localCategory,
+function ModelSearch({ search, query, setQuery, models, selected, saved, blocked, localCategory, emptyChoice,
   loading, error, disabledModel, choose }: ModelSearchProps) {
   const filter = query.trim().toLowerCase()
   const matches = models?.filter(({ slug, displayName }) =>
@@ -228,7 +232,9 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
           onKeyDown={event => {
             if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
             event.preventDefault()
-            if (matches?.length === 1) choose(matches[0])
+            if (!filter && emptyChoice !== undefined) {
+              if (emptyChoice) choose(emptyChoice)
+            } else if (matches?.length === 1) choose(matches[0])
           }} />
         {query && <button type="button" aria-label="Clear search" onClick={() => {
           setQuery('')

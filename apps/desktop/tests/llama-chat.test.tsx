@@ -7,6 +7,36 @@ const label = 'Home model · llama.cpp'
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const trigger = () => screen.findByRole('button', { name: /Select model/ })
 
+test.each(['llama-cpp', 'ollama'])('an empty Standard Local preference (%s) uses the verified Ask default', async connection => {
+  localStorage.setItem('chat.connection', connection)
+  const entry = { id, name: 'Redstein Standard', redsteinStandard: true, category: 'standard', status: 'available' }
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [entry] }),
+  })
+  const { user, bridge } = setupDesktop()
+  await screen.findByRole('button', { name: 'Select model, current model Redstein Standard · llama.cpp' })
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Hi{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledWith(expect.any(String),
+    expect.objectContaining({ connection: 'llama-cpp', model: id, prompt: 'Hi' })))
+  expect(bridge.askOllama).not.toHaveBeenCalled()
+})
+
+test('a saved local choice takes priority over the Ask default even if the other model is loaded', async () => {
+  localStorage.setItem('chat.connection', 'llama-cpp')
+  localStorage.setItem('llama-cpp.chatModel', 'previous')
+  const entry = { id, name: 'Redstein Standard', redsteinStandard: true, category: 'standard', status: 'available' }
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [
+      entry, { id: 'previous', name: 'Another model', category: 'standard', status: 'available' },
+    ] }),
+  })
+  const { bridge } = setupDesktop()
+  await screen.findByRole('button', { name: 'Select model, current model Another model · llama.cpp' })
+  expect(button('Send message')).toBeDisabled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+})
+
 async function selectLoaded(coding: boolean, uncensored: boolean) {
   const runtimeStatus = vi.fn().mockResolvedValue({ phase: 'ready', id, backend: 'cpu' })
   const entry = { id, name: 'Home model', category: uncensored ? 'uncensored' : 'standard', status: 'available' }

@@ -59,6 +59,28 @@ function ollamaFixture() {
   return { ...context, manifest, blob }
 }
 
+test('identifies Redstein Standard by registered fingerprint, availability and category, never by name', async () => {
+  const { library, index, file } = fixture()
+  await library.add('standard')
+  const data = JSON.parse(readFileSync(index, 'utf8'))
+  const row = data.models[0]
+  row.name = 'Redstein Standard'
+  row.size = 4920739232
+  async function flagged() {
+    writeFileSync(index, JSON.stringify(data))
+    return (await library.list()).models[0].redsteinStandard
+  }
+  expect(await flagged()).toBeUndefined()
+  row.sha256 = '7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c'
+  row.name = 'My model'
+  expect(await flagged()).toBe(true)
+  row.category = 'uncensored'
+  expect(await flagged()).toBeUndefined()
+  row.category = 'standard'
+  rmSync(file)
+  expect(await flagged()).toBeUndefined()
+})
+
 test('groups Ollama aliases and skips malformed, adapter and multi-model manifests', async () => {
   const { library, manifest } = ollamaFixture()
   const data = JSON.parse(readFileSync(manifest, 'utf8'))

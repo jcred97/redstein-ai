@@ -5,6 +5,7 @@ export type LocalModel = {
   name: string
   fileName: string
   storage?: 'ollama'
+  redsteinStandard?: true
   size: number
   architecture: string
   quantization?: string
@@ -13,7 +14,7 @@ export type LocalModel = {
   status: 'available' | 'missing' | 'changed'
 }
 
-export type OllamaCandidate = Omit<LocalModel, 'fileName' | 'category' | 'status' | 'storage'>
+export type OllamaCandidate = Omit<LocalModel, 'fileName' | 'category' | 'status' | 'storage' | 'redsteinStandard'>
 export type CopyProgress = { requestId: string; percent: number }
 export type LibraryResult = { models: LocalModel[] } | { error: string } | { cancelled: true }
 export type DiscoveryResult = { candidates: OllamaCandidate[] } | { error: string } | { cancelled: true }

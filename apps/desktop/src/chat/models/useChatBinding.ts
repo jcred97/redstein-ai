@@ -162,9 +162,21 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     return () => { cancelled = true }
   }, [active, choice, list, loadModels, planDraft, lastSent, resetDefault])
 
-  const localChoice = useLocalChoice(active, choice.connection !== 'openai-api' && choice.connection !== 'chatgpt' ? choice : undefined)
+  useEffect(() => {
+    if (!active || !isNew || connection || branch || hasDraft || choice.model ||
+        (choice.connection !== 'llama-cpp' && choice.connection !== 'ollama')) return
+    let cancelled = false
+    void window.localModelLibrary?.list().then(result => {
+      if (cancelled || !('models' in result)) return
+      const standard = result.models.find(item => item.redsteinStandard && item.category === 'standard' && item.status === 'available')
+      if (standard) setChoice(current => current === choice ? { connection: 'llama-cpp', model: standard.id } : current)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [active, isNew, connection, branch, hasDraft, choice])
+
   const lockedLlama = isLlama(connection)
   const allowLlama = !connection && !exchanges.length
+  const localChoice = useLocalChoice(active, choice.connection !== 'openai-api' && choice.connection !== 'chatgpt' ? choice : undefined, allowLlama)
   const plan = choice.connection === 'chatgpt' ? choice : undefined
   const codex = plan?.mode === 'codex'
   const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
