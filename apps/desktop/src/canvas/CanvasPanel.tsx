@@ -1,16 +1,14 @@
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Dialog } from '../shared/ui/Dialog'
 import { ExportDialog } from '../documents/ExportDialog'
 import { downloadDocument, type DocumentSource } from '../documents/downloadDocument'
 import { MarkdownContent } from '../documents/MarkdownContent'
 import type { CanvasDocument, DocumentSummary } from '../bridge/canvas'
-import type { Project } from '../bridge/projects'
 import type { CanvasSeed } from './canvasTypes'
 import './CanvasPanel.css'
 
 type CanvasProps = {
   visible: boolean
-  project: Project
   seed?: CanvasSeed
   canInsert: boolean
   onInsert: (text: string) => void
@@ -38,13 +36,14 @@ function ConfirmAction({ action, cancel }: { action: Confirmation; cancel: () =>
   )
 }
 
-export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClose, onHide, onDirtyChange }: CanvasProps) {
+export function CanvasPanel({ visible, seed, canInsert, onInsert, onClose, onHide, onDirtyChange }: CanvasProps) {
+  const libraryRevision = useRef(0)
   const [documents, setDocuments] = useState<DocumentSummary[]>([])
   const [saved, setSaved] = useState<CanvasDocument | null>(null)
   const [title, setTitle] = useState(seed?.title ?? '')
   const [content, setContent] = useState(seed?.content ?? '')
   const [preview, setPreview] = useState(false)
-  const [busy, setBusy] = useState('Loading…')
+  const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null)
   const [exportTarget, setExportTarget] = useState<DocumentSource | null>(null)
@@ -70,30 +69,28 @@ export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClo
     setError('')
   }
 
+  useLayoutEffect(() => {
+    display(null, seed)
+    setConfirmation(null)
+    setExportTarget(null)
+  }, [seed?.key])
+
   useEffect(() => {
-    let cancelled = false
-    async function load() {
-      display(null, seed)
-      setBusy('Loading…')
+    if (!visible) return
+    const revision = ++libraryRevision.current
+    async function loadLibrary() {
       try {
-        const result = await window.desktopChats.documents(project.id)
-        if (cancelled) return
+        const result = await window.desktopChats.canvasDocuments()
+        if (revision !== libraryRevision.current) return
         if ('error' in result) throw new Error(result.error)
         setDocuments(result.documents)
-        if (!seed && result.documents.length) {
-          const latest = await window.desktopChats.document(project.id, result.documents[0].id)
-          if ('error' in latest) throw new Error(latest.error)
-          if (!cancelled) display(latest)
-        }
       } catch (failure) {
-        if (!cancelled) setError(failure instanceof Error ? failure.message : 'Could not load documents.')
-      } finally {
-        if (!cancelled) setBusy('')
+        if (revision === libraryRevision.current) setError(failure instanceof Error ? failure.message : 'Could not load documents.')
       }
     }
-    void load()
-    return () => { cancelled = true }
-  }, [project.id, seed?.key])
+    void loadLibrary()
+    return () => { libraryRevision.current++ }
+  }, [visible])
 
   function guard(accept: () => void) {
     if (dirty) setConfirmation({ label: 'Discard changes', message: 'Your unsaved edits will be lost.', accept })
@@ -114,7 +111,7 @@ export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClo
 
   function open(id: string) {
     guard(() => void run('Loading…', async () => {
-      const result = await window.desktopChats.document(project.id, id)
+      const result = await window.desktopChats.canvasDocument(id)
       if ('error' in result) throw new Error(result.error)
       display(result)
     }))
@@ -124,10 +121,11 @@ export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClo
     if (!canSave) return
     void run('Saving…', async () => {
       const result = saved
-        ? await window.desktopChats.saveDocument(project.id, saved.id, name, content, saved.version)
-        : await window.desktopChats.createDocument(project.id, name, content)
+        ? await window.desktopChats.saveCanvasDocument(saved.id, name, content, saved.version)
+        : await window.desktopChats.createCanvasDocument(name, content)
       if ('error' in result) throw new Error(result.error)
       const { id, title, updatedAt, version } = result
+      libraryRevision.current++
       setDocuments(previous => [{ id, title, updatedAt, version }, ...previous.filter(doc => doc.id !== id)])
       setSaved(result)
       setTitle(title)
@@ -139,11 +137,12 @@ export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClo
     if (!saved) return
     setConfirmation({
       label: 'Delete document',
-      message: `“${saved.title}” and any unsaved edits will be permanently removed from this project.`,
+      message: `“${saved.title}” and any unsaved edits will be permanently removed from the local library.`,
       accept: () => void run('Deleting…', async () => {
-        const result = await window.desktopChats.deleteDocument(project.id, saved.id, saved.version)
+        const result = await window.desktopChats.deleteCanvasDocument(saved.id, saved.version)
         if ('error' in result) throw new Error(result.error)
         if (!result.deleted) throw new Error('Could not delete the document.')
+        libraryRevision.current++
         setDocuments(previous => previous.filter(doc => doc.id !== saved.id))
         display(null)
       }),
@@ -159,7 +158,12 @@ export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClo
     }}>
       <header className="canvas-header">
         <strong>Canvas</strong>
-        <span title={project.name}>{project.name}</span>
+        <span>Local documents</span>
+        <button className="canvas-hide" type="button" aria-label="Hide canvas" title="Hide canvas" onClick={onHide}>
+          <svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M3 10h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </button>
         <button className="canvas-back" type="button" onClick={onHide}>Back to chat</button>
         <button type="button" disabled={!!busy} aria-label="Close canvas" title="Close canvas"
           onClick={() => guard(onClose)}>×</button>
@@ -216,7 +220,7 @@ export function CanvasPanel({ visible, project, seed, canInsert, onInsert, onClo
       {visible && exportTarget && <ExportDialog target={exportTarget} heading="Export document"
         summary="Download a copy with your current edits. Your saved document stays unchanged."
         onExport={downloadDocument} onClose={() => setExportTarget(null)} />}
-      {confirmation && <ConfirmAction action={confirmation} cancel={() => setConfirmation(null)} />}
+      {visible && confirmation && <ConfirmAction action={confirmation} cancel={() => setConfirmation(null)} />}
     </aside>
   )
 }

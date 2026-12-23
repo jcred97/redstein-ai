@@ -189,6 +189,15 @@ def init_db():
             )
             connection.execute("PRAGMA user_version = 14")
         connection.execute(
+            """CREATE TABLE IF NOT EXISTS desktop_canvas_documents (
+                id TEXT PRIMARY KEY NOT NULL,
+                title TEXT NOT NULL,
+                content TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1
+            )"""
+        )
+        connection.execute(
             """CREATE TABLE IF NOT EXISTS coding_project_organization (
                 project_id TEXT PRIMARY KEY NOT NULL REFERENCES desktop_projects(id) ON DELETE CASCADE,
                 pinned INTEGER NOT NULL DEFAULT 0 CHECK (pinned IN (0, 1)),

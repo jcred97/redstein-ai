@@ -599,9 +599,9 @@ For a manual check, open a Markdown file, edit it, switch to chat and return. Pr
 
 ## AI-generated documents verification
 
-The [AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) tests use simulated OpenAI API and Ollama connections. They check that a project discussion produces an unsaved Canvas draft, that its revised Markdown exports with one title and that saving the copy leaves prior messages intact. They also cover a late reply after Stop, a failed chat save and edits made during generation.
+The [AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) tests use simulated OpenAI API and llama.cpp connections. They check that a chat produces an unsaved Canvas draft, that its revised Markdown exports with one title and that saving the copy leaves prior messages intact. They also cover a late reply after Stop, a failed chat save and edits made during generation.
 
-To check manually, open a project conversation in Ask Redstein. Type “Write a project brief from our discussion” and choose **Draft in Canvas**. This sends the request to the selected model. Compare the draft with the chat, edit a section, export it and verify the original reply is unchanged.
+To check manually, open a conversation in Ask Redstein and send “Write a project brief from our discussion in Canvas.” This sends the request to the selected model. Compare the draft with the chat, edit a section, export it and verify the original reply is unchanged.
 
 ## Canvas export verification
 

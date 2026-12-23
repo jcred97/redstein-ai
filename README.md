@@ -21,6 +21,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Windows requirements.** The Windows package includes Codex for OpenAI-powered Coding and legacy Codex chats. Ordinary Ask Redstein chats run without Codex. The preview now bundles [llama.cpp for CPU and NVIDIA CUDA](doc/setup.md#windows-local-inference-bundle) for desktop chat. [Older local chats](doc/setup.md#legacy-local-chats) remain readable. See the [local inference trials](doc/engineering/local-inference.md) for performance and memory results.
 
+**[Canvas](doc/design/ask-redstein.md#step-8113--project-canvas)** opens when you type “Open a canvas” in Ask Redstein or choose **Open reply in canvas** on an answer. Ask “Use Canvas to write a plan” for an editable draft. Long structured documents and code can also open automatically. Save documents locally and reopen them from any Ask Redstein chat.
+
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown.
 
 ## Legacy browser app

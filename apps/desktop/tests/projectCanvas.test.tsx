@@ -1,9 +1,9 @@
 import { act, renderHook } from '@testing-library/react'
 import { expect, test } from 'vitest'
-import { useProjectCanvas } from '../src/canvas/useProjectCanvas'
+import { useChatCanvas } from '../src/canvas/useChatCanvas'
 
 test('a generated draft separates the title for export while preserving Markdown indentation', () => {
-  const { result } = renderHook(useProjectCanvas)
+  const { result } = renderHook(useChatCanvas)
   const title = '🎨'.repeat(100)
   act(() => result.current.openDocument('a', `\r\n# ${title}X\r\n\r\n    code\n`))
   expect(result.current.panels.a).toMatchObject({
@@ -11,8 +11,8 @@ test('a generated draft separates the title for export while preserving Markdown
   })
 })
 
-test('a delayed response respects new edits and simultaneous drafts in each project', () => {
-  const { result } = renderHook(useProjectCanvas)
+test('a delayed response respects new edits and simultaneous drafts in each chat', () => {
+  const { result } = renderHook(useChatCanvas)
   const { openDocument } = result.current
   act(() => result.current.open('a'))
   act(() => result.current.panels.a.onDirtyChange(true))

@@ -37,7 +37,9 @@ test('Ask Redstein opens saved project chats without loading or showing project 
   await user.click(await history().findByRole('button', { name: 'Itinerary' }))
   expect(await screen.findByText('Cebu')).toBeVisible()
   expect(bridge.desktopChats.projects).not.toHaveBeenCalled()
-  for (const name of ['All projects', 'New project', 'Project context', 'Open canvas']) {
+  expect(screen.getByRole('button', { name: 'Open reply in canvas' })).toBeEnabled()
+  expect(bridge.desktopChats.canvasDocuments).not.toHaveBeenCalled()
+  for (const name of ['All projects', 'New project', 'Project context']) {
     expect(screen.queryByRole('button', { name })).toBeNull()
   }
   await user.click(history().getByRole('button', { name: 'More options for Itinerary' }))

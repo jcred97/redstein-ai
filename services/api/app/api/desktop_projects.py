@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator, model_validator
 
 from app.ai.attachments import Attachment
+from app.api.desktop_canvas import DocumentBody, DocumentUpdate
 from app.db import project_repository as projects
 
 router = APIRouter(prefix="/api/desktop/projects", tags=["desktop projects"])
@@ -95,22 +96,6 @@ class ProjectFiles(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
     attachments: list[Attachment] = Field(min_length=1)
-
-
-class DocumentBody(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
-
-    title: str = Field(min_length=1, max_length=100)
-    content: str = Field(max_length=200_000)
-
-    @field_validator("title", mode="before")
-    @classmethod
-    def trim_title(cls, value):
-        return value.strip() if isinstance(value, str) else value
-
-
-class DocumentUpdate(DocumentBody):
-    version: int = Field(ge=1)
 
 
 @router.get("")

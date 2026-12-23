@@ -184,7 +184,11 @@ function registerChatHandlers({
     return desktopRequest(`${route}/files/${fileId}`, { method: 'DELETE' })
   })
   function handleDocuments(channel, handle) {
-    ipcMain.handle(channel, (event, projectId, ...args) => {
+    ipcMain.handle('desktop-canvas-' + channel, (event, ...args) => {
+      if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid document request.' }
+      return handle('canvas/documents', ...args)
+    })
+    ipcMain.handle('desktop-' + channel, (event, projectId, ...args) => {
       if (event.senderFrame !== window.webContents.mainFrame || !isChatId(projectId)) return { error: 'Invalid project.' }
       return handle(`projects/${projectId}/documents`, ...args)
     })
@@ -201,17 +205,17 @@ function registerChatHandlers({
     })
   }
   const validVersion = version => Number.isSafeInteger(version) && version > 0
-  handleDocuments('desktop-documents-list', route => desktopRequest(route))
-  handleDocuments('desktop-document-create', (route, title, content) => writeDocument(route, 'POST', title, content))
-  handleDocuments('desktop-document-load', (route, id) => {
+  handleDocuments('documents-list', route => desktopRequest(route))
+  handleDocuments('document-create', (route, title, content) => writeDocument(route, 'POST', title, content))
+  handleDocuments('document-load', (route, id) => {
     if (!isChatId(id)) return { error: 'Invalid document.' }
     return desktopRequest(`${route}/${id}`)
   })
-  handleDocuments('desktop-document-save', (route, id, title, content, version) => {
+  handleDocuments('document-save', (route, id, title, content, version) => {
     if (!isChatId(id) || !validVersion(version)) return { error: 'Invalid document or version.' }
     return writeDocument(`${route}/${id}`, 'PATCH', title, content, version)
   })
-  handleDocuments('desktop-document-delete', (route, id, version) => {
+  handleDocuments('document-delete', (route, id, version) => {
     if (!isChatId(id) || !validVersion(version)) return { error: 'Invalid document or version.' }
     return desktopRequest(`${route}/${id}?version=${version}`, { method: 'DELETE' })
   })

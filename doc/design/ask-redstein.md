@@ -152,9 +152,9 @@ Archiving keeps the conversation available in **Archived**. The open chat and dr
 
 ## Step 8.1.9 · Chat attachments
 
-The **+** to the left of the model picker accepts files only in OpenAI API chats in Ask Redstein. It stays disabled for ChatGPT, llama.cpp and all Coding chats.
+The **+** beside the model picker opens the file picker directly. Attachments are available only in OpenAI API chats.
 
-Choose **+** beside the model picker, drop files into the composer or paste a screenshot. Select a file to preview images or UTF-8 text. PDF and DOCX cards show the name and size only. Use **×** to remove a file before sending.
+Choose **+**, drop files into the composer or paste a screenshot. Select a file to preview images or UTF-8 text. PDF and DOCX cards show the name and size only. Use **×** to remove a file before sending.
 
 A message can include up to four files totaling 10 MiB. Supported formats are PNG, JPEG, WebP, PDF, DOCX, TXT, Markdown (.md), CSV and JSON. Text attachments share a limit of 100,000 characters.
 
@@ -174,9 +174,23 @@ Ask Redstein no longer uses projects. Find older project conversations in chat h
 
 Use the navigation rail to switch workspaces. Ask Redstein and Coding remember their sidebar visibility independently. Drafts, attachments and background replies stay in place during the session.
 
-## Step 8.1.13 · Project Canvas
+<a id="step-8113--project-canvas"></a>
 
-Project Canvas is no longer available in Ask Redstein. Previously saved documents remain in local storage.
+## Step 8.1.13 · Canvas
+
+Open Canvas in any writable Ask Redstein chat, including a blank one.
+
+- **Type a command.** Send “Open a canvas” or “Use Canvas” to open the editor locally. The command leaves any attachments in the composer. Include a task, such as “Use Canvas to write a proposal”, to request a draft from your chosen model.
+- **Edit a reply.** Choose **Open reply in canvas** on an answer to edit a copy. The original answer stays in chat.
+- **Ask for a document or code.** After a creation request, Redstein checks the saved reply locally. It opens structured Markdown with a title, another section and at least 600 characters, or a fenced code block with at least 12 nonblank lines. Add “without Canvas” to keep the result in chat. Automatic opening makes no extra model request and preserves unsaved edits.
+
+Start writing or select a saved document from the local library.
+
+Use **Preview** to check Markdown formatting. Give the document a title and choose **Save document** or press **Ctrl+S** inside Canvas. Saved documents are available across Ask Redstein chats on this device. Deleting a chat leaves saved documents intact. Older project documents remain separate.
+
+Each chat keeps its own open document and unsaved changes while the app is running. Choose **Hide canvas** in the editor header to keep editing later. Type “Open a canvas” to return to those edits. If the chat has no messages, find the unsaved document under **Draft · Canvas** in history. Save before restarting. Save or discard edits before replacing a draft or deleting its chat.
+
+**Insert into message** copies the document body into your message for review. Only sending the message shares that text with the selected model. Drag the divider to resize Canvas. In narrow windows, choose **Back to chat** to return to the conversation.
 
 ## Step 8.1.13.1 · Chat and reply export
 
@@ -192,16 +206,18 @@ Both formats style headings, tables and code for reading. Tables in block quotes
 
 ## Step 8.1.13.2 · Canvas export
 
-The [original export checks](../setup.md#canvas-export-verification) describe the retired project editor. Use **Export reply** to download an answer.
+Choose **Export document** for Word, PDF or Markdown. The download includes your current title and edits, even if you have not saved them. Export runs locally and leaves the saved version and source chat unchanged.
 
 ## Step 8.1.13.3 · AI-generated documents
 
-Ask for a document in a regular message, then use **Export reply** to save the result.
+Include “in Canvas” in your request, for example “Write a project brief in Canvas.” This sends the request with Markdown formatting instructions through your selected model. After the reply is saved, Canvas opens an editable copy. If you start editing another draft while waiting, your edits take priority. The generated answer stays in the chat.
 
 ## Which action saves my work?
 
 | Goal | Action | Result |
 |---|---|---|
+| Edit a document later | Choose **Save document** in Canvas. | A local document accessible from any Ask Redstein chat. |
+| Download current edits | Choose **Export document**. | A Word, PDF or Markdown file. |
 | Keep the full discussion as a file | Choose **Export chat**. | A transcript of saved messages in order. |
 | Keep just the answer | Choose **Export reply**. | One reply without the question or chat title. |
 

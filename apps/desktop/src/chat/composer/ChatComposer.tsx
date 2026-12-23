@@ -51,6 +51,8 @@ type ChatComposerProps = PlanPickerProps & {
   planRecovery?: { label: string; refresh: () => void }
   usageLimit?: boolean
   onBindAccount?: () => void
+  canvasCommand?: boolean
+  canvasDisabled: boolean
   attachments: Attachment[]
   onAttachmentsChange: (files: Attachment[]) => void
   keepOriginalFiles?: boolean
@@ -78,6 +80,7 @@ type ChatComposerProps = PlanPickerProps & {
 }
 
 export function ChatComposer({
+  canvasCommand = false, canvasDisabled,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending: responding, historyBusy, error,
   preparationPhase = 'idle',
@@ -103,7 +106,8 @@ export function ChatComposer({
   const hasDraft = Boolean(question.trim())
   const textReady = localChoice ? canSendLocal(localChoice) : !!planModel && !!planAccountKey
   const ready = plan ? textReady && !attachments.length && !editing : !!model
-  const canSend = ready && hasDraft && !reading && !pending && !historyBusy && !onRetrySave
+  const canSubmit = hasDraft && !reading && !pending && !historyBusy && !onRetrySave
+  const canSend = canSubmit && (canvasCommand ? !canvasDisabled : ready)
   const generation = useRef(0)
   useEffect(() => {
     setReading(false)
@@ -127,8 +131,8 @@ export function ChatComposer({
   }
   const efforts = plan ? planModel?.reasoningEfforts ?? [] : selection.list?.reasoning_efforts[model] ?? []
   const label = `Message ${assistantName}`
-  const sendLabel = onCancelEdit ? 'Send in new chat' : 'Send message'
-  const fileNotice = !plan && attachments.length
+  const sendLabel = canvasCommand ? 'Open canvas' : onCancelEdit ? 'Send in new chat' : 'Send message'
+  const fileNotice = !canvasCommand && !plan && attachments.length
     ? 'Sending saves these files locally and shares them with OpenAI.'
     : undefined
   const planMessage = planNotice || (attachments.length ? `Remove attachments to send with ${connectionLabel}.`
@@ -137,7 +141,7 @@ export function ChatComposer({
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
     : undefined
-  const notice = plan ? planMessage : modelMessage
+  const notice = canvasCommand ? undefined : plan ? planMessage : modelMessage
 
   const form = (
     <form className="chat-composer" data-dragging={dragging || undefined}
@@ -217,7 +221,7 @@ export function ChatComposer({
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (
-          <SendButton label={sendLabel} title={fileNotice} disabled={!canSend} />
+          <SendButton label={sendLabel} title={canvasCommand ? 'Open Canvas locally without sending a message' : fileNotice} disabled={!canSend} />
         )}
       </div>
     </form>
@@ -227,7 +231,7 @@ export function ChatComposer({
     <div className="composer-area">
       {form}
       <div className="composer-notices">
-        {!localOnly && !pending && isUncensored(localChoice?.connection) && (
+        {!canvasCommand && !localOnly && !pending && isUncensored(localChoice?.connection) && (
           <span role="status">Sending with an Uncensored or Abliterated model will permanently limit this chat to local models.</span>
         )}
         {onCancelEdit && (

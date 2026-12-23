@@ -175,7 +175,7 @@ The session displays text updates for its own request ID. A failed stream restor
 
 ## Projects, Canvas and downloads
 
-Ask Redstein uses a single chat history. The renderer preserves existing project metadata for chat verification. It no longer loads project lists, instructions, files or Canvas documents. The [storage layer](backend.md#projects-and-canvas) retains existing records. Coding manages its own projects.
+Ask Redstein uses a single chat history. The renderer preserves existing project metadata for chat verification. Canvas uses a separate [local library](../../apps/desktop/src/canvas/CanvasPanel.tsx). Each [open editor](../../apps/desktop/src/canvas/useChatCanvas.ts) belongs to one chat ID, including blank chats. The [storage layer](backend.md#projects-and-canvas) retains existing records. Coding manages its own projects.
 
 **Chat exports** run in the renderer. [Export chat](../../apps/desktop/src/chat/history/exportChat.ts) reads the saved conversation through the bridge and includes attachment names only. Export reply uses just the selected reply. Both create a local download without calling a provider or including Canvas edits.
 
@@ -194,7 +194,7 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 | `chat/` | Group the conversation UI and logic under `session/`, `composer/`, `transcript/`, `history/`, `models/` and `attachments/`. Keep draft choices separate from the last model used to send a message. |
 | `coding/` | The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx), [project picker](../../apps/desktop/src/coding/CodingProjectPicker.tsx), [project state](../../apps/desktop/src/coding/useCodingProjects.ts), repository tree, attachment review and workspace styles. Coding reuses the shared [activity row](../../apps/desktop/src/chat/transcript/ReplyActivity.tsx) for replies and failed requests. |
 | `projects/` | Project lists, membership controls, instructions and reusable files. The user chooses which context to copy into a chat. |
-| `canvas/` | Project document lists, editing, preview, version checks and unsaved changes. Keep each open panel keyed by project ID. |
+| `canvas/` | Local documents, editing, preview, version checks and unsaved changes. Key each open panel by chat ID. |
 | `documents/` | Reusable Markdown rendering and parsing, document blocks and local Word, PDF and Markdown writers. The caller selects the content to export. |
 | `finance/` | Group workflows by overview, groups, expenses, categories, budgets, billing, recurring expenses, payments, receipts, imports, exports and reporting. Keep Finance controls in `ui/` and sample records and their storage in `sample/`. |
 | `settings/` | Group the ChatGPT and API key cards in `providers/`, animation controls and previews in `appearance/`, and profile details in `profile/`. |

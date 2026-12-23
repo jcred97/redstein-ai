@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Attachment } from '../bridge/attachments'
 import type { ChatChanges, ChatMetadata, ChatSummary, Exchange } from '../bridge/chat'
+import { CanvasPanel } from '../canvas/CanvasPanel'
+import { useChatCanvas } from '../canvas/useChatCanvas'
 import { useChatModel } from '../chat/models/useChatModel'
 import { isLlama } from '../chat/models/localConnections'
 import { verifyLlamaChat } from '../chat/history/verifyLlamaChat'
@@ -15,6 +17,7 @@ import { MoveToCodingDialog } from '../chat/history/MoveToCodingDialog'
 import { RenameChatDialog } from '../chat/history/RenameChatDialog'
 import { DeleteChatDialog } from '../chat/history/DeleteChatDialog'
 import { ChatSession, type SessionStatus } from '../chat/session/ChatSession'
+import './ChatScreen.css'
 
 export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
   sidebarOpen: boolean
@@ -22,6 +25,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
   active: boolean
 }) {
   const selection = useChatModel(active)
+  const canvas = useChatCanvas()
 
   const [current, setCurrent] = useState<ChatMetadata & { id: string; exchanges: Exchange[]; model?: string }>(
     () => ({ id: crypto.randomUUID(), exchanges: [] })
@@ -147,7 +151,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
     const revision = ++navigation.current
     setHistoryError('')
     if (id === current.id) return
-    if (retained[id]) {
+    if (retained[id] || (canvas.panels[id] && !chats.some(chat => chat.id === id))) {
       setCurrent({ id, exchanges: [] })
       return
     }
@@ -222,6 +226,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
 
   function removeChat(id: string) {
     historyRevision.current++
+    canvas.close(id)
     replyStatistics.remove(id)
     deletedChats.current.add(id)
     setChats(current => current.filter(item => item.id !== id))
@@ -258,10 +263,22 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
       protectedIds.add(id)
     }
   }
+  for (const [id, panel] of Object.entries(canvas.panels)) {
+    if (panel.dirty && !recents.some(chat => chat.id === id)) {
+      recents.unshift({ id, title: 'Draft · Canvas' })
+      protectedIds.add(id)
+    }
+  }
   const selected = recents.find(chat => chat.id === current.id)
   const chatToDelete = deleteId && chats.find(chat => chat.id === deleteId)
   const sessionIds = new Set([current.id, ...Object.keys(retained)])
+  function canRemove(id: string) {
+    if (!canvas.panels[id]?.dirty) return true
+    setHistoryError('Save or discard the Canvas edits in this chat first.')
+    return false
+  }
   function confirmDelete(id: string) {
+    if (!canRemove(id)) return
     navigation.current++
     setDeleteId(id)
   }
@@ -273,13 +290,15 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
   const actions = {
     onRename: openRename, onUpdate: updateChat, onDelete: confirmDelete,
     onMoveToCoding: (chat: ChatSummary) => {
+      if (!canRemove(chat.id)) return
       navigation.current++
       setMove(chat)
     },
     onExport: (chat: ChatSummary) => setExportTarget({ chat }),
   }
+  const currentSession = retained[current.id]
   return (
-    <ChatPanes active={active} sidebarOpen={sidebarOpen}>
+    <ChatPanes active={active} sidebarOpen={sidebarOpen} canvasOpen={!!canvas.panels[current.id]?.visible}>
       {active && <ChatHistory
         chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
@@ -297,9 +316,16 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
         onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
       {Array.from(sessionIds, id => {
         const start = retained[id]?.start
+        const panel = canvas.panels[id]
         return (
           <ChatSession key={id} chatId={id} active={active && id === current.id}
             selection={selection}
+            insertRef={active && id === current.id ? canvas.insert : null}
+            canvasOpen={!!panel?.visible}
+            canvasDisabled={deleting || updating}
+            onCanvas={() => canvas.open(id)}
+            onDocument={panel?.dirty ? undefined : markdown => canvas.openDocument(id, markdown)}
+            onReplyCanvas={panel?.dirty ? undefined : reply => canvas.open(id, reply)}
             onExportReply={reply => setExportTarget({ reply })}
             start={start} onBranch={branchChat}
             initialLocalOnly={id === current.id && current.localOnly}
@@ -313,6 +339,18 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
               ? <ChatActions chat={selected} {...actions} /> : null}
             saveTurn={saveTurn}
             updateSession={updateSession} historyError={historyError} />
+        )
+      })}
+      {Object.entries(canvas.panels).map(([id, panel]) => {
+        const visible = active && current.id === id && panel.visible
+        return (
+          <div key={id} id={visible ? 'chat-canvas' : undefined} className="canvas-dock" hidden={!visible}>
+            <CanvasPanel visible={visible} seed={panel.seed}
+              onHide={() => canvas.open(id)} onClose={() => canvas.close(id)}
+              onDirtyChange={panel.onDirtyChange}
+              canInsert={visible && !currentSession?.replying && !currentSession?.saving && !updating && !deleting}
+              onInsert={text => canvas.insertText(id, text)} />
+          </div>
         )
       })}
     </ChatPanes>

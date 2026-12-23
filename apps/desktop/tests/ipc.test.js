@@ -2440,6 +2440,31 @@ test('project context rejects bad IDs and invalid inputs before calling the API'
   expect(apiRequest).not.toHaveBeenCalled()
 })
 
+test('standalone Canvas uses the local library and validates edits before sending', async () => {
+  const { bridge: { desktopChats }, apiRequest } = setupBridge()
+  const route = 'desktop/canvas/documents'
+  const item = `${route}/${documentId}`
+  const headers = { 'Content-Type': 'application/json' }
+  apiRequest.mockResolvedValue({ data: {} })
+  await desktopChats.canvasDocuments()
+  await desktopChats.createCanvasDocument(' Plan ', '  Draft')
+  await desktopChats.canvasDocument(documentId)
+  await desktopChats.saveCanvasDocument(documentId, 'Plan', 'Edited', 1)
+  await desktopChats.deleteCanvasDocument(documentId, 2)
+  expect(apiRequest.mock.calls).toEqual([
+    [route, undefined, undefined],
+    [route, { method: 'POST', headers, body: JSON.stringify({ title: 'Plan', content: '  Draft' }) }, undefined],
+    [item, undefined, undefined],
+    [item, { method: 'PATCH', headers, body: JSON.stringify({ title: 'Plan', content: 'Edited', version: 1 }) }, undefined],
+    [`${item}?version=2`, { method: 'DELETE' }, undefined],
+  ])
+  expect(await desktopChats.canvasDocument('bad')).toHaveProperty('error')
+  expect(await desktopChats.createCanvasDocument('', '')).toHaveProperty('error')
+  expect(await desktopChats.saveCanvasDocument(documentId, 'Plan', '', 0)).toHaveProperty('error')
+  expect(await desktopChats.deleteCanvasDocument(documentId, -1)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(5)
+})
+
 test('documents preserve whitespace, scope requests to a project and pass through conflicts', async () => {
   const { bridge: { desktopChats }, apiRequest } = setupBridge()
   const route = `desktop/projects/${projectId}/documents`

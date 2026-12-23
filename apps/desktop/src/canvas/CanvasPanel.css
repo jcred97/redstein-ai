@@ -57,6 +57,9 @@
 
 .canvas-panel .canvas-header button { font-size: 21px; color: var(--muted); }
 .canvas-panel .canvas-header .canvas-back { font-size: 13px; }
+@media (max-width: 979px) {
+  .canvas-panel .canvas-header .canvas-hide { display: none; }
+}
 @media (min-width: 980px) {
   .canvas-panel .canvas-header .canvas-back { display: none; }
 }

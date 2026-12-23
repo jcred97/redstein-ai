@@ -9,7 +9,7 @@ type Panel = {
   onDirtyChange: (dirty: boolean) => void
 }
 
-export function useProjectCanvas() {
+export function useChatCanvas() {
   const [panels, setPanels] = useState<Record<string, Panel>>({})
   const insert = useRef<(text: string) => void>(null)
   const unsaved = Object.values(panels).some(panel => panel.dirty)

@@ -11,6 +11,7 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 | [`/api/health`](../../services/api/app/main.py) | Confirm the API responds locally. This check makes no provider request. |
 | [`/api/desktop/chats`](../../services/api/app/api/desktop_chats.py) | List and manage chats, save turns, fetch attached images, branch a conversation and request a title. |
 | [`/api/ask`](../../services/api/app/api/ask.py) | Validate a desktop question, model and reasoning effort. Return a complete reply or a stream of newline-delimited JSON events. |
+| [`/api/desktop/canvas/documents`](../../services/api/app/api/desktop_canvas.py) | Save, reopen and delete standalone Ask Redstein documents. |
 | [`/api/desktop/projects`](../../services/api/app/api/desktop_projects.py) | Manage project names, reusable context and Canvas documents. |
 | [`/api/providers/openai`](../../services/api/app/api/providers.py) | Connect or disconnect a key, report connection status, list models and handle optional OpenAI receipt scans. |
 | [`/api/chat`](../../services/api/app/api/chat.py) and [`/api/memory`](../../services/api/app/api/memory.py) | Run browser chat through an authenticated loopback llama.cpp server and manage local memories. Browser chat uses a default conversation with a null `desktop_id`. |
@@ -94,6 +95,8 @@ The [logo picker](../../apps/desktop/src/coding/CodingLogo.tsx) maps a text iden
 Omitting `logo` from a settings PUT preserves the saved choice. **Clear** followed by **Save** sends `"logo": null` and leaves the pin and section intact. Project lists and settings responses omit `logo` for the default globe.
 
 ## Projects and Canvas
+
+Ask Redstein uses the [Canvas repository](../../services/api/app/db/canvas_repository.py) and a separate `desktop_canvas_documents` table. The library has no chat or project foreign key. Use `GET` and `POST` at `/api/desktop/canvas/documents`, then `GET`, `PATCH` or `DELETE` at `/{document_id}` under that route. The same title, content and version checks below apply. The library rejects Coding requests and leaves legacy project documents untouched.
 
 The [project repository](../../services/api/app/db/project_repository.py) checks that each requested file or document belongs to the specified project. A document is available across that project’s chats. Removing a project deletes its instructions, reusable files and documents. Its conversations survive without a project assignment, including copies of files already sent.
 
