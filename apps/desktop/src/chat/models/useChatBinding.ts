@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ChatGPTFailureReason, ChatMetadata, Exchange } from '../../bridge/chat'
 import type { LocalChoice } from './localConnections'
-import { isLlama, isLocal } from './localConnections'
-import { useLocalChoice } from './useLocalChatModels'
+import { isLlama, isLocal, isUncensored } from './localConnections'
+import { findAskDefault, useLocalChoice } from './useLocalChatModels'
 import type { ChatGPTModel, Speed } from '../../bridge/models'
 import { useSpeed } from './useSpeed'
 import { useCodexCatalog } from './useCodexModels'
@@ -163,13 +163,14 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   }, [active, choice, list, loadModels, planDraft, lastSent, resetDefault])
 
   useEffect(() => {
-    if (!active || !isNew || connection || branch || hasDraft || choice.model ||
-        (choice.connection !== 'llama-cpp' && choice.connection !== 'ollama')) return
+    if (!active || !isNew || connection || branch || hasDraft || choice.model || !isLocal(choice.connection)) return
+    const uncensored = isUncensored(choice.connection)
     let cancelled = false
     void window.localModelLibrary?.list().then(result => {
       if (cancelled || !('models' in result)) return
-      const standard = result.models.find(item => item.redsteinStandard && item.category === 'standard' && item.status === 'available')
-      if (standard) setChoice(current => current === choice ? { connection: 'llama-cpp', model: standard.id } : current)
+      const model = findAskDefault(result.models, uncensored ? 'uncensored' : 'standard')
+      if (model) setChoice(current => current === choice
+        ? { connection: uncensored ? 'llama-cpp-uncensored' : 'llama-cpp', model: model.id } : current)
     }).catch(() => {})
     return () => { cancelled = true }
   }, [active, isNew, connection, branch, hasDraft, choice])

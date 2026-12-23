@@ -5,6 +5,7 @@ const { inspectGguf } = require('./gguf.cjs')
 
 const libraryFile = 'local-models.json'
 const llama31InstructQ4KM = '7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c'
+const qwen35UncensoredQ4KM = '2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5'
 
 function validCategory(value) {
   return value === 'standard' || value === 'uncensored'
@@ -86,6 +87,8 @@ async function displayModel(row) {
   if (!validPath(row.path)) model.storage = 'ollama'
   else if (category === 'standard' && status === 'available' && size === 4920739232 && row.sha256 === llama31InstructQ4KM) {
     model.redsteinStandard = true
+  } else if (category === 'uncensored' && status === 'available' && size === 5627044224 && row.sha256 === qwen35UncensoredQ4KM) {
+    model.redsteinUncensored = true
   }
   return model
 }

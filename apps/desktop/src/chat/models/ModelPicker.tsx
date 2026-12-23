@@ -67,13 +67,14 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const [localRequested, setLocalRequested] = useState(false)
   const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
   const localModels = useLocalPicker(localRequested, category, !!allowLlama, true)
-  const currentLocal = localChoice?.model && !isUncensored(localChoice.connection)
-  const emptyChoice = provider !== 'Local' ? undefined
-    : localModels.checkingLibrary || (currentLocal && localModels.defaultOption) ? null : localModels.defaultOption
+
   const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'API'
   const localProvider = isUncensored(localChoice?.connection) ? 'Uncensored' : 'Local'
   const [connection, setConnection] = useState<typeof connections[number]>()
   const local = provider === 'Local' || provider === 'Uncensored'
+  const currentLocal = localChoice?.model && provider === localProvider
+  const emptyChoice = !local ? undefined
+    : localModels.checkingLibrary || (currentLocal && localModels.defaultOption) ? null : localModels.defaultOption
   const browsingPlan = provider === 'OpenAI' && connection === 'ChatGPT'
   const cloudLocked = provider === 'OpenAI' && !!localOnly
   const blockedApi = provider === 'OpenAI' && connection === 'API' && !apiAllowed

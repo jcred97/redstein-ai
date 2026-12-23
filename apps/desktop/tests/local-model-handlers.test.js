@@ -59,24 +59,28 @@ function ollamaFixture() {
   return { ...context, manifest, blob }
 }
 
-test('identifies Redstein Standard by registered fingerprint, availability and category, never by name', async () => {
+test.each([
+  ['standard', 'redsteinStandard', 4920739232, '7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c'],
+  ['uncensored', 'redsteinUncensored', 5627044224, '2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5'],
+])('identifies the %s default by fingerprint, availability and category', async (category, flag, size, digest) => {
   const { library, index, file } = fixture()
   await library.add('standard')
   const data = JSON.parse(readFileSync(index, 'utf8'))
   const row = data.models[0]
-  row.name = 'Redstein Standard'
-  row.size = 4920739232
+  row.name = category === 'standard' ? 'Redstein Standard' : 'Redstein Uncensored'
+  row.category = category
+  row.size = size
   async function flagged() {
     writeFileSync(index, JSON.stringify(data))
-    return (await library.list()).models[0].redsteinStandard
+    return (await library.list()).models[0][flag]
   }
   expect(await flagged()).toBeUndefined()
-  row.sha256 = '7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c'
+  row.sha256 = digest
   row.name = 'My model'
   expect(await flagged()).toBe(true)
-  row.category = 'uncensored'
+  row.category = category === 'standard' ? 'uncensored' : 'standard'
   expect(await flagged()).toBeUndefined()
-  row.category = 'standard'
+  row.category = category
   rmSync(file)
   expect(await flagged()).toBeUndefined()
 })

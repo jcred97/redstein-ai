@@ -7,20 +7,28 @@ const label = 'Home model · llama.cpp'
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const trigger = () => screen.findByRole('button', { name: /Select model/ })
 
-test.each(['llama-cpp', 'ollama'])('an empty Standard Local preference (%s) uses the verified Ask default', async connection => {
-  localStorage.setItem('chat.connection', connection)
-  const entry = { id, name: 'Redstein Standard', redsteinStandard: true, category: 'standard', status: 'available' }
-  vi.stubGlobal('localModelLibrary', {
-    runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [entry] }),
+test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
+  'an empty local preference (%s) uses the verified Ask default for its category', async connection => {
+    localStorage.setItem('chat.connection', connection)
+    const uncensored = connection.endsWith('-uncensored')
+    const entry = uncensored
+      ? { id, name: 'Redstein Uncensored', redsteinUncensored: true, category: 'uncensored', status: 'available' }
+      : { id, name: 'Redstein Standard', redsteinStandard: true, category: 'standard', status: 'available' }
+    vi.stubGlobal('localModelLibrary', {
+      runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [entry] }),
+    })
+    const { user, bridge } = setupDesktop()
+    await screen.findByRole('button', { name: 'Select model, current model ' + entry.name + ' · llama.cpp' })
+    expect(bridge.askLlama).not.toHaveBeenCalled()
+    expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+    await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Hi{Enter}')
+    await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledWith(expect.any(String),
+      expect.objectContaining({ connection: uncensored ? 'llama-cpp-uncensored' : 'llama-cpp', model: id, prompt: 'Hi' })))
+    if (uncensored) {
+      expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
+    } else expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+    expect(bridge.askOllama).not.toHaveBeenCalled()
   })
-  const { user, bridge } = setupDesktop()
-  await screen.findByRole('button', { name: 'Select model, current model Redstein Standard · llama.cpp' })
-  expect(bridge.askLlama).not.toHaveBeenCalled()
-  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Hi{Enter}')
-  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledWith(expect.any(String),
-    expect.objectContaining({ connection: 'llama-cpp', model: id, prompt: 'Hi' })))
-  expect(bridge.askOllama).not.toHaveBeenCalled()
-})
 
 test('a saved local choice takes priority over the Ask default even if the other model is loaded', async () => {
   localStorage.setItem('chat.connection', 'llama-cpp')
