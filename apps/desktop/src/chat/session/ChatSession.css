@@ -24,16 +24,6 @@
   color: var(--muted);
 }
 
-.project-label {
-  max-width: 33%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-  padding-right: 10px;
-  border-right: 1px solid var(--border);
-}
-
 .conversation-header h1 {
   min-width: 0;
   overflow: hidden;

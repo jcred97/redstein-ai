@@ -30,8 +30,7 @@ test('keyboard opens the project menu and cancelling settings leaves the draft u
 })
 
 test('Local project settings renames the targeted Coding project and preserves the selected draft', async () => {
-  const { user, bridge, codingProjects, projects, repository } = setupDesktop()
-  projects.set('chat', 'Desktop')
+  const { user, bridge, codingProjects, repository } = setupDesktop()
   codingProjects.set('app', 'Desktop')
   codingProjects.set('api', 'Backend')
   await user.click(button('Coding'))
@@ -58,7 +57,6 @@ test('Local project settings renames the targeted Coding project and preserves t
   expect(button('Client')).toHaveAttribute('aria-pressed', 'true')
   expect(button('Choose project')).toHaveTextContent('Client')
   expect(draft()).toHaveValue('Keep this')
-  expect(projects.get('chat')).toBe('Desktop')
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
 
@@ -171,9 +169,9 @@ test('New chat shortcuts ask before replacing a nonempty Coding draft', async ()
 })
 
 test('Coding lists and creates its own projects without sending a message', async () => {
-  const { user, bridge, projects, codingProjects, remount, requests, planRequests } = setupDesktop()
-  projects.set('trip', 'Travel')
+  const { user, bridge, chats, codingProjects, remount, requests, planRequests } = setupDesktop()
   codingProjects.set('app', 'Desktop')
+  chats.set('trip', { id: 'trip', title: 'Travel', exchanges: [] })
   remount()
   await screen.findByRole('button', { name: 'Travel' })
   expect(bridge.desktopChats.projects).not.toHaveBeenCalledWith('coding')
@@ -234,13 +232,11 @@ test('sidebar filtering, project shortcuts and New chat change selection without
 })
 
 test('the project chooser searches Coding projects, preserves selection on Escape and selects a new project', async () => {
-  const { user, projects, codingProjects, bridge } = setupDesktop()
-  projects.set('trip', 'Travel')
+  const { user, codingProjects, bridge } = setupDesktop()
   codingProjects.set('app', 'Desktop')
   codingProjects.set('api', 'Backend')
   await user.click(button('Coding'))
   await user.click(button('Choose project'))
-  expect(chooser().queryByRole('button', { name: 'Travel' })).toBeNull()
   await user.type(chooser().getByRole('searchbox', { name: 'Search projects' }), 'back')
   expect(chooser().queryByRole('button', { name: 'Desktop' })).toBeNull()
   await user.click(chooser().getByRole('button', { name: 'Backend' }))

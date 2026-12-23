@@ -18,7 +18,7 @@ async function checkModel(library: LocalModelLibrary, choice: LocalChoice) {
 type Preparation = { loading: boolean }
 
 export function useLocalPreparation(
-  active: boolean, chatId: string, projectId: string | undefined, question: string,
+  active: boolean, chatId: string, question: string,
   exchanges: Exchange[], choice: LocalChoice | undefined, localOnly: boolean,
 ) {
   const current = useRef<Preparation | null>(null)
@@ -38,7 +38,7 @@ export function useLocalPreparation(
     return () => {
       if (current.current) cancel()
     }
-  }, [active, chatId, projectId, question, exchanges, id, choice?.connection, localOnly])
+  }, [active, chatId, question, exchanges, id, choice?.connection, localOnly])
 
   async function prepare(target: LocalChoice, send: () => void, refresh: () => void) {
     if (current.current || !active || target.model !== id) return

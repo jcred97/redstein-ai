@@ -8,7 +8,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 | Goal | Start | What to expect |
 |---|---|---|
-| Chat with an API key and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for multi-turn conversations. Projects, chats and saved Canvas documents stay in local SQLite. |
+| Chat with an API key and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for multi-turn conversations. Chats stay in local SQLite. |
 | Chat with your ChatGPT plan | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | Reopen a chat from **Recents** to read it offline or continue with the linked account and plan access. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
 | Organize GGUF files | Open [Settings → AI connections → Local](doc/setup.md#local-model-library) and select **Add GGUF**. | Register files in place, rename, categorize or relink them. Removing an entry keeps the file on disk. |
 | Chat with llama.cpp | Select [Load model](doc/setup.md#chat-with-llamacpp) beside an available model. | Choose CPU or NVIDIA CUDA, then select the model labeled **llama.cpp** in a new Ask Redstein or Coding chat. |
@@ -21,7 +21,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Windows requirements.** The Windows package includes Codex for OpenAI-powered Coding and legacy Codex chats. Ordinary Ask Redstein chats run without Codex. The preview now bundles [llama.cpp for CPU and NVIDIA CUDA](doc/setup.md#windows-local-inference-bundle) for desktop chat. [Older local chats](doc/setup.md#legacy-local-chats) remain readable. See the [local inference trials](doc/engineering/local-inference.md) for performance and memory results.
 
-**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. In [Canvas](doc/design/ask-redstein.md#step-81132--canvas-export), choose **Export document** to download a copy with unsaved edits. Use **Ctrl+S** to save those edits in the project.
+**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown.
 
 ## Legacy browser app
 
@@ -49,7 +49,7 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 **[P3.11.9 · Reply statistics](doc/setup.md#p3119-reply-statistics-verification) is complete.** Completed replies show available token counts, rates and timing in both workspaces. OpenAI replies also show requested and reported speeds. Statistics stay in memory until restart.
 
-**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Use [Draft in Canvas](doc/design/ask-redstein.md#step-81133--ai-generated-documents) to turn a project discussion into an editable document. Open local files in [My desk](doc/design/file-viewer.md).
+**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Open local files in [My desk](doc/design/file-viewer.md).
 
 In Coding, use the [project menu](doc/design/coding.md#project-menu) to pin a project, move it to a section, archive its chats or remove it. Open [Local project settings](doc/design/coding.md#local-project-settings) to change the name, choose an icon or emoji and manage source folders. Redstein [saves these settings locally](doc/design/coding.md#where-project-settings-are-saved). Select a project and choose **Files** to browse its [local file tree](doc/design/coding.md#local-file-tree) on the right without sharing files with a model.
 
@@ -63,7 +63,7 @@ Expand the [activity row](doc/design/coding.md#agent-activity) above a Coding re
 
 The [read-only repository tools](doc/engineering/architecture.md#read-only-repository-tools) can list folders, read line ranges and search code in Electron. [Verification](doc/setup.md#p4422-repository-tool-verification) uses a simulated provider. Further Coding work is paused while development focuses on Ask Redstein.
 
-You can [draft a follow-up](doc/design/coding.md#sending-a-message) while Coding replies. Send becomes available after **Finishing…** clears. Right-click a saved chat to [manage it](doc/design/coding.md#finding-a-conversation). Drag the dividers beside Projects, Files, chat history or Canvas to [resize each panel independently](doc/setup.md#desktop-workspace-checks).
+You can [draft a follow-up](doc/design/coding.md#sending-a-message) while Coding replies. Send becomes available after **Finishing…** clears. Right-click a saved chat to [manage it](doc/design/coding.md#finding-a-conversation). Drag the dividers beside Coding projects, files or chat history to [resize each panel independently](doc/setup.md#desktop-workspace-checks).
 
 In Ask Redstein, [warnings and recovery actions](doc/design/ask-redstein.md#warnings-and-recovery) appear below the message box. If the [conversation is too long](doc/setup.md#chatgpt-conversation-limits), Redstein keeps your draft. [Manage usage](doc/setup.md#chatgpt-model-availability-and-usage) opens ChatGPT usage settings in your browser.
 

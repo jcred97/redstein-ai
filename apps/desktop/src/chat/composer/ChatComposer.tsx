@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type ComponentProps, type ComponentType, type Ref } from 'react'
+import { useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
-import type { Project } from '../../bridge/projects'
 import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
@@ -9,7 +8,6 @@ import { canSendLocal, isUncensored } from '../models/localConnections'
 import { SpeedPicker } from '../models/SpeedPicker'
 import type { Speed } from '../../bridge/models'
 import type { ChatModelSelection } from '../models/useChatModel'
-import { ComposerSelectors, type ComposerSelectorsProps } from './ComposerSelectors'
 import './ChatComposer.css'
 
 type DraftProps = {
@@ -53,17 +51,6 @@ type ChatComposerProps = PlanPickerProps & {
   planRecovery?: { label: string; refresh: () => void }
   usageLimit?: boolean
   onBindAccount?: () => void
-  ProjectContextBar: ComponentType<{
-    project: Project
-    disabled: boolean
-    attachments: Attachment[]
-    onAdd: (instructions: string, files: Attachment[]) => void
-  }>
-  canvasOpen: boolean
-  onCanvas: () => void
-  onDraftDocument?: () => void
-  selectors: ComposerSelectorsProps
-  project?: Project
   attachments: Attachment[]
   onAttachmentsChange: (files: Attachment[]) => void
   keepOriginalFiles?: boolean
@@ -91,7 +78,6 @@ type ChatComposerProps = PlanPickerProps & {
 }
 
 export function ChatComposer({
-  ProjectContextBar, project, selectors, canvasOpen, onCanvas, onDraftDocument,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending: responding, historyBusy, error,
   preparationPhase = 'idle',
@@ -239,40 +225,6 @@ export function ChatComposer({
 
   return (
     <div className="composer-area">
-      <div className="composer-tools">
-        <ComposerSelectors {...selectors} disabled={selectors.disabled || blocked || reading || editing} />
-        {project && <button type="button" className="canvas-trigger" onClick={onCanvas}
-          aria-label={canvasOpen ? 'Hide canvas' : 'Open canvas'} aria-expanded={canvasOpen}
-          disabled={selectors.disabled || preparing} title={canvasOpen ? 'Hide canvas' : 'Open canvas'}>
-          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
-            stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="2" y="3" width="16" height="14" rx="2" />
-            <path d="M8 3v14m3-10h4m-4 3h4" />
-          </svg>
-          Canvas
-        </button>}
-        {project && !editing && (
-          <button type="button" className="canvas-trigger" aria-label="Draft in Canvas"
-            disabled={!onDraftDocument || !canSend || selectors.disabled}
-            title={!onDraftDocument ? 'Save or discard your Canvas edits first.'
-              : !hasDraft ? 'Describe the document you want in the message box.'
-              : 'Send this message to the selected model and open the draft in Canvas.'}
-            aria-description={fileNotice} onClick={onDraftDocument}>
-            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
-              stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M9 3H4a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1v-5M8 12l1-3 7-7 2 2-7 7-3 1Z" />
-            </svg>
-            Draft in Canvas
-          </button>
-        )}
-        {project && <ProjectContextBar key={project.id} project={project} disabled={attachmentsBlocked || reading || selectors.disabled}
-          attachments={attachments} onAdd={(instructions, files) => {
-            setFileError('')
-            onAttachmentsChange(files)
-            if (instructions) onQuestionChange(question.trim() ? `${question.trimEnd()}\n\n${instructions}` : instructions)
-            requestAnimationFrame(() => picker.current?.form?.querySelector('textarea')?.focus())
-          }} />}
-      </div>
       {form}
       <div className="composer-notices">
         {!localOnly && !pending && isUncensored(localChoice?.connection) && (

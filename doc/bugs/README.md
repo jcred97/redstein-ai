@@ -124,7 +124,7 @@ Verified on 2026-12-16 in the built Electron app with a simulated stream and in-
 
 [Fix 77ed438](https://github.com/jcred97/redstein-ai/commit/77ed43823e767e4691515db00106522e57d5e499) makes [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) open a blank composer in the selected project for every **New chat** click. Existing drafts stay in the sidebar. Switching projects and deleting the active conversation still resume an available project draft.
 
-Verified on 2026-12-16 in the desktop React test harness. The [project regression test](../../apps/desktop/tests/projects.test.tsx) failed before the fix and passed afterward. With drafts named `Flights` and `Hotels`, the third composer opened empty. Both drafts reopened from the sidebar with `sample.txt` only on `Flights`. No message was sent or saved. The [composer selector test](../../apps/desktop/tests/composer-selectors.test.tsx) also verifies that an existing draft remains accessible after sending another message in its project.
+Verified on 2026-12-16 in the desktop React test harness. The original project regression test failed before the fix and passed afterward. With drafts named `Flights` and `Hotels`, the third composer opened empty. Both drafts reopened from the sidebar with `sample.txt` only on `Flights`. No message was sent or saved.
 
 ### BUG-008
 
@@ -220,7 +220,7 @@ The [model tests](../../apps/desktop/tests/models.test.tsx) open an unanswered S
 
 The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) tracks which project IDs change during each load. It keeps local creations, renames and deletions while accepting the remaining projects from the response. It ignores responses from earlier visits to Ask Redstein.
 
-Five [project regression cases](../../apps/desktop/tests/projects.test.tsx) cover lists captured before and after creation, a list that arrives before creation is confirmed, and lists that predate a rename or deletion. Each verifies the sidebar and both project controls in the saved chat. A separate check confirmed that a delayed response arriving after a round trip through Finance could not replace the newer list.
+Five original project regression cases cover lists captured before and after creation, a list that arrives before creation is confirmed, and lists that predate a rename or deletion. Each verifies the sidebar and both project controls in the saved chat. A separate check confirmed that a delayed response arriving after a round trip through Finance could not replace the newer list.
 
 ### BUG-022
 

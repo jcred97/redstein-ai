@@ -175,9 +175,7 @@ The session displays text updates for its own request ID. A failed stream restor
 
 ## Projects, Canvas and downloads
 
-**Projects** group chats, reusable instructions, files and documents. The [project list](../../apps/desktop/src/projects/ProjectList.tsx) handles selection, creation, renaming and deletion. The [context bar](../../apps/desktop/src/projects/ProjectContextBar.tsx) lets users choose which instructions and files to copy into a draft. The composer selector can reassign a chat. Project membership alone grants no access to Finance records. See [project storage](backend.md#projects-and-canvas) for deletion and version checks.
-
-**Canvas** uses [one panel per opened project](../../apps/desktop/src/canvas/useProjectCanvas.ts). The [editor](../../apps/desktop/src/canvas/CanvasPanel.tsx) opens saved Markdown or copies a reply into a draft. Hiding the panel keeps changes in memory. Explicit saves persist the title and body in SQLite. Inserting content copies text into the composer for review. Opening and saving a document never sends its contents to a model.
+Ask Redstein uses a single chat history. The renderer preserves existing project metadata for chat verification. It no longer loads project lists, instructions, files or Canvas documents. The [storage layer](backend.md#projects-and-canvas) retains existing records. Coding manages its own projects.
 
 **Chat exports** run in the renderer. [Export chat](../../apps/desktop/src/chat/history/exportChat.ts) reads the saved conversation through the bridge and includes attachment names only. Export reply uses just the selected reply. Both create a local download without calling a provider or including Canvas edits.
 
@@ -187,7 +185,7 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ## Feature ownership
 
-[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects history, projects and Canvas. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). Only the visible session receives the Canvas insertion ref. See [Finance workflows](#finance-workflows) for the reporting and sample storage boundaries.
+[ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects chat history and sessions. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). See [Finance workflows](#finance-workflows) for the reporting and sample storage boundaries.
 
 | Folder under `apps/desktop/src/` | What belongs here |
 |---|---|
@@ -224,7 +222,7 @@ Electron keeps validated display rows in session memory and checks model availab
 
 FastAPI validates the `workspace` query parameter on [chat](../../services/api/app/api/desktop_chats.py) and [project](../../services/api/app/api/desktop_projects.py) routes. The repositories check ownership for history, project membership, context and Canvas documents. Coding accepts Codex, standard Local and local-only Uncensored turns. Direct OpenAI API chat stays in `chat`. The Coding API connection uses a [one-use authorization](backend.md#desktop-workspace-ownership) for the verified Codex App Server. Ask Redstein requests default to `chat`. [Export chat](#projects-canvas-and-downloads) uses the same scoped history read. Export reply uses text already in the renderer.
 
-**[P3.11.4.3 Coding projects](../plan.md#p311--workspace-separation).** Each time [Coding](../design/coding.md) opens, it loads its own projects. Electron sends `workspace=coding` for listing, creation and renaming. The sidebar and bottom picker filter the list and share the [project dialog](../../apps/desktop/src/projects/ProjectList.tsx). Creating a project selects it in both controls. **Local project settings** renames a project by ID, preserving the draft and current selection.
+**[P3.11.4.3 Coding projects](../plan.md#p311--workspace-separation).** Each time [Coding](../design/coding.md) opens, it loads its own projects. Electron sends `workspace=coding` for listing, creation and renaming. The sidebar and bottom picker filter the list and use the [Coding project editor](../../apps/desktop/src/coding/useCodingProjectEditor.ts). Creating a project selects it in both controls. **Local project settings** renames a project by ID, preserving the draft and current selection.
 
 **[P3.11.4.4 Coding drafts](../plan.md#p311--workspace-separation).** [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) reuses the shared composer controls and transcript. Selecting an existing project keeps the current unbound draft. After project creation succeeds, `startInNewProject` selects a fresh chat ID. The previous chat keeps its project, unsent text and any reply in progress. Canceling or failing to create a project leaves the current chat selected.
 
@@ -234,11 +232,11 @@ The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) groups con
 
 Both screens use the [shared composer styles](../../apps/desktop/src/chat/composer/ChatComposer.css) for column width, input height and send controls. The Coding project picker sits above the form. Coding reuses the disabled attachment button without mounting a file input.
 
-App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` mounted and inactive while away to preserve drafts, background replies and unsaved Canvas edits. Opening Coding starts no inference or repository operation.
+App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` mounted and inactive while away to preserve drafts and background replies. Opening Coding starts no inference or repository operation.
 
 **[P3.11.5 Coding sessions](../plan.md#p311--workspace-separation).** [useCodingSession](../../apps/desktop/src/coding/useCodingSession.ts) uses the shared chat session keyed by chat ID. The picker offers Codex, Local and Uncensored. Saved Codex chats can change models within their original connection. Each turn retains its model. Electron verifies the latest saved model against the last exchange and checks the previous turn ID. Local chats retain their original library model and category. Before the first Uncensored request, Electron locks the chat to local use in the Coding workspace. That lock survives interrupted replies. Electron checks the project through FastAPI before a new turn and compares the project on saved history before follow-ups. It binds a completed reply to the verified workspace and project for saving and retries. Ask Redstein can continue a saved Codex conversation with its previous turn ID.
 
-**Project membership.** FastAPI requires a matching Coding project for each save, rejects unassignment and blocks deletion of nonempty Coding projects, including those with only archived chats. Ask Redstein projects remain optional.
+**Project membership.** FastAPI requires a matching Coding project for each save, rejects unassignment and blocks deletion of nonempty Coding projects, including those with only archived chats. New Ask Redstein chats have no project.
 
 **Coding history.** [useCodingHistory](../../apps/desktop/src/coding/useCodingHistory.ts) loads only Coding summaries and ignores late chat loads after navigation. [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) keeps drafts, active replies, save retries and stopped partials mounted by chat ID. Selecting a saved chat loads its scoped history. The account and model stay bound to that conversation. Leaving a workspace clears the export target and aborts any pending download.
 
@@ -362,10 +360,10 @@ A future llama.cpp tool loop would need the same turn executor, cancellation sig
 
 ### Connecting features
 
-- **Let screens connect workflows.** The app imports screens. Screens import features and pass data and callbacks between them. For example, `ChatScreen` can supply project controls to the composer and route a reply to Canvas. Canvas returns text through `onInsert`. The user still decides when to send it.
+- **Let screens connect workflows.** The app imports screens. Screens import features and pass data and callbacks between them. For example, `ChatScreen` connects chat actions to the export dialog.
 - **Keep state close to its owner.** Use React state for local interactions, feature hooks for coordinated state and side effects, and pure functions for calculations and formatting. A Finance report belongs in Finance even when several tabs display it.
 - **Share the smallest useful piece.** The [receipt controls](../../apps/desktop/src/finance/receipts/ReceiptScannerControls.tsx) and [chat picker](../../apps/desktop/src/chat/models/ModelPicker.tsx) use the same [model name formatter](../../apps/desktop/src/shared/modelName.ts). Each keeps its own model list and preferences. Give reused styles an explicit owner so a dialog can load without another dialog's stylesheet.
-- **Keep document tools independent.** Chat and Canvas share [MarkdownContent](../../apps/desktop/src/documents/MarkdownContent.tsx). Each supplies the text, accessible label and link handler. For [exports](#projects-canvas-and-downloads), chat prepares the selected messages, speaker labels, times and attachment names. Writers accept that content without reading chat history or Canvas state. Load Word and PDF writers on demand.
+- **Keep document tools independent.** Chat renders replies with [MarkdownContent](../../apps/desktop/src/documents/MarkdownContent.tsx). Each supplies the text, accessible label and link handler. For [exports](#projects-canvas-and-downloads), chat prepares the selected messages, speaker labels, times and attachment names. Writers accept that content without reading chat history or Canvas state. Load Word and PDF writers on demand.
 
 ### Application shell and shared controls
 
@@ -463,7 +461,7 @@ Steps 1–7 are complete. Use the table to find the relevant regression checks a
 | 5 | Move desktop SQL into a conversation repository and coordinate replies in a chat service. Keep FastAPI request validation in the routes and OpenAI communication in the provider client. | Run the existing API tests plus the Step 1 cases. Check streamed and standard replies against the same history. |
 | 6 | Register the [chat](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider](../../apps/desktop/electron/ipc/provider-handlers.cjs) handlers from [main.cjs](../../apps/desktop/electron/main.cjs). | Check sender validation, model caching, provider changes and cancellation through the existing preload bridge. |
 | 7 | Replicate the [Phase 3 Finance workflows](../guides/finance.md) with labeled sample data. | Verify the [Step 7 milestones](finance-review.md#step-7-milestones) with AI off. |
-| 8.1 | Expand [Ask Redstein](../design/ask-redstein.md) with attachments, projects, Canvas and chat exports. | Verify [bridge calls](../../apps/desktop/tests/ipc.test.js), [project document isolation](../../apps/desktop/tests/canvas.test.tsx), [export scope](../../apps/desktop/tests/export-chat.test.ts) and generated [Word](../../apps/desktop/tests/export-word.test.ts) and [PDF](../../apps/desktop/tests/export-pdf.test.ts) files. |
+| 8.1 | Expand [Ask Redstein](../design/ask-redstein.md) with attachments, projects, Canvas and chat exports. | Verify [bridge calls](../../apps/desktop/tests/ipc.test.js), [legacy chat access](../../apps/desktop/tests/chat-management.test.tsx), [export scope](../../apps/desktop/tests/export-chat.test.ts) and generated [Word](../../apps/desktop/tests/export-word.test.ts) and [PDF](../../apps/desktop/tests/export-pdf.test.ts) files. |
 
 ## Reuse across workspaces
 

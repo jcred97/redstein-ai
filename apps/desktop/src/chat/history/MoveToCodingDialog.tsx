@@ -64,8 +64,7 @@ export function MoveToCodingDialog({ chat, protectedChat, onCancel, onMoved }: M
           Stopped replies stay in memory until you restart Redstein.</p>
       ) : (
         <>
-          <p id="move-detail">Move “{chat.title}” and its saved messages to Coding? Project instructions,
-            files, Canvas documents and permissions stay in Ask Redstein.</p>
+          <p id="move-detail">Move “{chat.title}” and its saved messages to Coding? This won’t transfer any project files, instructions, documents or permissions.</p>
           {projects ? (
             <label>Coding project
               <select value={destination} disabled={busy} onChange={event => {

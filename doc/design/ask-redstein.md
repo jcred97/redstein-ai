@@ -8,8 +8,8 @@ For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt
 |---|---|
 | Start a conversation | [New chat](#step-812--new-chat-layout-and-branding) · [Choose a model](#step-814--model-and-intelligence-dropdowns) · [Attach files](#step-819--chat-attachments) |
 | Review an answer | [Reply activity](#step-816--reply-activity) · [Edit, regenerate or retry](#step-817--message-actions) · [Animation settings](#step-8161--animation-preferences) |
-| Organize my work | [Chat history](#step-818--conversation-management) · [Projects](#step-8110--projects-and-sidebar) · [Reusable instructions and files](#step-8111--project-context) |
-| Keep a copy | [Save or export](#which-action-saves-my-work) · [Canvas](#step-8113--project-canvas) · [Word, PDF and Markdown](#step-81131--chat-and-reply-export) |
+| Organize my work | [Chat history](#step-818--conversation-management) |
+| Keep a copy | [Save or export](#which-action-saves-my-work) · [Word, PDF and Markdown](#step-81131--chat-and-reply-export) |
 
 ## ChatGPT sign-in and chat access
 
@@ -21,7 +21,7 @@ After verification, **Signed in** appears with your name and email when availabl
 
 Redstein restores your encrypted sign-in when you reopen the app. Redstein automatically tries to renew expired sessions. If you see a sign-in prompt, follow the [session recovery steps](../setup.md#sign-in-with-chatgpt).
 
-To switch accounts or remove your sign-in from this PC, [disconnect ChatGPT](../setup.md#disconnect-chatgpt). Your saved chats and projects remain available. Redstein never switches a ChatGPT request to your API key.
+To switch accounts or remove your sign-in from this PC, [disconnect ChatGPT](../setup.md#disconnect-chatgpt). Your saved chats remain available. Redstein never switches a ChatGPT request to your API key.
 
 ## Step 8.1.1 · Shell and sidebar
 
@@ -29,7 +29,7 @@ Use the navigation rail to open **Ask Redstein**. The sidebar highlights the sel
 
 ## Step 8.1.2 · New chat layout and branding
 
-Choose **New chat** and type in the multiline message box, called the composer. The heading shows **Ask Redstein** or the selected project. The prompt reads “What would you like to work on?”
+Choose **New chat** and type in the multiline message box, called the composer. The heading shows **Ask Redstein**. The prompt reads “What would you like to work on?”
 
 Ask Redstein uses the same compact composer as [Coding](coding.md). In new and ongoing conversations, the box grows to 864 px wide. The message and model name use 14 px text, and the send and stop buttons are 34 px across. The input grows as you type and scrolls when it reaches the available height.
 
@@ -93,7 +93,7 @@ Your messages appear on the right and replies stream on the left. You can [switc
 
 ### Warnings and recovery
 
-In both ChatGPT and OpenAI API chats, warnings appear directly below the message box, above the workspace and project controls. On narrow screens the action can wrap onto the next line. Redstein saves completed replies locally without showing a success message.
+In both ChatGPT and OpenAI API chats, warnings appear directly below the message box. On narrow screens the action can wrap onto the next line. Redstein saves completed replies locally without showing a success message.
 
 - If a reply is visible but failed to save, choose **Retry saving reply**. This retries the local write without sending the question again.
 - If a ChatGPT model is unavailable, choose **Refresh models**. If the list failed to load, choose **Retry**. Neither action sends your draft.
@@ -146,9 +146,9 @@ For ChatGPT, the heading and **Recents** preview the first question on one line.
 
 Once the reply finishes saving, open **More** (…) beside the chat heading or in **Recents** to rename, pin, archive or delete the conversation. A name you choose takes priority over an automatic title. Deletion requires confirmation.
 
-**Recents** lists pinned chats first and groups the rest by the local date of the last message. Renaming, pinning and archiving leave that date unchanged. Use the dropdown to switch to **Pinned**, **Archived** or **All chats**. **Search chats** filters titles locally, matching every word in any order and ignoring case.
+**Recents** shows chats in one list, most recently updated first. Renaming, pinning and archiving leave that date unchanged. Use the dropdown to switch to **Pinned**, **Archived** or **All chats**. **Search chats** filters titles locally, matching every word in any order and ignoring case.
 
-Archiving keeps the conversation available in **Archived**. The open chat and draft stay in place. Choose **Restore chat** to return it to Recents with its pin preserved. In narrow windows, the conversation dropdown includes an Archived group and the menu acts on the selected chat.
+Archiving keeps the conversation available in **Archived**. The open chat and draft stay in place. Choose **Restore chat** to return it to Recents with its pin preserved. In narrow windows, the conversation dropdown includes archived chats and the menu acts on the selected chat.
 
 ## Step 8.1.9 · Chat attachments
 
@@ -166,37 +166,17 @@ Retrying, regenerating or sending an edit of that question shares the original f
 
 ## Step 8.1.10 · Projects and sidebar
 
-Drag the right edge of chat history or the left edge of Canvas to resize the panel. Redstein remembers both widths locally, separately from Coding. Double-click a divider to restore its default width. With a divider focused, use **Left** or **Right** to adjust it and **Home** or **End** for the narrowest or widest setting. In narrow windows, Canvas takes the full workspace and hides both dividers.
+Drag the right edge of chat history to resize it. Double-click to reset its width. With the divider focused, use **Left** or **Right** to adjust it and **Home** or **End** for the narrowest or widest setting.
 
-Choose **+** beside **Projects** to create a project. Give it a unique name of up to 80 characters. Select a folder to see its conversations and start a chat there. **New chat** uses the selected project. When you switch projects, Redstein keeps unsent drafts in memory for the current session. **All projects** clears the filter. Narrow windows use a dropdown.
-
-Open **…** beside a saved chat or its title. Hover over **Move to project**, click it or press the right arrow to see the project list. Choose a project to move the chat, or choose **New project** to create one and move the chat there. A checkmark identifies the current project. Choose **No project** to remove the assignment. Edits and regenerated replies inherit the original chat’s project. Redstein stores names and assignments in local SQLite. Grouping chats gives the model no access to other threads.
-
-Use the project’s **…** menu to rename or delete it. **Deleting a project removes its instructions, library files and Canvas documents.** Redstein keeps the conversations, their attachments and any project content already copied into drafts and messages.
-
-## Step 8.1.11 · Project context
-
-Select **Project context** below the composer in a project chat. Write up to 4,000 characters of instructions and choose **Save instructions**. Use **Add files** to store up to four files locally. The same formats, size and text limits as [chat attachments](#step-819--chat-attachments) apply to the whole project library. Select a file for a local preview. The library is available in every conversation assigned to that project.
-
-Select the **+** beside the instructions or file count to choose items for one draft. **Add to message** appends instructions as editable text and copies selected files into the attachment strip. Project files and regular attachments share the message limits. Review, edit or remove these copies before sending. Nothing from the library is added automatically.
-
-Sending uses the usual OpenAI chat and web search settings. Instructions become part of the conversation history. Changes to the library leave existing copies in drafts and messages intact.
+Ask Redstein no longer uses projects. Find older project conversations in chat history. Saved project data stays in local storage. [Coding](coding.md) still requires a project.
 
 ## Step 8.1.12 · Workspace and project selectors
 
-Below the composer, open **Ask Redstein** to switch to **Coding** or **Finance**. The navigation rail also opens Coding. Return through the **Ask Redstein** icon on the rail. Ask Redstein and Coding remember their sidebar visibility independently. Your draft, attachments, background replies and unsaved Canvas edits stay in place during the session. Switching screens sends no message and grants no access to Finance records or repositories.
-
-The folder selector shows **No project** or the current project name. Select an existing project or **+ New project…** to keep the current draft and choose where the first message will be saved. The sidebar still lets you browse projects and resume other drafts.
-
-In a saved conversation, the folder selector moves the entire chat immediately. Choose **No project** to remove its assignment. The available project context changes with the folder. Review any text and attachments already copied into the draft before sending. These selectors also work with the sidebar collapsed.
+Use the navigation rail to switch workspaces. Ask Redstein and Coding remember their sidebar visibility independently. Drafts, attachments and background replies stay in place during the session.
 
 ## Step 8.1.13 · Project Canvas
 
-Select a project and open **Canvas** below the composer. The panel opens beside chat or fills the chat area in narrow windows. Choose **New document** or use **Open reply in canvas** on an assistant reply to edit a copy. The original conversation stays intact.
-
-Edit the title and Markdown, then use **Preview** to check formatting. Choose **Save document** or press **Ctrl+S** to save locally. Hiding Canvas or switching projects keeps edits in memory during the session. Save before restarting. If another editor saved a newer version, Redstein blocks the stale save or deletion.
-
-All chats in a project share its documents. **Insert into message** appends the current Markdown to your draft for review. Sending the message shares that copy with OpenAI.
+Project Canvas is no longer available in Ask Redstein. Previously saved documents remain in local storage.
 
 ## Step 8.1.13.1 · Chat and reply export
 
@@ -212,38 +192,18 @@ Both formats style headings, tables and code for reading. Tables in block quotes
 
 ## Step 8.1.13.2 · Canvas export
 
-**Complete.** See the [verification results and limitations](../setup.md#canvas-export-verification).
-
-Open a project document or choose **Open reply in canvas**. Give the document a title and enter some text. In **Edit** or **Preview**, choose **Export document** and select **Word**, **PDF** or **Markdown**.
-
-The download includes the current title and text, including unsaved edits. It leaves the saved version and original conversation unchanged. It excludes chat labels, questions and other turns. Export runs locally without an AI request.
-
-Markdown keeps the document source beneath the title. Word and PDF format strikethrough and collect numbered footnotes under **Notes**. PDF includes a Redstein page footer.
+The [original export checks](../setup.md#canvas-export-verification) describe the retired project editor. Use **Export reply** to download an answer.
 
 ## Step 8.1.13.3 · AI-generated documents
 
-In an Ask Redstein project chat, type a request such as “Write a project brief with goals, milestones and open questions.” Choose **Draft in Canvas** beside **Canvas**. Enter still sends a regular message.
-
-Redstein adds Markdown instructions to your request and sends it through the selected model using the chat’s usual history and attachment rules. The request and reply appear in the conversation. Once the reply is saved, Canvas opens an unsaved copy. A leading `# Title` becomes the document title when followed by a body.
-
-Compare the draft with the discussion, revise it and choose **Save document** or **Export document**. Edits affect only the copy. Save or discard existing Canvas edits before drafting. If you start editing another document while waiting, your edits stay in place. Use **Open reply in canvas** on the generated answer after saving your work.
+Ask for a document in a regular message, then use **Export reply** to save the result.
 
 ## Which action saves my work?
 
 | Goal | Action | Result |
 |---|---|---|
-| Keep an editable draft in Redstein | Open a project, use **Canvas** and press **Ctrl+S**. | A local project document shared across its chats. |
-| Download an edited copy | Choose **Export document** in Canvas. | A Word, PDF or Markdown file with your latest edits. |
 | Keep the full discussion as a file | Choose **Export chat**. | A transcript of saved messages in order. |
 | Keep just the answer | Choose **Export reply**. | One reply without the question or chat title. |
-
-Canvas currently edits internal Markdown documents. Attaching a Word file or PDF to a chat does not open it in Canvas.
-
-## Working on a project
-
-A workspace groups related records and permissions, such as Finance. A project groups conversations, files, instructions and documents around a goal, such as planning a trip.
-
-For example, attach a trip itinerary, ask Redstein for a budget and open the reply in Canvas. Edit the estimates, preview the table and save the budget. Reopen it from another chat in the project to plan the next part of the trip.
 
 ## Proposed specialist delegation
 

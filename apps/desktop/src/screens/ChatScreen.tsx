@@ -1,9 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Attachment } from '../bridge/attachments'
 import type { ChatChanges, ChatMetadata, ChatSummary, Exchange } from '../bridge/chat'
-import type { Project } from '../bridge/projects'
-import { CanvasPanel } from '../canvas/CanvasPanel'
-import { useProjectCanvas } from '../canvas/useProjectCanvas'
 import { useChatModel } from '../chat/models/useChatModel'
 import { isLlama } from '../chat/models/localConnections'
 import { verifyLlamaChat } from '../chat/history/verifyLlamaChat'
@@ -14,27 +11,17 @@ import { ChatHistory } from '../chat/history/ChatHistory'
 import { ChatPanes } from '../chat/history/ChatPanes'
 import { ChatActions } from '../chat/history/ChatActions'
 import { ExportChatDialog, type ExportTarget } from '../chat/history/ExportChatDialog'
-import { ProjectContextBar } from '../projects/ProjectContextBar'
-import { ProjectDialog, ProjectList } from '../projects/ProjectList'
-import type { ComposerSelectorsProps } from '../chat/composer/ComposerSelectors'
 import { MoveToCodingDialog } from '../chat/history/MoveToCodingDialog'
 import { RenameChatDialog } from '../chat/history/RenameChatDialog'
 import { DeleteChatDialog } from '../chat/history/DeleteChatDialog'
 import { ChatSession, type SessionStatus } from '../chat/session/ChatSession'
-import './ChatScreen.css'
 
-function byProjectName(a: Project, b: Project) {
-  return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
-}
-
-export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCoding }: {
+export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
   sidebarOpen: boolean
   onMovedToCoding?: (chat: ChatSummary) => void
   active: boolean
-  onWorkspaceChange: ComposerSelectorsProps['onWorkspaceChange']
 }) {
   const selection = useChatModel(active)
-  const canvas = useProjectCanvas()
 
   const [current, setCurrent] = useState<ChatMetadata & { id: string; exchanges: Exchange[]; model?: string }>(
     () => ({ id: crypto.randomUUID(), exchanges: [] })
@@ -43,10 +30,6 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
   const [historyError, setHistoryError] = useState('')
   const navigation = useRef(0)
   const [chats, setChats] = useState<ChatSummary[]>([])
-  const [projects, setProjects] = useState<Project[]>([])
-  const [projectId, setProjectId] = useState<string | null>(null)
-  const [projectTarget, setProjectTarget] = useState<'composer' | { chatId: string } | null>(null)
-  const projectChangesDuringLoad = useRef<Set<string> | null>(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [deleteError, setDeleteError] = useState('')
@@ -66,26 +49,6 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
       setExportTarget(null)
       setMove(null)
     }
-  }, [active])
-
-  useEffect(() => {
-    if (!active) return
-    const changed = new Set<string>()
-    projectChangesDuringLoad.current = changed
-    window.desktopChats.projects().catch(() => ({ error: 'Could not load projects.' })).then(result => {
-      if (projectChangesDuringLoad.current !== changed) return
-      projectChangesDuringLoad.current = null
-      if ('error' in result) {
-        setHistoryError(result.error)
-        return
-      }
-      const untouched = result.projects.filter(project => !changed.has(project.id))
-      setProjects(current => [
-        ...untouched,
-        ...current.filter(project => changed.has(project.id)),
-      ].sort(byProjectName))
-    })
-    return () => { projectChangesDuringLoad.current = null }
   }, [active])
 
   useEffect(() => {
@@ -111,7 +74,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
     return () => { cancelled = true }
   }, [active])
 
-  const saveTurn = useCallback(async (turn: SavedTurn, draftProject?: string) => {
+  const saveTurn = useCallback(async (turn: SavedTurn) => {
     const revision = historyRevision.current
     const options = {
       connection: turn.connection,
@@ -121,7 +84,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
       ...(turn.accountKey && { accountKey: turn.accountKey }),
     }
     const result = await window.desktopChats.save(
-      turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, draftProject,
+      turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, undefined,
       ...(turn.connection !== 'openai-api' || turn.effort || turn.previousTurnId || turn.accountKey ? [options] : [])
     )
     if ('error' in result) throw new Error(result.error)
@@ -174,65 +137,10 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
     setCurrent({ id: draftId ?? crypto.randomUUID(), exchanges: [] })
   }
 
-  function resumeProjectDraft(target: string | null) {
+  function resumeDraft() {
     const draft = Object.keys(retained).find(id =>
-      id !== current.id && !retained[id].provisionalTitle && retained[id].projectId === target)
+      id !== current.id && !retained[id].provisionalTitle)
     openDraft(draft)
-  }
-
-  function selectProject(id: string | null) {
-    setProjectId(id)
-    resumeProjectDraft(id)
-  }
-
-  async function createProject(name: string, target: typeof projectTarget = null) {
-    const result = await window.desktopChats.createProject(name)
-    if ('error' in result) throw new Error(result.error)
-    projectChangesDuringLoad.current?.add(result.id)
-    setProjects(previous => [...previous.filter(project => project.id !== result.id), result].sort(byProjectName))
-    if (target === 'composer') await assignProject(result.id)
-    else if (target) await updateChat(target.chatId, { projectId: result.id })
-    else selectProject(result.id)
-  }
-
-  async function assignProject(destination: string | null) {
-    navigation.current++
-    if (destination === 'new') {
-      setProjectTarget('composer')
-      return
-    }
-    if (chats.some(chat => chat.id === current.id)) {
-      await updateChat(current.id, { projectId: destination })
-      return
-    }
-    setHistoryError('')
-    setProjectId(destination)
-    setRetained(previous => {
-      const draft = previous[current.id]
-      return draft ? { ...previous, [current.id]: { ...draft, projectId: destination } } : previous
-    })
-  }
-
-  async function renameProject(id: string, name: string) {
-    const result = await window.desktopChats.renameProject(id, name)
-    if ('error' in result) throw new Error(result.error)
-    projectChangesDuringLoad.current?.add(id)
-    setProjects(previous => previous.map(project => project.id === id ? result : project).sort(byProjectName))
-  }
-
-  async function deleteProject(id: string) {
-    if (canvas.panels[id]?.dirty) throw new Error('Save or discard your Canvas changes before deleting this project.')
-    const result = await window.desktopChats.deleteProject(id)
-    if ('error' in result) throw new Error(result.error)
-    if (!result.deleted) throw new Error('Could not delete this project.')
-    canvas.close(id)
-    projectChangesDuringLoad.current?.add(id)
-    historyRevision.current++
-    setProjects(previous => previous.filter(project => project.id !== id))
-    setChats(previous => previous.map(chat => chat.projectId === id ? { ...chat, projectId: null } : chat))
-    setRetained(previous => Object.fromEntries(Object.entries(previous).map(([key, session]) =>
-      [key, session.projectId === id ? { ...session, projectId: null } : session])))
-    if (projectId === id) setProjectId(null)
   }
 
   async function openChat(id: string) {
@@ -281,7 +189,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
     historyRevision.current++
     setChats(previous => [{ id, title, projectId: result.projectId, updatedAt: result.updatedAt }, ...previous.filter(chat => chat.id !== id)])
     updateSession(id, {
-      projectId: result.projectId ?? null, replying: true, saving: false,
+      replying: true, saving: false,
       provisionalTitle: exchanges[0].question, start: { exchanges, turn, request },
     })
     if (revision === navigation.current) setCurrent({ id, exchanges })
@@ -301,7 +209,6 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
         setRename(null)
       }
       setChats(previous => previous.map(chat => chat.id === id ? { ...chat, ...changes } : chat))
-      if (changes.projectId !== undefined && id === current.id && projectId) setProjectId(changes.projectId)
       return true
     } catch (failure) {
       const message = failure instanceof Error ? failure.message : 'Could not update this chat.'
@@ -319,7 +226,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
     deletedChats.current.add(id)
     setChats(current => current.filter(item => item.id !== id))
     updateSession(id, null)
-    if (id === current.id) resumeProjectDraft(projectId)
+    if (id === current.id) resumeDraft()
   }
 
   async function deleteChat(id: string) {
@@ -347,7 +254,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
     if (session.saving) protectedIds.add(id)
     const title = session.provisionalTitle ?? session.draftTitle
     if (title && !chats.some(chat => chat.id === id)) {
-      recents.unshift({ id, title, projectId: session.projectId })
+      recents.unshift({ id, title })
       protectedIds.add(id)
     }
   }
@@ -364,33 +271,16 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
     setRename(chat)
   }
   const actions = {
-    projects, onRename: openRename, onUpdate: updateChat, onDelete: confirmDelete,
-    onNewProject: (chatId: string) => {
-      navigation.current++
-      setProjectTarget({ chatId })
-    },
+    onRename: openRename, onUpdate: updateChat, onDelete: confirmDelete,
     onMoveToCoding: (chat: ChatSummary) => {
       navigation.current++
       setMove(chat)
     },
     onExport: (chat: ChatSummary) => setExportTarget({ chat }),
   }
-  const projectList = {
-    projects, projectId, onSelectProject: selectProject, onCreateProject: createProject,
-    onRenameProject: renameProject, onDeleteProject: deleteProject,
-  }
-  const chatProjects = new Map(chats.map(chat => [chat.id, chat.projectId ?? null]))
-  function assignedProject(id: string) {
-    if (chatProjects.has(id)) return chatProjects.get(id)
-    return retained[id] ? retained[id].projectId : projectId
-  }
-  const activeProject = assignedProject(current.id)
-  const currentSession = retained[current.id]
-
   return (
-    <ChatPanes active={active} sidebarOpen={sidebarOpen} canvasOpen={!!activeProject && !!canvas.panels[activeProject]?.visible}>
-      {active && <ChatHistory key={projectId} projectId={projectId}
-        projectList={<ProjectList {...projectList} disabled={deleting || updating} />}
+    <ChatPanes active={active} sidebarOpen={sidebarOpen}>
+      {active && <ChatHistory
         chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
         onNew={openDraft} onOpen={openChat} {...actions} />}
@@ -401,33 +291,16 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
           onMovedToCoding?.(chat)
         }} />}
       {active && exportTarget && <ExportChatDialog target={exportTarget} onClose={() => setExportTarget(null)} />}
-      {active && projectTarget && <ProjectDialog action={{ kind: 'create' }}
-        close={() => setProjectTarget(null)} confirm={name => createProject(name, projectTarget)} />}
       {active && rename && <RenameChatDialog title={rename.title} busy={updating} error={renameError}
         onCancel={() => setRename(null)} onConfirm={title => void updateChat(rename.id, { title })} />}
       {active && chatToDelete && <DeleteChatDialog title={chatToDelete.title} busy={deleting} error={deleteError}
         onCancel={() => { setDeleteId(null); setDeleteError('') }} onConfirm={() => deleteChat(chatToDelete.id)} />}
       {Array.from(sessionIds, id => {
         const start = retained[id]?.start
-        const assigned = assignedProject(id)
-        const isSaved = chatProjects.has(id)
-        const project = projects.find(item => item.id === assigned)
-        const panel = project && canvas.panels[project.id]
         return (
           <ChatSession key={id} chatId={id} active={active && id === current.id}
-            ProjectContextBar={ProjectContextBar}
-            project={project} selection={selection}
-            keepDraftProject={id === current.id && !isSaved && assigned !== projectId}
-            insertRef={active && id === current.id ? canvas.insert : null}
-            canvasOpen={!!panel?.visible}
-            onCanvas={() => project && canvas.open(project.id)}
-            onDocument={project && !panel?.dirty ? markdown => canvas.openDocument(project.id, markdown) : undefined}
-            onReplyCanvas={project && !panel?.dirty ? reply => canvas.open(project.id, reply) : undefined}
+            selection={selection}
             onExportReply={reply => setExportTarget({ reply })}
-            selectors={{
-              projects, projectId: assigned ?? null, moving: isSaved,
-              disabled: deleting || updating, onWorkspaceChange, onProjectChange: assignProject,
-            }}
             start={start} onBranch={branchChat}
             initialLocalOnly={id === current.id && current.localOnly}
             initialAccountKey={id === current.id ? current.accountKey : undefined}
@@ -438,22 +311,8 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
             archived={selected?.archived}
             actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)
               ? <ChatActions chat={selected} {...actions} /> : null}
-            saveTurn={turn => saveTurn(turn, isSaved ? undefined : project?.id)}
+            saveTurn={saveTurn}
             updateSession={updateSession} historyError={historyError} />
-        )
-      })}
-      {projects.map(project => {
-        const panel = canvas.panels[project.id]
-        if (!panel) return null
-        const visible = active && activeProject === project.id && panel.visible
-        return (
-          <div key={project.id} id={visible ? 'chat-canvas' : undefined} className="canvas-dock" hidden={!visible}>
-            <CanvasPanel visible={visible} project={project} seed={panel.seed}
-              onHide={() => canvas.open(project.id)}
-              onClose={() => canvas.close(project.id)} onDirtyChange={panel.onDirtyChange}
-              canInsert={visible && (!selected?.connection || selected.connection === 'openai-api') && !currentSession?.replying && !currentSession?.saving && !updating && !deleting}
-              onInsert={text => canvas.insertText(project.id, text)} />
-          </div>
         )
       })}
     </ChatPanes>

@@ -12,7 +12,6 @@ const MAX_DISPLAY_LAG_MS = 120
 export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
 type IncomingReply = {
   activity: ActivityEvent[]
-  documentDraft?: string
   id: string
   chatId: string
   question: string
@@ -29,17 +28,6 @@ const CHECKPOINT_INTERVAL_MS = 1500
 type SessionRequest = (PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })) & RepositoryContext
 
 type CompletedReply = { reply: string } & ReplyUsage & LocalUsage
-type DocumentHandler = (markdown: string) => void
-
-function composePrompt(question: string, document: boolean) {
-  const text = question.trim()
-  if (!text || !document) return text
-  return [
-    text,
-    'Draft a structured Markdown document based on this conversation. Start with a single # title, then use relevant sections.',
-    'Preserve the facts discussed and flag unknowns. Return only the document without a preamble or enclosing code fence.',
-  ].join('\n\n')
-}
 
 async function askPlan(id: string, request: SessionRequest, input: {
   chatId: string; prompt: string; model: string; previousTurnId?: string
@@ -120,7 +108,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   const [usageLimit, setUsageLimit] = useState(false)
   const lastSavedId = useRef(initialExchanges.at(-1)?.id)
   const [exchanges, setExchanges] = useState(initialExchanges)
-  const [unsavedTurn, setUnsavedTurn] = useState<{ turn: SavedTurn; onDocument?: DocumentHandler } | null>(null)
+  const [unsavedTurn, setUnsavedTurn] = useState<SavedTurn | null>(null)
   const incoming = useRef<IncomingReply | null>(null)
   const retryTurn = useRef<Exchange | null>(null)
   const checkpoint = useRef<Promise<void> | null>(null)
@@ -136,7 +124,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     return () => window.removeEventListener('beforeunload', guard)
   }, [])
 
-  async function saveReply(turn: SavedTurn, onDocument?: DocumentHandler) {
+  async function saveReply(turn: SavedTurn) {
     function recordSave(stage: 'saving' | 'saved' | 'save-failed') {
       if (turn.workspace !== 'coding') return
       const event = { stage, at: Date.now() }
@@ -160,13 +148,11 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       recordSave('saved')
     } catch (failure) {
       recordSave('save-failed')
-      setUnsavedTurn({ turn, onDocument })
+      setUnsavedTurn(turn)
       setError(failure instanceof Error ? failure.message : 'Could not save the reply.')
-      return
     } finally {
       setHistoryBusy(false)
     }
-    if (turn.completed && turn.reply.trim()) onDocument?.(turn.reply)
   }
 
   function showReply(id: string, text: string) {
@@ -233,9 +219,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     return () => window.clearInterval(timer)
   }, [pending])
 
-  function savedRetryForDraft(document = false) {
+  function savedRetryForDraft() {
     const latest = exchanges.at(-1)
-    if (latest && latest.id === retryTurn.current?.id && latest.question === composePrompt(question, document)) return latest
+    if (latest && latest.id === retryTurn.current?.id && latest.question === question.trim()) return latest
   }
 
   function beginReply(requestId: string, submitted: string, model: string, connection: ChatSaveOptions['connection'], plan: boolean, saved?: Exchange) {
@@ -280,10 +266,9 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     setQuestion(draft => draft ? `${original}\n\n${draft}` : original)
   }
 
-  async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void,
-    onDocument?: DocumentHandler) {
+  async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void) {
     if (isOllama(connection)) return
-    const prompt = composePrompt(question, !!onDocument)
+    const prompt = question.trim()
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
     const target = request.connection
     if (localOnly && (target === 'chatgpt' || target === 'openai-api')) return
@@ -333,14 +318,14 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       ...('mode' in request && request.mode === 'codex' && { mode: request.mode }),
       chatId, id: reply.id, question: prompt, reply: result.reply, completed: true, statistics,
       connection: target, accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
-    }, onDocument)
+    })
   }
 
   async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[],
-    linkedAccount = accountKey ?? undefined, onDocument?: DocumentHandler) {
+    linkedAccount = accountKey ?? undefined) {
     if (localOnly || isOllama(connection) || request.connection !== 'openai-api') return
     const { model, effort } = request
-    const prompt = composePrompt(question, !!onDocument)
+    const prompt = question.trim()
     const submitted = saved?.question ?? prompt
     if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
     const preserveDraft = !!saved && !!prompt && prompt !== submitted
@@ -348,7 +333,6 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     const retry = !files && failed?.question === submitted && failed.model === model
     const requestId = saved?.id ?? (retry ? failed.id : crypto.randomUUID())
     const reply = beginReply(requestId, submitted, model, request.connection, false, saved)
-    if (onDocument) reply.documentDraft = question
     reply.accountKey = linkedAccount
     incoming.current = reply
     if (!preserveDraft) setQuestion('')
@@ -371,7 +355,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       setExchanges(current => current.filter(exchange => exchange.id !== requestId))
       incoming.current = null
       setPending('')
-      setQuestion(reply.documentDraft ?? submitted)
+      setQuestion(submitted)
       return
     } finally {
       setHistoryBusy(false)
@@ -389,7 +373,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       void saveReply({
         chatId, id: requestId, question: submitted, model, reply: result.reply, completed: true, statistics,
         connection: 'openai-api', effort, accountKey: linkedAccount,
-      }, onDocument)
+      })
     } catch (failure) {
       if (incoming.current !== reply) return
       updateActivity(reply, null)
@@ -397,7 +381,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       setPending('')
       if (!reply.shown && !files?.length && !saved?.attachments?.length) {
         retryTurn.current = { id: requestId, question: submitted, model, reply: '' }
-        if (!preserveDraft) setQuestion(reply.documentDraft ?? submitted)
+        if (!preserveDraft) setQuestion(submitted)
       }
       setError(failure instanceof Error ? failure.message : 'Could not send the question. Try again.')
       if (reply.shown) await saveReply(visibleTurn(reply))
@@ -420,10 +404,6 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       }
     } else {
       updateActivity(reply, null)
-      if (!reply.shown && reply.documentDraft) {
-        retryTurn.current = { id: reply.id, question: reply.question, model: reply.model, reply: '' }
-        setQuestion(reply.documentDraft)
-      }
     }
     setHistoryBusy(true)
     try {
@@ -450,7 +430,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   function retrySave() {
     if (!unsavedTurn || historyBusy) return
     setError('')
-    void saveReply(unsavedTurn.turn, unsavedTurn.onDocument)
+    void saveReply(unsavedTurn)
   }
 
   return {

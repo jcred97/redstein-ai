@@ -1,8 +1,7 @@
-import { useRef, useState, type ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import type { ChatChanges, ChatSummary } from '../../bridge/chat'
 import { formatChatTime } from '../transcript/chatTime'
 import { ChatActions } from './ChatActions'
-import type { Project } from '../../bridge/projects'
 import './ChatHistory.css'
 
 function updatedTime(chat: ChatSummary) {
@@ -16,9 +15,6 @@ function chatTooltip(chat: ChatSummary) {
 }
 
 type ChatHistoryProps = {
-  projectList: ReactNode
-  projects: Project[]
-  projectId: string | null
   chats: ChatSummary[]
   selectedId: string | null
   busyIds: ReadonlySet<string>
@@ -29,12 +25,11 @@ type ChatHistoryProps = {
   onUpdate: (id: string, changes: ChatChanges) => Promise<boolean>
   onRename: (chat: ChatSummary) => void
   onMoveToCoding: (chat: ChatSummary) => void
-  onNewProject: (chatId: string) => void
   onExport: (chat: ChatSummary) => void
   disabled: boolean
 }
 
-export function ChatHistory({ projectList, projects, projectId, chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, onMoveToCoding, onNewProject, onExport, disabled }: ChatHistoryProps) {
+export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, onMoveToCoding, onExport, disabled }: ChatHistoryProps) {
   const [filter, setFilter] = useState('recent')
   const [search, setSearch] = useState<string | null>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
@@ -42,7 +37,6 @@ export function ChatHistory({ projectList, projects, projectId, chats, selectedI
   const query = search?.trim().toLocaleLowerCase()
   const words = query ? query.split(/\s+/) : []
   const matches = chats.filter(chat => {
-    if (projectId && chat.projectId !== projectId) return false
     const title = chat.title.toLocaleLowerCase()
     return words.every(word => title.includes(word))
   })
@@ -59,8 +53,8 @@ export function ChatHistory({ projectList, projects, projectId, chats, selectedI
       return <span className="chat-spinner" role="status" aria-label={`Reply in progress for ${chat.title}`} />
     }
     if (disabled || protectedIds.has(chat.id)) return null
-    return <ChatActions chat={chat} projects={projects} onDelete={onDelete} onUpdate={onUpdate}
-      onRename={onRename} onMoveToCoding={onMoveToCoding} onNewProject={onNewProject} onExport={onExport} />
+    return <ChatActions chat={chat} onDelete={onDelete} onUpdate={onUpdate}
+      onRename={onRename} onMoveToCoding={onMoveToCoding} onExport={onExport} />
   }
 
   return (
@@ -95,7 +89,6 @@ export function ChatHistory({ projectList, projects, projectId, chats, selectedI
           )}
         </div>
       )}
-      {projectList}
       <div className="history-filter">
         <select aria-label="Filter chats" value={filter} onChange={event => setFilter(event.target.value)}>
           <option value="recent">Recents</option>
@@ -105,8 +98,6 @@ export function ChatHistory({ projectList, projects, projectId, chats, selectedI
         </select>
       </div>
       {query && !visibleChats.length && <p role="status">No matching chats</p>}
-      {!query && !visibleChats.length && filter === 'recent' && projectId &&
-        <p role="status">No recent chats in this project</p>}
       {!query && !visibleChats.length && filter !== 'recent' && (
         <p role="status">{filter === 'archived' ? 'No archived chats' : filter === 'pinned' ? 'No pinned chats' : 'No chats yet'}</p>
       )}

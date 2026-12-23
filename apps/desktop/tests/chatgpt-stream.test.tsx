@@ -12,7 +12,6 @@ const idle = () => waitFor(() => expect(screen.getByRole('log')).toHaveAttribute
 
 function expectBelowComposer(element: HTMLElement) {
   const form = composer().closest('form')!
-  expect(form.previousElementSibling).toHaveClass('composer-tools')
   expect(form.nextElementSibling).toHaveClass('composer-notices')
   expect(form.nextElementSibling).toContainElement(element)
 }
@@ -163,26 +162,17 @@ test('a ChatGPT save retry reuses the turn without resending or generating an AP
   expectIsolated(desktop, 2)
 })
 
-test('a saved project reply reopens after restart without a signed-in account or catalog', async () => {
+test('a legacy project chat reopens from history without a signed-in account or catalog', async () => {
   const desktop = await openChatGPT()
-  const { user, projects, chats, planRequests, bridge, remount } = desktop
-  projects.set('trip', 'Travel')
-  remount()
-  await user.click(await screen.findByRole('button', { name: 'Travel' }))
-  await model()
-  await user.type(composer(), 'Plan trip{Enter}')
-  await act(async () => planRequests[0].resolve({ reply: 'Cebu' }))
-  await idle()
-  const [chat] = chats.values()
-  expect(chat).toMatchObject({
-    projectId: 'trip', connection: 'chatgpt', accountKey: 'account-a',
-    exchanges: [{ model: 'gpt-6.2-sol', effort: 'high', question: 'Plan trip', reply: 'Cebu' }],
+  const { user, chats, planRequests, bridge, remount } = desktop
+  chats.set('plans', {
+    id: 'plans', title: 'Plan trip', projectId: 'trip', connection: 'chatgpt', accountKey: 'account-a',
+    exchanges: [{ id: 'first', model: 'gpt-6.2-sol', effort: 'high', question: 'Plan trip', reply: 'Cebu' }],
   })
   const discover = vi.fn()
   vi.stubGlobal('listChatGPTModels', discover)
   vi.stubGlobal('chatGPTModelPreference', { read: async () => ({ error: 'Signed out' }) })
   remount()
-  await user.click(await screen.findByRole('button', { name: 'Travel' }))
   await user.click(await screen.findByRole('button', { name: 'Plan trip' }))
   expect(await reply()).toHaveTextContent('Cebu')
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
@@ -190,10 +180,10 @@ test('a saved project reply reopens after restart without a signed-in account or
   expect(screen.queryByRole('button', { name: /Regenerate reply|Edit message/ })).toBeNull()
   await user.type(composer(), 'Continue{Enter}')
   expect(send()).toBeDisabled()
-  expect(bridge.desktopChats.load).toHaveBeenCalledWith(chat.id)
+  expect(bridge.desktopChats.load).toHaveBeenCalledWith('plans')
   expect(discover).not.toHaveBeenCalled()
-  expect(planRequests).toHaveLength(1)
-  expectIsolated(desktop, 1)
+  expect(planRequests).toHaveLength(0)
+  expectIsolated(desktop)
 })
 
 test('a reopened chat uses its saved model, effort and previous turn even when preferences change', async () => {

@@ -2,57 +2,9 @@
   position-anchor: auto;
   position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --fit-chat-actions;
   width: min(188px, 100vw - 28px);
-  anchor-scope: --move-project;
 }
 
 @position-try --fit-chat-actions {
   top: 4px;
   right: 8px;
-}
-
-.move-project > button {
-  anchor-name: --move-project;
-}
-
-.move-project > button[aria-expanded="true"],
-.project-destinations button[aria-pressed="true"] {
-  background: #35363b;
-}
-
-.move-chevron,
-.project-destinations span[aria-hidden] {
-  margin-inline-start: auto;
-}
-
-.project-destinations {
-  position: fixed;
-  position-anchor: --move-project;
-  top: anchor(top);
-  left: anchor(right);
-  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline, --fit-projects;
-  box-sizing: border-box;
-  width: min(224px, 100vw - 16px);
-  max-height: min(360px, 48vh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding: 5px;
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  background: var(--surface);
-  box-shadow: 0 6px 24px #0006;
-}
-
-@position-try --fit-projects {
-  left: auto;
-  right: 8px;
-  top: clamp(8px, anchor(top), 52vh - 8px);
-}
-
-.project-destinations svg { flex: none; }
-
-.project-destinations span:first-of-type {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }

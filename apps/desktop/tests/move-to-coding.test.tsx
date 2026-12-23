@@ -9,7 +9,6 @@ const draft = () => screen.getByRole('textbox', { name: 'Message Redstein' })
 async function setup() {
   vi.stubGlobal('codexModelPreference', { read: async () => ({ accountKey: 'account-a', model: 'model-a' }) })
   const desktop = setupDesktop()
-  desktop.projects.set('ask', 'Private project')
   desktop.codingProjects.set('destination', 'Desktop')
   desktop.chats.set('legacy', {
     id: 'legacy', title: 'Earlier Codex', mode: 'codex', connection: 'chatgpt', projectId: 'ask', accountKey: 'account-a',
@@ -33,7 +32,7 @@ test('moving a legacy chat requires a Coding project and confirmation and keeps 
   await openMove()
   expect(button('Move chat')).toBeDisabled()
   const select = await project()
-  expect(within(select).queryByRole('option', { name: 'Private project' })).toBeNull()
+  expect(bridge.desktopChats.projects).toHaveBeenCalledWith('coding')
   await user.selectOptions(select, 'destination')
   await user.click(button('Cancel'))
   expect(bridge.desktopChats.moveToCoding).not.toHaveBeenCalled()

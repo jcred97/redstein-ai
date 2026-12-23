@@ -1,25 +1,20 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import type { ChatChanges, ChatSummary } from '../../bridge/chat'
-import type { Project } from '../../bridge/projects'
-import { MoveToProjectMenu } from './MoveToProjectMenu'
 import '../../shared/ui/ActionMenu.css'
 import './ChatActions.css'
 
 type ChatActionsProps = {
-  projects: Project[]
   chat: ChatSummary
   onRename: (chat: ChatSummary) => void
   onMoveToCoding: (chat: ChatSummary) => void
-  onNewProject: (chatId: string) => void
   onExport: (chat: ChatSummary) => void
   onUpdate: (id: string, changes: ChatChanges) => Promise<boolean>
   onDelete: (id: string) => void
 }
 
-export function ChatActions({ chat, projects, onRename, onMoveToCoding, onNewProject, onExport, onUpdate, onDelete }: ChatActionsProps) {
+export function ChatActions({ chat, onRename, onMoveToCoding, onExport, onUpdate, onDelete }: ChatActionsProps) {
   const menuId = useId()
   const menu = useRef<HTMLDivElement>(null)
-  const [showProjects, setShowProjects] = useState(false)
 
   function action(label: string, path: string, run: () => void) {
     return (
@@ -39,21 +34,11 @@ export function ChatActions({ chat, projects, onRename, onMoveToCoding, onNewPro
   return (
     <>
       <button className="chat-more" type="button" title="More" aria-label={`More options for ${chat.title}`}
-        popoverTarget={menuId}>…</button>
-      <div ref={menu} id={menuId} className="chat-menu chat-actions" popover="auto" role="group" aria-label="Chat actions"
-        onBeforeToggle={event => { if (event.newState === 'closed') setShowProjects(false) }}>
+        popoverTarget={menuId}>â€¦</button>
+      <div ref={menu} id={menuId} className="chat-menu chat-actions" popover="auto" role="group" aria-label="Chat actions">
         {action('Rename', 'M3 13 13 3a2.83 2.83 0 0 1 4 4L7 17l-5 1 1-5Zm9-9 4 4', () => onRename(chat))}
         {chat.mode === 'codex' && chat.connection === 'chatgpt' &&
           action('Move to Coding', 'M3 10h14m-6-6 6 6-6 6', () => onMoveToCoding(chat))}
-        <MoveToProjectMenu projects={projects} projectId={chat.projectId} open={showProjects} setOpen={setShowProjects}
-          onMove={projectId => {
-            menu.current?.hidePopover()
-            if (projectId !== chat.projectId) void onUpdate(chat.id, { projectId })
-          }}
-          onCreate={() => {
-            menu.current?.hidePopover()
-            onNewProject(chat.id)
-          }} />
         {action(chat.pinned ? 'Unpin chat' : 'Pin chat',
           chat.pinned ? 'M2 2l16 16M10 5l2-3 6 6-3 2M6 9l-4 2 7 7 2-4M5.5 14.5 2 18'
             : 'M12 2l6 6M13 3 7 9l-5 2 7 7 2-5 6-6M5.5 14.5 2 18',

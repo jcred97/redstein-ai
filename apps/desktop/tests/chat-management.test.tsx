@@ -27,6 +27,26 @@ async function setupChats() {
   return { ...desktop, choose }
 }
 
+test('Ask Redstein opens saved project chats without loading or showing project tools', async () => {
+  const { chats, user, remount, bridge } = setupDesktop()
+  chats.set('plans', {
+    id: 'plans', title: 'Itinerary', projectId: 'trip',
+    exchanges: [{ id: 'first', question: 'Destination?', reply: 'Cebu', model: 'gpt-6.2-sol' }],
+  })
+  remount()
+  await user.click(await history().findByRole('button', { name: 'Itinerary' }))
+  expect(await screen.findByText('Cebu')).toBeVisible()
+  expect(bridge.desktopChats.projects).not.toHaveBeenCalled()
+  for (const name of ['All projects', 'New project', 'Project context', 'Open canvas']) {
+    expect(screen.queryByRole('button', { name })).toBeNull()
+  }
+  await user.click(history().getByRole('button', { name: 'More options for Itinerary' }))
+  expect(history().getByRole('button', { name: 'Rename' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Move to project' })).toBeNull()
+  expect(bridge.desktopChats.update).not.toHaveBeenCalled()
+  expect(chats.get('plans')?.projectId).toBe('trip')
+})
+
 test('delete focuses Cancel and dismisses without deleting the chat', async () => {
   const { choose, bridge } = await setupChats()
   await choose('Weekend budget', 'Delete chat')
