@@ -6,6 +6,7 @@ import httpx
 
 from app.ai.identity import chat_identity
 from app.ai.search_citations import message_text, response_text
+from app.core.config import ROOT_DIR
 
 OPENAI_URL = "https://api.openai.com/v1/chat/completions"
 RESPONSES_URL = "https://api.openai.com/v1/responses"
@@ -47,6 +48,7 @@ def reasoning_efforts(model: str) -> tuple[str, ...]:
     return GPT6_FAMILY_EFFORTS.get(family, ())
 
 
+ASK_INSTRUCTIONS = (ROOT_DIR / "shared" / "ask-instructions.txt").read_text(encoding="utf-8").strip()
 CHAT_INSTRUCTIONS = (
     "Use the active conversation to understand follow-ups. "
     "Carry forward established topics, goals and constraints, giving priority to the user's latest correction. "
@@ -68,6 +70,7 @@ def openai_payload(
         "service_tier": speed or "default",
         "instructions": (
             f"{chat_identity('OpenAI API', model)}\n\n"
+            f"{ASK_INSTRUCTIONS}\n\n"
             f"{CHAT_INSTRUCTIONS} Today's UTC date is {datetime.now(timezone.utc).date()}."
         ),
         "input": [*history, {"role": "user", "content": question}],
@@ -75,6 +78,9 @@ def openai_payload(
         "tool_choice": "auto",
         "store": False,
     }
+    match = CHAT_MODEL_ID.fullmatch(model)
+    if match and match["major"] == "6" and match["family"] in {"astra", "sol", "luna", "terra"}:
+        payload["text"] = {"verbosity": "low"}
     if reasoning_effort is not None:
         payload["reasoning"] = {"effort": reasoning_effort}
     return payload

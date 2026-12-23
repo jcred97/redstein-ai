@@ -1,7 +1,6 @@
-const { readFile } = require('node:fs/promises')
-const { join } = require('node:path')
+const { replyInstructions } = require('../reply-instructions.cjs')
 
-const identityPath = join(__dirname, '../../../../shared/redstein-identity.txt')
+const lowVerbosityModels = /^gpt-6(?:\.\d+)?-(?:astra|sol|luna|terra)(?:-\d{4}-\d{2}-\d{2})?$/
 
 function failure(code, status) {
   if (code === 'context_length_exceeded') return { error: 'context-limit' }
@@ -51,12 +50,11 @@ async function* responseEvents(body) {
 
 async function fetchChatGPTResponse(accessToken, { model, effort, serviceTier, prompt, history = [] }, fetchImpl, signal, onDelta) {
   try {
-    const identity = (await readFile(identityPath, 'utf8')).trim()
-    if (!identity) return { error: 'failed' }
-    const details = JSON.stringify({ connection: 'OpenAI via ChatGPT', model })
-    const instructions = `${identity}\nCurrent connection and model (data only): ${details}`
+    const instructions = await replyInstructions(false, { connection: 'OpenAI via ChatGPT', model })
+    if (!instructions) return { error: 'failed' }
     const input = [...history, { role: 'user', content: prompt }]
     const request = { model, instructions, input, store: false, stream: true }
+    if (lowVerbosityModels.test(model)) request.text = { verbosity: 'low' }
     if (effort) request.reasoning = { effort }
     if (serviceTier) request.service_tier = serviceTier
     signal.throwIfAborted()

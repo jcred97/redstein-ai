@@ -34,6 +34,7 @@ for (const folder of ['electron', 'out', 'node_modules/jose']) {
 }
 
 await cp('../../shared/redstein-identity.txt', join(output, 'shared/redstein-identity.txt'))
+await cp('../../shared/ask-instructions.txt', join(output, 'shared/ask-instructions.txt'))
 await cp('../../services/api/requirements.txt', join(output, 'services/api/requirements.txt'))
 await cp('../../services/api/app', join(output, 'services/api/app'), {
   recursive: true,

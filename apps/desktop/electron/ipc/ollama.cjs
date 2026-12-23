@@ -1,8 +1,5 @@
-const { readFile } = require('node:fs/promises')
-const { join } = require('node:path')
-const { replyInstructions } = require('./coding-instructions.cjs')
+const { replyInstructions } = require('../reply-instructions.cjs')
 
-const identityPath = join(__dirname, '../../../../shared/redstein-identity.txt')
 const benchmarkModel = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
 
 function isOllamaConnection(connection) {
@@ -82,10 +79,10 @@ async function requestOllama({ model, connection, prompt, history, signal, onDel
     return { error: 'Select an installed local model that supports chat.' }
   }
 
-  const identity = (await readFile(identityPath, 'utf8')).trim()
-  if (!identity) return { error: 'Could not load the Redstein identity.' }
+  const instructions = await replyInstructions(coding, { connection, model })
+  if (!instructions) return { error: 'Could not load the Redstein instructions.' }
   const messages = [
-    { role: 'system', content: replyInstructions(identity, coding, { connection, model }) },
+    { role: 'system', content: instructions },
     ...history,
     { role: 'user', content: prompt },
   ]

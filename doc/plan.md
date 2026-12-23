@@ -35,6 +35,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
 | 8.1.13.2 | [Canvas export](design/ask-redstein.md#step-81132--canvas-export) includes the current title and unsaved edits in Word, PDF and Markdown. |
 | Provider selector | OpenAI, Local and Uncensored offer live chat. Anthropic and Google show preview lists. |
+| Ask Redstein reply length | All Ask connections request brief answers by default. [Two live comparisons](engineering/ask-verbosity.md) found mixed results. The additional Ollama example remains experimental. |
 | L1.1 | The [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) adds **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
 | L1.2 | Benchmarked Qwen on the local PC. |
 | L1.3 | [Settings → AI connections → Local](setup.md#installed-ollama-models) lists installed Ollama models under **Standard** and **Uncensored**. |
@@ -325,7 +326,8 @@ Follow the [folder ownership and permission rules](engineering/architecture.md#s
 These questions can wait. They do not change the [build order](#build-order).
 
 - **Personal workflows beyond Coding.** Which tasks in Ask Redstein, My desk or Finance would benefit from the [agent harness](engineering/architecture.md#redstein-agent-harness)? Define workspace-specific permissions and data boundaries before extending it. P4.11–P4.12 cover Coding subagents only.
-- **Local inference without a separate Ollama installation.** Could a bundled engine such as llama.cpp run existing GGUF model files reliably on Windows? Compare loading, reply quality, memory use and cancellation with Ollama before deciding. Preserve local-only conversations.
+- **Provider-specific reply instructions.** The [local prompt experiment](engineering/ask-verbosity.md) shortened replies on Llama and Qwen. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
+- **Local inference without a separate Ollama installation.** The [proposed L2.1–L2.7 investigation](engineering/local-inference.md) starts with a standalone Windows test of Llama 3.1 using llama.cpp. Both installed models have GGUF weights. Direct execution remains unverified. Keep Ollama and existing chats working throughout evaluation.
 
 ## Product phases
 

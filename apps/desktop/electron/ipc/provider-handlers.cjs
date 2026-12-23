@@ -1,8 +1,6 @@
-const { readFile } = require('node:fs/promises')
-const { join } = require('node:path')
 const { runCodexAgent } = require('../agents/codex-agent.cjs')
 const { listOllamaModels } = require('./ollama.cjs')
-const { replyInstructions } = require('./coding-instructions.cjs')
+const { replyInstructions } = require('../reply-instructions.cjs')
 const { repositoryTools } = require('./repository-tools.cjs')
 const { codexContext, validThreadId } = require('./codex-history.cjs')
 const { displayChatGPTModel, displayCodexModels, displaySpeeds, isReasoningEffort } = require('../auth/chatgpt-models.cjs')
@@ -231,11 +229,10 @@ function registerProviderHandlers({
       const historyLength = context?.history.reduce((total, item) => total + item.content.length, 0) ?? 0
       if (message.length + historyLength > 64000) return { status: 'context-limit' }
     }
-    const identity = (await readFile(join(__dirname, '../../../../shared/redstein-identity.txt'), 'utf8')).trim()
-    if (!identity) return { status: 'failed' }
-    const instructions = replyInstructions(identity, coding, {
+    const instructions = await replyInstructions(coding, {
       connection: api ? 'Codex via OpenAI API' : 'Codex via ChatGPT', model,
     })
+    if (!instructions) return { status: 'failed' }
     signal.throwIfAborted()
     const access = {
       turn: { accountKey, model, ...(effort && { effort }), ...(speed && { speed }) },

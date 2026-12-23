@@ -1,6 +1,8 @@
 # Ask Redstein workspace
 
-For conversations with follow-ups, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access or [connect an OpenAI API key](../setup.md#configure-openai). Sending a message shares its contents and any attached files with OpenAI.
+For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access or [connect an OpenAI API key](../setup.md#configure-openai). Sending through either connection shares the request with OpenAI. For local processing, choose an [installed Ollama model](../setup.md#installed-ollama-models) under **Local** or **Uncensored**.
+
+**Reply length.** Ask Redstein requests 2–4 sentences and at most one example for simple questions. Actual length varies by model. Ask for a step-by-step walkthrough or a specific format when you need more detail. You can keep your current intelligence level. [See the live comparisons](../engineering/ask-verbosity.md).
 
 | I want to… | Go to |
 |---|---|

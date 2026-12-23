@@ -413,6 +413,7 @@ test('remove targets only the verified Coding project and reports project-in-use
   expect(apiRequest).toHaveBeenCalledTimes(3)
 })
 
+const askInstructions = readFileSync('../../shared/ask-instructions.txt', 'utf8').trim()
 const legacyInput = { chatId: chat, accountKey: turn, model, prompt: 'Explain recursion' }
 const codexInput = { ...legacyInput, workspace: 'coding', projectId }
 
@@ -455,6 +456,7 @@ test('Codex uses only the trusted identity, selected model, plan session and pro
     instructions: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()),
   })
   expect(sendCodexTurn.mock.calls[0][1].instructions).toContain('short summary')
+  expect(sendCodexTurn.mock.calls[0][1].instructions).not.toContain(askInstructions)
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: ' ' })
   expect(await bridge.sendCodexMessage(documentId, codexInput)).toEqual({ status: 'invalid' })
   sendCodexTurn.mockRejectedValueOnce(new Error('private'))
@@ -1060,6 +1062,7 @@ test('Codex restores only verified exchanges and keeps thread IDs in the main pr
   expect(updates).not.toHaveBeenCalled()
   expect(api).toHaveBeenLastCalledWith(`desktop/chats/${chat}`, { signal: expect.any(AbortSignal) })
   expect(sendCodexTurn.mock.calls[0][1]).toMatchObject({
+    verbosity: 'low', instructions: expect.stringContaining(askInstructions),
     threadId: projectId, history: [{ role: 'user', content: 'First' }, { role: 'assistant', content: 'Answer' }],
   })
   const options = { connection: 'chatgpt', mode: 'codex', accountKey: turn, previousTurnId: fileId, codexThreadId: chat }
@@ -1490,6 +1493,7 @@ test.runIf(process.platform === 'win32').each(['ollama', 'ollama-uncensored'])(
     ])
     const messages = JSON.parse(fetch.mock.lastCall[1].body).messages
     expect(messages[0]).toMatchObject({ role: 'system', content: expect.stringContaining('short summary') })
+    expect(messages[0].content).not.toContain(askInstructions)
     checkSelectedPrompt(messages.at(-1).content, input.prompt, root)
     expect(await bridge.desktopChats.save(chat, turn, input.prompt, 'OK', model, undefined, projectId, options))
       .toEqual({ title: 'Saved' })
@@ -1750,6 +1754,7 @@ test('Ollama sends verified local history, streams only visible text and saves t
     `http://127.0.0.1:11434/api/${route}`))
   for (const [, options] of fetch.mock.calls) expect(options.redirect).toBe('error')
   expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ model })
+  expect(JSON.parse(fetch.mock.calls[2][1].body).messages[0].content).toContain(askInstructions)
   expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
     model, stream: true, truncate: false, think: false, options: { num_gpu: 12, num_batch: 128, num_ctx: 4096, use_mmap: true },
     messages: [
@@ -1837,7 +1842,9 @@ test('Ollama preserves standard model defaults and reports context overflow with
   expect(await bridge.askOllama(turn, { ...localInput, model: 'standard', connection: 'ollama' }))
     .toEqual({ error: expect.stringContaining('Shorten') })
   expect(fetch).toHaveBeenCalledTimes(3)
-  expect(JSON.parse(fetch.mock.calls[2][1].body)).not.toHaveProperty('options')
+  const body = JSON.parse(fetch.mock.calls[2][1].body)
+  expect(body.messages[0].content).toContain(askInstructions)
+  expect(body).not.toHaveProperty('options')
 })
 
 test('Ollama aborts on Stop and rejects interrupted streams', async () => {

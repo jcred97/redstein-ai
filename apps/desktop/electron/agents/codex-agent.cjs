@@ -18,7 +18,8 @@ function runCodexAgent(sendCodexTurn, plan, {
   status('requesting')
   return sendCodexTurn({ ...plan, signal: combined }, {
     model, prompt, instructions, ...context,
-    ...(coding && { verbosity: 'low', onFinishing: () => status('finishing') }),
+    verbosity: 'low',
+    ...(coding && { onFinishing: () => status('finishing') }),
     ...(executeTool && { executeTool }),
     ...tools,
     ...(effort && { effort }), ...(speed && { speed }),

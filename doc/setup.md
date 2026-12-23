@@ -199,6 +199,8 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 ### Installed Ollama models
 
+Both desktop workspaces currently require Ollama for **Local** and **Uncensored**. The Windows package bundles Codex separately for OpenAI-powered Coding and legacy Codex chats. The [llama.cpp investigation](engineering/local-inference.md) describes a proposed alternative for local chat. Keep Ollama and its model files installed for now.
+
 With Ollama running on this PC, open **JR → Settings → AI connections → Local**. Compare the installed model names with `ollama list`. Electron reads Ollama’s local `GET /api/tags` endpoint without downloading a model or sending a prompt.
 
 Redstein groups models by name. Names containing hints such as `uncensored` or `abliterated` appear under **Uncensored**. Other models appear under **Standard**. These labels do not verify model behavior.
@@ -258,6 +260,8 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 ### Ask Redstein
 
 Check the connection shown beside the model. Press **Enter** to send a question or **Shift+Enter** for a new line. Completed replies save quietly. Reopen the chat from **Recents** to check the saved exchange.
+
+To check reply length, ask a simple question, then request a detailed explanation. The first reply should be brief and the follow-up should cover the requested detail. The [reply length comparison](engineering/ask-verbosity.md) records the exact test questions, results across five connections and separate Ollama experiments. Live cloud checks use plan allowance or API credit.
 
 To check [warning placement](design/ask-redstein.md#warnings-and-recovery) without using plan allowance or an API key, run `npm.cmd test -- tests/chatgpt-stream.test.tsx tests/model-providers.test.tsx tests/replies.test.tsx` from `apps/desktop`. The tests simulate failures and check that warnings and recovery actions appear below the message box and before the workspace and project controls.
 
