@@ -6,7 +6,6 @@ import { ReplyActivity } from './ReplyActivity'
 import { AssistantReply } from './AssistantReply'
 import { ModelChangeNotice } from './ModelChangeNotice'
 import { MessageActions } from './MessageActions'
-import { formatReplyStatistics } from './replyStatistics'
 import './ChatTranscript.css'
 
 type ChatTranscriptProps = {
@@ -78,13 +77,9 @@ export function ChatTranscript({
             {hasReply && (
               <div className="message-block">
                 <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />
-                {pending !== exchange.id && exchange.statistics && (
-                  <div className="reply-statistics" role="group" aria-label="Reply statistics">
-                    {formatReplyStatistics(exchange.statistics)}
-                  </div>
-                )}
                 {pending !== exchange.id && (
                   <MessageActions kind="reply" text={exchange.reply} timestamp={exchange.replyAt}
+                    statistics={exchange.statistics}
                     onCanvas={onCanvas && (() => onCanvas(exchange))}
                     onExport={onExport && (() => onExport(exchange))}
                     hasFiles={!!exchange.attachments?.length}

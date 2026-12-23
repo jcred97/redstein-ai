@@ -217,7 +217,7 @@ test('background Coding replies save once while the other chat keeps its own dra
   expect(input()).toHaveValue('Draft B')
   await user.click(button('API task'))
   expect(await screen.findByText('Finished A')).toBeVisible()
-  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(/43 output tokens .* Normal requested · Unreported/)
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('43 tokens')
   await user.click(button('Desktop task'))
   expect(input()).toHaveValue('Draft B')
 })

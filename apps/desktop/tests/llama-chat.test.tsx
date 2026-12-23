@@ -215,7 +215,7 @@ test.each([false, true])('Ask streams and restores the bound model only after co
   await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent('Noted'))
   await act(async () => first.resolve({ reply: 'Noted.', outputTokens: 9, generationNs: 500_000_000 }))
   await waitFor(() => expect(chats.get(chatId)).toMatchObject({ provider: 'llama.cpp', connection }))
-  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent('18 tokens/s · 9 output tokens')
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent('18 tok/s · 9 tokens')
   expect(await trigger()).toBeDisabled()
   remount()
   await user.click(await screen.findByRole('button', { name: 'Remember red' }))

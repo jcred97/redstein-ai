@@ -175,9 +175,7 @@ test('Ask sends Ultrafast on the explicit API connection and remembers it for th
   await screen.findByText('API')
   expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   await act(async () => requests[0].resolve({ reply: 'API answer', outputTokens: 35, reportedSpeed: 'standard' }))
-  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(
-    /tokens\/s · 35 output tokens .* to first token .* total · Ultrafast requested · Standard used/,
-  )
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(/≈\d+ tok\/s · 35 tokens/)
   expect(bridge.desktopChats.save.mock.lastCall?.[7]).toEqual({ connection: 'openai-api', effort: 'medium' })
 })
 

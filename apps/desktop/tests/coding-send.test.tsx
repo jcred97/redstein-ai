@@ -104,7 +104,7 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   expect(send.mock.calls[1][1]).toEqual({ ...route, prompt: 'API task' })
   expect(localStorage.getItem('openai.reasoningEffort.gpt-6.2-sol')).toBe('high')
   expect(codingChats.get(chatId)).toMatchObject({ connection: 'openai-api', mode: 'codex' })
-  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('Normal requested · Unreported')
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   localStorage.setItem('openai.reasoningEffort.gpt-6.2-sol', 'low')
   remount()
   await user.click(button('Coding'))
@@ -180,7 +180,7 @@ test('Coding API uses the chosen speed independently of intelligence and can ret
   await user.type(input, 'First{Enter}')
   await screen.findByText('API reply')
   expect(send.mock.calls[0][1]).toMatchObject({ connection: 'openai-api', effort: 'medium', speed: 'ultrafast' })
-  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(/35 output tokens .* Ultrafast requested · Fast used/)
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('35 tokens')
   await user.click(button('Speed, Ultrafast'))
   await user.click(button('Normal'))
   await user.type(input, 'Continue{Enter}')
@@ -261,7 +261,7 @@ test.each(['Local', 'Uncensored'] as const)('%s uses the Coding project and resu
   bridge.askLlama.mockResolvedValue({ reply: 'Local result', outputTokens: 40, generationNs: 2_000_000_000 })
   await user.click(button('Send message'))
   await screen.findByText('Local result')
-  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent(/^20 tokens\/s · 40 output tokens · <?[\d.]+ s total$/)
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('20 tok/s · 40 tokens')
   const [id, { chatId }] = bridge.askLlama.mock.calls[0]
   const scope = { workspace: 'coding', projectId: 'app' }
   const locked = tab === 'Uncensored'
@@ -473,9 +473,9 @@ test('Coding accepts a draft while streaming and finishing but waits for a manua
   await user.keyboard('{Enter}')
   expect(send).toHaveBeenCalledOnce()
   await act(async () => finish({ status: 'success', text: 'Done' }))
-  await screen.findByLabelText('Reply statistics')
+  expect(await screen.findByText('Saving reply…')).toBeVisible()
+  expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   expect(screen.queryByText('Finishing…')).toBeNull()
-  expect(screen.getByText('Saving reply…')).toBeVisible()
   await user.type(input, ' task{Enter}')
   expect(button('Send message')).toBeDisabled()
   expect(send).toHaveBeenCalledOnce()

@@ -584,9 +584,7 @@ test('direct ChatGPT measures through completion before animation and keeps stat
     clock.mockRestore()
   }
   await idle()
-  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(
-    '≈24 tokens/s · 120 output tokens · 2.0 s to first token · 5.0 s total · Fast requested · Standard used',
-  )
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('≈24 tok/s · 120 tokens')
   remount()
   await user.click(await screen.findByRole('button', { name: 'Measure' }))
   expect(await reply()).toHaveTextContent('Hello')
@@ -605,14 +603,14 @@ test('simultaneous ChatGPT replies keep their own statistics across navigation',
   await act(async () => planRequests[1].resolve(second))
   await idle()
   await act(async () => planRequests[0].resolve(first))
-  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(/72 output tokens .* Fast used/)
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('72 tokens')
   await user.click(await screen.findByRole('button', { name: 'First chat' }))
   await idle()
   expect(await reply()).toHaveTextContent(/^One$/)
-  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(/31 output tokens .* Standard used/)
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('31 tokens')
   await user.click(await screen.findByRole('button', { name: 'Second chat' }))
   expect(await reply()).toHaveTextContent(/^Two$/)
-  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent(/72 output tokens .* Fast used/)
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('72 tokens')
 })
 
 test('stopping one chat keeps it temporary while the completed background reply persists', async () => {
@@ -642,8 +640,7 @@ test('stopping one chat keeps it temporary while the completed background reply 
   await user.click(await screen.findByRole('button', { name: 'First prompt' }))
   await idle()
   expect(await reply()).toHaveTextContent(/^One$/)
-  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent('42 output tokens')
-  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent('Normal requested · Unreported')
+  expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('42 tokens')
   await act(async () => planRequests[1].resolve({ reply: 'Two buffered and late' }))
   await user.click(await screen.findByRole('button', { name: /Second prompt/ }))
   expect(await reply()).toHaveTextContent(/^Two$/)

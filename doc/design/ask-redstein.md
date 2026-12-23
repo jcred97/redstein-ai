@@ -111,9 +111,9 @@ For ChatGPT, select **Stop response** before any text appears to restore your dr
 
 **[P3.11.9 · Complete](../setup.md#p3119-reply-statistics-verification).** Ask Redstein and [Coding](coding.md) show a compact summary beneath each completed reply. Statistics stay in memory for the current session. They follow each reply when you switch chats and disappear after a restart. Stopped or failed replies have no summary.
 
-An API reply might show **≈24 tokens/s · 120 output tokens · 2.0 s to first token · 5.0 s total · Fast requested · Standard used**. **Unreported** means the provider omitted the applied speed.
+Hover over a reply or focus one of its actions to see **≈24 tok/s · 120 tokens** beside the timestamp. On touch devices the actions and figures stay visible. The count covers output tokens. If the provider omits the count, the row shows no statistics.
 
-Both timers start when you send. The first stops at the first nonempty reply text and the second when the response finishes. Display animation adds no time to either measurement. Redstein omits missing measurements and skips the rate when its duration is zero or unreliable.
+Redstein keeps first-token timing, total duration and available speed tiers in memory. Display animation adds no time to the measurements. Redstein skips the rate when its duration is zero or unreliable.
 
 - **llama.cpp** · Redstein uses the server’s generation time and output token count when both measurements cover the same tokens.
 - **Direct ChatGPT, OpenAI API and Codex** · Redstein estimates average tokens per second using the turn’s reported output tokens divided by total elapsed seconds. It uses [Codex turn usage](https://github.com/openai/symphony/blob/main/elixir/docs/token_accounting.md) without double-counting cumulative updates. [Reported output](https://developers.openai.com/api/docs/guides/token-counting) can include hidden reasoning, and elapsed time includes network delays. This average cannot be compared directly with llama.cpp’s generation rate.

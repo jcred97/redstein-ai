@@ -1,11 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import type { ReplyStatistics } from '../../bridge/chat'
 import { formatChatTime } from './chatTime'
+import { formatReplyStatistics } from './replyStatistics'
 import './MessageActions.css'
 
 type MessageActionsProps = {
   text: string
   kind: 'question' | 'reply'
   timestamp?: string
+  statistics?: ReplyStatistics
   hasFiles?: boolean
   onEdit?: () => void
   onCanvas?: () => void
@@ -28,8 +31,9 @@ function Action({ label, title = label, onClick, children, showLabel }: ActionPr
   )
 }
 
-export function MessageActions({ text, kind, timestamp, hasFiles, onEdit, onCanvas, onExport, onRetry, onRegenerate }: MessageActionsProps) {
+export function MessageActions({ text, kind, timestamp, statistics, hasFiles, onEdit, onCanvas, onExport, onRetry, onRegenerate }: MessageActionsProps) {
   const time = formatChatTime(timestamp)
+  const summary = statistics && formatReplyStatistics(statistics)
   const [feedback, setFeedback] = useState('')
   useEffect(() => {
     if (!feedback) return
@@ -72,6 +76,7 @@ export function MessageActions({ text, kind, timestamp, hasFiles, onEdit, onCanv
       </Action>}
       <span role="status">{feedback}</span>
       {time && <time dateTime={timestamp}>{time}</time>}
+      {summary && <span className="reply-statistics" role="group" aria-label="Reply statistics">{summary}</span>}
     </div>
   )
 }

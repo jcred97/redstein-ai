@@ -64,7 +64,7 @@ Redstein loads the Codex and API model lists once at startup for connected accou
 
 The composer shows the model, intelligence level when supported, and speed. To check which connection a new chat will use, reopen the model picker before sending.
 
-[Reply statistics](ask-redstein.md#reply-statistics) appear under completed replies and stay in memory until restart. In the [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification), Codex showed **Fast requested · Unreported** because it omitted the applied tier. Local and Uncensored replies show llama.cpp generation speed, output tokens and timing when available.
+[Reply statistics](ask-redstein.md#reply-statistics) appear beside the timestamp when you hover over a completed reply or focus its actions. Local and Uncensored replies show llama.cpp generation speed and output tokens when available. Codex rates are estimates. The [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification) illustrate how the measurements differ.
 
 New drafts use the last model you chose under **Codex → Codex** for this account if it is still listed. Ask Redstein remembers its own ChatGPT model separately. Changing the default leaves other drafts and saved chats on their own models. After a restart, Redstein restores your choice when the startup lookup finishes. If a draft’s model disappears or you switch accounts, choose an available model before sending.
 
