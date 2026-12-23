@@ -1,40 +1,13 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import type { ChatChanges, ChatSummary } from '../../bridge/chat'
 import { formatChatTime } from '../transcript/chatTime'
 import { ChatActions } from './ChatActions'
 import type { Project } from '../../bridge/projects'
 import './ChatHistory.css'
 
-function calendarDay(date: Date) {
-  return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
-}
-
-function chatGroup(chat: ChatSummary, today: number) {
-  if (chat.archived) return 'Archived'
-  if (chat.pinned) return 'Pinned'
-  if (!chat.updatedAt) return 'Recent'
-  const age = today - calendarDay(new Date(chat.updatedAt))
-  if (age <= 0) return 'Today'
-  if (age === 1) return 'Yesterday'
-  if (age <= 7) return 'Previous 7 days'
-  if (age <= 30) return 'Previous 30 days'
-  return 'Older'
-}
-
-const groupOrder = ['Pinned', 'Recent', 'Today', 'Yesterday', 'Previous 7 days', 'Previous 30 days', 'Older', 'Archived']
-
-function groupChats(chats: ChatSummary[], today: number) {
-  const groups = new Map<string, ChatSummary[]>()
-  for (const chat of chats) {
-    const label = chatGroup(chat, today)
-    const items = groups.get(label)
-    if (items) items.push(chat)
-    else groups.set(label, [chat])
-  }
-  return groupOrder.flatMap(label => {
-    const items = groups.get(label)
-    return items ? [{ label, items }] : []
-  })
+function updatedTime(chat: ChatSummary) {
+  const time = Date.parse(chat.updatedAt ?? '')
+  return Number.isFinite(time) ? time : -Infinity
 }
 
 function chatTooltip(chat: ChatSummary) {
@@ -63,13 +36,6 @@ type ChatHistoryProps = {
 
 export function ChatHistory({ projectList, projects, projectId, chats, selectedId, busyIds, protectedIds, onNew, onOpen, onDelete, onUpdate, onRename, onMoveToCoding, onNewProject, onExport, disabled }: ChatHistoryProps) {
   const [filter, setFilter] = useState('recent')
-  const [today, setToday] = useState(() => calendarDay(new Date()))
-  useEffect(() => {
-    const now = new Date()
-    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
-    const timer = window.setTimeout(() => setToday(calendarDay(new Date())), midnight.getTime() - now.getTime())
-    return () => window.clearTimeout(timer)
-  }, [today])
   const [search, setSearch] = useState<string | null>(null)
   const searchButton = useRef<HTMLButtonElement>(null)
   const searchInput = useRef<HTMLInputElement>(null)
@@ -81,10 +47,11 @@ export function ChatHistory({ projectList, projects, projectId, chats, selectedI
     return words.every(word => title.includes(word))
   })
   const selected = matches.find(chat => chat.id === selectedId)
-  const compactGroups = groupChats(matches, today)
-  const groups = compactGroups.filter(({ label }) => {
-    if (filter === 'recent') return label !== 'Archived'
-    return filter === 'all' || label.toLowerCase() === filter
+  matches.sort((a, b) => updatedTime(b) - updatedTime(a))
+  const visibleChats = matches.filter(chat => {
+    if (filter === 'all') return true
+    if (filter === 'archived') return chat.archived
+    return !chat.archived && (filter === 'recent' || chat.pinned)
   })
 
   function chatControl(chat: ChatHistoryProps['chats'][number]) {
@@ -124,7 +91,7 @@ export function ChatHistory({ projectList, projects, projectId, chats, selectedI
             <button type="button" aria-label="Clear search" onClick={() => {
               setSearch('')
               searchInput.current?.focus()
-            }}>×</button>
+            }}>Ã—</button>
           )}
         </div>
       )}
@@ -137,39 +104,29 @@ export function ChatHistory({ projectList, projects, projectId, chats, selectedI
           <option value="all">All chats</option>
         </select>
       </div>
-      {query && !groups.length && <p role="status">No matching chats</p>}
-      {!query && !groups.length && filter === 'recent' && projectId &&
+      {query && !visibleChats.length && <p role="status">No matching chats</p>}
+      {!query && !visibleChats.length && filter === 'recent' && projectId &&
         <p role="status">No recent chats in this project</p>}
-      {!query && !groups.length && filter !== 'recent' && (
+      {!query && !visibleChats.length && filter !== 'recent' && (
         <p role="status">{filter === 'archived' ? 'No archived chats' : filter === 'pinned' ? 'No pinned chats' : 'No chats yet'}</p>
       )}
       <ul>
-        {groups.map(({ label, items }) => (
-          <Fragment key={label}>
-            {label !== 'Recent' && label.toLowerCase() !== filter &&
-              <li role="presentation"><h2>{label}</h2></li>}
-            {items.map(chat => (
-              <li key={chat.id}>
-                <button className="chat-name" type="button" title={chatTooltip(chat)} disabled={disabled}
-                  aria-current={selectedId === chat.id ? 'page' : undefined}
-                  onClick={() => onOpen(chat.id)}>
-                  {chat.title}
-                </button>
-                {chatControl(chat)}
-              </li>
-            ))}
-          </Fragment>
+        {visibleChats.map(chat => (
+          <li key={chat.id}>
+            <button className="chat-name" type="button" title={chatTooltip(chat)} disabled={disabled}
+              aria-current={selectedId === chat.id ? 'page' : undefined}
+              onClick={() => onOpen(chat.id)}>
+              {chat.title}
+            </button>
+            {chatControl(chat)}
+          </li>
         ))}
       </ul>
       <div className="compact-history">
         <select aria-label="Recent chats" title={selected && chatTooltip(selected)} value={selected?.id ?? ''} disabled={disabled || !matches.length}
           onChange={event => onOpen(event.target.value)}>
           <option value="" disabled>{query ? (matches.length === 1 ? '1 match' : `${matches.length} matches`) : 'Recents'}</option>
-          {compactGroups.map(({ label, items }) => (
-            <optgroup key={label} label={label}>
-              {items.map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}
-            </optgroup>
-          ))}
+          {matches.map(chat => <option key={chat.id} value={chat.id}>{chat.title}</option>)}
         </select>
         {selected && chatControl(selected)}
       </div>

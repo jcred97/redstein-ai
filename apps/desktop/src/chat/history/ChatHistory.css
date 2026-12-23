@@ -101,17 +101,10 @@
   cursor: default;
 }
 
-.chat-history > p,
-.chat-history h2 {
+.chat-history > p {
   margin: 10px 12px 4px;
   color: var(--muted);
   font-size: 13px;
-}
-
-.chat-history h2 {
-  font-size: 12px;
-  font-weight: 500;
-  margin: 12px 9px 3px;
 }
 
 .history-filter {

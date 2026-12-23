@@ -97,20 +97,23 @@ test('search matches every word in any order and includes archived chats only wh
   expect(chat('Weekend budget')).toBeNull()
 })
 
-test('pinned chats lead the local calendar groups and archived chats stay out of Recents', async () => {
+test('history and compact picker show one list ordered by last update, newest first', async () => {
   const { chats, remount } = setupDesktop()
-  const now = new Date()
-  for (const days of [0, 1, 4, 20, 50, 60]) {
-    const id = String(days)
-    const updatedAt = new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12).toISOString()
-    chats.set(id, { id, title: 'Chat ' + id, updatedAt, exchanges: [], pinned: days === 60 })
+  for (const [id, updatedAt] of [
+    ['old', '2025-01-01T10:00:00Z'],
+    ['morning', '2025-03-10T09:00:00Z'],
+    ['evening', '2025-03-10T18:00:00Z'],
+  ]) {
+    chats.set(id, { id, title: 'Chat ' + id, updatedAt, exchanges: [], pinned: id === 'old' })
   }
   remount()
-  await history().findByRole('button', { name: 'Chat 60' })
-  expect(history().getAllByRole('heading').map(item => item.textContent)).toEqual([
-    'Pinned', 'Today', 'Yesterday', 'Previous 7 days', 'Previous 30 days', 'Older',
-  ])
-  expect(history().getAllByRole('button', { name: /^Chat / })[0]).toHaveTextContent('Chat 60')
+  await history().findByRole('button', { name: 'Chat old' })
+  const expected = ['Chat evening', 'Chat morning', 'Chat old']
+  expect(history().queryByRole('heading')).toBeNull()
+  expect(history().getAllByRole('button', { name: /^Chat / }).map(item => item.textContent)).toEqual(expected)
+  const picker = screen.getByRole('combobox', { name: 'Recent chats' })
+  expect(within(picker).queryByRole('group')).toBeNull()
+  expect(within(picker).getAllByRole('option', { name: /^Chat / }).map(item => item.textContent)).toEqual(expected)
 })
 
 test('a delayed automatic title cannot overwrite a manual rename', async () => {
