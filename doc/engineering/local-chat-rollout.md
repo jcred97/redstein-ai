@@ -28,7 +28,7 @@ In Ask Redstein, **Send** is the only action that triggers automatic loading. St
 
 1. Press **Send** with either registered default selected. For a saved chat, use its original model ID and category. If that model is ready, send immediately.
 2. If another model is loaded, name both models and ask before switching. Never interrupt a local reply in Ask or Coding.
-3. While loading, show **Preparing [model name]…** and offer **Cancel**. Ignore duplicate sends. Once ready, verify the chat, model and draft still match the request, then submit the message once.
+3. Show **Loading model…** below the pending question in the same activity row as **Working…**. The composer’s Stop button restores the draft. Ignore duplicate sends. Once ready, verify the chat, model and draft still match the request, then submit the message once.
 4. If preparation fails or the user cancels, keep the draft and existing chat restrictions. Explain any problem and wait for another explicit **Send**. Never retry automatically or switch to a cloud provider.
 
 ## How the implementation changed

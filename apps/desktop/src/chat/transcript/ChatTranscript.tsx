@@ -1,6 +1,6 @@
 import { AttachmentList } from '../attachments/Attachments'
 import { isLlama, isOllama, isUncensored } from '../models/localConnections'
-import type { Ref, UIEventHandler } from 'react'
+import { useState, type Ref, type UIEventHandler } from 'react'
 import type { Exchange } from '../../bridge/chat'
 import { ReplyActivity } from './ReplyActivity'
 import { AssistantReply } from './AssistantReply'
@@ -16,6 +16,7 @@ type ChatTranscriptProps = {
   onImageLoad?: () => void
   exchanges: Exchange[]
   pending?: string
+  loadingQuestion?: string
   ref?: Ref<HTMLDivElement>
   onScroll?: UIEventHandler<HTMLDivElement>
   onOpenSource: (href: string) => void
@@ -27,14 +28,26 @@ type ChatTranscriptProps = {
   assistantName?: string
 }
 
+function LoadingTurn({ question }: { question: string }) {
+  const [started] = useState(Date.now)
+  return (
+    <div>
+      <div className="message-block">
+        <article className="user-message" aria-label="Your message">{question}</article>
+      </div>
+      <ReplyActivity events={[{ stage: 'loadingModel', at: started }]} />
+    </div>
+  )
+}
+
 export function ChatTranscript({
-  chatId, local = false, llamaChat, onImageLoad, onCanvas, onExport,
+  chatId, local = false, llamaChat, onImageLoad, onCanvas, onExport, loadingQuestion,
   exchanges, pending, ref, onScroll, onOpenSource, onEdit, onRetry, onRegenerate, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
   let previous: Exchange | undefined
   return (
-    <div hidden={!exchanges.length} className="transcript" role="log" aria-label="Conversation"
-      aria-busy={!!pending} ref={ref} onScroll={onScroll} onLoadCapture={onImageLoad}>
+    <div hidden={!exchanges.length && !loadingQuestion} className="transcript" role="log" aria-label="Conversation"
+      aria-busy={!!pending || !!loadingQuestion} ref={ref} onScroll={onScroll} onLoadCapture={onImageLoad}>
       {exchanges.map(exchange => {
         const continued = llamaChat && isOllama(previous?.connection) && isLlama(exchange.connection)
         const from = isLlama(previous?.connection) ? 'llama.cpp' : previous?.model
@@ -82,6 +95,7 @@ export function ChatTranscript({
           </div>
         )
       })}
+      {loadingQuestion && <LoadingTurn question={loadingQuestion} />}
     </div>
   )
 }

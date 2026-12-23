@@ -22,14 +22,14 @@ export function useLocalPreparation(
   exchanges: Exchange[], choice: LocalChoice | undefined, localOnly: boolean,
 ) {
   const current = useRef<Preparation | null>(null)
-  const [notice, setNotice] = useState('')
+  const [phase, setPhase] = useState<'idle' | 'checking' | 'loading'>('idle')
   const [error, setError] = useState('')
   const id = choice?.model
 
   function cancel() {
     const run = current.current
     current.current = null
-    setNotice('')
+    setPhase('idle')
     if (run?.loading && id) void window.localModelLibrary?.cancelLoad?.(id).catch(() => {})
   }
 
@@ -47,7 +47,7 @@ export function useLocalPreparation(
     const run = { loading: false }
     current.current = run
     setError('')
-    setNotice(`Preparing ${target.displayName}…`)
+    setPhase('checking')
     try {
       const [status, models] = await Promise.all([library.runtimeStatus(), checkModel(library, target)])
       if (current.current !== run) return
@@ -61,6 +61,7 @@ export function useLocalPreparation(
           if (!window.confirm(`Unload ${name} and switch to ${target.displayName} to send this message?`)) return
         }
         run.loading = true
+        setPhase('loading')
         const result = previous
           ? await library.switchModel!(previous, target.model, status.backend ?? 'auto')
           : await library.load(target.model, 'auto')
@@ -76,17 +77,17 @@ export function useLocalPreparation(
         if (ready.busy) return setError(busy)
       }
       current.current = null
-      setNotice('')
+      setPhase('idle')
       send()
     } catch {
       if (current.current === run) setError('Could not prepare the local model. Check Local settings and send again.')
     } finally {
       if (current.current === run) {
         current.current = null
-        setNotice('')
+        setPhase('idle')
       }
     }
   }
 
-  return { notice, error, prepare, cancel }
+  return { phase, error, prepare, cancel }
 }

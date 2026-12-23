@@ -3,6 +3,7 @@ import type { ActivityEvent } from '../../bridge/chat'
 import { WorkingDots } from '../../shared/ui/WorkingDots'
 
 const labels = {
+  loadingModel: 'Loading model',
   started: 'Request started',
   verifying: 'Checking project and chat',
   reading: 'Checking attached files',
@@ -25,7 +26,9 @@ function elapsed(ms: number) {
   return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`
 }
 
-export const ReplyActivity = memo(function ReplyActivity({ events }: { events: ActivityEvent[] }) {
+type DisplayEvent = ActivityEvent | { stage: 'loadingModel'; at: number }
+
+export const ReplyActivity = memo(function ReplyActivity({ events }: { events: DisplayEvent[] }) {
   const [expanded, setExpanded] = useState(false)
   const listId = useId()
   const start = events[0].at

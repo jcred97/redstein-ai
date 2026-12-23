@@ -72,8 +72,7 @@ type ChatComposerProps = PlanPickerProps & {
   inputRef: Ref<HTMLTextAreaElement>
   question: string
   pending: boolean
-  preparing?: boolean
-  onCancelPreparation?: () => void
+  preparationPhase?: 'idle' | 'checking' | 'loading'
   historyBusy: boolean
   error: string
   selection: ChatModelSelection
@@ -95,7 +94,7 @@ export function ChatComposer({
   ProjectContextBar, project, selectors, canvasOpen, onCanvas, onDraftDocument,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending: responding, historyBusy, error,
-  preparing = false, onCancelPreparation,
+  preparationPhase = 'idle',
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
   speeds, speed, chooseSpeed,
   checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
@@ -109,7 +108,9 @@ export function ChatComposer({
   const plan = !!localChoice || isChatGPT
   const codex = isChatGPT && planMode === 'codex'
   const connectionLabel = localChoice ? 'llama.cpp' : 'ChatGPT'
+  const preparing = preparationPhase !== 'idle'
   const pending = responding || preparing
+  const stopLabel = preparationPhase === 'loading' ? 'Stop loading model' : 'Stop response'
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
@@ -225,8 +226,8 @@ export function ChatComposer({
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
         )}
         <SpeedPicker choices={speeds} speed={speed} disabled={pending || (plan && !planAccountKey)} onChoose={chooseSpeed} />
-        {responding && !preparing ? (
-          <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={onStop}>
+        {responding || preparationPhase === 'loading' ? (
+          <button type="button" aria-label={stopLabel} title={stopLabel} disabled={historyBusy} onClick={onStop}>
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (
@@ -297,12 +298,9 @@ export function ChatComposer({
             )}
           </div>
         )}
-        {(preparing || (!checkingConnection && !usageLimit)) && notice && (
+        {!checkingConnection && !usageLimit && notice && (
           <div className="composer-notice">
             <span role="status">{notice}</span>
-            {preparing && onCancelPreparation && (
-              <button type="button" className="composer-recovery" onClick={onCancelPreparation}>Cancel</button>
-            )}
             {planRecovery && (
               <button type="button" className="composer-recovery" disabled={blocked} onClick={planRecovery.refresh}>
                 {planRecovery.label}

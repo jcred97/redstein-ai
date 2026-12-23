@@ -245,7 +245,7 @@ If the check fails, read the message and choose **Retry load** after correcting 
 
 ### Chat with llama.cpp
 
-Ask Redstein [loads either registered default automatically](engineering/local-chat-rollout.md#l31-automatic-loading-on-send) when you press **Send**. Confirm before replacing a loaded model. While **Preparing** is visible, **Cancel** keeps your draft and stops the send. Selecting a model or reopening a chat won’t trigger loading.
+Ask Redstein [loads either registered default automatically](engineering/local-chat-rollout.md#l31-automatic-loading-on-send) when you press **Send**. Confirm before replacing a loaded model. While **Loading model…** appears below your message, press **Stop loading model** in the chatbox to cancel and restore your draft. Selecting a model or reopening a chat won’t trigger loading.
 
 The Windows bundle includes the engine. Supply the model files separately and keep them in a stable folder outside the repository. See [verified sizes, SHA-256 hashes and live results](engineering/local-chat-rollout.md) for both defaults.
 

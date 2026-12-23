@@ -69,7 +69,6 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
     send, sendPlan, stop, savedRetryForDraft, retrySave,
   } = useChatSession({ chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey })
-  const isNewChat = exchanges.length === 0
   const { request, planRequest, planTurn, onPlanFailure, refreshLocalChoice, ...binding } = useChatBinding(
     active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )
@@ -90,7 +89,9 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
     ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
   const preparation = useLocalPreparation(active, chatId, project?.id, question, exchanges, binding.localChoice, localOnly)
-  const preparing = !!preparation.notice
+  const preparing = preparation.phase !== 'idle'
+  const loadingModel = preparation.phase === 'loading'
+  const isNewChat = !exchanges.length && !loadingModel
   const saving = historyBusy || !!retrySave || branching || preparing
   const apiChat = !localOnly && (!connection || connection === 'openai-api')
   const canBranch = apiChat && !binding.linkedAccountKey
@@ -175,7 +176,7 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
   useLayoutEffect(() => {
     const log = transcript.current
     if (active && log && followLatest.current) log.scrollTop = log.scrollHeight
-  }, [active, chatId, exchanges, pending])
+  }, [active, chatId, exchanges, pending, loadingModel])
 
   const wasNew = useRef(false)
   useLayoutEffect(() => {
@@ -186,7 +187,7 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
   }, [active, isNewChat])
 
   if (!active) return null
-  const title = isNewChat ? project?.name ?? 'Ask Redstein' : chatTitle ?? provisionalTitle
+  const title = isNewChat ? project?.name ?? 'Ask Redstein' : chatTitle ?? provisionalTitle ?? draftName
   return (
     <main className={isNewChat ? 'chat-screen chat-column new-chat-screen' : 'chat-screen chat-column'} aria-labelledby="chat-title">
       {isNewChat ? <h1 id="chat-title">{title}</h1> : (
@@ -198,6 +199,7 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
         </header>
       )}
       <ChatTranscript
+        loadingQuestion={loadingModel ? question.trim() : undefined}
         local={isLocal(initialConnection)} llamaChat={isLlama(connection)}
         onExport={onExportReply}
         onCanvas={onReplyCanvas}
@@ -239,18 +241,17 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
         }}
         placeholder={isNewChat ? 'What would you like to work on?' : undefined}
         inputRef={input}
-        question={edit?.text ?? question}
+        question={loadingModel ? '' : edit?.text ?? question}
         pending={!!pending}
         historyBusy={historyBusy || branching}
-        preparing={preparing}
-        onCancelPreparation={preparation.cancel}
+        preparationPhase={preparation.phase}
         error={preparation.error || branchError || (edit || preparing ? '' : error) || historyError}
         selection={selection}
         model={request?.model ?? ''}
         {...binding}
         planTurn={planTurn}
         usageLimit={usageLimit && !!planRequest}
-        planNotice={preparation.notice || binding.planNotice || (planTurn && stopped && !pending && !error && !historyError
+        planNotice={binding.planNotice || (planTurn && stopped && !pending && !error && !historyError
           ? 'Stopped replies stay on this PC until exit and are excluded from follow-ups.'
           : undefined)}
         onQuestionChange={value => {
@@ -265,7 +266,8 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
         } : undefined}
         onSend={() => edit ? void branch(edit.id, edit.text) : submit()}
         onStop={() => {
-          void stop()
+          if (loadingModel) preparation.cancel()
+          else void stop()
           input.current?.focus()
         }}
         onRetrySave={retrySave}
