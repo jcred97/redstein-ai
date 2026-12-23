@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**L2.5.1 implemented on Windows.** The [local model library](../setup.md#local-model-library) can register GGUF files without Ollama. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
+**L2.5.2 implemented on Windows.** The [local model library](../setup.md#local-model-library) can register GGUF files without Ollama. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
 
 ## What could be reused
 
@@ -110,6 +110,16 @@ Read-only header checks recognized the existing Llama 3.1 and Qwen 3.6 models. A
 
 The L2.5.1 desktop run passed all 1,139 tests across 88 files. The production build and Windows packaging succeeded. The generated preview contained the library UI, preload, handlers and reader. It excluded model weights, the profile index and local databases. Native file selection still needs a manual check using the [library walkthrough](../setup.md#local-model-library).
 
+## L2.5.2 Discover Ollama models
+
+[Discovery](../setup.md#discover-ollama-models) runs only on request. [Electron](../../apps/desktop/electron/local-models/ollama.cjs) reads local manifests, derives model filenames from SHA-256 digests and checks GGUF headers. The Settings view receives display details and temporary IDs. Selecting a model requires an explicit category. Electron rechecks the selection and hashes the full file before saving a reference in the same library as manually selected files.
+
+Ollama manages the source file. Removing a tag can leave the file available if other tags share it. A new version of a tag does not redirect an existing registration. The library tracks the original weights and never deletes them.
+
+The scan checks up to 4,096 directory entries and 256 unique candidates. It skips manifests larger than 256 KiB, linked paths, adapter dependencies and manifests without exactly one model layer. A separate projector is ignored. Registration covers the model weights only.
+
+**Verification.** A read-only scan on the development PC found two supported files. No personal library entries were added. A hidden Electron window with a temporary profile and synthetic weights exercised the preload and handlers through discovery, registration, reload and duplicate filtering. Tests also covered aliases, malformed manifests, a mismatched hash, expired selections, removal and relinking. The Settings tests used a simulated library.
+
 ## Proposed chat integration
 
 Electron would launch [llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) on demand for a selected local file. Bind only to loopback, require a fresh per-run credential, enable offline mode and disable the web UI and tools. Keep credentials and engine access in Electron. Stream replies through validated IPC and wait for cleanup on quit. A separate process isolates native engine failures. [node-llama-cpp](https://node-llama-cpp.withcat.ai/guide/electron) could avoid a local HTTP listener but would require native module packaging and a separate isolation strategy.
@@ -123,7 +133,7 @@ Electron would launch [llama-server](https://github.com/ggml-org/llama.cpp/blob/
 | L2.3 · Complete | [Qwen hybrid inference](#l23-qwen-hybrid-inference) | Verified 12-layer hybrid text chat, memory use, thinking controls, missing-file recovery and cancellation. Startup memory pressure remains a risk. |
 | L2.4 · Packaged | [Windows bundle](#l24-windows-bundle) | CPU and CUDA passed local checks. Repeat on a clean PC without Ollama or external networking. |
 | L2.5.1 · Complete | [Local model library](#l251-local-model-library) | Register selected GGUF files, verify identity, edit categories and relink or remove entries without deleting sources. |
-| L2.5.2 · Proposed | Discover existing Ollama models | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
+| L2.5.2 · Implemented | [Discover existing Ollama models](#l252-discover-ollama-models) | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
 | L2.5 · Remaining | Model management | Verify chat support and test model loading and unloading with memory checks. |
 | L2.6 | Ask Redstein and Coding | Preserve workspace instructions, streaming, reply statistics, Stop behavior and Coding project checks. Keep repository permissions in Electron. |
 | L2.7 | Existing conversations | Preserve saved provider tags and model choices. Verify mappings to local files before reuse. Reopen after restart and test missing models, substitutions and local-only locks. Keep Ollama available during migration. |

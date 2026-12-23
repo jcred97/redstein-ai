@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { LibraryResult, LocalModel, LocalModelLibrary } from '../src/bridge/localModels'
+import type { LibraryResult, LocalModel, LocalModelLibrary, OllamaCandidate } from '../src/bridge/localModels'
 import { LocalModelLibraryCard } from '../src/settings/providers/LocalModelLibraryCard'
 import { setupDesktop } from './desktop'
 
@@ -10,9 +10,16 @@ const model: LocalModel = {
   quantization: 'Q4_K_M', hasChatTemplate: true, category: 'standard', status: 'available',
 }
 
+const candidate: OllamaCandidate = {
+  id: 'candidate-1', name: 'llama:8b', architecture: 'llama', quantization: 'Q4_K_M',
+  size: 4_900_000_000, hasChatTemplate: true,
+}
+
 function library(models: LocalModel[] = []) {
   return {
     list: vi.fn<LocalModelLibrary['list']>().mockResolvedValue({ models }),
+    discoverOllama: vi.fn<LocalModelLibrary['discoverOllama']>(),
+    addOllama: vi.fn<LocalModelLibrary['addOllama']>(),
     add: vi.fn<LocalModelLibrary['add']>(),
     update: vi.fn<LocalModelLibrary['update']>(),
     remove: vi.fn<LocalModelLibrary['remove']>(),
@@ -50,7 +57,72 @@ test('registers a GGUF by category and waits for verification even when Ollama i
   expect(card.getByText('Uncensored · llama · Q4_K_M · 4.9 GB · Chat template')).toBeVisible()
   expect(card.getByText(/llama-8b.gguf/)).toBeVisible()
   expect(ollama).toHaveBeenCalledTimes(1)
+  expect(api.discoverOllama).not.toHaveBeenCalled()
   expect(bridge.askOllama).not.toHaveBeenCalled()
+})
+
+test('reviews Ollama files on demand and verifies only the chosen model with an explicit category', async () => {
+  const user = userEvent.setup()
+  const api = library()
+  const second = { ...candidate, id: 'candidate-2', name: 'qwen:latest', architecture: 'qwen', hasChatTemplate: false }
+  api.discoverOllama.mockResolvedValue({ candidates: [candidate, second] })
+  let finish!: (result: LibraryResult) => void
+  api.addOllama.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  render(<LocalModelLibraryCard library={api} />)
+  const discover = await screen.findByRole('button', { name: 'Discover Ollama models' })
+  expect(api.discoverOllama).not.toHaveBeenCalled()
+  await user.click(discover)
+  expect(screen.getByText(/If Ollama deletes the linked file/)).toBeVisible()
+  const select = screen.getByLabelText('Ollama model')
+  expect(select).toHaveValue('')
+  await user.selectOptions(select, candidate.id)
+  expect(screen.getByText('llama · Q4_K_M · 4.9 GB · Chat template')).toBeVisible()
+  await user.selectOptions(screen.getByLabelText('Category'), 'standard')
+  await user.selectOptions(select, second.id)
+  expect(screen.getByText('qwen · Q4_K_M · 4.9 GB · No chat template')).toBeVisible()
+  const add = screen.getByRole('button', { name: 'Add to library' })
+  expect(add).toBeDisabled()
+  await user.selectOptions(screen.getByLabelText('Category'), 'uncensored')
+  expect(api.addOllama).not.toHaveBeenCalled()
+  await user.click(add)
+  expect(api.addOllama.mock.calls).toEqual([[second.id, 'uncensored']])
+  expect(screen.getByRole('status')).toHaveTextContent('SHA-256')
+  expect(select).toBeDisabled()
+  for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled()
+  await act(async () => finish({ models: [{ ...model, ...second, id: 'registered', category: 'uncensored',
+    fileName: 'Ollama model file' }] }))
+  expect(screen.getByRole('heading', { name: second.name })).toBeVisible()
+  expect(screen.getByText(/Ollama model file/)).toBeVisible()
+  expect(discover).toBeEnabled()
+  expect(api.add).not.toHaveBeenCalled()
+})
+
+test('handles empty discovery, cancellation and stale Ollama files without losing library entries', async () => {
+  const user = userEvent.setup()
+  const api = library([model])
+  api.discoverOllama.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce({ candidates: [] })
+    .mockResolvedValue({ candidates: [candidate] })
+  api.addOllama.mockResolvedValue({ error: 'File changed. Discover again.' })
+  render(<LocalModelLibraryCard library={api} />)
+  const discover = await screen.findByRole('button', { name: 'Discover Ollama models' })
+  await user.click(discover)
+  expect(screen.getByRole('alert')).not.toHaveTextContent('private')
+  await user.click(discover)
+  expect(screen.getByRole('status')).toHaveTextContent('No new supported Ollama model files found.')
+  await user.click(screen.getByRole('button', { name: 'Close' }))
+  await user.click(discover)
+  await user.selectOptions(screen.getByLabelText('Ollama model'), candidate.id)
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(api.addOllama).not.toHaveBeenCalled()
+  await user.click(discover)
+  await user.selectOptions(screen.getByLabelText('Ollama model'), candidate.id)
+  await user.selectOptions(screen.getByLabelText('Category'), 'standard')
+  await user.click(screen.getByRole('button', { name: 'Add to library' }))
+  expect(screen.getByRole('alert')).toHaveTextContent('File changed.')
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(discover).toBeEnabled()
+  expect(screen.getByText('Llama')).toBeVisible()
 })
 
 test('editing preserves the draft after a failed save and removal needs confirmation', async () => {

@@ -234,6 +234,15 @@ Open **JR → Settings → AI connections → Local**. The library works even wh
 
 **File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). For local chat, continue using the Ollama section below.
 
+#### Discover Ollama models
+
+1. In **Settings → AI connections → Local**, select **Discover Ollama models**. Redstein checks the local store specified by `OLLAMA_MODELS` or the default `%USERPROFILE%\.ollama\models`. Ollama can be stopped.
+2. Review the model tag and file details. Tags that share one set of weights appear once. Already registered weights and unsupported files are omitted.
+3. Choose one model and select **Standard** or **Uncensored**. Confirm the addition and wait for Redstein to verify the file against its Ollama manifest. Cancel before confirming to leave the library unchanged.
+4. Select **Refresh library** after changing models in Ollama. Redstein links to the existing file. If Ollama deletes it, the entry shows **File missing**. Relink a byte-identical `.gguf` copy or remove the entry and discover the replacement.
+
+Discovery and registration run locally without downloading, copying or starting a model. See [L2.5.2](engineering/local-inference.md#l252-discover-ollama-models) for the checks.
+
 ### Installed Ollama models
 
 Both desktop workspaces currently require Ollama for **Local** and **Uncensored**. The [bundled llama.cpp servers](#windows-local-inference-bundle) are available for isolated checks only. Keep Ollama and its model files installed for now.

@@ -1,6 +1,6 @@
 const { createHash, randomUUID } = require('node:crypto')
 const fs = process.versions.electron ? require('original-fs').promises : require('node:fs/promises')
-const { basename, extname, isAbsolute, join, normalize } = require('node:path')
+const { basename, dirname, extname, isAbsolute, join, normalize } = require('node:path')
 const { inspectGguf } = require('./gguf.cjs')
 
 const libraryFile = 'local-models.json'
@@ -13,14 +13,18 @@ function validName(value) {
   return typeof value === 'string' && value.length <= 120 && !!value.trim() && !/[\x00-\x1f\x7f]/.test(value)
 }
 
-function validPath(file) {
-  if (typeof file !== 'string' || !isAbsolute(file) || file !== normalize(file) || extname(file).toLowerCase() !== '.gguf') return false
+function validPath(file, digest) {
+  if (typeof file !== 'string' || !isAbsolute(file) || file !== normalize(file)) return false
+  if (digest === undefined) {
+    if (extname(file).toLowerCase() !== '.gguf') return false
+  } else if (!/^[a-f0-9]{64}$/.test(digest) || basename(dirname(file)) !== 'blobs' ||
+      basename(file) !== 'sha256-' + digest) return false
   return process.platform !== 'win32' || (/^[a-z]:\\/i.test(file) && !file.slice(2).includes(':'))
 }
 
 function validRecord(row) {
   return row && typeof row.id === 'string' && /^[a-f0-9-]{36}$/.test(row.id) &&
-    validName(row.name) && validCategory(row.category) && validPath(row.path) &&
+    validName(row.name) && validCategory(row.category) && (validPath(row.path) || validPath(row.path, row.sha256)) &&
     Number.isSafeInteger(row.size) && row.size > 0 && typeof row.stamp === 'string' &&
     typeof row.sha256 === 'string' && /^[a-f0-9]{64}$/.test(row.sha256) &&
     typeof row.architecture === 'string' && !!row.architecture &&
@@ -76,13 +80,18 @@ async function displayModel(row) {
   } catch {
     status = 'missing'
   }
-  return { id, name, fileName: basename(row.path), size, category, architecture, quantization, hasChatTemplate, status }
+  const fileName = validPath(row.path) ? basename(row.path) : 'Ollama model file'
+  return { id, name, fileName, size, category, architecture, quantization, hasChatTemplate, status }
 }
 
-async function inspectModel(file, signal) {
-  if (!validPath(file)) return { error: 'Choose a local .gguf file.' }
+function previewOllama(file, signal, digest) {
+  return inspectModel(file, signal, digest, true)
+}
+
+async function inspectModel(file, signal, digest, preview = false) {
+  if (!validPath(file, digest)) return { error: 'Choose a local .gguf file.' }
   const path = await fs.realpath(file)
-  if (!validPath(path) || (process.platform === 'win32' ? path.toLowerCase() !== file.toLowerCase() : path !== file)) {
+  if (!validPath(path, digest) || (process.platform === 'win32' ? path.toLowerCase() !== file.toLowerCase() : path !== file)) {
     return { error: 'Choose the original local GGUF file instead of a link.' }
   }
   const initial = await fileStamp(path)
@@ -94,6 +103,7 @@ async function inspectModel(file, signal) {
     if (stamp(info) !== initial || !Number.isSafeInteger(size)) throw new Error('Invalid file')
     const metadata = await inspectGguf(handle, size).catch(() => null)
     if (!metadata) return { error: 'Choose a valid, supported single-file GGUF model.' }
+    if (preview) return { ...metadata, size, stamp: initial }
     const hash = createHash('sha256')
     const buffer = Buffer.allocUnsafe(1024 * 1024)
     let position = 0
@@ -109,10 +119,14 @@ async function inspectModel(file, signal) {
     }
     const label = validName(metadata.name) ? metadata.name : basename(path, extname(path))
     const name = label.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 120) || 'GGUF model'
-    return { ...metadata, name, path, size, stamp: initial, sha256: hash.digest('hex') }
+    const sha256 = hash.digest('hex')
+    if (digest !== undefined && digest !== sha256) {
+      return { error: 'The model file does not match its Ollama manifest. Check the model in Ollama.' }
+    }
+    return { ...metadata, name, path, size, stamp: initial, sha256 }
   } finally {
     await handle.close()
   }
 }
 
-module.exports = { readLibrary, saveLibrary, inspectModel, displayModel, validCategory, validName }
+module.exports = { readLibrary, saveLibrary, inspectModel, previewOllama, displayModel, validCategory, validName }
