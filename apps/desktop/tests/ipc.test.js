@@ -53,7 +53,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   })
 
   const dialog = { showOpenDialog: vi.fn() }
-  const runtime = { chat: vi.fn() }
+  const runtime = { chat: vi.fn(), matchOllama: vi.fn() }
   registerChatHandlers({ ipcMain, window, dialog, shell, runtime, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
     supportsRepositoryTools })
   const bridge = {}
@@ -1523,6 +1523,88 @@ test.runIf(process.platform === 'win32')('llama.cpp uses only reviewed Coding co
   expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({
     question: 'Review', reply: 'OK', model: fileId, connection: options.connection, projectId,
   })
+})
+
+function continuationFixture(coding = false) {
+  const app = setupBridge()
+  const workspace = coding ? 'coding' : 'chat'
+  const connection = coding ? 'ollama-uncensored' : 'ollama'
+  const sourceModel = coding ? 'custom-uncensored:q4' : 'llama3.1:latest'
+  const prior = { id: turn, model: sourceModel, connection, question: 'Remember', reply: 'OK' }
+  const source = { provider: 'ollama', mode: 'chat', connection, model: sourceModel,
+    projectId: coding ? projectId : null, localOnly: coding, exchanges: [prior] }
+  const target = { id: documentId, mode: 'chat', provider: 'llama.cpp', model: fileId, localOnly: coding,
+    projectId: source.projectId, connection: coding ? 'llama-cpp-uncensored' : 'llama-cpp' }
+  const match = { id: fileId, name: 'Home', stamp: 'original', sha256: 'digest', fingerprint: 'manifest' }
+  app.apiRequest.mockImplementation(async (_, options) => ({ data: options.method === 'POST' ? target : source }))
+  app.runtime.matchOllama.mockResolvedValue(match)
+  const preview = () => app.bridge.desktopChats.previewLlama(chat, workspace)
+  return { ...app, workspace, source, target, match, prior, preview }
+}
+
+test.each([false, true])('continues reviewed Ollama history once without generating, coding=%s', async coding => {
+  const { bridge, apiRequest, runtime, source, target, workspace, preview } = continuationFixture(coding)
+  const review = await preview()
+  expect(review).toEqual({ token: expect.any(String), sourceModel: source.model, targetName: 'Home',
+    projectId: source.projectId, localOnly: coding, turnCount: 1 })
+  expect(runtime.matchOllama).toHaveBeenCalledWith(source.model, coding ? 'uncensored' : 'standard', expect.anything())
+  expect(await bridge.desktopChats.continueLlama(review.token)).toEqual(target)
+  expect(runtime.matchOllama).toHaveBeenCalledTimes(2)
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(await bridge.desktopChats.continueLlama(review.token)).toHaveProperty('error')
+  expect(apiRequest.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1)
+  expect(apiRequest.mock.lastCall[0]).toBe(`desktop/chats/${chat}/continue-llama?workspace=${workspace}`)
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({ previousTurnId: turn, model: fileId,
+    sourceModel: source.model, projectId: source.projectId, connection: target.connection })
+})
+
+test('invalidates a review on cancellation, navigation, source or model changes', async () => {
+  const { bridge, apiRequest, runtime, source, match, preview, webContents, event } = continuationFixture()
+  const confirm = bridge.desktopChats.continueLlama
+  const cancelled = await preview()
+  await bridge.desktopChats.cancelLlama(cancelled.token)
+  expect(await confirm(cancelled.token)).toHaveProperty('error')
+  const navigated = await preview()
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(await confirm(navigated.token)).toHaveProperty('error')
+  const original = event.senderFrame
+  event.senderFrame = {}
+  expect(await preview()).toHaveProperty('error')
+  event.senderFrame = original
+  for (const change of [{ fingerprint: 'changed' }, { stamp: 'new' }, { id: chat }, { sha256: 'replacement' }]) {
+    const { token } = await preview()
+    runtime.matchOllama.mockResolvedValueOnce({ ...match, ...change })
+    expect(await confirm(token)).toHaveProperty('error')
+  }
+  const stale = await preview()
+  source.exchanges[0].id = projectId
+  expect(await confirm(stale.token)).toHaveProperty('error')
+  source.exchanges[0].connection = 'openai-api'
+  expect(await preview()).toHaveProperty('error')
+  expect(apiRequest.mock.calls.some(([, options]) => options.method === 'POST')).toBe(false)
+})
+
+test.each([false, true])('validates the copied prefix before first and subsequent local sends, coding=%s', async coding => {
+  const { bridge, apiRequest, runtime, prior, target } = continuationFixture(coding)
+  const scope = coding ? { workspace: 'coding', projectId } : {}
+  const input = { chatId: target.id, connection: target.connection, model: fileId, previousTurnId: turn, prompt: 'Next', ...scope }
+  const data = { ...target, inheritedThrough: turn, exchanges: [prior] }
+  apiRequest.mockResolvedValueOnce({ data })
+  runtime.chat.mockResolvedValue({ reply: 'Done' })
+  expect(await bridge.askLlama(chat, input)).toEqual({ reply: 'Done' })
+  expect(runtime.chat.mock.lastCall[0].history).toHaveLength(2)
+  const next = { id: chat, connection: target.connection, model: fileId, question: 'Next', reply: 'Done' }
+  const follow = { ...input, previousTurnId: chat }
+  for (const invalid of [{ inheritedThrough: projectId }, { inheritedThrough: chat },
+    { exchanges: [{ ...prior, connection: 'openai-api' }, next] },
+    { exchanges: [prior, { ...next, model: projectId }] }]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...data, exchanges: [prior, next], ...invalid } })
+    expect(await bridge.askLlama(projectId, follow)).toHaveProperty('error')
+  }
+  apiRequest.mockResolvedValueOnce({ data: { ...data, exchanges: [prior, next] } })
+  expect(await bridge.askLlama(projectId, follow)).toEqual({ reply: 'Done' })
+  expect(runtime.chat.mock.lastCall[0].history).toHaveLength(4)
+  expect(runtime.chat).toHaveBeenCalledTimes(2)
 })
 
 test('llama.cpp validates the provider, model and history and isolates its local request channel', async () => {

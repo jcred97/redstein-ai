@@ -106,13 +106,13 @@ async function restorePlan(choice: PlanChoice, isNew: boolean): Promise<PlanChoi
 
 export function useChatBinding(active: boolean, selection: ChatModelSelection, exchanges: Exchange[],
   chatId: string, hasDraft: boolean, initialAccountKey?: string | null, branch?: ApiChoice,
-  connection?: ChatMetadata['connection'], localOnly = false, initialMode?: ChatMetadata['mode']) {
+  connection?: ChatMetadata['connection'], localOnly = false, initialMode?: ChatMetadata['mode'], initialModel?: string) {
   const isNew = !localOnly && exchanges.length === 0
   const [boundAccount, setBoundAccount] = useState<string>()
   const [selectedChoice, setChoice] = useState<Choice>(() => {
     if (branch) return branch
     if (isLocal(connection)) {
-      return { connection, model: exchanges.at(-1)?.model ?? '' }
+      return { connection, model: (isLlama(connection) ? initialModel : exchanges.at(-1)?.model) ?? '' }
     }
     if (connection === 'chatgpt') {
       const last = exchanges.at(-1)

@@ -129,4 +129,4 @@ async function inspectModel(file, signal, digest, preview = false) {
   }
 }
 
-module.exports = { readLibrary, saveLibrary, inspectModel, previewOllama, displayModel, validCategory, validName }
+module.exports = { readLibrary, saveLibrary, inspectModel, previewOllama, displayModel, fileStamp, validCategory, validName }

@@ -58,6 +58,7 @@ export type ChatMetadata = {
 }
 export type ChatSummary = ChatMetadata & {
   id: string
+  model?: string
   title: string
   updatedAt?: string
   pinned?: boolean
@@ -65,6 +66,21 @@ export type ChatSummary = ChatMetadata & {
   projectId?: string | null
 }
 export type ChatChanges = Partial<Pick<ChatSummary, 'title' | 'pinned' | 'archived' | 'projectId'>>
+
+export type LlamaPreview = {
+  token: string
+  sourceModel: string
+  targetName: string
+  localOnly: boolean
+  turnCount: number
+  projectId: string | null
+}
+export type LoadedChat = ChatMetadata & {
+  exchanges: Exchange[]
+  projectId?: string
+  model?: string
+  inheritedThrough?: string
+}
 
 type Result<T> = Promise<T | { error: string }>
 type TurnSaveResult = MessageTimes & ChatMetadata & {
@@ -108,9 +124,10 @@ export interface ChatBridge {
     update(chatId: string, changes: ChatChanges, workspace?: ProjectWorkspace): Result<ChatSummary>
     moveToCoding(chatId: string, projectId: string): Result<ChatSummary>
     lockLocal(chatId: string, previousTurnId?: string, scope?: CodingScope & { connection?: 'llama-cpp-uncensored' }): Result<{ localOnly: true }>
-    load(chatId: string, workspace?: ProjectWorkspace): Result<ChatMetadata & {
-      exchanges: Exchange[]; projectId?: string; model?: string
-    }>
+    previewLlama(chatId: string, workspace: ProjectWorkspace): Result<LlamaPreview>
+    cancelLlama(token: string): Promise<void>
+    continueLlama(token: string): Result<ChatSummary>
+    load(chatId: string, workspace?: ProjectWorkspace): Result<LoadedChat>
     bindChatGPT(chatId: string, accountKey: string, previousTurnId: string): Result<{ accountKey: string }>
     delete(chatId: string, workspace?: ProjectWorkspace): Result<{ deleted: boolean }>
     save(chatId: string, requestId: string, question: string, reply: string, model?: string, files?: Attachment[],

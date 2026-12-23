@@ -94,7 +94,7 @@ When you send, the selected model receives the completed exchanges from this cha
 
 ## Finding a conversation
 
-The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. For an Ollama chat, keep the selected model installed. For llama.cpp, load the original library entry and category.
+The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. For an Ollama chat, keep the selected model installed. For llama.cpp, load the original library entry and category. [Continue in llama.cpp](../setup.md#continue-an-ollama-chat-in-llamacpp) copies completed Ollama exchanges into a separate chat in the same project. Pending files and drafts stay in the source chat.
 
 The selected project name appears in bold. Long chat titles end in an ellipsis to leave room for actions. Hover over a saved chat under **Projects** or focus its title to reveal **Pin** and **Archive**. Pinned chats appear first within their project. Right-click the row or press **Shift+F10** to manage that chat without opening it. The row hides its hover actions while the menu is open.
 

@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**L2.6 implemented on Windows.** [Chat with llama.cpp](../setup.md#chat-with-llamacpp) in Ask Redstein and Coding using a loaded library entry. Existing [Ollama](../setup.md#installed-ollama-models) chats keep their connection. The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
+**L2.7 implemented on Windows.** [Continue an Ollama chat](../setup.md#continue-an-ollama-chat-in-llamacpp) in a separate llama.cpp conversation. [Chat with llama.cpp](../setup.md#chat-with-llamacpp) in Ask Redstein and Coding using a loaded library entry. Existing [Ollama](../setup.md#installed-ollama-models) chats keep their connection. The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
 
 ## What could be reused
 
@@ -138,6 +138,14 @@ The picker shows the loaded library entry in its assigned category for new chats
 
 **Verification.** A temporary Electron profile linked the installed Llama 3.1 8B weights. With a temporary FastAPI database, Ask Redstein and Coding each recalled a different synthetic code on a follow-up. The CUDA check compared streamed text with the final replies, restored both saved exchanges in each chat and exercised Stop. A CPU run used the same weights temporarily categorized as Uncensored in another isolated profile. Both workspaces saved and restored the local-only lock. This exercised category routing without loading the larger Qwen model. A separate check used the packaged renderer, preload, handlers and CUDA engine with simulated unavailable external connections. Both workspaces selected the loaded entry and saved the expected reply with its library ID. Repository review, mismatched models, incomplete streams and failed saves also have isolated test coverage. Existing Ollama conversations were left unchanged.
 
+## L2.7 Existing conversations
+
+[Electron](../../apps/desktop/electron/ipc/llama-continuation.cjs) checks the current manifest for the exact tag on the last saved Ollama exchange, including aliases that share one set of weights. It requires a ready library entry with the same category, size and SHA-256. If the source is a distinct file, it also verifies that file. A single-use review token binds the chat, workspace, project, last turn, source and target identities and lock state. Confirmation repeats verification before requesting a copy. The renderer receives no file paths or digests.
+
+[FastAPI](../../services/api/app/db/conversation_repository.py) validates the workspace, project, last saved turn and eligible history in one SQLite transaction. It copies completed exchanges with their original timestamps, turn IDs, connection tags and model choices. The new chat has its own ID and local-only lock when applicable. The `desktop_llama_continuations` table records the destination library UUID and the last copied turn, so the copy can reopen before its first llama.cpp reply. Later exchanges must use the bound model. Deleting either conversation leaves the other intact.
+
+**Verification.** An isolated Electron and FastAPI check used temporary profiles and SQLite storage, synthetic saved Ollama exchanges, and a verified SmolLM2 135M model on the bundled CPU engine. In Ask Redstein and Coding, the copies recalled separate test codes, streamed and saved replies, then recalled the codes again after restarting both processes. The originals stayed unchanged. A separate packaged UI check used a simulated model match and verified the confirmation, new chat and copied labels in both workspaces. Automated tests cover aliases, missing and substituted weights, model and project changes, cancellation, drafts, reviewed files, malformed history and local-only locks.
+
 ## Evaluation and proposed rollout
 
 | Step | Scope | Evidence before proceeding |
@@ -150,7 +158,7 @@ The picker shows the loaded library entry in its assigned category for new chats
 | L2.5.2 · Implemented | [Discover existing Ollama models](#l252-discover-ollama-models) | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
 | L2.5 · Complete | [Model management](#l25-model-management) | Verified CPU and CUDA chat checks, cancellation, unloading and memory safeguards. |
 | L2.6 · Complete | [Ask Redstein and Coding](#l26-ask-redstein-and-coding) | Verified live local replies, follow-ups, streaming, Stop and persistence in isolated desktop checks. |
-| L2.7 | Existing conversations | Preserve saved provider tags and model choices. Verify mappings to local files before reuse. Reopen after restart and test missing models, substitutions and local-only locks. Keep Ollama available during migration. |
+| L2.7 · Complete | [Existing conversations](#l27-existing-conversations) | Verified independent copies, local-only locks, model matching and live follow-ups across restarts. |
 
 FastAPI must continue enforcing workspace ownership and local-only restrictions independently of the UI. Imported filenames alone cannot reliably identify Uncensored variants. Preserve the lock even after cancellation, a failed send or a later switch to Standard. If a model is missing, preserve the draft and ask the user to resolve it. Never fall back to a cloud provider or resend automatically.
 

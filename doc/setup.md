@@ -262,6 +262,16 @@ If the check fails, read the message and choose **Retry load** after correcting 
 
 The model stays in memory until you unload it, quit, or a memory or runtime failure stops it. Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
 
+### Continue an Ollama chat in llama.cpp
+
+1. In **Settings → AI connections → Local**, [discover the Ollama model](#discover-ollama-models) used for the last saved reply or register a byte-identical GGUF. Use the same Standard or Uncensored category. Select **Load model** and wait for the chat check to pass.
+2. Open the saved Ollama chat in Ask Redstein or Coding. Select **Continue in llama.cpp** in its header. Only completed Ollama text exchanges are eligible. Histories containing cloud turns or saved attachments cannot be copied here.
+3. Review the chat, project, number of exchanges, last Ollama tag, loaded model and category. The match checks the weights behind the tag **today**. Earlier conversations stored the tag without a fingerprint, so the original weights cannot be proved. Templates and generation settings can also differ.
+4. Select **Create copy** to open an independent conversation. **Cancel** leaves the chat unchanged. Creating the copy sends no prompt. The source keeps its draft and any pending files. Copied turns retain their original labels and the new chat keeps any local-only lock.
+5. Ask a follow-up and check that it appears only in the copy. After restarting, load the same library entry to send again. You can still read both histories without loading a model.
+
+If verification fails, check that the exact tag and its weights are still available locally. A similar filename or display name is insufficient. Restore missing or damaged weights from a trusted source before trying again. If the library points at an Ollama-managed file, removing that file can also prevent the copy from sending. [Verification details](engineering/local-inference.md#l27-existing-conversations).
+
 ### Installed Ollama models
 
 Existing Ollama chats continue to use Ollama. If a library entry points to an Ollama file, keep that file available even when the service is stopped.

@@ -1,24 +1,24 @@
 const { createHash } = require('node:crypto')
 const fs = process.versions.electron ? require('original-fs').promises : require('node:fs/promises')
 const { homedir } = require('node:os')
-const { isAbsolute, join, normalize } = require('node:path')
-const { inspectModel, previewOllama, validName } = require('./library.cjs')
+const { isAbsolute, join, normalize, sep } = require('node:path')
+const { fileStamp, inspectModel, previewOllama, validName } = require('./library.cjs')
 
 const maxManifestBytes = 256 * 1024
 const modelType = 'application/vnd.ollama.image.model'
+const manifestPart = /^[a-z0-9_][a-z0-9_.-]*$/i
 
 function defaultOllamaRoot() {
   return process.env.OLLAMA_MODELS?.trim() || join(homedir(), '.ollama', 'models')
 }
 
-async function originalPath(path) {
-  const real = await fs.realpath(path)
+function samePath(path, real) {
   return process.platform === 'win32' ? real.toLowerCase() === path.toLowerCase() : real === path
 }
 
 async function readManifest(file) {
   const info = await fs.lstat(file, { bigint: true })
-  if (!info.isFile() || info.size > maxManifestBytes || !await originalPath(file)) return
+  if (!info.isFile() || info.size > maxManifestBytes || !samePath(file, await fs.realpath(file))) return
   const handle = await fs.open(file, 'r')
   try {
     const current = await handle.stat({ bigint: true })
@@ -48,21 +48,57 @@ function tagName([registry, namespace, model, tag]) {
   return prefix + model + ':' + tag
 }
 
-async function discoverOllama(root, signal) {
-  signal.throwIfAborted()
+function manifestDirectory(root) {
   if (!isAbsolute(root) || (process.platform === 'win32' && (!/^[a-z]:\\/i.test(root) || root.slice(2).includes(':')))) {
     throw new Error('Expected a local Ollama model directory')
   }
-  const manifests = join(normalize(root), 'manifests')
+  return join(normalize(root), 'manifests')
+}
+
+async function matchOllamaTag(root, name, entry, previous, signal) {
+  signal.throwIfAborted()
+  if (!validName(name) || /[:-]cloud$/i.test(name)) return
+  const [repository, tag, extra] = name.split(':')
+  if (!tag || extra !== undefined) return
+  const parts = repository.split('/')
+  if (parts.length === 1) parts.unshift('library')
+  if (parts.length === 2) parts.unshift('registry.ollama.ai')
+  parts.push(tag)
+  if (parts.length !== 4 || !parts.every(part => manifestPart.test(part))) return
+  const manifest = join(manifestDirectory(root), ...parts)
+  const resolved = await fs.realpath(manifest)
+  if (tagName(resolved.split(sep).slice(-4)) !== name) return
+  const layer = await readManifest(manifest)
+  if (!layer || layer.sha256 !== entry.sha256 || layer.size !== entry.size) return
+
+  const blob = join(root, 'blobs', 'sha256-' + layer.sha256)
+  const path = await fs.realpath(blob)
+  if (!samePath(blob, path) || (await fs.lstat(path)).size !== entry.size) return
+  const stamp = await fileStamp(path)
+  if (!stamp) return
+  if (path === entry.path) {
+    if (stamp !== entry.stamp) return
+  } else if (previous?.path !== path || previous.stamp !== stamp || previous.fingerprint !== layer.fingerprint) {
+    const model = await inspectModel(path, signal, layer.sha256)
+    if (model.stamp !== stamp || model.size !== layer.size) return
+  }
+  signal.throwIfAborted()
+  if ((await readManifest(manifest))?.fingerprint !== layer.fingerprint || await fileStamp(path) !== stamp) return
+  return { path, stamp, fingerprint: layer.fingerprint }
+}
+
+async function discoverOllama(root, signal) {
+  signal.throwIfAborted()
+  const manifests = manifestDirectory(root)
   const found = new Map()
   let remaining = 4096
 
   async function scan(directory, parts) {
-    if (!await originalPath(directory)) return
+    if (!samePath(directory, await fs.realpath(directory))) return
     for await (const entry of await fs.opendir(directory)) {
       signal.throwIfAborted()
       if (--remaining < 0 || found.size >= 256) break
-      if (!/^[a-z0-9_][a-z0-9_.-]*$/i.test(entry.name)) continue
+      if (!manifestPart.test(entry.name)) continue
       const file = join(directory, entry.name)
       const next = [...parts, entry.name]
       try {
@@ -109,4 +145,4 @@ async function verifyOllama(candidate, signal) {
   }
 }
 
-module.exports = { defaultOllamaRoot, discoverOllama, verifyOllama }
+module.exports = { defaultOllamaRoot, discoverOllama, verifyOllama, matchOllamaTag }

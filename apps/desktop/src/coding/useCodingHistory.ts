@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ChatChanges, ChatSummary, Exchange, LocalConnection, ReplyStatistics } from '../bridge/chat'
 import { isLlama, isLocal, isUncensored } from '../chat/models/localConnections'
+import { verifyLlamaChat } from '../chat/history/verifyLlamaChat'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 import { useCodingDraftFiles } from './useCodingDraftFiles'
 
@@ -113,13 +114,12 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
         result.localOnly === isUncensored(result.connection)) {
       binding = { connection: result.connection }
     }
-    const llama = isLlama(chat.connection) || chat.provider === 'llama.cpp' || isLlama(result.connection)
-    if (!projectId || projectId !== chat.projectId || !model || !binding || exchanges?.at(-1)?.model !== model ||
-        (llama && (chat.connection !== result.connection || chat.provider !== result.provider || chat.mode !== result.mode ||
-          chat.accountKey || (chat.localOnly !== undefined && chat.localOnly !== result.localOnly))) ||
-        exchanges.some(turn => !turn.model?.trim() || turn.connection !== result.connection ||
-          (isLlama(result.connection) && turn.model !== model) ||
-          !turn.question.trim() || !turn.reply.trim() || turn.attachments?.length)) {
+    const llama = isLlama(chat.connection) || chat.provider === 'llama.cpp' || isLlama(result.connection) ||
+      result.inheritedThrough !== undefined || result.provider === 'llama.cpp'
+    const valid = llama ? verifyLlamaChat(result, chat, 'coding')
+      : exchanges?.at(-1)?.model === model && exchanges.every(turn => turn.model?.trim() &&
+        turn.connection === result.connection && turn.question.trim() && turn.reply.trim() && !turn.attachments?.length)
+    if (!projectId || projectId !== chat.projectId || !model || !binding || !valid) {
       return setError('Could not verify this Coding conversation. Refresh the list and try again.')
     }
     setCurrent({ id: chat.id, projectId, saved: { exchanges: statistics.restore(chat.id, exchanges), model, ...binding } })
@@ -228,6 +228,11 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
   return {
     summary: chats.find(chat => chat.id === current.id),
     current, retained, draftFiles, updateStatus, saved, start, open, archiveProject, updating, opening, error, savedIds,
+    openContinuation(chat: ChatSummary) {
+      changes.current.add(chat.id)
+      setChats(previous => [chat, ...previous.filter(item => item.id !== chat.id)])
+      void open(chat)
+    },
     clearError: () => setError(''),
     toggleArchive: (chat: ChatSummary) => updateChat(chat, { archived: !chat.archived }),
     togglePin: (chat: ChatSummary) => updateChat(chat, { pinned: !chat.pinned }),

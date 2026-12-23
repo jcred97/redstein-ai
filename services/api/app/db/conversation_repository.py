@@ -22,10 +22,12 @@ class TurnConflict(Exception):
 ROUTING_COLUMNS = """desktop_provider AS provider, desktop_connection AS connection, desktop_mode AS mode,
                      desktop_id IN (SELECT chat_id FROM desktop_local_only) AS localOnly"""
 SUMMARY_COLUMNS = f"""desktop_id AS id, title, pinned, archived, project_id AS projectId, {ROUTING_COLUMNS},
-                     CASE WHEN desktop_mode = 'codex' OR desktop_provider = 'llama.cpp' THEN (
+                     CASE WHEN desktop_mode = 'codex' OR desktop_provider = 'llama.cpp' THEN COALESCE((
+                         SELECT model FROM desktop_llama_continuations WHERE conversation_id = conversations.id
+                     ), (
                          SELECT desktop_model FROM messages WHERE conversation_id = conversations.id
                          AND role = 'user' ORDER BY id DESC LIMIT 1
-                     ) END AS model,
+                     )) END AS model,
                      strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) AS updatedAt"""
 
 
@@ -170,7 +172,7 @@ def _exchanges(connection, conversation_id: int):
 
 def _workspace_chat(connection, chat_id: UUID, workspace: Workspace):
     chat = connection.execute(
-        f"""SELECT id, project_id, desktop_workspace, desktop_account_key, {ROUTING_COLUMNS}
+        f"""SELECT id, title, project_id, desktop_workspace, desktop_account_key, {ROUTING_COLUMNS}
             FROM conversations WHERE desktop_id = ?""", (str(chat_id),)
     ).fetchone()
     if chat is not None and chat["desktop_workspace"] != workspace:
@@ -193,6 +195,100 @@ def _deleted(connection, chat_id: UUID, workspace: Workspace) -> bool:
     return marker is not None
 
 
+def _check_local_text(turns):
+    if not turns or any(not turn["question"].strip() or not turn["reply"].strip()
+                        or turn.get("attachments") or turn.get("effort") for turn in turns):
+        raise TurnConflict("Only completed local text exchanges can be continued.")
+
+
+def _check_ollama_prefix(turns, target, locked, workspace):
+    expected = "ollama-uncensored" if target == "llama-cpp-uncensored" else "ollama"
+    if not turns or turns[-1]["connection"] != expected:
+        raise TurnConflict("Choose the same category as the last Ollama model.")
+    if workspace == "coding" and locked != (expected == "ollama-uncensored"):
+        raise TurnConflict("The local-only lock does not match this Coding connection.")
+    for turn in turns:
+        name = (turn.get("model") or "").strip().lower()
+        modified = "uncensored" in name or "abliterated" in name
+        source = "ollama-uncensored" if modified else "ollama"
+        if (not name or "embed" in name or name.endswith(("-cloud", ":cloud"))
+                or turn["connection"] != source or (modified and not locked)
+                or (workspace == "coding" and source != expected)):
+            raise TurnConflict("This history requires a verified local Ollama conversation.")
+
+
+def _llama_history(connection, chat, turns):
+    _check_local_text(turns)
+    binding = connection.execute(
+        "SELECT * FROM desktop_llama_continuations WHERE conversation_id = ?", (chat["id"],)
+    ).fetchone()
+    target = chat["connection"]
+    if target == "llama-cpp-uncensored" and not chat["localOnly"]:
+        raise TurnConflict("The Uncensored conversation requires its local-only lock.")
+    if binding:
+        boundary = binding["inherited_through"]
+        end = next((i + 1 for i, turn in enumerate(turns) if turn["id"] == boundary), None)
+        if (not end or turns[end - 1].get("model") != binding["source_model"]
+                or chat["localOnly"] != binding["local_only"]):
+            raise TurnConflict("Could not verify the copied Ollama history.")
+        _check_ollama_prefix(turns[:end], target, chat["localOnly"], chat["desktop_workspace"])
+        turns = turns[end:]
+        model = binding["model"]
+    else:
+        boundary = None
+        model = turns[-1].get("model")
+    if not model or any(turn["connection"] != target or turn.get("model") != model for turn in turns):
+        raise TurnConflict("Could not verify the library model for this conversation.")
+    return model, boundary
+
+
+def continue_llama(chat_id: UUID, previous_turn_id: UUID, source_model: str, model: str, target: str, *,
+                   workspace: Workspace, project_id: UUID | None):
+    with get_connection() as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        chat = _workspace_chat(connection, chat_id, workspace)
+        if not chat or _deleted(connection, chat_id, workspace):
+            raise ChatNotFound("This chat could not be found.")
+        if chat["provider"] != "ollama" or chat["mode"] != "chat" or chat["desktop_account_key"]:
+            raise TurnConflict("Choose a local Ollama conversation.")
+        project = _chat_project(connection, project_id, workspace, chat)
+        if project != chat["project_id"]:
+            raise TurnConflict("The project changed. Reopen the conversation.")
+        turns = _exchanges(connection, chat["id"])
+        _check_local_text(turns)
+        latest = turns[-1]
+        if (latest["id"] != str(previous_turn_id) or latest.get("model") != source_model
+                or latest["connection"] != chat["connection"]):
+            raise TurnConflict("The Ollama conversation changed. Reopen it before continuing.")
+        _check_ollama_prefix(turns, target, chat["localOnly"], workspace)
+        new_id = uuid4()
+        title = _short_title("llama.cpp · " + chat["title"])
+        destination = connection.execute(
+            """INSERT INTO conversations(desktop_id, title, project_id, desktop_provider, desktop_connection,
+                                         desktop_mode, desktop_workspace, updated_at)
+               VALUES (?, ?, ?, 'llama.cpp', ?, 'chat', ?, ?) RETURNING id""",
+            (str(new_id), title, project, target, workspace, datetime.now(timezone.utc).isoformat()),
+        ).fetchone()["id"]
+        copied = connection.execute(
+            """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at,
+                                    desktop_context_checked, desktop_effort, turn_connection)
+               SELECT ?, desktop_turn_id, role, content, desktop_model, created_at,
+                      desktop_context_checked, desktop_effort, turn_connection
+               FROM messages WHERE conversation_id = ? ORDER BY id""", (destination, chat["id"]),
+        )
+        if copied.rowcount != 2 * len(turns):
+            raise TurnConflict("The Ollama conversation contains unexpected messages.")
+        connection.execute(
+            """INSERT INTO desktop_llama_continuations(conversation_id, model, inherited_through, source_model, local_only)
+               VALUES (?, ?, ?, ?, ?)""", (destination, model, latest["id"], source_model, chat["localOnly"]),
+        )
+        if chat["localOnly"]:
+            _mark_local_only(connection, new_id, workspace)
+        return _summary(connection.execute(
+            f"SELECT {SUMMARY_COLUMNS} FROM conversations WHERE id = ?", (destination,)
+        ).fetchone())
+
+
 def load_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN")
@@ -204,10 +300,16 @@ def load_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
             "localOnly": bool(chat["localOnly"]),
             "exchanges": _exchanges(connection, chat["id"]),
         }
-        if workspace == "coding" and chat["project_id"]:
+        if (workspace == "coding" or chat["provider"] in ("ollama", "llama.cpp")) and chat["project_id"]:
             result["projectId"] = require_project(connection, UUID(chat["project_id"]), workspace=workspace)
-        coding_ollama = workspace == "coding" and chat["provider"] == "ollama"
-        if result["exchanges"] and (chat["provider"] == "llama.cpp" or coding_ollama):
+        if chat["provider"] == "llama.cpp":
+            try:
+                result["model"], boundary = _llama_history(connection, chat, result["exchanges"])
+            except TurnConflict as error:
+                raise ChatNotFound(str(error)) from None
+            if boundary:
+                result["inheritedThrough"] = boundary
+        elif workspace == "coding" and chat["provider"] == "ollama" and result["exchanges"]:
             result["model"] = result["exchanges"][-1]["model"]
         if chat["connection"] == "chatgpt" or chat["desktop_account_key"]:
             result["accountKey"] = chat["desktop_account_key"]
@@ -345,6 +447,7 @@ def delete_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
         )
         connection.execute("DELETE FROM messages WHERE conversation_id = ?", (chat["id"],))
         connection.execute("DELETE FROM desktop_chat_summaries WHERE chat_id = ?", (str(chat_id),))
+        connection.execute("DELETE FROM desktop_llama_continuations WHERE conversation_id = ?", (chat["id"],))
         connection.execute("DELETE FROM conversations WHERE id = ?", (chat["id"],))
 
 
@@ -369,17 +472,15 @@ def _saved_turn(connection, identifiers):
     return result
 
 
-def _check_previous_turn(connection, conversation_id: int, previous_turn_id: UUID | None, *, required_model=None):
+def _check_previous_turn(connection, conversation_id: int, previous_turn_id: UUID | None):
     last = connection.execute(
-        """SELECT desktop_turn_id, desktop_model FROM messages
+        """SELECT desktop_turn_id FROM messages
            WHERE conversation_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1""",
         (conversation_id,),
     ).fetchone()
     expected = str(previous_turn_id) if previous_turn_id else None
     if (last["desktop_turn_id"] if last else None) != expected:
         raise TurnConflict("The conversation changed. Reopen it before continuing.")
-    if last and required_model is not None and last["desktop_model"] != required_model:
-        raise TurnConflict("Start a new chat to use a different library model.")
 
 
 def is_local_only(connection, chat_id: UUID):
@@ -540,6 +641,10 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         switching = chat is not None and chat["connection"] != chat_connection
         if switching and (llama or chat["provider"] == "llama.cpp"):
             raise TurnConflict("Start a new chat to switch to or from a library model.")
+        if llama and chat:
+            bound_model, _ = _llama_history(connection, chat, _exchanges(connection, chat["id"]))
+            if model != bound_model:
+                raise TurnConflict("Start a new chat to use a different library model.")
         if switching and workspace == "coding":
             raise TurnConflict("Start a new Coding chat to change connections.")
         if switching and chat["provider"] == "openai" and not local and codex:
@@ -579,7 +684,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                               codex_thread_id, previous_turn_id, previous_codex_thread_id,
                               required_model=None if workspace == "coding" else model)
         elif not user and (completed_only or switching or previous_turn_id):
-            _check_previous_turn(connection, chat["id"], previous_turn_id, required_model=model if llama else None)
+            _check_previous_turn(connection, chat["id"], previous_turn_id)
         if switching and (local or plan):
             _check_text_history(connection, chat["id"], allow_unanswered_api=plan)
         if chat_connection == "ollama-uncensored":

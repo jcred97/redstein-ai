@@ -1,5 +1,5 @@
 import { AttachmentList } from '../attachments/Attachments'
-import { isLlama } from '../models/localConnections'
+import { isLlama, isOllama, isUncensored } from '../models/localConnections'
 import type { Ref, UIEventHandler } from 'react'
 import type { Exchange } from '../../bridge/chat'
 import { ReplyActivity } from './ReplyActivity'
@@ -11,6 +11,7 @@ import './ChatTranscript.css'
 
 type ChatTranscriptProps = {
   local?: boolean
+  llamaChat?: boolean
   chatId: string
   onImageLoad?: () => void
   exchanges: Exchange[]
@@ -27,7 +28,7 @@ type ChatTranscriptProps = {
 }
 
 export function ChatTranscript({
-  chatId, local = false, onImageLoad, onCanvas, onExport,
+  chatId, local = false, llamaChat, onImageLoad, onCanvas, onExport,
   exchanges, pending, ref, onScroll, onOpenSource, onEdit, onRetry, onRegenerate, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
   let previous: Exchange | undefined
@@ -35,6 +36,7 @@ export function ChatTranscript({
     <div hidden={!exchanges.length} className="transcript" role="log" aria-label="Conversation"
       aria-busy={!!pending} ref={ref} onScroll={onScroll} onLoadCapture={onImageLoad}>
       {exchanges.map(exchange => {
+        const continued = llamaChat && isOllama(previous?.connection) && isLlama(exchange.connection)
         const from = isLlama(previous?.connection) ? 'llama.cpp' : previous?.model
         const to = isLlama(exchange.connection) ? 'llama.cpp' : exchange.model
         const fromLocal = previous?.connection?.startsWith('ollama') ?? local
@@ -45,7 +47,11 @@ export function ChatTranscript({
         const showChange = hasReply || pending === exchange.id
         return (
           <div key={exchange.id}>
-            {showChange && from && to && from !== to &&
+            {llamaChat && isOllama(exchange.connection) ? (
+              <div className="model-change">Copied from Ollama · {exchange.model} · {isUncensored(exchange.connection) ? 'Uncensored' : 'Standard'}</div>
+            ) : continued ? (
+              <div className="model-change">Continued in llama.cpp</div>
+            ) : showChange && from && to && from !== to &&
               <ModelChangeNotice from={from} to={to} fromLocal={fromLocal} toLocal={toLocal} />}
             <div className="message-block">
               {exchange.attachments && <AttachmentList chatId={chatId} turnId={exchange.id} files={exchange.attachments} />}

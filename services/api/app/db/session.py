@@ -224,6 +224,15 @@ def init_db():
             )
             connection.execute("DROP TABLE desktop_repositories_old")
         connection.execute(
+            """CREATE TABLE IF NOT EXISTS desktop_llama_continuations (
+                conversation_id INTEGER PRIMARY KEY REFERENCES conversations(id) ON DELETE CASCADE,
+                model TEXT NOT NULL,
+                inherited_through TEXT NOT NULL,
+                source_model TEXT NOT NULL,
+                local_only INTEGER NOT NULL CHECK (local_only IN (0, 1))
+            )"""
+        )
+        connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_codex_threads (
                 message_id INTEGER PRIMARY KEY REFERENCES messages(id),
                 thread_id TEXT NOT NULL UNIQUE

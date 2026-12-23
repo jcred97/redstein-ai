@@ -5,7 +5,8 @@ import type { Project } from '../bridge/projects'
 import { CanvasPanel } from '../canvas/CanvasPanel'
 import { useProjectCanvas } from '../canvas/useProjectCanvas'
 import { useChatModel } from '../chat/models/useChatModel'
-import { isLlama, isUncensored } from '../chat/models/localConnections'
+import { isLlama } from '../chat/models/localConnections'
+import { verifyLlamaChat } from '../chat/history/verifyLlamaChat'
 import type { ApiChoice } from '../chat/models/useChatBinding'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 import type { SavedTurn } from '../chat/session/useChatSession'
@@ -35,7 +36,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
   const selection = useChatModel(active)
   const canvas = useProjectCanvas()
 
-  const [current, setCurrent] = useState<ChatMetadata & { id: string; exchanges: Exchange[] }>(
+  const [current, setCurrent] = useState<ChatMetadata & { id: string; exchanges: Exchange[]; model?: string }>(
     () => ({ id: crypto.randomUUID(), exchanges: [] })
   )
   const [retained, setRetained] = useState<Record<string, SessionStatus>>({})
@@ -234,7 +235,13 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
     if (projectId === id) setProjectId(null)
   }
 
-  async function openChat(id: string) {
+  function openContinuation(chat: ChatSummary) {
+    historyRevision.current++
+    setChats(previous => [chat, ...previous.filter(item => item.id !== chat.id)])
+    void openChat(chat.id, chat)
+  }
+
+  async function openChat(id: string, created?: ChatSummary) {
     const revision = ++navigation.current
     setHistoryError('')
     if (id === current.id) return
@@ -246,23 +253,15 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
       const result = await window.desktopChats.load(id)
       if (revision !== navigation.current) return
       if ('error' in result) throw new Error(result.error)
-      const summary = chats.find(chat => chat.id === id)
-      if (isLlama(summary?.connection) || summary?.provider === 'llama.cpp' || isLlama(result.connection) ||
-          result.provider === 'llama.cpp' || result.exchanges.some(turn => isLlama(turn.connection))) {
-        const model = result.exchanges.at(-1)?.model
-        if (!isLlama(result.connection) || result.provider !== 'llama.cpp' || result.mode !== 'chat' ||
-            result.accountKey || !model || result.model !== model || typeof result.localOnly !== 'boolean' ||
-            (isUncensored(result.connection) && !result.localOnly) ||
-            (summary && (summary.connection !== result.connection || summary.provider !== result.provider ||
-              summary.mode !== result.mode || summary.accountKey ||
-              (summary.localOnly !== undefined && summary.localOnly !== result.localOnly))) ||
-            result.exchanges.some(turn => turn.model !== model || turn.connection !== result.connection)) {
-          throw new Error('Could not verify this llama.cpp conversation. Refresh the list and try again.')
-        }
+      const summary = created ?? chats.find(chat => chat.id === id)
+      const llama = isLlama(summary?.connection) || summary?.provider === 'llama.cpp' || isLlama(result.connection) ||
+        result.provider === 'llama.cpp' || result.inheritedThrough !== undefined || result.exchanges.some(turn => isLlama(turn.connection))
+      if (llama && !verifyLlamaChat(result, summary, 'chat')) {
+        throw new Error('Could not verify this llama.cpp conversation. Refresh the list and try again.')
       }
       const exchanges = replyStatistics.restore(id, result.exchanges)
       setCurrent({
-        id, exchanges, localOnly: result.localOnly, accountKey: result.accountKey,
+        id, exchanges, model: result.model, localOnly: result.localOnly, accountKey: result.accountKey,
         connection: result.connection ?? summary?.connection, mode: result.mode ?? summary?.mode,
       })
     } catch (failure) {
@@ -439,6 +438,9 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
             initialAccountKey={id === current.id ? current.accountKey : undefined}
             initialConnection={id === current.id ? current.connection : undefined}
             initialMode={id === current.id ? current.mode : undefined}
+            initialModel={id === current.id ? current.model : undefined}
+            summary={selected?.id === id && !updating && !deleting ? selected : undefined}
+            onContinued={openContinuation}
             initialExchanges={start?.exchanges ?? (id === current.id ? current.exchanges : [])} title={selected?.title}
             archived={selected?.archived}
             actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)

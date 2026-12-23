@@ -32,6 +32,111 @@ class ConversationWorkspaceTests(unittest.TestCase):
     def coding_project(self, name):
         return self.client.post("/api/desktop/projects", params=self.coding, json={"name": name}).json()["id"]
 
+    def test_continue_ollama_preserves_locked_standard_history_and_survives_source_deletion(self):
+        project = self.client.post("/api/desktop/projects", json={"name": "Local"}).json()["id"]
+        source = f"{self.chats}/{uuid4()}"
+        first, latest, model = str(uuid4()), str(uuid4()), str(uuid4())
+        uncensored = {**self.body, "model": "private-uncensored:latest", "connection": "ollama-uncensored",
+                      "projectId": project}
+        standard = {**self.body, "model": "tiny:latest", "connection": "ollama", "previousTurnId": first}
+        self.client.put(f"{source}/turns/{first}/ollama", json=uncensored).raise_for_status()
+        self.client.put(f"{source}/turns/{latest}/ollama", json=standard).raise_for_status()
+        original = self.client.get(source).json()
+        self.assertEqual(original["projectId"], project)
+        request = {"previousTurnId": latest, "sourceModel": "tiny:latest", "model": model,
+                   "connection": "llama-cpp", "projectId": project}
+        destination = self.client.post(source + "/continue-llama", json=request).json()
+        chat = f"{self.chats}/{destination['id']}"
+        self.assertNotEqual(chat, source)
+        self.assertEqual(self.client.get(source).json(), original)
+        self.client.delete(source).raise_for_status()
+        session.init_db()
+        loaded = self.client.get(chat).json()
+        self.assertEqual(loaded["exchanges"], original["exchanges"])
+        self.assertEqual(loaded["inheritedThrough"], latest)
+        summary, = self.client.get(self.chats).json()["chats"]
+        renamed = self.client.patch(chat, json={"title": "Independent"}).json()
+        for record in (destination, summary, loaded, renamed):
+            self.assertTrue(record["localOnly"])
+            self.assertEqual(record["projectId"], project)
+            self.assertEqual((record["provider"], record["connection"], record["model"]),
+                             ("llama.cpp", "llama-cpp", model))
+        turn = str(uuid4())
+        route = f"{chat}/turns/{turn}/llama-cpp"
+        reply = {**self.body, "model": model, "connection": "llama-cpp", "previousTurnId": latest}
+        for change in ({"model": str(uuid4())}, {"previousTurnId": first}, {"connection": "llama-cpp-uncensored"}):
+            self.assertEqual(self.client.put(route, json={**reply, **change}).status_code, 409)
+        self.client.put(route, json=reply).raise_for_status()
+        self.client.put(route, json=reply).raise_for_status()
+        next_turn = f"{chat}/turns/{uuid4()}/llama-cpp"
+        self.client.put(next_turn, json={**reply, "previousTurnId": turn}).raise_for_status()
+        session.init_db()
+        reopened = self.client.get(chat).json()
+        self.assertEqual(reopened["inheritedThrough"], latest)
+        self.assertEqual(reopened["exchanges"][:2], original["exchanges"])
+        self.assertEqual([turn["model"] for turn in reopened["exchanges"][2:]], [model, model])
+        self.client.delete(chat).raise_for_status()
+        self.assertEqual(self.db.execute("SELECT count(*) FROM desktop_llama_continuations").fetchone()[0], 0)
+
+    def test_continue_ollama_checks_coding_scope_category_and_binding_before_restore_and_save(self):
+        project = self.coding_project("Local")
+        other = self.coding_project("Other")
+        chat, turn = f"{self.chats}/{uuid4()}", str(uuid4())
+        lock = {"connection": "ollama-uncensored", "projectId": project}
+        self.client.put(chat + "/local-only", params=self.coding, json=lock).raise_for_status()
+        body = {**self.body, **lock, "model": "tiny-abliterated:latest"}
+        self.client.put(f"{chat}/turns/{turn}/ollama", params=self.coding, json=body).raise_for_status()
+        path = chat + "/continue-llama"
+        request = {"previousTurnId": turn, "sourceModel": body["model"], "model": str(uuid4()),
+                   "connection": "llama-cpp-uncensored", "projectId": project}
+        self.assertEqual(self.client.post(path, json=request).status_code, 404)
+        for change in ({"projectId": other}, {"projectId": None}, {"connection": "llama-cpp"},
+                       {"sourceModel": "different-uncensored"}, {"previousTurnId": str(uuid4())}):
+            result = self.client.post(path, params=self.coding, json={**request, **change})
+            self.assertEqual(result.status_code, 409)
+        self.assertEqual(len(self.client.get(self.chats, params=self.coding).json()["chats"]), 1)
+        copied = self.client.post(path, params=self.coding, json=request).json()
+        destination = f"{self.chats}/{copied['id']}"
+        self.assertTrue(copied["localOnly"])
+        self.assertEqual(self.client.get(destination).status_code, 404)
+        loaded = self.client.get(destination, params=self.coding).json()
+        self.assertEqual((loaded["model"], loaded["projectId"]), (request["model"], project))
+        save = f"{destination}/turns/{uuid4()}/llama-cpp"
+        reply = {**self.body, "model": request["model"], "connection": request["connection"],
+                 "projectId": project, "previousTurnId": turn}
+        wrong = self.client.put(save, params=self.coding, json={**reply, "projectId": other})
+        self.assertEqual(wrong.status_code, 409)
+        self.client.put(save, params=self.coding, json=reply).raise_for_status()
+        self.db.execute("UPDATE desktop_llama_continuations SET inherited_through = ?", (str(uuid4()),))
+        self.db.commit()
+        self.assertEqual(self.client.get(destination, params=self.coding).status_code, 404)
+        self.assertEqual(self.client.put(save, params=self.coding, json=reply).status_code, 409)
+        self.client.delete(destination, params=self.coding).raise_for_status()
+        self.assertEqual(len(self.client.get(chat, params=self.coding).json()["exchanges"]), 1)
+
+    def test_continue_ollama_rejects_mixed_cloud_turns_incomplete_history_and_lost_locks(self):
+        for invalid in ("cloud", "incomplete", "lock", "attachment"):
+            source, turn = f"{self.chats}/{uuid4()}", str(uuid4())
+            body = {**self.body, "connection": "ollama", "model": "tiny:latest"}
+            if invalid == "cloud":
+                body["previousTurnId"] = str(uuid4())
+                self.client.put(f"{source}/turns/{body['previousTurnId']}", json=self.body).raise_for_status()
+            if invalid == "lock":
+                body.update(connection="ollama-uncensored", model="tiny-uncensored")
+            self.client.put(f"{source}/turns/{turn}/ollama", json=body).raise_for_status()
+            with self.db:
+                if invalid == "incomplete":
+                    self.db.execute("DELETE FROM messages WHERE desktop_turn_id = ? AND role = 'assistant'", (turn,))
+                if invalid == "lock":
+                    self.db.execute("DELETE FROM desktop_local_only WHERE chat_id = ?", (source.split("/")[-1],))
+                if invalid == "attachment":
+                    self.db.execute("""INSERT INTO desktop_attachments SELECT id, 0, 'f', 'text/plain', X'41'
+                                       FROM messages WHERE desktop_turn_id = ? AND role = 'user'""", (turn,))
+            request = {"previousTurnId": turn, "sourceModel": body["model"], "model": str(uuid4()),
+                       "connection": "llama-cpp-uncensored" if invalid == "lock" else "llama-cpp"}
+            self.assertEqual(self.client.post(source + "/continue-llama", json=request).status_code, 409)
+        self.assertEqual(len(self.client.get(self.chats).json()["chats"]), 4)
+
     def test_llama_cpp_binds_completed_text_to_one_library_model_and_blocks_cloud_routes(self):
         chat_id, turn, model = str(uuid4()), str(uuid4()), str(uuid4())
         chat = f"{self.chats}/{chat_id}"

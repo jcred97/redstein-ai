@@ -71,6 +71,9 @@ contextBridge.exposeInMainWorld('desktopChats', {
   moveToCoding: (chatId, projectId) => ipcRenderer.invoke('desktop-chat-move-to-coding', chatId, projectId),
   delete: (chatId, workspace) => ipcRenderer.invoke('desktop-chat-delete', chatId, workspace),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
+  previewLlama: (chatId, workspace) => ipcRenderer.invoke('desktop-chat-preview-llama', chatId, workspace),
+  continueLlama: token => ipcRenderer.invoke('desktop-chat-continue-llama', token),
+  cancelLlama: token => ipcRenderer.invoke('desktop-chat-cancel-llama', token),
   branch: (chatId, turnId, question, model, files) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model, files),
   save: (chatId, turnId, question, reply, model, files, projectId, options) =>
     ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model, files, projectId, options)

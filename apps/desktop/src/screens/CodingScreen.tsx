@@ -1,5 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChatSummary } from '../bridge/chat'
+import { ContinueLlama } from '../chat/history/ContinueLlama'
+import { isLlama } from '../chat/models/localConnections'
 import { ExportChatDialog, type ExportTarget } from '../chat/history/ExportChatDialog'
 import { useCodingHistory, type CodingChat } from '../coding/useCodingHistory'
 import type { Project } from '../bridge/projects'
@@ -128,6 +130,8 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
           {summary && (
             <>
               <h1 title={summary.title}>{summary.title}</h1>
+              {!busy && !history.updating && !history.opening && <ContinueLlama chat={summary} project={selected}
+                exchanges={exchanges} workspace="coding" onCreated={history.openContinuation} />}
               <button type="button" disabled={busy || !!history.updating}
                 onClick={() => void history.toggleArchive(summary)}>
                 {summary.archived ? 'Unarchive chat' : 'Archive chat'}
@@ -152,6 +156,7 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
         </div>
       )}
       <ChatTranscript chatId={chat.id} ref={transcript} exchanges={exchanges} pending={pending}
+        llamaChat={isLlama(session.lockedConnection)}
         onExport={reply => setTarget({ reply, workspace: 'coding' })}
         onScroll={event => {
           const log = event.currentTarget

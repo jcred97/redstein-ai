@@ -5,7 +5,7 @@ import { App } from '../src/app/App'
 import type { ChatBridge, ChatSummary, Exchange, ReplyStatus } from '../src/bridge/chat'
 
 type Turn = Exchange & { model: string }
-type Chat = ChatSummary & { exchanges: Turn[]; accountKey?: string | null }
+type Chat = ChatSummary & { exchanges: Turn[]; accountKey?: string | null; inheritedThrough?: string }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
 type Result = Awaited<ReturnType<Window['askRedstein'] | Window['askOllama']>>
 type Request = {
@@ -161,6 +161,9 @@ export function setupDesktop() {
         const { exchanges, accountKey, ...summary } = chat
         return summary
       }),
+      previewLlama: vi.fn<Window['desktopChats']['previewLlama']>(),
+      continueLlama: vi.fn<Window['desktopChats']['continueLlama']>(),
+      cancelLlama: vi.fn<Window['desktopChats']['cancelLlama']>().mockResolvedValue(undefined),
       lockLocal: vi.fn<Window['desktopChats']['lockLocal']>(async id => {
         locks.add(id)
         const chat = chats.get(id)
@@ -171,7 +174,9 @@ export function setupDesktop() {
         const chat = history(workspace).get(id)
         if (!chat) return { error: 'Chat missing' }
         const { provider, connection, mode, exchanges, accountKey } = chat
-        return { provider, connection, mode, accountKey, projectId: chat.projectId ?? undefined, model: exchanges.at(-1)?.model, localOnly: !!chat.localOnly, exchanges: structuredClone(exchanges) }
+        return { provider, connection, mode, accountKey, projectId: chat.projectId ?? undefined,
+          model: chat.model ?? exchanges.at(-1)?.model, inheritedThrough: chat.inheritedThrough,
+          localOnly: !!chat.localOnly, exchanges: structuredClone(exchanges) }
       }),
       bindChatGPT: vi.fn<Window['desktopChats']['bindChatGPT']>(async (id, accountKey, previousTurnId) => {
         const chat = chats.get(id)

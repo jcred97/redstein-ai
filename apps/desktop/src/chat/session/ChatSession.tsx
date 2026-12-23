@@ -1,6 +1,7 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
-import type { ChatMetadata, Exchange, MessageTimes } from '../../bridge/chat'
+import type { ChatMetadata, ChatSummary, Exchange, MessageTimes } from '../../bridge/chat'
+import { ContinueLlama } from '../history/ContinueLlama'
 import type { Project } from '../../bridge/projects'
 import { modelName } from '../../shared/modelName'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
@@ -9,7 +10,7 @@ import { ChatComposer } from '../composer/ChatComposer'
 import type { ComposerSelectorsProps } from '../composer/ComposerSelectors'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { useChatBinding, type ApiChoice } from '../models/useChatBinding'
-import { isLocal } from '../models/localConnections'
+import { isLlama, isLocal } from '../models/localConnections'
 import { ChatTranscript } from '../transcript/ChatTranscript'
 import { chatGPTTitle } from './chatGPTTitle'
 import { useChatSession, type SavedTurn } from './useChatSession'
@@ -28,6 +29,9 @@ export type SessionStatus = {
 
 type ChatSessionProps = {
   initialLocalOnly?: boolean
+  initialModel?: string
+  summary?: ChatSummary
+  onContinued: (chat: ChatSummary) => void
   initialAccountKey?: string | null
   ProjectContextBar: ComponentProps<typeof ChatComposer>['ProjectContextBar']
   insertRef: Ref<(text: string) => void>
@@ -55,7 +59,7 @@ type ChatSessionProps = {
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-export function ChatSession({ ProjectContextBar, chatId, project, onDocument, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
+export function ChatSession({ initialModel, summary, onContinued, ProjectContextBar, chatId, project, onDocument, keepDraftProject, selectors, active, initialExchanges, title: chatTitle, actions, archived,
   historyError, saveTurn, updateSession, selection, start, onBranch, initialLocalOnly, initialAccountKey, initialConnection, initialMode, insertRef, canvasOpen, onCanvas, onReplyCanvas, onExportReply }: ChatSessionProps) {
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
@@ -69,7 +73,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, onDocument, ke
   } = useChatSession({ chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey })
   const isNewChat = exchanges.length === 0
   const { request, planRequest, planTurn, onPlanFailure, ...binding } = useChatBinding(
-    active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode
+    active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )
   const last = exchanges.at(-1)
   const stopped = last?.activity?.at(-1)?.stage === 'stopped'
@@ -186,11 +190,13 @@ export function ChatSession({ ProjectContextBar, chatId, project, onDocument, ke
           {project && <span className="project-label" title={project.name}>{project.name}</span>}
           <h1 id="chat-title" title={title}>{title}</h1>
           {archived && <span className="archived-label">Archived</span>}
+          {!pending && !saving && summary && <ContinueLlama chat={summary} project={project} exchanges={exchanges}
+            workspace="chat" onCreated={onContinued} />}
           {!pending && !saving && actions}
         </header>
       )}
       <ChatTranscript
-        local={isLocal(initialConnection)}
+        local={isLocal(initialConnection)} llamaChat={isLlama(connection)}
         onExport={onExportReply}
         onCanvas={onReplyCanvas}
         chatId={chatId}

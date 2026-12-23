@@ -1,4 +1,5 @@
 const { requestOllama, isOllamaConnection, validOllamaModel } = require('./ollama.cjs')
+const { registerLlamaContinuation, inheritedCount } = require('./llama-continuation.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
 const { createTurnCoordinator } = require('../agent-harness/turn-coordinator.cjs')
@@ -483,7 +484,11 @@ function registerChatHandlers({
     }
     return { error: 'Could not mark this chat as local only. Reopen it and try again.' }
   })
+  const resetContinuation = registerLlamaContinuation({
+    ipcMain, window, runtime, historyRequest, isChatId, withChatLock: changeCodingChat,
+  })
   function stopAllAsks() {
+    resetContinuation()
     turns.stopAll()
     completedCodex.clear()
     completedLlama.clear()
@@ -497,7 +502,7 @@ function registerChatHandlers({
     if (event.senderFrame !== window.webContents.mainFrame) return
     await turns.stop(requestId)
   })
-  function textHistory(chat, connection, accountKey, previousTurnId, requestId, model) {
+  function textHistory(chat, connection, accountKey, previousTurnId, requestId, model, coding) {
     const llama = isLlamaConnection(connection)
     const local = llama || isOllamaConnection(connection)
     if (llama && (chat.connection !== connection || chat.model !== model || chat.accountKey != null)) return null
@@ -506,12 +511,14 @@ function registerChatHandlers({
         || (!local && !['chatgpt', 'openai-api', 'ollama'].includes(chat.connection))
         || (!local && chat.accountKey != null && chat.accountKey !== accountKey)
         || chat.exchanges.at(-1)?.id !== previousTurnId) return null
+    const inherited = llama ? inheritedCount(chat, coding) : 0
+    if (inherited < 0) return null
     const history = []
     const seen = new Set([requestId])
-    for (const turn of chat.exchanges) {
+    for (const [index, turn] of chat.exchanges.entries()) {
       const source = turn?.connection ?? chat.connection
       if (llama) {
-        if (turn?.connection !== connection || turn.model !== model) return null
+        if (index >= inherited && (turn?.connection !== connection || turn.model !== model)) return null
       } else if (isOllamaConnection(source)) {
         if (!validOllamaModel(turn.model, source) || (!local && source === 'ollama-uncensored')) return null
       } else if (source === 'chatgpt') {
@@ -609,9 +616,9 @@ function registerChatHandlers({
         return { error: 'Mark this chat as local only before using an Uncensored model.' }
       }
       if (previousTurnId) {
-        history = textHistory(route, connection, accountKey, previousTurnId, requestId, model)
+        history = textHistory(route, connection, accountKey, previousTurnId, requestId, model, coding)
         if (coding && (!history || route.accountKey != null || route.connection !== connection ||
-            route.model !== route.exchanges.at(-1).model || route.exchanges.some(turn => turn.connection !== connection))) {
+            (!llama && (route.model !== route.exchanges.at(-1).model || route.exchanges.some(turn => turn.connection !== connection))))) {
           return { error: 'Could not verify the local Coding conversation. Reopen it and try again.' }
         }
         if (!history && route.exchanges?.some(turn => turn?.attachments?.length)) {

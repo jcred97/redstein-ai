@@ -1,4 +1,4 @@
-import type { LlamaConnection, LocalConnection } from '../../bridge/chat'
+import type { LlamaConnection, LocalConnection, OllamaConnection } from '../../bridge/chat'
 
 export type LocalChoice = {
   connection: LocalConnection; model: string; effort?: undefined; accountKey?: undefined
@@ -9,8 +9,12 @@ export function isLlama(connection?: string | null): connection is LlamaConnecti
   return connection === 'llama-cpp' || connection === 'llama-cpp-uncensored'
 }
 
+export function isOllama(connection?: string | null): connection is OllamaConnection {
+  return connection === 'ollama' || connection === 'ollama-uncensored'
+}
+
 export function isLocal(connection?: string | null): connection is LocalConnection {
-  return connection === 'ollama' || connection === 'ollama-uncensored' || isLlama(connection)
+  return isOllama(connection) || isLlama(connection)
 }
 
 export function isUncensored(connection?: string) {

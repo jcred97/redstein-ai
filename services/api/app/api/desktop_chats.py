@@ -1,4 +1,4 @@
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Path, Response
@@ -54,13 +54,27 @@ class OllamaTurn(TurnData):
     attachments: None = None
 
 
+LibraryModel = Annotated[str, Field(pattern=r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")]
+LibraryConnection = Literal["llama-cpp", "llama-cpp-uncensored"]
+
+
+class ContinueLlama(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    previous_turn_id: UUID = Field(alias="previousTurnId")
+    source_model: str = Field(alias="sourceModel", min_length=1)
+    project_id: UUID | None = Field(default=None, alias="projectId")
+    model: LibraryModel
+    connection: LibraryConnection
+
+
 class LlamaCppTurn(TurnData):
     model_config = ConfigDict(extra="forbid")
 
     mode: Literal["chat"] = "chat"
     provider: Literal["llama.cpp"] = "llama.cpp"
-    connection: Literal["llama-cpp", "llama-cpp-uncensored"]
-    model: str = Field(pattern=r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
+    connection: LibraryConnection
+    model: LibraryModel
     account_key: None = Field(default=None, alias="accountKey")
     effort: None = None
     attachments: None = None
@@ -178,6 +192,19 @@ def update_chat(chat_id: UUID, changes: ChatUpdate, workspace: Workspace = "chat
 def move_to_coding(chat_id: UUID, request: MoveToCoding, workspace: Literal["chat"] = "chat"):
     try:
         return conversations.move_to_coding(chat_id, request.project_id)
+    except (conversations.ChatNotFound, ProjectNotFound) as error:
+        raise HTTPException(404, str(error)) from None
+    except conversations.TurnConflict as error:
+        raise HTTPException(409, str(error)) from None
+
+
+@router.post("/{chat_id}/continue-llama")
+def continue_llama(chat_id: UUID, request: ContinueLlama, workspace: Workspace = "chat"):
+    try:
+        return conversations.continue_llama(
+            chat_id, request.previous_turn_id, request.source_model, request.model, request.connection,
+            workspace=workspace, project_id=request.project_id,
+        )
     except (conversations.ChatNotFound, ProjectNotFound) as error:
         raise HTTPException(404, str(error)) from None
     except conversations.TurnConflict as error:
