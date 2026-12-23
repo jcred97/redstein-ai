@@ -1,0 +1,143 @@
+import { act, screen, waitFor, within } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import { setupDesktop } from './desktop'
+
+const id = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
+const label = 'Home model · llama.cpp'
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+const trigger = () => screen.findByRole('button', { name: /Select model/ })
+
+async function selectLoaded(coding: boolean, uncensored: boolean) {
+  const runtimeStatus = vi.fn().mockResolvedValue({ phase: 'ready', id, backend: 'cpu' })
+  const entry = { id, name: 'Home model', category: uncensored ? 'uncensored' : 'standard', status: 'available' }
+  vi.stubGlobal('localModelLibrary', { runtimeStatus, list: async () => ({ models: [entry] }) })
+  vi.stubGlobal('listOllamaModels', async () => ({ error: 'Ollama unavailable' }))
+  const app = setupDesktop()
+  if (coding) {
+    app.codingProjects.set('app', 'Desktop')
+    await app.user.click(button('Coding'))
+  }
+  await app.user.click(await trigger())
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  await app.user.click(menu.getByRole('button', { name: uncensored ? 'Local' : 'Uncensored' }))
+  await menu.findByText('Ollama unavailable')
+  expect(menu.queryByRole('button', { name: label })).toBeNull()
+  await app.user.click(menu.getByRole('button', { name: uncensored ? 'Uncensored' : 'Local' }))
+  await app.user.click(await menu.findByRole('button', { name: label }))
+  await screen.findByRole('button', { name: 'Select model, current model ' + label })
+  expect(document.body).not.toHaveTextContent(id)
+  return { ...app, runtimeStatus, entry }
+}
+
+test.each([false, true])('Ask uses only the loaded library ID, streams and reopens, uncensored=%s', async uncensored => {
+  const { user, bridge, chats, planRequests, emitPlan, remount, runtimeStatus } = await selectLoaded(false, uncensored)
+  const connection = uncensored ? 'llama-cpp-uncensored' : 'llama-cpp'
+  const input = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input(), 'Remember red{Enter}')
+  const first = planRequests[0]
+  const { chatId } = bridge.askLlama.mock.calls[0][1]
+  expect(bridge.askLlama).toHaveBeenCalledWith(first.id, { chatId, connection, model: id, prompt: 'Remember red' })
+  if (uncensored) expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined)
+  else expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+  act(() => emitPlan(0, 'Noted'))
+  await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent('Noted'))
+  await act(async () => first.resolve({ reply: 'Noted.', outputTokens: 9, generationNs: 500_000_000 }))
+  await waitFor(() => expect(chats.get(chatId)).toMatchObject({ provider: 'llama.cpp', connection }))
+  expect(screen.getByLabelText('Reply statistics')).toHaveTextContent('18 tokens/s · 9 output tokens')
+  expect(await trigger()).toBeDisabled()
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Remember red' }))
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + label })).toBeDisabled()
+  await user.type(input(), 'Which color?{Enter}')
+  expect(bridge.askLlama.mock.calls[1][1]).toMatchObject({ chatId, connection, model: id, previousTurnId: first.id })
+  await user.click(button('Stop response'))
+  expect(bridge.stopRedstein).toHaveBeenCalledWith(planRequests[1].id)
+  await act(async () => planRequests[1].resolve({ reply: 'Late response' }))
+  expect(input()).toHaveValue('Which color?')
+  expect(screen.queryByText('Late response')).toBeNull()
+  runtimeStatus.mockResolvedValue({ phase: 'ready', id: 'different-model' })
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Remember red' }))
+  await screen.findByText(/Load the original model/)
+  await user.type(input(), 'Another question')
+  expect(button('Send message')).toBeDisabled()
+  expect(bridge.askLlama).toHaveBeenCalledTimes(2)
+  expect(bridge.askOllama).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('a failed Uncensored Ask draft can use Standard and reopens with its local lock intact', async () => {
+  const { user, bridge, chats, entry, remount } = await selectLoaded(false, true)
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  bridge.askLlama.mockResolvedValueOnce({ error: 'The model was unloaded.' }).mockResolvedValue({ reply: 'Private reply' })
+  await user.type(input, 'Keep private{Enter}')
+  await screen.findByText('The model was unloaded.')
+  expect(input).toHaveValue('Keep private')
+  entry.category = 'standard'
+  entry.id = 'ec56e004-48bc-4b18-8830-b150541b40b9'
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id: entry.id }), list: async () => ({ models: [entry] }),
+  })
+  await user.click(await trigger())
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  await user.click(menu.getByRole('button', { name: 'Local' }))
+  await user.click(await menu.findByRole('button', { name: label }))
+  await waitFor(() => expect(button('Send message')).toBeEnabled())
+  await user.click(button('Send message'))
+  await screen.findByText('Private reply')
+  const { chatId } = bridge.askLlama.mock.calls[1][1]
+  expect(chats.get(chatId)).toMatchObject({ connection: 'llama-cpp', localOnly: true })
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Keep private' }))
+  expect(await screen.findByText('Private reply')).toBeVisible()
+  expect(await trigger()).toBeDisabled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('Coding verifies the project, keeps the local lock after failure and sends reviewed files once', async () => {
+  const { user, bridge, repository, codingChats, remount } = await selectLoaded(true, true)
+  const input = () => screen.getByRole('textbox', { name: 'Coding message' })
+  await user.type(input(), 'Local task')
+  expect(button('Send message')).toBeDisabled()
+  await user.click(button('Desktop'))
+  repository.sources.mockResolvedValue({ paths: ['C:\\Demo'] })
+  repository.list.mockResolvedValue({ entries: [{ name: 'app.ts', kind: 'file' }] })
+  repository.preview.mockResolvedValue({ text: 'sample source' })
+  bridge.askLlama.mockResolvedValueOnce({ error: 'File changed. Review again.' }).mockResolvedValue({ reply: 'Local result' })
+  await user.click(button('Explore'))
+  await screen.findByText('C:\\Demo')
+  expect(repository.access).not.toHaveBeenCalled()
+  expect(screen.queryByText('Allow once')).toBeNull()
+  await user.click(button('Cancel'))
+  await user.click(button('Files'))
+  await user.click(await screen.findByLabelText('Select app.ts'))
+  await user.click(button('Attach selected files'))
+  await user.click(button('Close files'))
+  await user.click(button('Send message'))
+  await screen.findByText('sample source')
+  expect(screen.getByRole('dialog')).toHaveTextContent('Local llama.cpp · Home model')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  await user.click(button('Send with files'))
+  await screen.findByText('File changed. Review again.')
+  expect(input()).toHaveValue('Local task')
+  const { chatId } = bridge.askLlama.mock.calls[0][1]
+  const scope = { workspace: 'coding', projectId: 'app', connection: 'llama-cpp-uncensored' }
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined, scope)
+  await user.click(button('Send message'))
+  await screen.findByText('sample source')
+  await user.click(button('Send with files'))
+  await screen.findByText('Local result')
+  const first = bridge.askLlama.mock.calls[1]
+  expect(first[1]).toEqual({ ...scope, chatId, model: id, prompt: 'Local task',
+    contextFiles: [{ source: 'C:\\Demo', path: 'app.ts', reviewedText: 'sample source' }] })
+  expect(codingChats.get(chatId)).toMatchObject({ provider: 'llama.cpp', localOnly: true })
+  remount()
+  await user.click(button('Coding'))
+  await user.click(await screen.findByRole('button', { name: 'Local task' }))
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + label })).toBeDisabled()
+  await user.type(input(), 'Continue{Enter}')
+  expect(bridge.askLlama.mock.calls[2][1]).toEqual({ ...scope, chatId, model: id, prompt: 'Continue', previousTurnId: first[0] })
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
+  expect(bridge.askOllama).not.toHaveBeenCalled()
+})

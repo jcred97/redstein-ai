@@ -18,7 +18,7 @@ def check_cloud_access(chat_id):
         route = conversations.chat_route(chat_id, workspace="chat")
     except conversations.ChatNotFound:
         raise ValueError("This chat could not be found.") from None
-    if route["localOnly"]:
+    if route["localOnly"] or route.get("provider") == "llama.cpp":
         raise ValueError("This conversation is local only.")
 
 

@@ -53,14 +53,15 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   })
 
   const dialog = { showOpenDialog: vi.fn() }
-  registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
+  const runtime = { chat: vi.fn() }
+  registerChatHandlers({ ipcMain, window, dialog, shell, runtime, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
     supportsRepositoryTools })
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, event, webContents, window, dialog, apiRequest, routeRequest, shell, chatGPTSignIn,
+  return { bridge, event, webContents, window, dialog, runtime, apiRequest, routeRequest, shell, chatGPTSignIn,
     detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn }
 }
 
@@ -1500,6 +1501,86 @@ test.runIf(process.platform === 'win32').each(['ollama', 'ollama-uncensored'])(
     expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({ question: 'Review', reply: 'OK', model, connection, projectId })
     expect(sendCodexTurn).not.toHaveBeenCalled()
   })
+
+test.runIf(process.platform === 'win32')('llama.cpp uses only reviewed Coding context and saves the original question', async () => {
+  const { bridge, root, contextFiles, runtime, apiRequest, routeRequest } = contextProject(supportsRepositoryTools)
+  const options = { workspace: 'coding', connection: 'llama-cpp-uncensored' }
+  const input = { ...options, chatId: chat, projectId, model: fileId, prompt: 'Review', contextFiles }
+  apiRequest.mockResolvedValueOnce({ data: { localOnly: true } })
+  await bridge.desktopChats.lockLocal(chat, undefined, { ...options, projectId })
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({ projectId, connection: options.connection })
+  expect(await bridge.askLlama(turn, input)).toHaveProperty('error')
+  routeRequest.mockResolvedValueOnce({ data: { exists: false, localOnly: true, projectId } })
+  runtime.chat.mockResolvedValueOnce({ reply: 'OK' })
+  expect(await bridge.askLlama(turn, input)).toEqual({ reply: 'OK' })
+  expect(runtime.chat).toHaveBeenCalledOnce()
+  checkSelectedPrompt(runtime.chat.mock.calls[0][0].prompt, input.prompt, root)
+  const save = (question, project) => bridge.desktopChats.save(chat, turn, question, 'OK', fileId, undefined, project, options)
+  expect(await save('Changed', projectId)).toHaveProperty('error')
+  expect(await save('Review', documentId)).toHaveProperty('error')
+  expect(await save('Review', projectId)).toEqual({ title: 'Saved' })
+  expect(apiRequest.mock.lastCall[0]).toBe(`desktop/chats/${chat}/turns/${turn}/llama-cpp?workspace=coding`)
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({
+    question: 'Review', reply: 'OK', model: fileId, connection: options.connection, projectId,
+  })
+})
+
+test('llama.cpp validates the provider, model and history and isolates its local request channel', async () => {
+  const { bridge, runtime, apiRequest, chatGPTSignIn, routeRequest } = setupBridge()
+  const connection = 'llama-cpp'
+  const input = { connection, model: fileId, chatId: chat, prompt: 'Next', previousTurnId: documentId }
+  const prior = { id: documentId, connection, model: fileId, question: 'Q', reply: 'A' }
+  const data = { provider: 'llama.cpp', connection, mode: 'chat', localOnly: false, model: fileId, exchanges: [prior] }
+  expect(await bridge.askOllama(turn, input)).toHaveProperty('error')
+  expect(await bridge.askLlama(turn, { ...input, connection: 'ollama' })).toHaveProperty('error')
+  expect(await bridge.askLlama(turn, { ...input, workspace: 'coding', projectId, accessId: chat })).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  for (const changes of [{ provider: 'ollama' }, { model: chat }, { connection: 'llama-cpp-uncensored' },
+    { exchanges: [{ ...prior, model: chat }] }, { exchanges: [{ ...prior, reply: '' }] }]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...data, ...changes } })
+    expect(await bridge.askLlama(turn, input)).toHaveProperty('error')
+  }
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(routeRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data })
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  const answer = { reply: 'OK', outputTokens: 1, generationNs: 4000 }
+  runtime.chat.mockImplementationOnce(async ({ onDelta }) => { onDelta('OK'); return answer })
+  expect(await bridge.askLlama(turn, input)).toEqual(answer)
+  expect(updates).toHaveBeenCalledWith(turn, { delta: 'OK' })
+  expect(runtime.chat.mock.lastCall[0]).toMatchObject({
+    coding: false, history: [{ role: 'user', content: 'Q' }, { role: 'assistant', content: 'A' }],
+  })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  const save = () => bridge.desktopChats.save(chat, turn, 'Next', 'OK', fileId, undefined, undefined,
+    { connection, previousTurnId: documentId })
+  apiRequest.mockResolvedValueOnce({ error: 'Storage unavailable' }).mockResolvedValueOnce({ data: { title: 'Q' } })
+  expect(await save()).toHaveProperty('error')
+  expect(await save()).toEqual({ title: 'Q' })
+  expect(await save()).toHaveProperty('error')
+})
+
+test('llama.cpp Stop waits for cleanup and rejects late output and incomplete saves', async () => {
+  const { bridge, runtime } = setupBridge()
+  const input = { connection: 'llama-cpp', model: fileId, chatId: chat, prompt: 'Hello' }
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  const pending = Promise.withResolvers()
+  runtime.chat.mockReturnValueOnce(pending.promise)
+  const reply = bridge.askLlama(turn, input)
+  await vi.waitFor(() => expect(runtime.chat).toHaveBeenCalledOnce())
+  const { signal, onDelta } = runtime.chat.mock.lastCall[0]
+  const stopping = bridge.stopRedstein(turn)
+  expect(signal.aborted).toBe(true)
+  onDelta('late')
+  expect(await bridge.askLlama(projectId, input)).toHaveProperty('error')
+  pending.resolve({ reply: 'late' })
+  await stopping
+  expect(await reply).toHaveProperty('error')
+  expect(updates).not.toHaveBeenCalled()
+  expect(await bridge.desktopChats.save(chat, turn, 'Hello', 'late', fileId, undefined, undefined, input)).toHaveProperty('error')
+})
 
 test('Coding locks, verifies and saves Uncensored replies in the selected project', async () => {
   const { bridge, apiRequest, routeRequest, chatGPTSignIn } = setupBridge()

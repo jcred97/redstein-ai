@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 
 from app.api import ask, desktop_chats, desktop_projects
 from app.db import conversation_repository, project_repository, session
+from app.services import chat_service
 
 
 class ConversationWorkspaceTests(unittest.TestCase):
@@ -30,6 +31,81 @@ class ConversationWorkspaceTests(unittest.TestCase):
 
     def coding_project(self, name):
         return self.client.post("/api/desktop/projects", params=self.coding, json={"name": name}).json()["id"]
+
+    def test_llama_cpp_binds_completed_text_to_one_library_model_and_blocks_cloud_routes(self):
+        chat_id, turn, model = str(uuid4()), str(uuid4()), str(uuid4())
+        chat = f"{self.chats}/{chat_id}"
+        route = f"{chat}/turns/{turn}/llama-cpp"
+        first = {**self.body, "connection": "llama-cpp", "model": model}
+        for change in ({"provider": "ollama"}, {"connection": "ollama"}, {"model": "file.gguf"},
+                       {"accountKey": str(uuid4())}, {"reply": " "}, {"attachments": []},
+                       {"effort": "high"}, {"codexThreadId": str(uuid4())}, {"mode": "codex"}):
+            self.assertIn(self.client.put(route, json={**first, **change}).status_code, (409, 422))
+        saved = self.client.put(route, json=first).json()
+        self.assertFalse(saved["needs_title"])
+        self.assertEqual(self.client.put(route, json=first).json(), saved)
+        path = f"{chat}/turns/{uuid4()}"
+        followup = {**first, "previousTurnId": turn, "reply": "Second"}
+        for change in ({"model": str(uuid4())}, {"previousTurnId": None}, {"previousTurnId": str(uuid4())}):
+            self.assertEqual(self.client.put(path + "/llama-cpp", json={**followup, **change}).status_code, 409)
+        for suffix, body in (("", self.body), ("/chatgpt", self.plan), ("/ollama", {**self.body, "connection": "ollama"})):
+            self.assertEqual(self.client.put(path + suffix, json={**body, "previousTurnId": turn}).status_code, 409)
+        self.assertEqual(self.client.put(chat + "/local-only", json={"previousTurnId": turn}).status_code, 409)
+        self.client.put(path + "/llama-cpp", json=followup).raise_for_status()
+        session.init_db()
+        loaded = self.client.get(chat).json()
+        summary, = self.client.get(self.chats).json()["chats"]
+        for item in (saved, loaded, summary):
+            self.assertEqual((item["provider"], item["connection"], item["model"]), ("llama.cpp", "llama-cpp", model))
+            self.assertFalse(item["localOnly"])
+        self.assertEqual([item["reply"] for item in loaded["exchanges"]], ["First", "Second"])
+        with self.assertRaises(ValueError):
+            chat_service.check_cloud_access(chat_id)
+        with patch.object(ask, "read_openai_key") as key:
+            request = {**self.body, "chat_id": chat_id, "turn_id": turn}
+            self.assertEqual(self.client.post("/api/ask", json=request).status_code, 404)
+            key.assert_not_called()
+        legacy = f"{self.chats}/{uuid4()}/turns/"
+        self.client.put(legacy + turn + "/ollama", json={**self.body, "connection": "ollama"}).raise_for_status()
+        self.assertEqual(self.client.put(legacy + str(uuid4()) + "/llama-cpp", json=followup).status_code, 409)
+
+    def test_llama_cpp_requires_persistent_uncensored_lock_before_the_first_save(self):
+        project = self.coding_project("Private")
+        for params in ({}, self.coding):
+            chat = f"{self.chats}/{uuid4()}"
+            path = f"{chat}/turns/{uuid4()}/llama-cpp"
+            lock = {"connection": "llama-cpp-uncensored", "projectId": project} if params else {}
+            body = {**self.body, "connection": "llama-cpp-uncensored", "model": str(uuid4()), **lock}
+            self.assertEqual(self.client.put(path, params=params, json=body).status_code, 409)
+            self.client.put(chat + "/local-only", params=params, json=lock).raise_for_status()
+            self.assertEqual(self.client.put(path, params=params, json={**body, "reply": ""}).status_code, 409)
+            session.init_db()
+            scope = {**params, "project_id": project} if params else {}
+            route = self.client.get(chat + "/route", params=scope).json()
+            self.assertTrue(route["localOnly"])
+            self.assertFalse(route["exists"])
+            self.client.put(path, params=params, json=body).raise_for_status()
+            self.assertTrue(self.client.get(chat, params=params).json()["localOnly"])
+            other = {} if params else self.coding
+            self.assertEqual(self.client.get(chat, params=other).status_code, 404)
+
+    def test_llama_cpp_coding_requires_the_verified_project_on_every_save(self):
+        project = self.coding_project("Local")
+        other = self.coding_project("Other")
+        chat, turn = f"{self.chats}/{uuid4()}", str(uuid4())
+        route = f"{chat}/turns/{turn}/llama-cpp"
+        body = {**self.body, "connection": "llama-cpp", "model": str(uuid4())}
+        self.assertEqual(self.client.put(route, params=self.coding, json=body).status_code, 409)
+        self.client.put(route, params=self.coding, json={**body, "projectId": project}).raise_for_status()
+        next_turn = f"{chat}/turns/{uuid4()}/llama-cpp"
+        followup = {**body, "previousTurnId": turn}
+        for wrong in (None, other):
+            result = self.client.put(next_turn, params=self.coding, json={**followup, "projectId": wrong})
+            self.assertEqual(result.status_code, 409)
+        self.client.put(next_turn, params=self.coding, json={**followup, "projectId": project}).raise_for_status()
+        loaded = self.client.get(chat, params=self.coding).json()
+        self.assertEqual((loaded["model"], loaded["projectId"]), (body["model"], project))
+        self.assertEqual(self.client.get(chat).status_code, 404)
 
     def test_codex_api_turns_keep_thread_history_without_an_account_or_api_title(self):
         project = self.coding_project("API")

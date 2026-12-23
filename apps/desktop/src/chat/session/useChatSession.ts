@@ -3,6 +3,7 @@ import type { Attachment } from '../../bridge/attachments'
 import type { RepositoryContext } from '../../bridge/projects'
 import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes, OllamaUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
+import { isLlama, isUncensored } from '../models/localConnections'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
@@ -47,9 +48,14 @@ async function askPlan(id: string, request: SessionRequest, input: {
     : request.accessId ? { accessId: request.accessId }
     : request.contextFiles?.length ? { contextFiles: request.contextFiles } : {}
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
-    const local = { ...input, connection: request.connection }
-    return window.askOllama(id, request.projectId
-      ? { ...local, ...context, workspace: 'coding', projectId: request.projectId } : local)
+    const local = request.projectId
+      ? { ...input, ...context, workspace: 'coding' as const, projectId: request.projectId } : input
+    if (isLlama(request.connection)) {
+      if (request.accessId) return { error: 'Review files before sending to llama.cpp.' }
+      return window.askLlama(id, { ...local, connection: request.connection })
+        .catch(() => ({ error: 'Could not reach llama.cpp. Check the loaded model in Local settings.' }))
+    }
+    return window.askOllama(id, { ...local, connection: request.connection })
       .catch(() => ({ error: 'Ollama could not complete the reply. Try again.' }))
   }
   const turn = { ...input, ...(request.effort && { effort: request.effort }), ...(request.speed && { speed: request.speed }) }
@@ -108,8 +114,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
   initialConnection, initialAccountKey, initialLocalOnly }: ChatSessionOptions) {
   const [connection, setConnection] = useState(initialConnection)
   const [accountKey, setAccountKey] = useState(initialAccountKey)
-  const [localOnly, setLocalOnly] = useState(() => !!initialLocalOnly || initialConnection === 'ollama-uncensored'
-    || initialExchanges.some(turn => turn.connection === 'ollama-uncensored'))
+  const [localOnly, setLocalOnly] = useState(() => !!initialLocalOnly || isUncensored(initialConnection)
+    || initialExchanges.some(turn => isUncensored(turn.connection)))
   const [historyBusy, setHistoryBusy] = useState(false)
   const [question, setQuestion] = useState('')
   const [pending, setPending] = useState('')
@@ -295,10 +301,12 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
     incoming.current = reply
     setQuestion('')
     const previousTurnId = lastSavedId.current
-    if (target === 'ollama-uncensored' && !localOnly) {
+    if (isUncensored(target) && !localOnly) {
       setHistoryBusy(true)
       const lock = await (request.projectId
-        ? window.desktopChats.lockLocal(chatId, previousTurnId, { workspace: 'coding', projectId: request.projectId })
+        ? window.desktopChats.lockLocal(chatId, previousTurnId, {
+          workspace: 'coding', projectId: request.projectId, ...(target === 'llama-cpp-uncensored' && { connection: target }),
+        })
         : window.desktopChats.lockLocal(chatId, previousTurnId)).catch(() => null)
       setHistoryBusy(false)
       if (!lock || !('localOnly' in lock) || !lock.localOnly) {

@@ -6,6 +6,8 @@ import type { CodingChat, CodingStatus } from './useCodingHistory'
 import type { RepositoryContext, ReviewedFile } from '../bridge/projects'
 import type { DraftFile } from './useCodingDraftFiles'
 import type { LocalChoice } from '../chat/models/useChatBinding'
+import { isLlama, isLocal, isUncensored } from '../chat/models/localConnections'
+import { useLocalChoice } from '../chat/models/useLocalChatModels'
 import type { ChatGPTModel } from '../bridge/models'
 import { useChatSession } from '../chat/session/useChatSession'
 import { resolveEffort, savedEffort, saveEffort } from '../chat/models/useChatModel'
@@ -45,7 +47,7 @@ export function useCodingSession(
     chatId, initialExchanges: saved?.exchanges ?? [],
     initialConnection: saved?.connection, initialAccountKey: saved?.accountKey,
     async saveTurn(turn) {
-      const local = turn.connection === 'ollama' || turn.connection === 'ollama-uncensored'
+      const local = isLocal(turn.connection)
       const api = turn.connection === 'openai-api' && !turn.accountKey
       const plan = turn.connection === 'chatgpt' && !!turn.accountKey
       if (!projectId || (!local && (turn.mode !== 'codex' || (!api && !plan)))) {
@@ -61,14 +63,16 @@ export function useCodingSession(
       if ('error' in result) throw new Error(result.error)
       if (fileCount) clearFiles()
       onSaved({ id: chatId, projectId, title: result.title, updatedAt: result.updatedAt,
-        ...(local ? { provider: 'ollama', connection: turn.connection, mode: 'chat', localOnly: turn.connection === 'ollama-uncensored' }
+        ...(local ? { provider: isLlama(turn.connection) ? 'llama.cpp' : 'ollama', connection: turn.connection,
+          mode: 'chat', localOnly: isUncensored(turn.connection) }
           : { provider: 'openai', connection: turn.connection, mode: 'codex' }) }, turn.id, turn.statistics)
       return result
     },
   })
   const busy = !!session.pending || session.historyBusy || !!session.retrySave
   const bound = !!session.connection
-  const lockedConnection = session.connection ?? (session.localOnly ? 'ollama-uncensored' : undefined)
+  const lockedConnection = session.connection ?? (session.localOnly
+    ? choice?.connection === 'llama-cpp-uncensored' ? choice.connection : 'ollama-uncensored' : undefined)
   const [verified, setVerified] = useState<boolean>()
   const accountKey = session.accountKey
   useEffect(() => {
@@ -97,7 +101,7 @@ export function useCodingSession(
   }, [active, bound, busy, choice, catalog])
 
   const model = choice?.connection === 'chatgpt' && (bound || available) ? choice.model : undefined
-  const localChoice = choice?.connection === 'ollama' || choice?.connection === 'ollama-uncensored' ? choice : undefined
+  const localChoice = useLocalChoice(active, choice?.connection !== 'chatgpt' && choice?.connection !== 'openai-api' ? choice : undefined)
   const apiModel = choice?.connection === 'openai-api' ? choice.model : undefined
   const planModel = choice?.connection === 'chatgpt' && catalog?.preference.accountKey === choice.accountKey
     ? catalog.models.find(item => item.slug === model?.slug) : undefined
@@ -110,9 +114,9 @@ export function useCodingSession(
     apiModel ?? planModel?.slug,
     apiModel ? api.list?.speed_tiers?.[apiModel] : planModel?.speeds,
   )
-  const ready = session.localOnly ? localChoice?.connection === 'ollama-uncensored'
+  const ready = session.localOnly ? isUncensored(localChoice?.connection)
     : !!localChoice || !!apiModel || (!!model && (!bound || verified === true))
-  const canSend = fileCount <= 10 && !busy && ready && !!projectId && !!session.question.trim()
+  const canSend = fileCount <= 10 && !busy && ready && !localChoice?.notice && !!projectId && !!session.question.trim()
     && (!lockedConnection || choice?.connection === lockedConnection)
 
   const draft = chatGPTTitle(session.question) || (fileCount ? `${fileCount} attached ${fileCount === 1 ? 'file' : 'files'}` : '')
@@ -145,7 +149,7 @@ export function useCodingSession(
     if (!canSend || !choice || !projectId) return
     const { accessId, contextFiles } = context
     if (accessId !== undefined) {
-      if (!accessId.trim() || fileCount || discovered || contextFiles) return
+      if (isLlama(choice.connection) || !accessId.trim() || fileCount || discovered || contextFiles) return
     } else if (discovered) {
       if (!contextFiles?.length || contextFiles.length > 10 || contextFiles.some(file =>
         !discovered.includes(file) && !files.some(item => item.source === file.source && item.path === file.path))) return
@@ -188,7 +192,7 @@ export function useCodingSession(
       setAvailable(true)
     },
     chooseLocal(next: LocalChoice) {
-      if (!busy && (!lockedConnection || next.connection === lockedConnection)) setChoice(next)
+      if (!busy && !isLlama(lockedConnection) && (!lockedConnection || next.connection === lockedConnection)) setChoice(next)
     },
   }
 }

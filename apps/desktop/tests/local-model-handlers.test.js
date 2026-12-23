@@ -31,7 +31,7 @@ function fixture() {
     const bridge = {}
     const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
     runInNewContext(readFileSync('electron/preload.cjs', 'utf8'), { require: () => ({ ipcRenderer, contextBridge }) })
-    return { library: bridge.localModelLibrary, handlers, event, webContents, stop }
+    return { library: bridge.localModelLibrary, handlers, event, webContents, stop, runtime }
   }
   return { ...open(), directory, file, index, dialog, select, open, ollamaRoot }
 }
@@ -360,4 +360,59 @@ test.each(['renderer loss', 'RAM pressure', 'engine exit', 'quit'])('cleans up t
   expect(result.phase).toBe('idle')
   if (cause === 'RAM pressure' || cause === 'engine exit') expect(result.error).toBeTruthy()
   else expect(result.error).toBeUndefined()
+})
+
+test.each([
+  ['standard', 'llama-cpp', false, 'Answer directly and concisely'],
+  ['uncensored', 'llama-cpp-uncensored', true, 'Answer Coding questions'],
+])('checks the ready %s model and sends workspace instructions and verified history', async (category, connection, coding, guidance) => {
+  const { runtime, library, file, server, index } = runtimeFixture()
+  const { models: [{ id }] } = await library.add(category)
+  const history = [{ role: 'user', content: 'prior' }, { role: 'assistant', content: 'answer' }]
+  const input = { connection, model: id, prompt: 'next', history, signal: new AbortController().signal, onDelta: vi.fn(), coding }
+  server.chat = vi.fn(async ({ onDelta }) => {
+    onDelta('Hello')
+    return { reply: 'Hello', outputTokens: 1 }
+  })
+  expect(await runtime.chat(input)).toHaveProperty('error')
+  await runtime.load(id, 'cpu')
+  expect(await runtime.chat({ ...input, model: crypto.randomUUID() })).toHaveProperty('error')
+  expect(await runtime.chat({ ...input, connection: 'ollama' })).toHaveProperty('error')
+  expect(server.chat).not.toHaveBeenCalled()
+  expect(await runtime.chat(input)).toEqual({ reply: 'Hello', outputTokens: 1 })
+  expect(input.onDelta).toHaveBeenCalledWith('Hello')
+  const [{ messages }] = server.chat.mock.calls[0]
+  expect(messages[0].content).toContain(guidance)
+  expect(messages[0].content).toContain(JSON.stringify({ connection, model: 'Tiny Llama' }))
+  expect(messages.slice(1)).toEqual([...history, { role: 'user', content: 'next' }])
+  const saved = JSON.parse(readFileSync(index, 'utf8'))
+  writeFileSync(index, JSON.stringify({ ...saved, models: [{ ...saved.models[0], sha256: '0'.repeat(64) }] }))
+  expect(await runtime.chat(input)).toHaveProperty('error')
+  writeFileSync(index, JSON.stringify({ ...saved, models: [{ ...saved.models[0], category: coding ? 'standard' : 'uncensored' }] }))
+  expect(await runtime.chat(input)).toHaveProperty('error')
+  writeFileSync(index, JSON.stringify(saved))
+  writeFileSync(file, 'changed')
+  expect(await runtime.chat(input)).toHaveProperty('error')
+  expect(server.chat).toHaveBeenCalledOnce()
+  await runtime.unload()
+})
+
+test('reserves one generation slot and ignores replies from an unloaded model', async () => {
+  const { runtime, library, server } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  const pending = Promise.withResolvers()
+  server.chat = vi.fn(() => pending.promise)
+  const input = {
+    connection: 'llama-cpp', model: id, prompt: 'next', history: [],
+    signal: new AbortController().signal, onDelta: vi.fn(), coding: false,
+  }
+  await runtime.load(id, 'cpu')
+  const first = runtime.chat(input)
+  expect(await runtime.chat(input)).toHaveProperty('error', expect.stringMatching(/Wait/))
+  await vi.waitFor(() => expect(server.chat).toHaveBeenCalledOnce())
+  await runtime.unload()
+  server.chat.mock.calls[0][0].onDelta('late')
+  pending.resolve({ reply: 'late' })
+  expect(await first).toHaveProperty('error')
+  expect(input.onDelta).not.toHaveBeenCalled()
 })

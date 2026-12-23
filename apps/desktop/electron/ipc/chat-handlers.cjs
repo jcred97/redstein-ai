@@ -72,7 +72,14 @@ function attachmentPayload(files) {
   return attachments
 }
 
-function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools }) {
+function isLlamaConnection(connection) {
+  return connection === 'llama-cpp' || connection === 'llama-cpp-uncensored'
+}
+
+function registerChatHandlers({
+  ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime,
+}) {
+  const completedLlama = new Map()
   const completedCodex = new Map()
   ipcMain.handle('open-chat-source', async (event, href) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
@@ -271,7 +278,10 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     const remove = () => desktopRequest(route, { method: 'DELETE' })
     if (workspace === 'coding') return changeCodingChat(chatId, remove)
     const result = await remove()
-    if (!result?.error) completedCodex.delete(chatId)
+    if (!result?.error) {
+      completedCodex.delete(chatId)
+      completedLlama.delete(chatId)
+    }
     return result
   })
   ipcMain.handle('desktop-chat-title', (event, chatId, turnId) => {
@@ -328,6 +338,24 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     const attachments = attachmentPayload(files)
     if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     const body = { question, reply, model, attachments, projectId }
+    const llama = completedLlama.get(chatId)
+    if (isLlamaConnection(options?.connection) || llama?.turnId === turnId) {
+      const coding = options?.workspace === 'coding'
+      if (!llama || llama.turnId !== turnId || llama.connection !== options?.connection ||
+          llama.model !== model || llama.question !== question || llama.reply !== reply ||
+          llama.previousTurnId !== options.previousTurnId || llama.workspace !== options.workspace ||
+          (coding && llama.projectId !== projectId) || options.accountKey !== undefined || options.effort !== undefined ||
+          (options.mode !== undefined && options.mode !== 'chat') || attachments?.length) {
+        return { error: 'Could not verify this completed llama.cpp reply.' }
+      }
+      const scope = coding ? '?workspace=coding' : ''
+      const result = await historyRequest(`/${chatId}/turns/${turnId}/llama-cpp${scope}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, reply, model, projectId, connection: llama.connection, previousTurnId: llama.previousTurnId }),
+      })
+      if (result && !result.error && completedLlama.get(chatId) === llama) completedLlama.delete(chatId)
+      return result
+    }
     const completed = completedCodex.get(chatId)
     const codingLocal = options?.workspace === 'coding' && isOllamaConnection(options.connection)
     if ((options?.workspace !== undefined && !codingLocal) || options?.mode === 'codex' || completed?.turnId === turnId) {
@@ -406,7 +434,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     })
   }
   async function changeCodingChat(chatId, change) {
-    if (locking.has(chatId) || completedCodex.has(chatId) || turns.busy(chatId)) {
+    if (locking.has(chatId) || completedCodex.has(chatId) || completedLlama.has(chatId) || turns.busy(chatId)) {
       return { error: 'Wait for the current reply to finish saving before updating this chat.' }
     }
     locking.add(chatId)
@@ -439,7 +467,8 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     try {
       const scope = coding ? '?workspace=coding' : ''
       const settings = coding
-        ? { projectId: accountOrProject.projectId, connection: 'ollama-uncensored' }
+        ? { projectId: accountOrProject.projectId,
+            connection: accountOrProject.connection === 'llama-cpp-uncensored' ? 'llama-cpp-uncensored' : 'ollama-uncensored' }
         : { accountKey: accountOrProject }
       const result = await historyRequest(`/${chatId}/local-only${scope}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -457,6 +486,7 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
   function stopAllAsks() {
     turns.stopAll()
     completedCodex.clear()
+    completedLlama.clear()
   }
   window.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) stopAllAsks()
@@ -467,10 +497,12 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     if (event.senderFrame !== window.webContents.mainFrame) return
     await turns.stop(requestId)
   })
-  function textHistory(chat, connection, accountKey, previousTurnId, requestId) {
-    const local = isOllamaConnection(connection)
+  function textHistory(chat, connection, accountKey, previousTurnId, requestId, model) {
+    const llama = isLlamaConnection(connection)
+    const local = llama || isOllamaConnection(connection)
+    if (llama && (chat.connection !== connection || chat.model !== model || chat.accountKey != null)) return null
     if (!chat || chat.mode !== 'chat' || !Array.isArray(chat.exchanges)
-        || chat.provider !== (isOllamaConnection(chat.connection) ? 'ollama' : 'openai')
+        || chat.provider !== (llama ? 'llama.cpp' : isOllamaConnection(chat.connection) ? 'ollama' : 'openai')
         || (!local && !['chatgpt', 'openai-api', 'ollama'].includes(chat.connection))
         || (!local && chat.accountKey != null && chat.accountKey !== accountKey)
         || chat.exchanges.at(-1)?.id !== previousTurnId) return null
@@ -478,7 +510,9 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     const seen = new Set([requestId])
     for (const turn of chat.exchanges) {
       const source = turn?.connection ?? chat.connection
-      if (isOllamaConnection(source)) {
+      if (llama) {
+        if (turn?.connection !== connection || turn.model !== model) return null
+      } else if (isOllamaConnection(source)) {
         if (!validOllamaModel(turn.model, source) || (!local && source === 'ollama-uncensored')) return null
       } else if (source === 'chatgpt') {
         if (!isChatId(chat.accountKey)) return null
@@ -522,14 +556,20 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       turn.finish()
     }
   })
-  ipcMain.handle('ask-chatgpt', (event, requestId, input) => askText(event, requestId, input, false))
-  ipcMain.handle('ask-ollama', (event, requestId, input) => askText(event, requestId, input, true))
-  async function askText(event, requestId, input, local) {
+  ipcMain.handle('ask-chatgpt', (event, requestId, input) => askText(event, requestId, input, 'chatgpt'))
+  ipcMain.handle('ask-ollama', (event, requestId, input) => askText(event, requestId, input, 'ollama'))
+  ipcMain.handle('ask-llama', (event, requestId, input) => askText(event, requestId, input, 'llama.cpp'))
+  async function askText(event, requestId, input, provider) {
+    const llama = provider === 'llama.cpp'
+    const local = provider !== 'chatgpt'
     const { accountKey, model, effort, speed, prompt, chatId, previousTurnId, workspace, projectId } = input ?? {}
     const connection = local ? input?.connection : 'chatgpt'
     const coding = workspace === 'coding'
+    const validLocal = llama
+      ? isLlamaConnection(connection) && isChatId(model) && input.accessId === undefined && accountKey === undefined
+      : isOllamaConnection(connection) && validOllamaModel(model, connection) && !accountKey
     const validSettings = local
-      ? isOllamaConnection(connection) && validOllamaModel(model, connection) && !accountKey && effort === undefined && speed === undefined
+      ? validLocal && effort === undefined && speed === undefined
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
@@ -545,7 +585,8 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
     function codingStatus(status) {
       if (coding) turn.update({ status })
     }
-    const interrupted = local ? { error: 'Ollama did not finish the reply. Try again.' } : chatGPTFailure('interrupted')
+    const interrupted = llama ? { error: 'llama.cpp did not finish the reply. Try again.' }
+      : local ? { error: 'Ollama did not finish the reply. Try again.' } : chatGPTFailure('interrupted')
     try {
       let history
       const path = previousTurnId ? `/${chatId}` : `/${chatId}/route`
@@ -558,17 +599,17 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       if (!route || route.error || typeof route.localOnly !== 'boolean' || (!previousTurnId && route.exists !== false)) {
         return { error: 'Could not verify the conversation. Reopen it and try again.' }
       }
-      if (!local && (route.localOnly || route.connection === 'ollama-uncensored')) {
+      if (!local && (route.localOnly || route.connection === 'ollama-uncensored' || route.provider === 'llama.cpp')) {
         return { error: 'This conversation is local only. Start a new chat to use OpenAI.' }
       }
-      if (coding && connection === 'ollama' && route.localOnly) {
+      if (coding && (connection === 'ollama' || connection === 'llama-cpp') && route.localOnly) {
         return { error: 'This Coding chat requires an Uncensored model. Start a new chat to use Local.' }
       }
-      if (connection === 'ollama-uncensored' && route.localOnly !== true) {
+      if ((connection === 'ollama-uncensored' || connection === 'llama-cpp-uncensored') && route.localOnly !== true) {
         return { error: 'Mark this chat as local only before using an Uncensored model.' }
       }
       if (previousTurnId) {
-        history = textHistory(route, connection, accountKey, previousTurnId, requestId)
+        history = textHistory(route, connection, accountKey, previousTurnId, requestId, model)
         if (coding && (!history || route.accountKey != null || route.connection !== connection ||
             route.model !== route.exchanges.at(-1).model || route.exchanges.some(turn => turn.connection !== connection))) {
           return { error: 'Could not verify the local Coding conversation. Reopen it and try again.' }
@@ -597,8 +638,19 @@ function registerChatHandlers({ ipcMain, window, dialog, shell, apiRequest, chat
       }
       if (local) {
         codingStatus('requesting')
-        const reply = await requestOllama({ connection, model, prompt: message, history: history ?? [], signal, onDelta, coding,
-          ...(executeTool && { executeTool }) })
+        const request = { connection, model, prompt: message, history: history ?? [], signal, onDelta, coding }
+        if (llama) {
+          const result = await turn.trackCleanup(runtime.chat(request))
+          if (!current()) return interrupted
+          if (result.error) return result
+          if (typeof result.reply !== 'string' || !result.reply.trim()) return interrupted
+          completedLlama.set(chatId, {
+            turnId: requestId, connection, workspace, projectId, model, previousTurnId,
+            question: prompt.trim(), reply: result.reply,
+          })
+          return result
+        }
+        const reply = await requestOllama({ ...request, ...(executeTool && { executeTool }) })
         return current() ? reply : interrupted
       }
       const result = await chatGPTSignIn.requestText({ accountKey, model, effort, ...(speed && { speed }), prompt: message }, {

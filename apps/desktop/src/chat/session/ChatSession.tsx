@@ -9,6 +9,7 @@ import { ChatComposer } from '../composer/ChatComposer'
 import type { ComposerSelectorsProps } from '../composer/ComposerSelectors'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { useChatBinding, type ApiChoice } from '../models/useChatBinding'
+import { isLocal } from '../models/localConnections'
 import { ChatTranscript } from '../transcript/ChatTranscript'
 import { chatGPTTitle } from './chatGPTTitle'
 import { useChatSession, type SavedTurn } from './useChatSession'
@@ -148,7 +149,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, onDocument, ke
     }
     followLatest.current = true
     void send(request, () => {
-      if (!exchanges.some(turn => turn.connection?.startsWith('ollama'))) selection.rememberModel(model, effort)
+      if (!exchanges.some(turn => isLocal(turn.connection))) selection.rememberModel(model, effort)
       if (!saved) setAttachments([])
     }, saved, !saved && attachments.length ? attachments : undefined, binding.linkedAccountKey, openDraft)
   }
@@ -189,7 +190,7 @@ export function ChatSession({ ProjectContextBar, chatId, project, onDocument, ke
         </header>
       )}
       <ChatTranscript
-        local={!!initialConnection?.startsWith('ollama')}
+        local={isLocal(initialConnection)}
         onExport={onExportReply}
         onCanvas={onReplyCanvas}
         chatId={chatId}

@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises'
 import { runInNewContext } from 'node:vm'
 import { expect, test, vi } from 'vitest'
 import { registerProviderHandlers } from '../electron/ipc/provider-handlers.cjs'
+import { createModelRuntime } from '../electron/local-models/runtime.cjs'
 import { registerLocalModelHandlers } from '../electron/ipc/local-model-handlers.cjs'
 import { supportsRepositoryTools } from '../electron/agents/codex-agent.cjs'
 
@@ -34,6 +35,7 @@ function startDesktop(detectCodexCli, stopServer, registerModels = registerLocal
     './agents/codex-agent.cjs': { supportsRepositoryTools },
     './ipc/api-client.cjs': { createApiClient: () => ({ startLocalApi: vi.fn() }) },
     './ipc/chat-handlers.cjs': { registerChatHandlers: vi.fn() },
+    './local-models/runtime.cjs': { createModelRuntime },
     './ipc/local-model-handlers.cjs': { registerLocalModelHandlers: registerModels },
     './ipc/provider-handlers.cjs': { registerProviderHandlers },
     './codex/detection.cjs': { detectCodexCli },

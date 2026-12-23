@@ -130,3 +130,87 @@ test('rejects invalid backend selection or cancellation before launch', async ()
   await expect(cancelled.start()).rejects.toThrow(/cancelled/)
   expect(cancelled.launch).not.toHaveBeenCalled()
 })
+
+function chunk(delta, finish = null) {
+  return 'data: ' + JSON.stringify({ choices: [{ delta, finish_reason: finish }] }) + '\r\n\r\n'
+}
+
+function turn() {
+  const controller = new AbortController()
+  return { controller, signal: controller.signal, onDelta: vi.fn(), messages: [{ role: 'user', content: 'Hi' }] }
+}
+
+test('uses the same private endpoint after startup and decodes split UTF-8, content and final timings', async () => {
+  const { start, fetchRequest } = fixture({ timeoutMs: 25 })
+  const server = await start()
+  await delay(35)
+  const input = turn()
+  const bytes = new TextEncoder().encode(
+    chunk({ reasoning_content: 'hidden' }) + chunk({ content: 'hé' }) + chunk({ content: 'llo' }) + chunk({}, 'stop') +
+    'data: {"choices":[],"usage":{"completion_tokens":3},"timings":{"predicted_n":3,"predicted_ms":25.125}}\n\ndata: [DONE]\n\n')
+  const cut = bytes.indexOf(0xc3) + 1
+  const response = new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes.subarray(0, cut))
+      controller.enqueue(bytes.subarray(cut))
+      controller.close()
+    },
+  }))
+  fetchRequest.mockResolvedValueOnce(response)
+  expect(await server.chat(input)).toEqual({ reply: 'héllo', outputTokens: 3, generationNs: 25125000 })
+  expect(input.onDelta.mock.calls).toEqual([['hé'], ['llo']])
+  const [url, options] = fetchRequest.mock.calls[3]
+  expect(url).toBe(fetchRequest.mock.calls[2][0])
+  expect(options.headers).toEqual(fetchRequest.mock.calls[2][1].headers)
+  expect(options.redirect).toBe('error')
+  expect(JSON.parse(options.body)).toEqual({
+    messages: input.messages, model: 'local', stream: true, stream_options: { include_usage: true },
+    chat_template_kwargs: { enable_thinking: false },
+  })
+  await server.stop()
+})
+
+test('aborts a single request without unloading and cancels a later request on process exit', async () => {
+  const { start, fetchRequest, child } = fixture()
+  const server = await start()
+  const input = turn()
+  input.onDelta.mockImplementationOnce(() => input.controller.abort())
+  fetchRequest.mockResolvedValueOnce(new Response(chunk({ content: 'first' }) + chunk({ content: 'late' }, 'stop') + 'data: [DONE]'))
+  expect(await server.chat(input)).toHaveProperty('error')
+  expect(input.onDelta.mock.calls).toEqual([['first']])
+  expect(fetchRequest.mock.calls[3][1].signal.aborted).toBe(true)
+  expect(child.kill).not.toHaveBeenCalled()
+  fetchRequest.mockResolvedValueOnce(new Response(chunk({ content: 'ok' }, 'stop') + 'data: [DONE]'))
+  expect(await server.chat(turn())).toEqual({ reply: 'ok' })
+  fetchRequest.mockImplementationOnce(async (_url, { signal }) => new Promise((_resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new Error('private')))
+  }))
+  const pending = server.chat(turn())
+  child.emit('close', 1)
+  const result = await pending
+  expect(result.error).not.toContain('private')
+  await server.closed
+})
+
+test('discards incomplete streams, invalid tool output and context overflows without leaking model details', async () => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  for (const stream of [
+    chunk({ content: 'partial' }, 'stop'), chunk({ content: 'partial' }) + 'data: [DONE]',
+    'data: invalid\n\n', chunk({ tool_calls: [{}] }, 'tool_calls') + 'data: [DONE]',
+  ]) {
+    fetchRequest.mockResolvedValueOnce(new Response(stream))
+    expect(await server.chat(turn())).toHaveProperty('error')
+  }
+  for (const response of [
+    Response.json({ error: { type: 'exceed_context_size_error', message: 'private' } }, { status: 400 }),
+    new Response(chunk({ content: 'partial' }, 'length') + 'data: [DONE]'),
+  ]) {
+    fetchRequest.mockResolvedValueOnce(response)
+    const result = await server.chat(turn())
+    expect(result.error).toMatch(/Shorten/)
+    expect(result.error).not.toContain('private')
+    expect(result.reply).toBeUndefined()
+  }
+  await server.stop()
+})

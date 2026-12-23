@@ -22,7 +22,7 @@ class TurnConflict(Exception):
 ROUTING_COLUMNS = """desktop_provider AS provider, desktop_connection AS connection, desktop_mode AS mode,
                      desktop_id IN (SELECT chat_id FROM desktop_local_only) AS localOnly"""
 SUMMARY_COLUMNS = f"""desktop_id AS id, title, pinned, archived, project_id AS projectId, {ROUTING_COLUMNS},
-                     CASE WHEN desktop_mode = 'codex' THEN (
+                     CASE WHEN desktop_mode = 'codex' OR desktop_provider = 'llama.cpp' THEN (
                          SELECT desktop_model FROM messages WHERE conversation_id = conversations.id
                          AND role = 'user' ORDER BY id DESC LIMIT 1
                      ) END AS model,
@@ -206,8 +206,9 @@ def load_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
         }
         if workspace == "coding" and chat["project_id"]:
             result["projectId"] = require_project(connection, UUID(chat["project_id"]), workspace=workspace)
-            if chat["connection"] in ("ollama", "ollama-uncensored") and result["exchanges"]:
-                result["model"] = result["exchanges"][-1]["model"]
+        coding_ollama = workspace == "coding" and chat["provider"] == "ollama"
+        if result["exchanges"] and (chat["provider"] == "llama.cpp" or coding_ollama):
+            result["model"] = result["exchanges"][-1]["model"]
         if chat["connection"] == "chatgpt" or chat["desktop_account_key"]:
             result["accountKey"] = chat["desktop_account_key"]
         if chat["mode"] == "codex":
@@ -350,7 +351,7 @@ def delete_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
 def _saved_turn(connection, identifiers):
     row = connection.execute(
         f"""SELECT c.title, c.title_pending, c.project_id AS projectId, {ROUTING_COLUMNS},
-                  CASE WHEN c.desktop_mode = 'codex' THEN q.desktop_model END AS model,
+                  CASE WHEN c.desktop_mode = 'codex' OR c.desktop_provider = 'llama.cpp' THEN q.desktop_model END AS model,
                   strftime('%Y-%m-%dT%H:%M:%fZ', c.updated_at) AS updatedAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', q.created_at) AS questionAt,
                   strftime('%Y-%m-%dT%H:%M:%SZ', r.created_at) AS replyAt
@@ -368,14 +369,17 @@ def _saved_turn(connection, identifiers):
     return result
 
 
-def _check_previous_turn(connection, conversation_id: int, previous_turn_id: UUID | None):
+def _check_previous_turn(connection, conversation_id: int, previous_turn_id: UUID | None, *, required_model=None):
     last = connection.execute(
-        "SELECT desktop_turn_id FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1",
+        """SELECT desktop_turn_id, desktop_model FROM messages
+           WHERE conversation_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1""",
         (conversation_id,),
     ).fetchone()
     expected = str(previous_turn_id) if previous_turn_id else None
     if (last["desktop_turn_id"] if last else None) != expected:
         raise TurnConflict("The conversation changed. Reopen it before continuing.")
+    if last and required_model is not None and last["desktop_model"] != required_model:
+        raise TurnConflict("Start a new chat to use a different library model.")
 
 
 def is_local_only(connection, chat_id: UUID):
@@ -388,6 +392,8 @@ def chat_route(chat_id: UUID, *, workspace: Workspace = "chat", project_id: UUID
         saved = _workspace_chat(connection, chat_id, workspace)
         deleted = _deleted(connection, chat_id, workspace)
         route = {"exists": saved is not None, "localOnly": deleted or is_local_only(connection, chat_id)}
+        if saved and saved["provider"] == "llama.cpp":
+            route["provider"] = saved["provider"]
         if workspace == "coding":
             route["projectId"] = _chat_project(connection, project_id, workspace, saved)
         return route
@@ -425,8 +431,11 @@ def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID |
             raise ChatDeleted("This chat has been deleted.")
         if workspace == "coding":
             _chat_project(connection, project_id, workspace, chat)
-            if chat_connection != "ollama-uncensored" or (chat and chat["connection"] != chat_connection):
+            if (chat_connection not in ("ollama-uncensored", "llama-cpp-uncensored")
+                    or (chat and chat["connection"] != chat_connection)):
                 raise TurnConflict("Start a new Coding chat to use an Uncensored model.")
+        if chat and chat["provider"] == "llama.cpp" and chat["connection"] != "llama-cpp-uncensored":
+            raise TurnConflict("Start a new chat to use an Uncensored model.")
         if chat and chat["mode"] == "codex":
             raise TurnConflict("Start a new chat in Ask Redstein to use a local model.")
         if chat:
@@ -501,13 +510,15 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("Codex intelligence levels require a Coding chat.")
     elif codex_thread_id or previous_codex_thread_id:
         raise TurnConflict("Only Codex chats can include a thread ID.")
-    local = chat_connection in ("ollama", "ollama-uncensored")
+    llama = chat_connection in ("llama-cpp", "llama-cpp-uncensored")
+    local = llama or chat_connection in ("ollama", "ollama-uncensored")
+    uncensored = chat_connection in ("ollama-uncensored", "llama-cpp-uncensored")
     completed_only = plan or local or codex
     if plan and not account_key:
         raise TurnConflict("ChatGPT conversations require an account key.")
     if completed_only and (not reply.strip() or not model or not model.strip() or attachments):
         raise TurnConflict("This connection requires a completed text reply and a model without attachments.")
-    if local:
+    if local and not llama:
         modified = "uncensored" in model.lower() or "abliterated" in model.lower()
         if modified != (chat_connection == "ollama-uncensored"):
             raise TurnConflict("The Ollama model does not match this connection.")
@@ -516,14 +527,19 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         chat = _workspace_chat(connection, chat_id, workspace)
         if chat is None and _deleted(connection, chat_id, workspace):
             raise ChatDeleted("This chat has been deleted.")
+        locked = is_local_only(connection, chat_id)
+        if llama and uncensored and not locked:
+            raise TurnConflict("Mark the conversation as local only before using an Uncensored model.")
         if workspace == "coding" and not codex:
             if not local:
-                raise TurnConflict("Coding requires Codex or an Ollama chat.")
-            if is_local_only(connection, chat_id) != (chat_connection == "ollama-uncensored"):
+                raise TurnConflict("Coding requires Codex or a local chat.")
+            if locked != uncensored:
                 raise TurnConflict("The local-only lock does not match this Coding connection.")
-        if not local and is_local_only(connection, chat_id):
+        if not local and locked:
             raise TurnConflict("This conversation is local only.")
         switching = chat is not None and chat["connection"] != chat_connection
+        if switching and (llama or chat["provider"] == "llama.cpp"):
+            raise TurnConflict("Start a new chat to switch to or from a library model.")
         if switching and workspace == "coding":
             raise TurnConflict("Start a new Coding chat to change connections.")
         if switching and chat["provider"] == "openai" and not local and codex:
@@ -563,7 +579,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                               codex_thread_id, previous_turn_id, previous_codex_thread_id,
                               required_model=None if workspace == "coding" else model)
         elif not user and (completed_only or switching or previous_turn_id):
-            _check_previous_turn(connection, chat["id"], previous_turn_id)
+            _check_previous_turn(connection, chat["id"], previous_turn_id, required_model=model if llama else None)
         if switching and (local or plan):
             _check_text_history(connection, chat["id"], allow_unanswered_api=plan)
         if chat_connection == "ollama-uncensored":

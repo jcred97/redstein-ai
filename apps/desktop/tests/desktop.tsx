@@ -188,7 +188,8 @@ export function setupDesktop() {
           connection: options?.connection ?? 'openai-api', mode: options?.mode ?? 'chat',
         }
         chat.connection = options?.connection ?? 'openai-api'
-        chat.provider = chat.connection.startsWith('ollama') ? 'ollama' : 'openai'
+        chat.provider = chat.connection.startsWith('llama-cpp') ? 'llama.cpp'
+          : chat.connection.startsWith('ollama') ? 'ollama' : 'openai'
         chat.accountKey ??= options?.accountKey
         if (locks.has(chatId)) chat.localOnly = true
         const turn = chat.exchanges.find(item => item.id === id)
@@ -216,6 +217,8 @@ export function setupDesktop() {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    askLlama: vi.fn<Window['askLlama']>(id =>
+      new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
     askOllama: vi.fn<Window['askOllama']>(id =>
       new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
     askChatGPT: vi.fn<Window['askChatGPT']>(id =>

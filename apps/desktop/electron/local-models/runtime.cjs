@@ -1,6 +1,7 @@
 const { extname } = require('node:path')
 const { readLibrary, displayModel, inspectModel } = require('./library.cjs')
 const { LocalServerError } = require('./server.cjs')
+const { replyInstructions } = require('../reply-instructions.cjs')
 
 function createModelRuntime({
   directory, resources,
@@ -69,6 +70,7 @@ function createModelRuntime({
     run.failure = 'The model file changed while loading. Locate the original file.'
     if ((await displayModel(entry)).status !== 'available') throw new Error(run.failure)
     signal.throwIfAborted()
+    run.entry = entry
     state = { ...state, phase: 'ready' }
     run.server.closed.then(() => {
       if (active === run && !signal.aborted) finish(run, 'The local model engine stopped unexpectedly.')
@@ -95,6 +97,40 @@ function createModelRuntime({
     return run.stopping ?? state
   }
 
+  async function chat({ connection, model, prompt, history, signal, onDelta, coding }) {
+    const run = active
+    const unavailable = { error: 'Load the selected model in the local model library before sending.' }
+    if (!run || state.phase !== 'ready' || state.id !== model) return unavailable
+    const expected = run.entry.category === 'standard' ? 'llama-cpp' : 'llama-cpp-uncensored'
+    if (connection !== expected) return { error: 'Choose the matching connection for the loaded model.' }
+    if (run.busy) return { error: 'Wait for the loaded model to finish its current reply.' }
+    run.busy = true
+    try {
+      const current = () => active === run && state.phase === 'ready' && !signal.aborted
+      const entry = (await readLibrary(directory)).find(row => row.id === model)
+      if (!entry || entry.category !== run.entry.category || entry.path !== run.entry.path ||
+          entry.stamp !== run.entry.stamp || entry.sha256 !== run.entry.sha256 || entry.size !== run.entry.size ||
+          (await displayModel(entry)).status !== 'available') {
+        return { error: 'The loaded model changed or is unavailable. Check the library and reload the model.' }
+      }
+      const instructions = await replyInstructions(coding, { connection, model: entry.name })
+      if (!instructions || !current()) return unavailable
+      const messages = [
+        { role: 'system', content: instructions },
+        ...history,
+        { role: 'user', content: prompt },
+      ]
+      const result = await run.server.chat({
+        messages, signal, onDelta: text => { if (current()) onDelta(text) },
+      })
+      return current() ? result : unavailable
+    } catch {
+      return { error: 'Could not send to the local model. Check the library and try again.' }
+    } finally {
+      run.busy = false
+    }
+  }
+
   async function stop(error) {
     const run = active
     if (!run) return state
@@ -112,7 +148,7 @@ function createModelRuntime({
     return run.stopping
   }
 
-  return { status, load, unload: () => stop() }
+  return { status, load, chat, unload: () => stop() }
 }
 
 module.exports = { createModelRuntime }

@@ -3,6 +3,7 @@ import { AttachButton, ComposerInput, SendButton } from '../chat/composer/ChatCo
 import { CodexModelPicker, IntelligencePicker } from '../chat/models/ModelPicker'
 import { SpeedPicker } from '../chat/models/SpeedPicker'
 import { ReplyActivity } from '../chat/transcript/ReplyActivity'
+import { isLlama } from '../chat/models/localConnections'
 import type { useCodingSession } from './useCodingSession'
 import type { DraftFile } from './useCodingDraftFiles'
 import { CodingAttachments } from './CodingAttachments'
@@ -23,7 +24,9 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
   const hasProject = !!projectId
   const { question, changeQuestion, busy, pending, historyBusy, error, retrySave, canSend, model } = session
   const [review, setReview] = useState<'explore' | 'manual' | Exploration>()
-  const destination = session.localChoice ? 'Local Ollama · ' + session.localChoice.model
+  const llama = isLlama(session.localChoice?.connection)
+  const destination = llama ? 'Local llama.cpp · ' + session.localChoice?.displayName
+    : session.localChoice ? 'Local Ollama · ' + session.localChoice.model
     : session.apiModel ? 'OpenAI API · ' + session.apiModel
     : 'OpenAI via ChatGPT · ' + model?.displayName
   const notice = files.length > 10 ? 'Attach up to 10 files per message.'
@@ -32,7 +35,8 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
 
   useLayoutEffect(() => {
     setReview(undefined)
-  }, [projectId, files, question, destination, session.accountKey, session.explorationAccount, session.localChoice?.connection, canSend])
+  }, [projectId, files, question, destination, session.accountKey, session.explorationAccount,
+    session.localChoice?.connection, session.localChoice?.model, canSend])
 
   function sendDraft() {
     if (files.length) setReview('manual')
@@ -64,7 +68,8 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
       {review && review !== 'explore' && projectId && canSend && (
         <ConfirmFileSend projectId={projectId} files={files} destination={destination}
           exploration={review === 'manual' ? undefined : review}
-          question={question.trim()} local={!!session.localChoice} cancel={() => setReview(undefined)}
+          question={question.trim()} local={llama ? 'llama.cpp' : session.localChoice ? 'Ollama' : undefined}
+          cancel={() => setReview(undefined)}
           confirm={reviewed => {
             setReview(undefined)
             session.send({ contextFiles: reviewed }, review === 'manual' ? undefined : review.files)
@@ -112,6 +117,10 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
       <div className="composer-notices">
         {session.failedActivity && <ReplyActivity events={session.failedActivity} />}
         {error && <span role="alert">{error}</span>}
+        {!error && session.localChoice?.notice && <span role="status">{session.localChoice.notice}</span>}
+        {!session.localOnly && !busy && session.localChoice?.connection === 'llama-cpp-uncensored' && (
+          <span role="status">Sending with this Uncensored model will permanently limit this chat to local models.</span>
+        )}
         {!!files.length && !busy && !notice && !error && <span>Send opens a file review before sharing with {destination}.</span>}
         {retrySave && <button type="button" className="composer-recovery" disabled={historyBusy}
           onClick={retrySave}>Retry saving reply</button>}

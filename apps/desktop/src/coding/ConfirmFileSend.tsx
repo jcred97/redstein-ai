@@ -10,7 +10,7 @@ type Props = {
   exploration?: Exploration
   destination: string
   question: string
-  local: boolean
+  local?: 'Ollama' | 'llama.cpp'
   cancel: () => void
   confirm: (files: ReviewedFile[]) => void
 }
@@ -48,7 +48,7 @@ export function ConfirmFileSend({ projectId, files, exploration, destination, qu
       <h2 id={title}>Review before sending</h2>
       {exploration && <ExplorationActivity result={exploration} />}
       <p>Send to <strong>{destination}</strong></p>
-      <p>{local ? 'Ollama will process these files on this device.' :
+      <p>{local ? local + ' will process these files on this device.' :
         'OpenAI will receive the relative paths and full text below. Check for secrets or private data.'}
         {' '}Files are included for this reply only. The saved reply may quote them.</p>
       <div className="coding-send-content">

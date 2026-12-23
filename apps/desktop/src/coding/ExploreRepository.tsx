@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ExplorationProgress, ExplorationResult, RepositoryDestination } from '../bridge/projects'
 import { useRepositoryAccess } from './useRepositoryAccess'
+import { isLlama } from '../chat/models/localConnections'
 import { Dialog } from '../shared/ui/Dialog'
 import type { DraftFile } from './useCodingDraftFiles'
 
@@ -37,7 +38,7 @@ export function ExploreRepository({ projectId, chatId, question, files, cancel, 
   const running = activity && !('files' in activity)
   const pending = useRef<string | null>(null)
   const repository = window.codingRepository
-  const access = useRepositoryAccess(projectId, chatId, connection, accountKey, files.length > 0)
+  const access = useRepositoryAccess(projectId, chatId, connection, accountKey, files.length > 0 || isLlama(connection))
   const { scope, mode, grant } = access
   const sources = mode === 'trusted' ? scope?.trusted ?? [] : selected
   const permitted = sources.length > 0 && (mode === 'review' || !!grant)

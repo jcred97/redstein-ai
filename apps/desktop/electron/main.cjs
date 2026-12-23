@@ -5,6 +5,7 @@ const { createChatGPTSignIn } = require('./auth/chatgpt-sign-in.cjs')
 const { createChatGPTStorage } = require('./auth/chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
+const { createModelRuntime } = require('./local-models/runtime.cjs')
 const { registerLocalModelHandlers } = require('./ipc/local-model-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
 const { detectCodexCli } = require('./codex/detection.cjs')
@@ -99,9 +100,9 @@ function openDesktop() {
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
-  stopLocalModels = registerLocalModelHandlers({
-    ipcMain, window, dialog, directory: app.getPath('userData'), resources: codexOptions.resourcesPath,
-  })
+  const directory = app.getPath('userData')
+  const runtime = createModelRuntime({ directory, resources: codexOptions.resourcesPath })
+  stopLocalModels = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime })
   const runCodexTurn = registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
     detectCodexCli: () => {
@@ -115,7 +116,7 @@ function openDesktop() {
     sendCodexTurn: codexServer.sendTurn
   })
   registerChatHandlers({
-    ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools,
+    ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime,
   })
 
   window.once('ready-to-show', () => window.show())

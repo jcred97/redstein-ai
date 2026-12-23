@@ -94,8 +94,8 @@ function registerLocalModelHandlers({
     const entry = adding ? undefined : models.find(row => row.id === id)
     if (!adding && !entry) return { error: 'Model not found. Refresh the library.' }
     const current = runtime.status()
-    if ((action === 'remove' || action === 'relink') && current.phase !== 'idle' && current.id === id) {
-      return { error: 'Unload this model before removing or relinking it.' }
+    if ((action === 'remove' || action === 'relink' || action === 'update') && current.phase !== 'idle' && current.id === id) {
+      return { error: 'Unload this model before changing its library entry.' }
     }
 
     if (action === 'remove') {

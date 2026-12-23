@@ -37,19 +37,21 @@ export type Exchange = MessageTimes & {
 }
 
 export type OllamaConnection = 'ollama' | 'ollama-uncensored'
+export type LlamaConnection = 'llama-cpp' | 'llama-cpp-uncensored'
+export type LocalConnection = OllamaConnection | LlamaConnection
 type CodingScope = { workspace: 'coding'; projectId: string }
 
 export type ChatSaveOptions = {
   workspace?: 'coding'
   mode?: 'codex'
-  connection: 'openai-api' | 'chatgpt' | OllamaConnection
+  connection: 'openai-api' | 'chatgpt' | LocalConnection
   effort?: string
   accountKey?: string
   previousTurnId?: string
 }
 export type ChatMetadata = {
   localOnly?: boolean
-  provider?: 'openai' | 'ollama'
+  provider?: 'openai' | 'ollama' | 'llama.cpp'
   accountKey?: string | null
   connection?: ChatSaveOptions['connection']
   mode?: 'chat' | 'codex'
@@ -75,14 +77,17 @@ type TurnSaveResult = MessageTimes & ChatMetadata & {
 
 export type ChatGPTFailureReason = 'model-unavailable' | 'catalog-unavailable' | 'effort-unavailable' | 'speed-unavailable' | 'usage-limit'
 
+type LocalRequest<C extends LocalConnection> = {
+  chatId: string
+  previousTurnId?: string
+  connection: C
+  model: string
+  prompt: string
+} & ((CodingScope & RepositoryContext) | { workspace?: never; projectId?: never })
+
 export interface ChatBridge {
-  askOllama(requestId: string, input: {
-    chatId: string
-    previousTurnId?: string
-    connection: OllamaConnection
-    model: string
-    prompt: string
-  } & ((CodingScope & RepositoryContext) | { workspace?: never; projectId?: never })): Result<{ reply: string } & OllamaUsage>
+  askOllama(requestId: string, input: LocalRequest<OllamaConnection>): Result<{ reply: string } & OllamaUsage>
+  askLlama(requestId: string, input: LocalRequest<LlamaConnection>): Result<{ reply: string } & OllamaUsage>
   askChatGPT(requestId: string, input: {
     chatId: string
     previousTurnId?: string
@@ -102,7 +107,7 @@ export interface ChatBridge {
     list(workspace?: ProjectWorkspace): Result<{ chats: ChatSummary[] }>
     update(chatId: string, changes: ChatChanges, workspace?: ProjectWorkspace): Result<ChatSummary>
     moveToCoding(chatId: string, projectId: string): Result<ChatSummary>
-    lockLocal(chatId: string, previousTurnId?: string, scope?: CodingScope): Result<{ localOnly: true }>
+    lockLocal(chatId: string, previousTurnId?: string, scope?: CodingScope & { connection?: 'llama-cpp-uncensored' }): Result<{ localOnly: true }>
     load(chatId: string, workspace?: ProjectWorkspace): Result<ChatMetadata & {
       exchanges: Exchange[]; projectId?: string; model?: string
     }>

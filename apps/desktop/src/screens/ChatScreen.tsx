@@ -5,6 +5,7 @@ import type { Project } from '../bridge/projects'
 import { CanvasPanel } from '../canvas/CanvasPanel'
 import { useProjectCanvas } from '../canvas/useProjectCanvas'
 import { useChatModel } from '../chat/models/useChatModel'
+import { isLlama, isUncensored } from '../chat/models/localConnections'
 import type { ApiChoice } from '../chat/models/useChatBinding'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 import type { SavedTurn } from '../chat/session/useChatSession'
@@ -136,6 +137,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
         id: turn.chatId,
         connection: turn.connection,
         provider: result.provider,
+        localOnly: result.localOnly ?? existing?.localOnly,
         mode: result.mode,
         projectId: existing ? existing.projectId : result.projectId,
         title: historyChanged && existing ? existing.title : result.title,
@@ -245,6 +247,19 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
       if (revision !== navigation.current) return
       if ('error' in result) throw new Error(result.error)
       const summary = chats.find(chat => chat.id === id)
+      if (isLlama(summary?.connection) || summary?.provider === 'llama.cpp' || isLlama(result.connection) ||
+          result.provider === 'llama.cpp' || result.exchanges.some(turn => isLlama(turn.connection))) {
+        const model = result.exchanges.at(-1)?.model
+        if (!isLlama(result.connection) || result.provider !== 'llama.cpp' || result.mode !== 'chat' ||
+            result.accountKey || !model || result.model !== model || typeof result.localOnly !== 'boolean' ||
+            (isUncensored(result.connection) && !result.localOnly) ||
+            (summary && (summary.connection !== result.connection || summary.provider !== result.provider ||
+              summary.mode !== result.mode || summary.accountKey ||
+              (summary.localOnly !== undefined && summary.localOnly !== result.localOnly))) ||
+            result.exchanges.some(turn => turn.model !== model || turn.connection !== result.connection)) {
+          throw new Error('Could not verify this llama.cpp conversation. Refresh the list and try again.')
+        }
+      }
       const exchanges = replyStatistics.restore(id, result.exchanges)
       setCurrent({
         id, exchanges, localOnly: result.localOnly, accountKey: result.accountKey,

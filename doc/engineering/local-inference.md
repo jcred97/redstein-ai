@@ -1,10 +1,10 @@
 # Local inference without a separate Ollama installation
 
-**L2.5 implemented on Windows.** [Load for test](../setup.md#test-a-local-model) checks local chat support on CPU or NVIDIA CUDA. The [local model library](../setup.md#local-model-library) can register GGUF files without Ollama. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
+**L2.6 implemented on Windows.** [Chat with llama.cpp](../setup.md#chat-with-llamacpp) in Ask Redstein and Coding using a loaded library entry. Existing [Ollama](../setup.md#installed-ollama-models) chats keep their connection. The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
 
 ## What could be reused
 
-Model weights need an inference engine to generate replies. Redstein could ship the engine and let users select compatible models separately. A read-only check of the installed Ollama manifests and the first eight bytes of each model file found the following.
+Redstein ships the inference engine. Users select compatible weights separately. A read-only check of the installed Ollama manifests and the first eight bytes of each model file found the following.
 
 | Installed model | Weight file | Other layers to consider |
 |---|---|---|
@@ -130,9 +130,13 @@ The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh l
 
 **Verification.** An isolated Electron profile linked the installed 4.58 GiB Llama 3.1 weights. Cancellation during verification worked. CPU and CUDA both passed the authenticated chat check. CPU unload and shutdown with CUDA active left no test server running. An isolated Settings card using the packaged preload, handlers and engine passed CPU loading and unloading. The backend chooser fit at 400, 700 and 1,200 px. Automated tests simulated low memory and unexpected exits. The larger Qwen model was left unloaded.
 
-## Proposed chat integration
+## L2.6 Ask Redstein and Coding
 
-For L2.6, reuse the verified [llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) lifecycle for user-initiated chat. Keep credentials and engine access in Electron. Stream replies through validated IPC and wait for cleanup on quit. A separate process isolates native engine failures. [node-llama-cpp](https://node-llama-cpp.withcat.ai/guide/electron) could avoid a local HTTP listener but would require native module packaging and a separate isolation strategy.
+The picker shows the loaded library entry in its assigned category for new chats. Electron rechecks the entry ID, category, path, file identity and saved digest against the loaded model before each request. It applies the workspace instructions and uses one inference slot. [Streaming](../../apps/desktop/electron/local-models/chat.cjs) requires a completed reply and a final stream marker. The generation rate uses the reported prediction duration when the token counts agree. Stop cancels the request and leaves the engine available.
+
+[Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) verifies the previous turn and accepts saves matching the completed question, reply, model and connection. Coding also requires the verified project. Only reviewed file context can accompany a Coding turn. The stored question excludes that context. The answer may quote it. [FastAPI](../../services/api/app/api/desktop_chats.py) stores the provider as `llama.cpp`, the connection as `llama-cpp` or `llama-cpp-uncensored` and the model as a library UUID. Each saved chat keeps its provider, connection and library ID. An Uncensored request requires the persistent local-only lock before generation. A missing model blocks sending and preserves the draft.
+
+**Verification.** A temporary Electron profile linked the installed Llama 3.1 8B weights. With a temporary FastAPI database, Ask Redstein and Coding each recalled a different synthetic code on a follow-up. The CUDA check compared streamed text with the final replies, restored both saved exchanges in each chat and exercised Stop. A CPU run used the same weights temporarily categorized as Uncensored in another isolated profile. Both workspaces saved and restored the local-only lock. This exercised category routing without loading the larger Qwen model. A separate check used the packaged renderer, preload, handlers and CUDA engine with simulated unavailable external connections. Both workspaces selected the loaded entry and saved the expected reply with its library ID. Repository review, mismatched models, incomplete streams and failed saves also have isolated test coverage. Existing Ollama conversations were left unchanged.
 
 ## Evaluation and proposed rollout
 
@@ -145,7 +149,7 @@ For L2.6, reuse the verified [llama-server](https://github.com/ggml-org/llama.cp
 | L2.5.1 · Complete | [Local model library](#l251-local-model-library) | Register selected GGUF files, verify identity, edit categories and relink or remove entries without deleting sources. |
 | L2.5.2 · Implemented | [Discover existing Ollama models](#l252-discover-ollama-models) | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
 | L2.5 · Complete | [Model management](#l25-model-management) | Verified CPU and CUDA chat checks, cancellation, unloading and memory safeguards. |
-| L2.6 | Ask Redstein and Coding | Preserve workspace instructions, streaming, reply statistics, Stop behavior and Coding project checks. Keep repository permissions in Electron. |
+| L2.6 · Complete | [Ask Redstein and Coding](#l26-ask-redstein-and-coding) | Verified live local replies, follow-ups, streaming, Stop and persistence in isolated desktop checks. |
 | L2.7 | Existing conversations | Preserve saved provider tags and model choices. Verify mappings to local files before reuse. Reopen after restart and test missing models, substitutions and local-only locks. Keep Ollama available during migration. |
 
 FastAPI must continue enforcing workspace ownership and local-only restrictions independently of the UI. Imported filenames alone cannot reliably identify Uncensored variants. Preserve the lock even after cancellation, a failed send or a later switch to Standard. If a model is missing, preserve the draft and ask the user to resolve it. Never fall back to a cloud provider or resend automatically.

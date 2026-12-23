@@ -1,0 +1,77 @@
+const interrupted = { error: 'llama.cpp did not finish the reply. Check the loaded model and try again.' }
+const overflow = { error: 'This model cannot fit the conversation. Shorten your message or start a new chat.' }
+
+function failure(error) {
+  const details = [error?.type, error?.message].join(' ')
+  return /exceed_context_size|context (size|length|window)|too many tokens/i.test(details) ? overflow : interrupted
+}
+
+async function* dataLines(body) {
+  let buffer = ''
+  for await (const chunk of body.pipeThrough(new TextDecoderStream('utf-8', { fatal: true }))) {
+    const lines = (buffer + chunk).split('\n')
+    buffer = lines.pop()
+    for (const line of lines) {
+      if (line.startsWith('data:')) yield line.slice(5).trim()
+    }
+  }
+  if (buffer.startsWith('data:')) yield buffer.slice(5).trim()
+}
+
+function usageStats(usage, timings) {
+  const count = usage?.completion_tokens ?? timings?.predicted_n
+  if (!Number.isSafeInteger(count) || count < 0) return {}
+  const duration = timings?.predicted_ms
+  const generationNs = Math.round(duration * 1_000_000)
+  if (timings?.predicted_n !== count || !Number.isFinite(duration) || !Number.isSafeInteger(generationNs) || generationNs <= 0) {
+    return { outputTokens: count }
+  }
+  return { outputTokens: count, generationNs }
+}
+
+async function streamChat({ url, key, fetchRequest, ending }, { messages, signal, onDelta }) {
+  const request = AbortSignal.any([signal, ending, AbortSignal.timeout(600000)])
+  try {
+    request.throwIfAborted()
+    const response = await fetchRequest(url + '/v1/chat/completions', {
+      method: 'POST', redirect: 'error', signal: request,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
+      body: JSON.stringify({
+        model: 'local', messages, stream: true, stream_options: { include_usage: true },
+        chat_template_kwargs: { enable_thinking: false },
+      }),
+    })
+    if (!response.ok) return failure((await response.json()).error)
+    let reply = ''
+    let stopped = false
+    let usage
+    let timings
+    for await (const data of dataLines(response.body)) {
+      request.throwIfAborted()
+      if (data === '[DONE]') {
+        return stopped && reply.trim() ? { reply, ...usageStats(usage, timings) } : interrupted
+      }
+      const record = JSON.parse(data)
+      if (record.error) return failure(record.error)
+      if (record.usage) usage = record.usage
+      if (record.timings) timings = record.timings
+      if (!Array.isArray(record.choices)) return interrupted
+      if (!record.choices.length && record.usage) continue
+      if (stopped || record.choices.length !== 1) return interrupted
+      const { delta, finish_reason: finish } = record.choices[0]
+      if (finish === 'length') return overflow
+      if ((finish != null && finish !== 'stop') || delta?.tool_calls?.length) return interrupted
+      if (delta?.content != null && typeof delta.content !== 'string') return interrupted
+      if (delta?.content) {
+        reply += delta.content
+        onDelta(delta.content)
+      }
+      stopped = finish === 'stop'
+    }
+    return interrupted
+  } catch {
+    return interrupted
+  }
+}
+
+module.exports = { streamChat }

@@ -224,7 +224,7 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 ### Local model library
 
-Open **JR → Settings → AI connections → Local**. The library works even when the separate Ollama card shows **Unavailable**. It registers files in place. It does not copy weights, start a model or add a chat option.
+Open **JR → Settings → AI connections → Local**. The library works even when the separate Ollama card shows **Unavailable**. Registration links files in place. Choose **Load model** separately to make an entry available for chat.
 
 1. Select **Add GGUF**, choose **Standard** or **Uncensored**, then **Choose GGUF file…**. Pick a trusted single-file `.gguf` on this PC. Keep it in a location you plan to retain.
 2. Wait for Redstein to inspect the file and calculate its SHA-256 fingerprint. Large files take longer. The library rejects duplicate files, even with different names.
@@ -232,7 +232,7 @@ Open **JR → Settings → AI connections → Local**. The library works even wh
 4. If you move the file, choose **Refresh library**. For **File missing** or **File changed**, select **Relink** and choose the original or a byte-identical copy. If you replaced the file with a different version at the same path, remove the old entry before registering the replacement.
 5. Choose **Remove → Remove from library** to forget the registration. The source file stays on disk.
 
-**File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). For local chat, continue using the Ollama section below.
+**File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). To start a chat, [load a library model](#test-a-local-model) or use [Ollama](#installed-ollama-models).
 
 #### Discover Ollama models
 
@@ -245,16 +245,26 @@ Discovery and registration run locally without downloading, copying or starting 
 
 #### Test a local model
 
-1. In **Settings → AI connections → Local**, find an entry marked **File available**. Choose **Load for test**. In development, [stage the engine](#windows-local-inference-bundle) first.
+1. In **Settings → AI connections → Local**, find an entry marked **File available**. Choose **Load model**. In development, [stage the engine](#windows-local-inference-bundle) first.
 2. Choose **Load on CPU** or **Load on NVIDIA CUDA**. Redstein checks available memory, verifies the model and bundled engine, then sends a fixed sample prompt to the local engine. This can take time on large files. **Cancel load** stops the check.
-3. Look for **Local chat check passed** and the memory readings taken before startup. The sample uses no personal chats or files beyond the selected model. A successful test leaves that model in memory even when you leave Settings. Local and Uncensored chats still use Ollama.
+3. Look for **Local chat check passed** and the memory readings taken before startup. The sample uses no personal chats or files beyond the selected model. A successful test leaves that model in memory even when you leave Settings. You can now select this model in a new chat.
 4. Choose **Unload** before loading another model. Quitting Redstein also releases the model. The next launch starts with no test model loaded.
 
 If the check fails, read the message and choose **Retry load** after correcting the problem. CUDA requires a compatible NVIDIA driver and a working `nvidia-smi.exe` in the Windows System32 directory. If memory is low, close other apps or choose a smaller model. You can choose CPU explicitly when GPU memory is insufficient. Redstein also unloads the test model if available RAM stays critically low. See [memory estimates and limits](engineering/local-inference.md#l25-model-management).
 
+### Chat with llama.cpp
+
+1. [Load a library model](#test-a-local-model) and wait for **Local chat check passed**. You can close Settings. No Ollama service or provider key is required.
+2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the name marked **llama.cpp**. An Ollama tag for the same weights uses a different connection.
+3. Send “Remember the code TULIP-572 and reply OK.” Check that the reply streams, then ask “Which code did I give you?” Check the generation rate and output token count when reported. **Stop** keeps a visible partial reply in memory or restores the draft if nothing appeared. Only completed exchanges enter saved history.
+4. In Coding, review the destination and any selected file text before sending. The files apply to that turn only. The model cannot run commands, write files or request additional repository tools.
+5. After restarting Redstein, load the same library entry with its original category before continuing. If the file moved, **Relink** the original entry. Adding it again creates a different ID. A different model or provider needs a new conversation.
+
+The model stays in memory until you unload it, quit, or a memory or runtime failure stops it. Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
+
 ### Installed Ollama models
 
-Both desktop workspaces currently require Ollama for **Local** and **Uncensored**. The [bundled llama.cpp servers](#windows-local-inference-bundle) are available for isolated checks only. Keep Ollama and its model files installed for now.
+Existing Ollama chats continue to use Ollama. If a library entry points to an Ollama file, keep that file available even when the service is stopped.
 
 With Ollama running on this PC, open **JR → Settings → AI connections → Local**. Compare the installed model names with `ollama list`. Electron reads Ollama’s local `GET /api/tags` endpoint without downloading a model or sending a prompt.
 

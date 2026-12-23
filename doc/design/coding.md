@@ -4,7 +4,7 @@ Open **Coding** from the navigation rail or the workspace selector below the Ask
 
 Drag the right edge of **Projects** to resize the Coding sidebar. Redstein remembers the width locally and makes room for the chat when the window narrows or **Files** opens. Double-click the divider to reset it. With the divider focused, use **Left** or **Right** to adjust the width and **Home** or **End** to reach either limit.
 
-Coding supports messages and [reviewed text files](#send-files-with-a-coding-message) through Codex with your ChatGPT sign-in or saved OpenAI API key, and through Local or Uncensored with Ollama. Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
+Coding supports messages and [reviewed text files](#send-files-with-a-coding-message) through Codex with your ChatGPT sign-in or saved OpenAI API key, and through Local or Uncensored with Ollama or [bundled llama.cpp](../setup.md#chat-with-llamacpp). Drafts stay in memory. Opening Coding or choosing a project makes no model request and grants no access to folders, files or a terminal.
 
 ## Starting a coding conversation
 
@@ -59,12 +59,12 @@ Redstein loads the Codex and API model lists once at startup for connected accou
 - **Codex** (OpenAI logo) has two connections. Both use names like **GPT-6.2 Astra**. Shared models appear in Codex order, followed by API-only models on the API tab. If the Codex list is unavailable, the API tab keeps its own order.
   - **Codex** uses your ChatGPT plan.
   - **API** lists models available through your saved OpenAI API key. Sending uses API billing. Redstein never switches between connections on failure.
-- **Local** lists installed standard Ollama models. Embedding models are disabled.
-- **Uncensored** (devil icon) lists [installed local Ollama models](../setup.md#installed-ollama-models) in this category. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
+- **Local** lists installed standard Ollama models and the loaded Standard library model in new chats. Embedding models are disabled.
+- **Uncensored** (devil icon) lists [installed local Ollama models](../setup.md#installed-ollama-models) in this category and a loaded Uncensored library model in new chats. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
 
 The composer shows the model, intelligence level when supported, and speed. To check which connection a new chat will use, reopen the model picker before sending.
 
-[Reply statistics](ask-redstein.md#reply-statistics) appear under completed replies and stay in memory until restart. In the [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification), Codex showed **Fast requested · Unreported** because it omitted the applied tier. Local and Uncensored replies show Ollama generation speed, output tokens and timing when available.
+[Reply statistics](ask-redstein.md#reply-statistics) appear under completed replies and stay in memory until restart. In the [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification), Codex showed **Fast requested · Unreported** because it omitted the applied tier. Local and Uncensored replies show Ollama or llama.cpp generation speed, output tokens and timing when available.
 
 New drafts use the last model you chose under **Codex → Codex** for this account if it is still listed. Ask Redstein remembers its own ChatGPT model separately. Changing the default leaves other drafts and saved chats on their own models. After a restart, Redstein restores your choice when the startup lookup finishes. If a draft’s model disappears or you switch accounts, choose an available model before sending.
 
@@ -94,7 +94,7 @@ When you send, the selected model receives the completed exchanges from this cha
 
 ## Finding a conversation
 
-The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. Local and Uncensored chats require the selected model to be installed locally in Ollama.
+The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. For an Ollama chat, keep the selected model installed. For llama.cpp, load the original library entry and category.
 
 The selected project name appears in bold. Long chat titles end in an ellipsis to leave room for actions. Hover over a saved chat under **Projects** or focus its title to reveal **Pin** and **Archive**. Pinned chats appear first within their project. Right-click the row or press **Shift+F10** to manage that chat without opening it. The row hides its hover actions while the menu is open.
 
@@ -176,7 +176,7 @@ Choose **… → Local project settings → Repository access → Revoke trust**
 
 With **Allow once**, **Trust this project** or matching **Use saved trust**, Codex chooses what to inspect inside the approved folders. For example, when you ask where sign-in happens, it can list the project root, read an entry point, follow an import and search for the sign-in function. Each turn allows up to 20 calls, 60 seconds and 48,000 characters of tool results. Codex cannot edit files or run commands.
 
-Separate sharing consent covers relative paths, directory entries, search matches and file text sent to the displayed ChatGPT account during exploration. For OpenAI API and Ollama connections, choose **Review files**. Redstein never switches to an API key if the ChatGPT turn fails.
+Separate sharing consent covers relative paths, directory entries, search matches and file text sent to the displayed ChatGPT account during exploration. For OpenAI API, Ollama and llama.cpp connections, choose **Review files**. Redstein never switches to an API key if the ChatGPT turn fails.
 
 The answer should cite the paths it used and explain any gaps. **Stop** or revoking access will block further reads and discard results still waiting to be shared. Ending the turn discards the working context. Saved answers can still quote authorized content. [P4.4.2.4](../plan.md#p4424--live-exploration-activity) will add live details to the activity row.
 
@@ -196,7 +196,7 @@ Choose **Remove attachment** in the dialog or click **×** beside a filename in 
 
 Type your message and choose **Send** or press **Enter**. With attachments, this opens **Review before sending**. Check the selected connection and model, your message and each file’s current text. Choose **Cancel** or press **Escape** to keep editing. Remove sensitive files before continuing.
 
-**Send with files** shares the relative paths and full text shown for this turn. ChatGPT and API connections send them to OpenAI. Local and Uncensored use Ollama on this device. Redstein substitutes a source number for each absolute folder path. Text inside files is sent as shown, including any secrets or paths it contains.
+**Send with files** shares the relative paths and full text shown for this turn. ChatGPT and API connections send them to OpenAI. Local and Uncensored use the selected engine on this device. Redstein substitutes a source number for each absolute folder path. Text inside files is sent as shown, including any secrets or paths it contains.
 
 Attach up to 10 UTF-8 files with a combined limit of 48,000 formatted characters, including paths and JSON formatting. The existing preview and conversation limits also apply. If a file is unavailable or its text changes after review, Redstein blocks the request. Review the draft again or remove the affected file.
 

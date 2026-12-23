@@ -1,4 +1,5 @@
 import { AttachmentList } from '../attachments/Attachments'
+import { isLlama } from '../models/localConnections'
 import type { Ref, UIEventHandler } from 'react'
 import type { Exchange } from '../../bridge/chat'
 import { ReplyActivity } from './ReplyActivity'
@@ -34,7 +35,8 @@ export function ChatTranscript({
     <div hidden={!exchanges.length} className="transcript" role="log" aria-label="Conversation"
       aria-busy={!!pending} ref={ref} onScroll={onScroll} onLoadCapture={onImageLoad}>
       {exchanges.map(exchange => {
-        const from = previous?.model
+        const from = isLlama(previous?.connection) ? 'llama.cpp' : previous?.model
+        const to = isLlama(exchange.connection) ? 'llama.cpp' : exchange.model
         const fromLocal = previous?.connection?.startsWith('ollama') ?? local
         const toLocal = exchange.connection?.startsWith('ollama') ?? local
         const apiTurn = !exchange.connection || exchange.connection === 'openai-api'
@@ -43,8 +45,8 @@ export function ChatTranscript({
         const showChange = hasReply || pending === exchange.id
         return (
           <div key={exchange.id}>
-            {showChange && from && exchange.model && from !== exchange.model &&
-              <ModelChangeNotice from={from} to={exchange.model} fromLocal={fromLocal} toLocal={toLocal} />}
+            {showChange && from && to && from !== to &&
+              <ModelChangeNotice from={from} to={to} fromLocal={fromLocal} toLocal={toLocal} />}
             <div className="message-block">
               {exchange.attachments && <AttachmentList chatId={chatId} turnId={exchange.id} files={exchange.attachments} />}
               <article className="user-message" aria-label="Your message">{exchange.question}</article>

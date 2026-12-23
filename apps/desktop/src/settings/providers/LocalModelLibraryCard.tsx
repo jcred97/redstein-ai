@@ -185,7 +185,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
               onClick={() => show({ action: 'add' })}>Add GGUF</button>
           </div>
         </div>
-        <p>Adding a model links its file without copying or running it. Chats still use Ollama.</p>
+        <p>Adding a model links its file without copying or running it. Load a model, then select it under Local or Uncensored in a new Ask Redstein or Coding chat.</p>
         {!models?.some(model => model.id === status?.id) && runtime}
         {panel?.action === 'add' && (
           <ModelForm busy={!!pending} cancel={() => show()}
@@ -212,7 +212,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
                 <div className="provider-actions">
                   {model.status === 'available' && <button type="button" disabled={locked}
                     onClick={() => show({ action: 'load', id: model.id })}>
-                    {current && status.error ? 'Retry load' : 'Load for test'}
+                    {current && status.error ? 'Retry load' : 'Load model'}
                   </button>}
                   {model.status !== 'available' && <button type="button" disabled={locked}
                     onClick={() => show({ action: 'relink', id: model.id })}>Relink</button>}

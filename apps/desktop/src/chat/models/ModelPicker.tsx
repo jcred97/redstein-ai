@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { ChatGPTModel } from '../../bridge/models'
-import type { OllamaConnection } from '../../bridge/chat'
-import { useOllamaModels } from '../../shared/hooks/useOllamaModels'
+import type { LocalConnection } from '../../bridge/chat'
+import { isLlama, isUncensored } from './localConnections'
+import { localLabel, useLocalPicker } from './useLocalChatModels'
 import { modelName } from '../../shared/modelName'
 import { ProviderIcon, ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import type { LocalChoice } from './useChatBinding'
@@ -9,7 +10,6 @@ import type { ChatModelSelection } from './useChatModel'
 import { useCodingApiModels } from './useCodingApiModels'
 import { useChatGPTModels } from './useChatGPTModels'
 import { useCodexModels, useOrderedApiModels } from './useCodexModels'
-import { ollamaModelLabels, ollamaModelName } from './ollamaModelLabels'
 import './ModelPicker.css'
 
 const connections = ['ChatGPT', 'API'] as const
@@ -42,6 +42,7 @@ function navigateOptions(event: KeyboardEvent<HTMLDivElement>) {
 export type PlanPickerProps = {
   localOnly?: boolean
   apiAllowed: boolean
+  allowLlama?: boolean
   localChoice?: LocalChoice
   onLocalModelChange?: (choice: LocalChoice) => void
   planModel?: ChatGPTModel
@@ -62,16 +63,17 @@ type ModelPickerProps = PlanPickerProps & {
 }
 
 export function ModelPicker({ selection, model, onChoose, disabled, planModel, isChatGPT, localOnly, apiAllowed, apiOnly, localChoice, onLocalModelChange,
-  planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange }: ModelPickerProps) {
+  planAccountKey, linkedAccountKey, onPlanModelChange, onPlanCatalogChange, allowLlama }: ModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [provider, setProvider] = useState<Provider>('OpenAI')
   const [localRequested, setLocalRequested] = useState(false)
-  const ollama = useOllamaModels(localRequested)
+  const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
+  const localModels = useLocalPicker(localRequested, category, !!allowLlama)
   const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'API'
-  const localProvider = localChoice?.connection === 'ollama-uncensored' ? 'Uncensored' : 'Local'
+  const localProvider = isUncensored(localChoice?.connection) ? 'Uncensored' : 'Local'
   const [connection, setConnection] = useState<typeof connections[number]>()
   const preview = provider === 'Anthropic' || provider === 'Google'
   const local = provider === 'Local' || provider === 'Uncensored'
@@ -80,20 +82,19 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const blockedApi = provider === 'OpenAI' && connection === 'API' && !apiAllowed
   const blockedPlan = browsingPlan && currentConnection !== 'ChatGPT' && !onPlanModelChange
   const chatGPT = useChatGPTModels(browsingPlan && !localOnly, !!onPlanModelChange, linkedAccountKey)
-  const catalog = local ? ollama : browsingPlan ? chatGPT : selection
+  const catalog = local ? localModels : browsingPlan ? chatGPT : selection
   const blocked = blockedApi || cloudLocked
   const { error, loading } = blocked ? { error: '', loading: false } : catalog
-  const label = localChoice?.model ? ollamaModelName(localChoice.model)
+  const label = localChoice?.model ? localLabel(localChoice)
     : planModel?.displayName ?? (model ? modelName(model) : 'Select model')
   const linkedApi = !!linkedAccountKey && !localChoice && !isChatGPT && !!model
-  const selected = local ? localChoice?.model : browsingPlan ? planModel?.slug : model
+  const selected = local ? localModels.selected(localChoice) : browsingPlan ? planModel?.slug : model
   const readOnly = preview || blocked || (local && !onLocalModelChange) ||
     (browsingPlan && (!chatGPT.preference || !onPlanModelChange))
   const disabledModel = (slug: string) => readOnly || (local && /embed/i.test(slug))
   const apiModels = useOrderedApiModels(apiAllowed ? selection.list?.models : undefined)
-  const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
   const models: (ChatGPTModel & { detail?: string })[] | null | undefined = local
-    ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === category))
+    ? localModels.models
     : browsingPlan ? chatGPT.models
     : preview ? previewModels[provider].map(slug => ({ slug, displayName: modelName(slug) })) : apiModels
 
@@ -114,7 +115,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   }
 
   function refreshModels() {
-    if (local) ollama.refresh()
+    if (local) localModels.refresh()
     else if (browsingPlan) chatGPT.refresh()
     else if (apiAllowed) void selection.loadModels(true)
   }
@@ -122,7 +123,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   function choose(value: ChatGPTModel) {
     if (disabledModel(value.slug) || disabled) return
     if (local) {
-      onLocalModelChange?.({ connection: provider === 'Local' ? 'ollama' : 'ollama-uncensored', model: value.slug })
+      localModels.choose(value.slug, onLocalModelChange)
     } else if (browsingPlan) {
       if (!chatGPT.preference || !onPlanModelChange) return
       onPlanModelChange(value, chatGPT.preference.accountKey, chatGPT.preference.efforts?.[value.slug])
@@ -144,7 +145,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           setConnection(connection ? undefined : currentConnection)
         }}
         aria-label={model || planModel || localChoice?.model ? `Select model, current model ${label}` : label}
-        title={linkedApi ? `OpenAI API · ${label}` : localChoice?.model || label}>
+        title={linkedApi ? `OpenAI API · ${label}` : isLlama(localChoice?.connection) ? label : localChoice?.model || label}>
         <ProviderIcon provider={localChoice ? localProvider : 'OpenAI'} />
         {linkedApi && 'API · '}{label}
       </button>
@@ -266,10 +267,11 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
 type CodingSource = 'Codex' | 'API' | 'Local' | 'Uncensored'
 const codingSources = {
   chatgpt: 'Codex', 'openai-api': 'API', ollama: 'Local', 'ollama-uncensored': 'Uncensored',
+  'llama-cpp': 'Local', 'llama-cpp-uncensored': 'Uncensored',
 } as const
 
 type CodexModelPickerProps = {
-  lockedConnection?: 'chatgpt' | 'openai-api' | OllamaConnection
+  lockedConnection?: 'chatgpt' | 'openai-api' | LocalConnection
   linkedAccountKey?: string
   onCatalog: (accountKey: string, saved: string | null, models: ChatGPTModel[]) => void
   model?: ChatGPTModel
@@ -292,7 +294,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
   const [saving, setSaving] = useState(false)
   const [saveError, setSaveError] = useState('')
   const localModel = localChoice?.model
-  const localProvider = localOnly || localChoice?.connection === 'ollama-uncensored'
+  const localProvider = localOnly || isUncensored(localChoice?.connection)
     ? 'Uncensored' : localChoice ? 'Local' : undefined
   const lockedSource = localOnly ? 'Uncensored' : lockedConnection && codingSources[lockedConnection]
   const initial = lockedSource ?? localProvider ?? (apiModel ? 'API' : 'Codex')
@@ -301,14 +303,12 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
   const browsingApi = !local && source === 'API'
   const codex = useCodexModels(disabled || !!lockedConnection || initial !== 'Codex', onCatalog)
   const wrongAccount = lockedConnection === 'chatgpt' && codex.preference && codex.preference.accountKey !== linkedAccountKey
-  const ollama = useOllamaModels(local)
+  const localModels = useLocalPicker(local, category, !lockedConnection)
   const api = useCodingApiModels()
   const apiModels = useOrderedApiModels(api.list?.models)
-  const catalog = local ? ollama : browsingApi ? api : codex
-  const models = local
-    ? ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === category))
-    : browsingApi ? apiModels : codex.models
-  const label = localModel ? ollamaModelName(localModel) : apiModel ? modelName(apiModel) : model?.displayName ?? 'Select model'
+  const catalog = local ? localModels : browsingApi ? api : codex
+  const models = local ? localModels.models : browsingApi ? apiModels : codex.models
+  const label = localChoice ? localLabel(localChoice) : apiModel ? modelName(apiModel) : model?.displayName ?? 'Select model'
 
   function blocked(next: CodingSource) {
     return saving || (!!lockedSource && next !== lockedSource)
@@ -331,7 +331,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
   async function choose(value: ChatGPTModel) {
     if (disabledModel(value.slug)) return
     if (local || browsingApi) {
-      if (local) onChooseLocal?.({ connection: source === 'Local' ? 'ollama' : 'ollama-uncensored', model: value.slug })
+      if (local) localModels.choose(value.slug, onChooseLocal)
       else onChooseApi?.(value.slug)
       menu.current?.hidePopover()
       browse()
@@ -362,8 +362,9 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
 
   return (
     <div className="model-picker">
-      <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled || saving}
-        aria-label={model || localModel || apiModel ? `Select model, current model ${label}` : label} title={localModel || label}
+      <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled || saving || isLlama(lockedConnection)}
+        aria-label={model || localModel || apiModel ? `Select model, current model ${label}` : label}
+        title={isLlama(localChoice?.connection) ? label : localModel || label}
         onClick={() => browse(source ? undefined : initial)}>
         <ProviderIcon provider={localProvider ?? 'OpenAI'} />
         {label}
@@ -377,7 +378,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
           <strong>Select model</strong>
           <button type="button" disabled={disabled || saving || catalog.loading || (!local && !browsingApi && codex.checking)} onClick={() => {
             setSaveError('')
-            if (local) ollama.refresh()
+            if (local) localModels.refresh()
             else if (browsingApi) void api.loadModels(true)
             else codex.refresh()
           }}>
@@ -404,7 +405,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
           </div>
         )}
         <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
-          selected={local ? localModel : browsingApi ? apiModel : model?.slug}
+          selected={local ? localModels.selected(localChoice) : browsingApi ? apiModel : model?.slug}
           saved={source === 'Codex' && !lockedConnection ? codex.preference?.model : undefined}
           blocked={disabled || !!wrongAccount} localCategory={local ? category : undefined}
           loading={catalog.loading} error={catalog.error || saveError}

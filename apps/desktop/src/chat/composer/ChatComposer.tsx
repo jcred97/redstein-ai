@@ -5,6 +5,7 @@ import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
 import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
+import { isLlama, isUncensored } from '../models/localConnections'
 import { SpeedPicker } from '../models/SpeedPicker'
 import type { Speed } from '../../bridge/models'
 import type { ChatModelSelection } from '../models/useChatModel'
@@ -95,7 +96,7 @@ export function ChatComposer({
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
   speeds, speed, chooseSpeed,
   checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
-  isChatGPT, planMode, localChoice, localOnly, apiAllowed, onLocalModelChange,
+  isChatGPT, planMode, localChoice, localOnly, allowLlama, apiAllowed, onLocalModelChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
   const [reading, setReading] = useState(false)
@@ -104,12 +105,12 @@ export function ChatComposer({
   const editing = !!onCancelEdit
   const plan = !!localChoice || isChatGPT
   const codex = isChatGPT && planMode === 'codex'
-  const connectionLabel = localChoice ? 'Ollama' : 'ChatGPT'
+  const connectionLabel = isLlama(localChoice?.connection) ? 'llama.cpp' : localChoice ? 'Ollama' : 'ChatGPT'
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
   const hasDraft = Boolean(question.trim())
-  const textReady = localChoice ? !!localChoice.model : !!planModel && !!planAccountKey
+  const textReady = localChoice ? !!localChoice.model && !localChoice.notice : !!planModel && !!planAccountKey
   const ready = plan ? textReady && !attachments.length && !editing : !!model
   const canSend = ready && hasDraft && !reading && !pending && !historyBusy && !onRetrySave
   const generation = useRef(0)
@@ -213,7 +214,7 @@ export function ChatComposer({
         )}
         <ModelPicker key={editing ? 'edit' : 'chat'} apiOnly={editing} selection={selection} model={model} onChoose={onModelChange}
           disabled={pending || modelLocked} linkedAccountKey={linkedAccountKey}
-          localOnly={localOnly} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
+          localOnly={localOnly} allowLlama={allowLlama} apiAllowed={apiAllowed} localChoice={localChoice} onLocalModelChange={onLocalModelChange}
           planModel={planModel} planAccountKey={planAccountKey} isChatGPT={isChatGPT}
           onPlanModelChange={onPlanModelChange} onPlanCatalogChange={onPlanCatalogChange} />
         {(planModel || model) && effort && efforts.includes(effort) && (
@@ -269,7 +270,7 @@ export function ChatComposer({
       </div>
       {form}
       <div className="composer-notices">
-        {!localOnly && !pending && localChoice?.connection === 'ollama-uncensored' && (
+        {!localOnly && !pending && isUncensored(localChoice?.connection) && (
           <span role="status">Sending with an Uncensored or Abliterated model will permanently limit this chat to local models.</span>
         )}
         {onCancelEdit && (

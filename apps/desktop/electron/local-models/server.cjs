@@ -5,6 +5,7 @@ const { createServer } = require('node:net')
 const { dirname } = require('node:path')
 const { createInterface } = require('node:readline')
 const { setTimeout: delay } = require('node:timers/promises')
+const { streamChat } = require('./chat.cjs')
 
 const host = '127.0.0.1'
 
@@ -121,10 +122,11 @@ async function startServer({ executable, path, backend, signal, gpuId }, {
     })
     server = manageProcess(child, signal)
     const offloaded = observeDevice(child)
+    const url = 'http://' + host + ':' + port
     const startup = AbortSignal.any([signal, timeout, server.ending])
     const request = (route, options) => {
       startup.throwIfAborted()
-      return fetchRequest('http://' + host + ':' + port + route, { ...options, redirect: 'error', signal: startup })
+      return fetchRequest(url + route, { ...options, redirect: 'error', signal: startup })
     }
     await waitForServer(request, startup)
     startup.throwIfAborted()
@@ -135,7 +137,8 @@ async function startServer({ executable, path, backend, signal, gpuId }, {
     failure = 'The local model did not pass the authenticated chat check.'
     await checkChat(request, key)
     startup.throwIfAborted()
-    return { stop: server.stop, closed: server.closed }
+    const chat = turn => streamChat({ url, key, fetchRequest, ending: server.ending }, turn)
+    return { stop: server.stop, closed: server.closed, chat }
   } catch {
     await server?.stop()
     if (signal.aborted) throw new LocalServerError('Local model loading was cancelled.')

@@ -54,6 +54,18 @@ class OllamaTurn(TurnData):
     attachments: None = None
 
 
+class LlamaCppTurn(TurnData):
+    model_config = ConfigDict(extra="forbid")
+
+    mode: Literal["chat"] = "chat"
+    provider: Literal["llama.cpp"] = "llama.cpp"
+    connection: Literal["llama-cpp", "llama-cpp-uncensored"]
+    model: str = Field(pattern=r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")
+    account_key: None = Field(default=None, alias="accountKey")
+    effort: None = None
+    attachments: None = None
+
+
 class ChatGPTBinding(BaseModel):
     account_key: UUID = Field(alias="accountKey")
     previous_turn_id: UUID = Field(alias="previousTurnId")
@@ -61,7 +73,7 @@ class ChatGPTBinding(BaseModel):
 
 class LocalOnlyRequest(BaseModel):
     project_id: UUID | None = Field(default=None, alias="projectId")
-    connection: Literal["ollama-uncensored"] | None = None
+    connection: Literal["ollama-uncensored", "llama-cpp-uncensored"] | None = None
     previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
     account_key: UUID | None = Field(default=None, alias="accountKey")
 
@@ -237,8 +249,13 @@ def save_ollama_turn(chat_id: UUID, turn_id: UUID, turn: OllamaTurn, workspace: 
     return _save_turn(chat_id, turn_id, turn, workspace=workspace)
 
 
+@router.put("/{chat_id}/turns/{turn_id}/llama-cpp")
+def save_llama_cpp_turn(chat_id: UUID, turn_id: UUID, turn: LlamaCppTurn, workspace: Workspace = "chat"):
+    return _save_turn(chat_id, turn_id, turn, workspace=workspace)
+
+
 def _save_turn(
-    chat_id: UUID, turn_id: UUID, turn: DesktopTurn | OllamaTurn,
+    chat_id: UUID, turn_id: UUID, turn: DesktopTurn | OllamaTurn | LlamaCppTurn,
     workspace: Workspace = "chat",
 ):
     question = question_to_save(turn.question, turn.reply)

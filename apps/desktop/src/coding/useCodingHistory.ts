@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ChatChanges, ChatSummary, Exchange, OllamaConnection, ReplyStatistics } from '../bridge/chat'
+import type { ChatChanges, ChatSummary, Exchange, LocalConnection, ReplyStatistics } from '../bridge/chat'
+import { isLlama, isLocal, isUncensored } from '../chat/models/localConnections'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
 import { useCodingDraftFiles } from './useCodingDraftFiles'
 
@@ -7,7 +8,7 @@ export type CodingChat = {
   id: string
   projectId: string | null
   saved?: { exchanges: Exchange[]; model: string } & (
-    { connection: 'chatgpt'; accountKey: string } | { connection: OllamaConnection | 'openai-api'; accountKey?: never }
+    { connection: 'chatgpt'; accountKey: string } | { connection: LocalConnection | 'openai-api'; accountKey?: never }
   )
 }
 
@@ -107,13 +108,17 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     } else if (result.connection === 'openai-api' && result.provider === 'openai' &&
         result.mode === 'codex' && result.localOnly === false && !accountKey) {
       binding = { connection: result.connection }
-    } else if ((result.connection === 'ollama' || result.connection === 'ollama-uncensored') &&
-        result.provider === 'ollama' && result.mode === 'chat' && !accountKey &&
-        result.localOnly === (result.connection === 'ollama-uncensored')) {
+    } else if (isLocal(result.connection) && result.mode === 'chat' && !accountKey &&
+        result.provider === (isLlama(result.connection) ? 'llama.cpp' : 'ollama') &&
+        result.localOnly === isUncensored(result.connection)) {
       binding = { connection: result.connection }
     }
+    const llama = isLlama(chat.connection) || chat.provider === 'llama.cpp' || isLlama(result.connection)
     if (!projectId || projectId !== chat.projectId || !model || !binding || exchanges?.at(-1)?.model !== model ||
+        (llama && (chat.connection !== result.connection || chat.provider !== result.provider || chat.mode !== result.mode ||
+          chat.accountKey || (chat.localOnly !== undefined && chat.localOnly !== result.localOnly))) ||
         exchanges.some(turn => !turn.model?.trim() || turn.connection !== result.connection ||
+          (isLlama(result.connection) && turn.model !== model) ||
           !turn.question.trim() || !turn.reply.trim() || turn.attachments?.length)) {
       return setError('Could not verify this Coding conversation. Refresh the list and try again.')
     }
