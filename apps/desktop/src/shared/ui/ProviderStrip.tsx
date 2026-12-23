@@ -1,6 +1,6 @@
 import './ProviderStrip.css'
 
-const providers = ['OpenAI', 'Anthropic', 'Google', 'Local'] as const
+const providers = ['OpenAI', 'Local'] as const
 const modelProviders = [...providers, 'Uncensored'] as const
 export type Provider = typeof modelProviders[number]
 
@@ -14,8 +14,6 @@ export function ProviderIcon({ provider }: { provider: Provider }) {
           ))}
         </g>
       )}
-      {provider === 'Anthropic' && <path d="M1 20 7.4 4h3.5l6.4 16h-3.6l-1.3-3.5H5.9L4.6 20Zm6-6.5h4.3L9.15 7.8ZM13.5 4H17l6.4 16h-3.5Z" />}
-      {provider === 'Google' && <path d="M22 10.2H12v3.9h5.8a6.2 6.2 0 1 1-1.6-6.7l3-3A10.3 10.3 0 1 0 22 10.2Z" />}
       {provider === 'Local' && (
         <g fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round">
           <path d="m12 2 9 5v10l-9 5-9-5V7z" />
@@ -44,7 +42,7 @@ export function ProviderStrip({ selected, onSelect, variant }: ProviderStripProp
         const name = variant === 'models' && provider === 'OpenAI' ? 'ChatGPT' : provider
         return (
           <button key={provider} type="button" className="provider-tab"
-            aria-label={provider === 'Anthropic' || provider === 'Google' ? `${name} (preview)` : name}
+            aria-label={name}
             aria-pressed={selected === provider} onClick={() => onSelect(provider)}>
             <ProviderIcon provider={provider} />
             <span className="provider-name"><span>{name}</span></span>

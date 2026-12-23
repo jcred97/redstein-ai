@@ -597,20 +597,16 @@ test('Local shows an Ollama error and retries only on request', async () => {
   expect(list).toHaveBeenCalledTimes(2)
 })
 
-test('provider previews leave OpenAI credentials alone and clear unsaved changes', async () => {
+test('switching to Local leaves OpenAI credentials alone and clears unsaved changes', async () => {
   const { user, api, settings, bridge } = await openSignIn()
   const tabs = within(screen.getByRole('group', { name: 'AI providers' }))
-  expect(tabs.getAllByRole('button')).toHaveLength(4)
+  expect(tabs.getAllByRole('button')).toHaveLength(2)
   expect(tabs.queryByRole('button', { name: /Uncensored/ })).toBeNull()
   await user.click(api.getByRole('button', { name: 'Manage' }))
   await user.click(api.getByRole('button', { name: 'Replace key' }))
   await user.type(api.getByLabelText('API key'), 'test-unsaved')
-  for (const name of ['Anthropic', 'Google']) {
-    await user.click(tabs.getByRole('button', { name: `${name} (preview)` }))
-    expect(screen.getByRole('heading', { name })).toBeVisible()
-    expect(screen.getByText(/Preview only/)).toBeVisible()
-    expect(screen.queryByLabelText('API key')).not.toBeInTheDocument()
-  }
+  await user.click(tabs.getByRole('button', { name: 'Local' }))
+  expect(screen.queryByLabelText('API key')).not.toBeInTheDocument()
   await user.click(tabs.getByRole('button', { name: 'OpenAI' }))
   expect(await screen.findByText('••••1234')).toBeVisible()
   expect(screen.getByRole('button', { name: 'Manage', expanded: false })).toBeVisible()

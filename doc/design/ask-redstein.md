@@ -13,7 +13,7 @@ For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt
 
 ## ChatGPT sign-in and chat access
 
-Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls access to OpenAI API models. Select **Sign in** in the **ChatGPT** row to open your browser. Anthropic and Google are previews.
+Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls access to OpenAI API models. Select **Sign in** in the **ChatGPT** row to open your browser.
 
 With plan access, **Available models** shows the number of ChatGPT models the account can choose from. Discovery uses the ChatGPT sign-in and sends no chat message. Use [Manage usage](../setup.md#chatgpt-model-availability-and-usage) to review plan or app limits in your browser. Disconnecting removes the count. Signing in with another account loads its own catalog.
 
@@ -49,7 +49,7 @@ Assistant replies display Markdown tables with a shaded header and bordered cell
 
 With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats start on **ChatGPT** unless you already chose a connection or have a saved API model. Redstein uses the model saved for your account. If you have no saved ChatGPT model, automatic selection uses the first model in the list. If a saved model becomes unavailable, refresh the list or choose another model.
 
-New and existing chats share the **Select model** heading and provider tabs. Under **ChatGPT** (OpenAI logo), choose **ChatGPT** for plan access or **API** for your OpenAI API key. The API list follows Codex order for shared models, then shows API-only models. If the Codex catalog is unavailable, the API list keeps its own order. **Anthropic** and **Google** show **Preview only** lists with disabled choices.
+New and existing chats share the **Select model** heading and provider tabs. Under **ChatGPT** (OpenAI logo), choose **ChatGPT** for plan access or **API** for your OpenAI API key. The API list follows Codex order for shared models, then shows API-only models. If the Codex catalog is unavailable, the API list keeps its own order.
 
 **Local** and **Uncensored** show the Standard and Uncensored groups from [installed Ollama models](../setup.md#installed-ollama-models). New chats also show the loaded [local library](../setup.md#local-model-library) model in its assigned category with a **llama.cpp** label. A saved llama.cpp chat stays with that library entry and connection. To keep an existing Ollama conversation and start a separate copy with matching weights, use [Continue in llama.cpp](../setup.md#continue-an-ollama-chat-in-llamacpp). Choose a chat model in a new chat to remember that connection and model. To check the connection, reopen the model picker. Browsing leaves your draft and selection intact. Embedding models cannot answer chat messages.
 

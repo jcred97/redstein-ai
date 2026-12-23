@@ -217,11 +217,6 @@
 
 .model-menu-header strong { font-weight: 600; }
 
-.model-menu-header .preview-label {
-  color: #f3adb5;
-  padding-inline: 8px;
-}
-
 .model-menu-header button {
   width: auto;
   padding: 6px 8px;

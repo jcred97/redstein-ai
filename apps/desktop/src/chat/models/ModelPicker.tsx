@@ -14,11 +14,6 @@ import './ModelPicker.css'
 
 const connections = ['ChatGPT', 'API'] as const
 
-const previewModels = {
-  Anthropic: ['Claude Sonnet', 'Claude Opus', 'Claude Haiku'],
-  Google: ['Gemini Flash', 'Gemini Pro'],
-}
-
 const effortLabels: Record<string, string> = {
   none: 'None', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra High', max: 'Max',
 }
@@ -75,7 +70,6 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'API'
   const localProvider = isUncensored(localChoice?.connection) ? 'Uncensored' : 'Local'
   const [connection, setConnection] = useState<typeof connections[number]>()
-  const preview = provider === 'Anthropic' || provider === 'Google'
   const local = provider === 'Local' || provider === 'Uncensored'
   const browsingPlan = provider === 'OpenAI' && connection === 'ChatGPT'
   const cloudLocked = provider === 'OpenAI' && !!localOnly
@@ -89,14 +83,14 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
     : planModel?.displayName ?? (model ? modelName(model) : 'Select model')
   const linkedApi = !!linkedAccountKey && !localChoice && !isChatGPT && !!model
   const selected = local ? localModels.selected(localChoice) : browsingPlan ? planModel?.slug : model
-  const readOnly = preview || blocked || (local && !onLocalModelChange) ||
+  const readOnly = blocked || (local && !onLocalModelChange) ||
     (browsingPlan && (!chatGPT.preference || !onPlanModelChange))
   const disabledModel = (slug: string) => readOnly || (local && /embed/i.test(slug))
   const apiModels = useOrderedApiModels(apiAllowed ? selection.list?.models : undefined)
   const models: (ChatGPTModel & { detail?: string })[] | null | undefined = local
     ? localModels.models
     : browsingPlan ? chatGPT.models
-    : preview ? previewModels[provider].map(slug => ({ slug, displayName: modelName(slug) })) : apiModels
+    : apiModels
 
   useEffect(() => {
     if (!browsingPlan || !planModel) return
@@ -162,11 +156,9 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
         }}>
         <div className="model-menu-header">
           <strong>{apiOnly ? 'Select API model' : 'Select model'}</strong>
-          {preview ? <small className="preview-label">Preview only</small> : (
-            <button type="button" disabled={blocked || loading} onClick={refreshModels}>
-              {loading ? 'Loading…' : error ? 'Retry' : 'Refresh'}
-            </button>
-          )}
+          <button type="button" disabled={blocked || loading} onClick={refreshModels}>
+            {loading ? 'Loading…' : error ? 'Retry' : 'Refresh'}
+          </button>
         </div>
         {!apiOnly && <ProviderStrip variant="models" selected={provider} onSelect={next => {
           if (next === provider) return
@@ -186,7 +178,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
         )}
         <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
           selected={selected} saved={browsingPlan ? chatGPT.preference?.model : undefined} blocked={blocked}
-          localCategory={local ? category : undefined} loading={!preview && loading} error={preview ? '' : error}
+          localCategory={local ? category : undefined} loading={loading} error={error}
           disabledModel={disabledModel} choose={choose} />
         {cloudLocked ? (
           <p className="plan-chat-note" role="status">This chat is local only because it used an Uncensored or Abliterated model. Start a new chat to use cloud models.</p>

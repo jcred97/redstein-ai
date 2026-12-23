@@ -20,7 +20,7 @@ export function AIConnections() {
           {window.localModelLibrary && <LocalModelLibraryCard library={window.localModelLibrary} />}
           <OllamaConnectionCard />
         </>
-      ) : provider === 'OpenAI' ? (
+      ) : (
         <>
           <div className="provider-card connection-rows">
             <ChatGPTConnectionCard onSessionChange={resetCatalog} />
@@ -35,11 +35,6 @@ export function AIConnections() {
             Your sign-in and API key are encrypted on this PC.
           </p>
         </>
-      ) : (
-        <div className="provider-card">
-          <h2>{provider}</h2>
-          <p>Preview only. Connections to {provider} aren’t available yet.</p>
-        </div>
       )}
     </div>
   )

@@ -710,30 +710,11 @@ test('closing resets the picker and a late catalog cannot overwrite the next acc
   expect(menu.queryByText('Plan model')).toBeNull()
 })
 
-test('switching provider previews replaces the list and clears search without fetching models', async () => {
-  const { user, bridge, menu } = await openPicker()
-  const openAI = within(menu.getByRole('group', { name: 'AI providers' })).getByRole('button', { name: 'ChatGPT', pressed: true })
-  const anthropic = menu.getByRole('button', { name: 'Anthropic (preview)' })
-  const google = menu.getByRole('button', { name: 'Google (preview)' })
-  const search = menu.getByRole('searchbox', { name: 'Search models' })
-  bridge.listOpenAIModels.mockClear()
-
-  await user.click(anthropic)
-  expect(openAI).toHaveAttribute('aria-pressed', 'false')
-  expect(anthropic).toHaveAttribute('aria-pressed', 'true')
-  expect(menu.queryByRole('button', { name: /^GPT-/ })).toBeNull()
-  expect(menu.getByRole('button', { name: /Claude Sonnet/ })).toBeDisabled()
-  await user.type(search, 'missing')
-  expect(menu.queryByRole('button', { name: /Claude Sonnet/ })).toBeNull()
-
-  await user.click(google)
-  expect(google).toHaveAttribute('aria-pressed', 'true')
-  expect(anthropic).toHaveAttribute('aria-pressed', 'false')
-  expect(search).toHaveValue('')
-  expect(menu.getByRole('button', { name: /Gemini Flash/ })).toBeDisabled()
-  await user.click(openAI)
-  expect(menu.getByRole('button', { name: 'GPT-6.2 Sol', pressed: true })).toBeEnabled()
-  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+test('Ask Redstein shows only supported providers', async () => {
+  const { menu } = await openPicker()
+  const providers = within(menu.getByRole('group', { name: 'AI providers' }))
+  expect(providers.getAllByRole('button').map(button => button.getAttribute('aria-label')))
+    .toEqual(['ChatGPT', 'Local', 'Uncensored'])
 })
 
 test('Local and Uncensored share one installed catalog per opening and keep the active model and draft', async () => {
@@ -984,12 +965,11 @@ test('Local retries a failed Ollama lookup and refreshes both categories on dema
   expect(list).toHaveBeenCalledTimes(3)
 })
 
-test('Enter on a preview keeps the draft and the picker reopens on the real model', async () => {
+test('Enter on an unmatched search keeps the draft and the picker reopens on the real model', async () => {
   const { user, trigger, picker, menu, requests } = await openPicker('Keep this')
   const draft = screen.getByRole('textbox', { name: 'Message Redstein' })
-  await user.click(menu.getByRole('button', { name: 'Anthropic (preview)' }))
   await user.type(menu.getByRole('searchbox'), 'sonnet{Enter}')
-  expect(menu.getByRole('button', { name: /Claude Sonnet/ })).toBeDisabled()
+  expect(menu.getByText('No matching models')).toBeVisible()
   expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Sol')
   expect(draft).toHaveValue('Keep this')
   expect(requests).toHaveLength(0)
