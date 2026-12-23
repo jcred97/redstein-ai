@@ -5,7 +5,7 @@ import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
 import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
-import { isLlama, isUncensored } from '../models/localConnections'
+import { isUncensored } from '../models/localConnections'
 import { SpeedPicker } from '../models/SpeedPicker'
 import type { Speed } from '../../bridge/models'
 import type { ChatModelSelection } from '../models/useChatModel'
@@ -105,7 +105,7 @@ export function ChatComposer({
   const editing = !!onCancelEdit
   const plan = !!localChoice || isChatGPT
   const codex = isChatGPT && planMode === 'codex'
-  const connectionLabel = isLlama(localChoice?.connection) ? 'llama.cpp' : localChoice ? 'Ollama' : 'ChatGPT'
+  const connectionLabel = localChoice ? 'llama.cpp' : 'ChatGPT'
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan

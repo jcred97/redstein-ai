@@ -1,9 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { LocalModel, LocalModelCategory } from '../../bridge/localModels'
-import { useOllamaModels } from '../../shared/hooks/useOllamaModels'
 import type { LocalChoice } from './localConnections'
-import { isLlama, isUncensored } from './localConnections'
-import { ollamaModelLabels, ollamaModelName } from './ollamaModelLabels'
+import { isUncensored } from './localConnections'
 
 const loadedSlug = 'llama.cpp · loaded'
 const defaultSlug = 'llama.cpp · default'
@@ -57,9 +55,8 @@ function useLibrary(active: boolean, selected?: string, revision = 0, includeDef
 }
 
 export function useLocalChoice(active: boolean, choice?: LocalChoice, includeDefaults = false) {
-  const llama = isLlama(choice?.connection)
-  const snapshot = useLibrary(active && llama, llama ? choice?.model : undefined)
-  if (!choice || !llama) return choice
+  const snapshot = useLibrary(active && !!choice?.model, choice?.model)
+  if (!choice?.model) return choice
   const model = snapshot?.model?.id === choice.model ? snapshot.model : undefined
   const category = isUncensored(choice.connection) ? 'uncensored' : 'standard'
   const needsLoad = includeDefaults && model && isAskDefault(model, category)
@@ -71,18 +68,15 @@ export function useLocalChoice(active: boolean, choice?: LocalChoice, includeDef
 }
 
 export function localLabel(choice: LocalChoice) {
-  return isLlama(choice.connection) ? (choice.displayName ?? 'Library model') + ' · llama.cpp'
-    : ollamaModelName(choice.model)
+  return (choice.displayName ?? 'Library model') + ' · llama.cpp'
 }
 
 export function useLocalPicker(active: boolean, category: LocalModelCategory, allowLlama: boolean, includeDefaults = false) {
-  const ollama = useOllamaModels(active)
   const [revision, setRevision] = useState(0)
   const enabled = active && allowLlama && !!window.localModelLibrary
   const snapshot = useLibrary(enabled, undefined, revision, includeDefaults)
   const loaded = enabled && snapshot?.ready && snapshot.model?.category === category ? snapshot.model : undefined
   const preferred = enabled && includeDefaults && snapshot?.models ? findAskDefault(snapshot.models, category) : undefined
-  const installed = ollama.models && ollamaModelLabels(ollama.models.filter(item => item.category === category))
   const defaultOption = preferred && {
     slug: defaultSlug, displayName: preferred.name + ' · llama.cpp',
     detail: ['Default', loaded?.id !== preferred.id && 'Not loaded', preferred.quantization].filter(Boolean).join(' · '),
@@ -93,24 +87,21 @@ export function useLocalPicker(active: boolean, category: LocalModelCategory, al
     entries.push({ slug: loadedSlug, displayName: loaded.name + ' · llama.cpp', detail: loaded.quantization })
   }
   return {
-    models: entries.length ? [...entries, ...installed ?? []] : installed,
+    models: enabled && !snapshot ? undefined : entries,
     defaultOption,
     checkingLibrary: enabled && !snapshot,
-    loading: (ollama.loading && !entries.length) || (enabled && !snapshot),
-    error: snapshot?.error ?? ollama.error,
+    loading: enabled && !snapshot,
+    error: snapshot?.error,
     selected(choice?: LocalChoice) {
-      if (!choice || !isLlama(choice.connection)) return choice?.model
+      if (!choice) return
       if (choice.model === preferred?.id) return defaultSlug
       if (choice.model === loaded?.id) return loadedSlug
     },
     choose(slug: string, apply?: (next: LocalChoice) => void) {
-      if (slug === defaultSlug || slug === loadedSlug) {
-        const entry = slug === defaultSlug ? preferred : loaded
-        if (entry) apply?.({ connection: category === 'standard' ? 'llama-cpp' : 'llama-cpp-uncensored', model: entry.id })
-      } else apply?.({ connection: category === 'standard' ? 'ollama' : 'ollama-uncensored', model: slug })
+      const entry = slug === defaultSlug ? preferred : slug === loadedSlug ? loaded : undefined
+      if (entry) apply?.({ connection: category === 'standard' ? 'llama-cpp' : 'llama-cpp-uncensored', model: entry.id })
     },
     refresh() {
-      ollama.refresh()
       setRevision(value => value + 1)
     },
   }

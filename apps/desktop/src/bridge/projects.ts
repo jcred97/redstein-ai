@@ -11,7 +11,7 @@ export type RepositoryContext =
   | { contextFiles?: ReviewedFile[]; accessId?: never }
   | { accessId: string; contextFiles?: never }
 export type RepositoryDestination = {
-  connection: 'chatgpt' | 'openai-api' | 'ollama' | 'ollama-uncensored' | 'llama-cpp' | 'llama-cpp-uncensored'
+  connection: 'chatgpt' | 'openai-api' | 'llama-cpp' | 'llama-cpp-uncensored'
   accountKey?: string
 }
 export type RepositoryTrust = { sources: string[]; connection: RepositoryDestination['connection']; label: string }

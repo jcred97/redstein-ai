@@ -6,7 +6,7 @@ import type { CodingChat, CodingStatus } from './useCodingHistory'
 import type { RepositoryContext, ReviewedFile } from '../bridge/projects'
 import type { DraftFile } from './useCodingDraftFiles'
 import type { LocalChoice } from '../chat/models/useChatBinding'
-import { isLlama, isLocal, isUncensored } from '../chat/models/localConnections'
+import { isLlama, isOllama, isUncensored } from '../chat/models/localConnections'
 import { useLocalChoice } from '../chat/models/useLocalChatModels'
 import type { ChatGPTModel } from '../bridge/models'
 import { useChatSession } from '../chat/session/useChatSession'
@@ -32,7 +32,7 @@ export function useCodingSession(
   const remember = useRememberCodexModel()
   const api = useCodingApiModels()
   const [choice, setChoice] = useState<CodingChoice | undefined>(() => {
-    if (!saved) return
+    if (!saved || isOllama(saved.connection)) return
     const effort = saved.exchanges.at(-1)?.effort ?? undefined
     if (saved.connection === 'chatgpt') {
       return { connection: saved.connection, model: { slug: saved.model, displayName: modelName(saved.model) },
@@ -47,7 +47,7 @@ export function useCodingSession(
     chatId, initialExchanges: saved?.exchanges ?? [],
     initialConnection: saved?.connection, initialAccountKey: saved?.accountKey,
     async saveTurn(turn) {
-      const local = isLocal(turn.connection)
+      const local = isLlama(turn.connection)
       const api = turn.connection === 'openai-api' && !turn.accountKey
       const plan = turn.connection === 'chatgpt' && !!turn.accountKey
       if (!projectId || (!local && (turn.mode !== 'codex' || (!api && !plan)))) {
@@ -63,7 +63,7 @@ export function useCodingSession(
       if ('error' in result) throw new Error(result.error)
       if (fileCount) clearFiles()
       onSaved({ id: chatId, projectId, title: result.title, updatedAt: result.updatedAt,
-        ...(local ? { provider: isLlama(turn.connection) ? 'llama.cpp' : 'ollama', connection: turn.connection,
+        ...(local ? { provider: 'llama.cpp', connection: turn.connection,
           mode: 'chat', localOnly: isUncensored(turn.connection) }
           : { provider: 'openai', connection: turn.connection, mode: 'codex' }) }, turn.id, turn.statistics)
       return result
@@ -71,8 +71,7 @@ export function useCodingSession(
   })
   const busy = !!session.pending || session.historyBusy || !!session.retrySave
   const bound = !!session.connection
-  const lockedConnection = session.connection ?? (session.localOnly
-    ? choice?.connection === 'llama-cpp-uncensored' ? choice.connection : 'ollama-uncensored' : undefined)
+  const lockedConnection = session.connection ?? (session.localOnly ? 'llama-cpp-uncensored' : undefined)
   const [verified, setVerified] = useState<boolean>()
   const accountKey = session.accountKey
   useEffect(() => {
@@ -192,7 +191,7 @@ export function useCodingSession(
       setAvailable(true)
     },
     chooseLocal(next: LocalChoice) {
-      if (!busy && !isLlama(lockedConnection) && (!lockedConnection || next.connection === lockedConnection)) setChoice(next)
+      if (!busy && !lockedConnection) setChoice(next)
     },
   }
 }

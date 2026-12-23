@@ -242,53 +242,6 @@ def _llama_history(connection, chat, turns):
     return model, boundary
 
 
-def continue_llama(chat_id: UUID, previous_turn_id: UUID, source_model: str, model: str, target: str, *,
-                   workspace: Workspace, project_id: UUID | None):
-    with get_connection() as connection:
-        connection.execute("BEGIN IMMEDIATE")
-        chat = _workspace_chat(connection, chat_id, workspace)
-        if not chat or _deleted(connection, chat_id, workspace):
-            raise ChatNotFound("This chat could not be found.")
-        if chat["provider"] != "ollama" or chat["mode"] != "chat" or chat["desktop_account_key"]:
-            raise TurnConflict("Choose a local Ollama conversation.")
-        project = _chat_project(connection, project_id, workspace, chat)
-        if project != chat["project_id"]:
-            raise TurnConflict("The project changed. Reopen the conversation.")
-        turns = _exchanges(connection, chat["id"])
-        _check_local_text(turns)
-        latest = turns[-1]
-        if (latest["id"] != str(previous_turn_id) or latest.get("model") != source_model
-                or latest["connection"] != chat["connection"]):
-            raise TurnConflict("The Ollama conversation changed. Reopen it before continuing.")
-        _check_ollama_prefix(turns, target, chat["localOnly"], workspace)
-        new_id = uuid4()
-        title = _short_title("llama.cpp · " + chat["title"])
-        destination = connection.execute(
-            """INSERT INTO conversations(desktop_id, title, project_id, desktop_provider, desktop_connection,
-                                         desktop_mode, desktop_workspace, updated_at)
-               VALUES (?, ?, ?, 'llama.cpp', ?, 'chat', ?, ?) RETURNING id""",
-            (str(new_id), title, project, target, workspace, datetime.now(timezone.utc).isoformat()),
-        ).fetchone()["id"]
-        copied = connection.execute(
-            """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at,
-                                    desktop_context_checked, desktop_effort, turn_connection)
-               SELECT ?, desktop_turn_id, role, content, desktop_model, created_at,
-                      desktop_context_checked, desktop_effort, turn_connection
-               FROM messages WHERE conversation_id = ? ORDER BY id""", (destination, chat["id"]),
-        )
-        if copied.rowcount != 2 * len(turns):
-            raise TurnConflict("The Ollama conversation contains unexpected messages.")
-        connection.execute(
-            """INSERT INTO desktop_llama_continuations(conversation_id, model, inherited_through, source_model, local_only)
-               VALUES (?, ?, ?, ?, ?)""", (destination, model, latest["id"], source_model, chat["localOnly"]),
-        )
-        if chat["localOnly"]:
-            _mark_local_only(connection, new_id, workspace)
-        return _summary(connection.execute(
-            f"SELECT {SUMMARY_COLUMNS} FROM conversations WHERE id = ?", (destination,)
-        ).fetchone())
-
-
 def load_chat(chat_id: UUID, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN")
@@ -375,7 +328,7 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str,
                  AND (c.project_id IS NULL OR EXISTS (
                      SELECT 1 FROM desktop_projects p WHERE p.id = c.project_id AND p.workspace = c.desktop_workspace
                  ))
-                 AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'
+                 AND c.desktop_provider = 'openai' AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'
                  AND c.desktop_account_key IS NULL AND c.desktop_id NOT IN (SELECT chat_id FROM desktop_local_only)""",
             (str(chat_id), workspace, str(turn_id)),
         ).fetchone()
@@ -493,7 +446,7 @@ def chat_route(chat_id: UUID, *, workspace: Workspace = "chat", project_id: UUID
         saved = _workspace_chat(connection, chat_id, workspace)
         deleted = _deleted(connection, chat_id, workspace)
         route = {"exists": saved is not None, "localOnly": deleted or is_local_only(connection, chat_id)}
-        if saved and saved["provider"] == "llama.cpp":
+        if saved and saved["provider"] in ("llama.cpp", "ollama"):
             route["provider"] = saved["provider"]
         if workspace == "coding":
             route["projectId"] = _chat_project(connection, project_id, workspace, saved)
@@ -532,9 +485,11 @@ def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID |
             raise ChatDeleted("This chat has been deleted.")
         if workspace == "coding":
             _chat_project(connection, project_id, workspace, chat)
-            if (chat_connection not in ("ollama-uncensored", "llama-cpp-uncensored")
+            if (chat_connection != "llama-cpp-uncensored"
                     or (chat and chat["connection"] != chat_connection)):
                 raise TurnConflict("Start a new Coding chat to use an Uncensored model.")
+        if chat and chat["provider"] == "ollama":
+            raise TurnConflict("This saved conversation is read-only. Start a new chat.")
         if chat and chat["provider"] == "llama.cpp" and chat["connection"] != "llama-cpp-uncensored":
             raise TurnConflict("Start a new chat to use an Uncensored model.")
         if chat and chat["mode"] == "codex":
@@ -612,31 +567,31 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
     elif codex_thread_id or previous_codex_thread_id:
         raise TurnConflict("Only Codex chats can include a thread ID.")
     llama = chat_connection in ("llama-cpp", "llama-cpp-uncensored")
-    local = llama or chat_connection in ("ollama", "ollama-uncensored")
-    uncensored = chat_connection in ("ollama-uncensored", "llama-cpp-uncensored")
-    completed_only = plan or local or codex
+    openai = provider == "openai" and chat_connection in ("chatgpt", "openai-api")
+    if not (openai or (llama and provider == "llama.cpp")):
+        raise TurnConflict("Choose a supported connection.")
+    uncensored = chat_connection == "llama-cpp-uncensored"
+    completed_only = plan or llama or codex
     if plan and not account_key:
         raise TurnConflict("ChatGPT conversations require an account key.")
     if completed_only and (not reply.strip() or not model or not model.strip() or attachments):
         raise TurnConflict("This connection requires a completed text reply and a model without attachments.")
-    if local and not llama:
-        modified = "uncensored" in model.lower() or "abliterated" in model.lower()
-        if modified != (chat_connection == "ollama-uncensored"):
-            raise TurnConflict("The Ollama model does not match this connection.")
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = _workspace_chat(connection, chat_id, workspace)
         if chat is None and _deleted(connection, chat_id, workspace):
             raise ChatDeleted("This chat has been deleted.")
+        if chat and chat["provider"] == "ollama":
+            raise TurnConflict("This saved conversation is read-only. Start a new chat.")
         locked = is_local_only(connection, chat_id)
-        if llama and uncensored and not locked:
+        if uncensored and not locked:
             raise TurnConflict("Mark the conversation as local only before using an Uncensored model.")
         if workspace == "coding" and not codex:
-            if not local:
+            if not llama:
                 raise TurnConflict("Coding requires Codex or a local chat.")
             if locked != uncensored:
                 raise TurnConflict("The local-only lock does not match this Coding connection.")
-        if not local and locked:
+        if not llama and locked:
             raise TurnConflict("This conversation is local only.")
         switching = chat is not None and chat["connection"] != chat_connection
         if switching and (llama or chat["provider"] == "llama.cpp"):
@@ -647,14 +602,14 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                 raise TurnConflict("Start a new chat to use a different library model.")
         if switching and workspace == "coding":
             raise TurnConflict("Start a new Coding chat to change connections.")
-        if switching and chat["provider"] == "openai" and not local and codex:
+        if switching and codex:
             raise TurnConflict("Start a new chat to switch OpenAI connections.")
         bound_account = chat["desktop_account_key"] if chat else None
         if chat and chat["connection"] == "chatgpt" and not bound_account:
             raise TurnConflict("Link the ChatGPT account before continuing.")
         if not plan and account_key and not bound_account:
             raise TurnConflict("This chat is not linked to a ChatGPT account.")
-        if bound_account and (not local or account_key) and bound_account != str(account_key):
+        if bound_account and bound_account != str(account_key):
             raise TurnConflict("This chat is not linked to the selected ChatGPT account.")
         if chat is None or workspace == "coding":
             destination = _chat_project(connection, project_id, workspace, chat)
@@ -685,10 +640,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                               required_model=None if workspace == "coding" else model)
         elif not user and (completed_only or switching or previous_turn_id):
             _check_previous_turn(connection, chat["id"], previous_turn_id)
-        if switching and (local or plan):
-            _check_text_history(connection, chat["id"], allow_unanswered_api=plan)
-        if chat_connection == "ollama-uncensored":
-            _mark_local_only(connection, chat_id, workspace)
+        if switching and plan:
+            _check_text_history(connection, chat["id"], allow_unanswered_api=True)
         if switching:
             connection.execute(
                 """UPDATE conversations SET desktop_provider = ?, desktop_connection = ?, title_pending = 0,
@@ -751,12 +704,13 @@ def claim_title(chat_id: UUID, turn_id: UUID, *, workspace: Workspace = "chat"):
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = connection.execute(
-            """SELECT id, title, title_pending, desktop_connection FROM conversations
+            """SELECT id, title, title_pending, desktop_provider, desktop_connection FROM conversations
                WHERE desktop_id = ? AND desktop_workspace = ?""", (str(chat_id), workspace)
         ).fetchone()
         if chat is None:
             raise ChatNotFound("This chat could not be found.")
-        if chat["desktop_connection"] != "openai-api" or not chat["title_pending"] or is_local_only(connection, chat_id):
+        if (chat["desktop_provider"] != "openai" or chat["desktop_connection"] != "openai-api"
+                or not chat["title_pending"] or is_local_only(connection, chat_id)):
             return chat["title"], None
         messages = dict(connection.execute(
             "SELECT role, substr(content, 1, 1500) FROM messages WHERE conversation_id = ? AND desktop_turn_id = ?",
@@ -785,7 +739,7 @@ def active_history(chat_id: UUID, turn_id: UUID, question: str, model: str,
             """SELECT m.id, m.conversation_id, m.content, m.desktop_model, c.desktop_account_key FROM messages m
                JOIN conversations c ON c.id = m.conversation_id
                WHERE c.desktop_id = ? AND c.desktop_workspace = 'chat' AND m.desktop_turn_id = ? AND m.role = 'user'
-                 AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'
+                 AND c.desktop_provider = 'openai' AND c.desktop_connection = 'openai-api' AND c.desktop_mode = 'chat'
                  AND COALESCE(m.turn_connection, 'openai-api') = 'openai-api'
                  AND c.desktop_id NOT IN (SELECT chat_id FROM desktop_local_only)""",
             (str(chat_id), str(turn_id)),

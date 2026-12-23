@@ -2,10 +2,9 @@ const { extname } = require('node:path')
 const { readLibrary, displayModel, inspectModel } = require('./library.cjs')
 const { LocalServerError } = require('./server.cjs')
 const { replyInstructions } = require('../reply-instructions.cjs')
-const { defaultOllamaRoot, matchOllamaTag } = require('./ollama.cjs')
 
 function createModelRuntime({
-  directory, resources, ollamaRoot,
+  directory, resources,
   checkMemory = require('./memory.cjs').checkMemory,
   watchMemory = require('./memory.cjs').watchMemory,
   verifyBackend = require('./bundle.cjs').verifyBackend,
@@ -107,26 +106,6 @@ function createModelRuntime({
     return entry
   }
 
-  async function matchOllama(tag, category, signal) {
-    const run = active
-    if (!run || state.phase !== 'ready' || run.entry.category !== category) {
-      return { error: 'Load the matching model in the same library category first.' }
-    }
-    const unavailable = { error: 'Could not verify the current Ollama tag against the loaded model. Check both files and try again.' }
-    try {
-      const check = AbortSignal.any([signal, run.controller.signal])
-      const source = await matchOllamaTag(ollamaRoot ?? defaultOllamaRoot(), tag, run.entry, run.source, check)
-      if (!source) return unavailable
-      const entry = await loadedEntry(run)
-      if (!entry || check.aborted || active !== run || state.phase !== 'ready') return unavailable
-      run.source = source
-      const stamp = entry.path === source.path ? entry.stamp : entry.stamp + '/' + source.stamp
-      return { id: entry.id, name: entry.name, stamp, sha256: entry.sha256, fingerprint: source.fingerprint }
-    } catch {
-      return unavailable
-    }
-  }
-
   async function chat({ connection, model, prompt, history, signal, onDelta, coding }) {
     const run = active
     const unavailable = { error: 'Load the selected model in the local model library before sending.' }
@@ -176,7 +155,7 @@ function createModelRuntime({
     return run.stopping
   }
 
-  return { status, load, chat, matchOllama, unload: () => stop() }
+  return { status, load, chat, unload: () => stop() }
 }
 
 module.exports = { createModelRuntime }

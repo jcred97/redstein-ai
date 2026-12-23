@@ -205,7 +205,10 @@ def get_repository_trust(project_id: UUID):
         row = connection.execute(
             "SELECT permission FROM coding_repository_trust WHERE project_id = ?", (str(project_id),)
         ).fetchone()
-        return json.loads(row["permission"]) if row else None
+        permission = json.loads(row["permission"]) if row else None
+        if permission and permission.get("connection") in ("chatgpt", "openai-api"):
+            return permission
+        return None
 
 
 def set_repository_trust(project_id: UUID, permission: dict | None):

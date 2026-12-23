@@ -99,7 +99,7 @@ async function checkChat(request, key) {
 }
 
 async function startServer({ executable, path, backend, signal, gpuId }, {
-  launch = spawn, fetchRequest = fetch, getPort = availablePort, timeoutMs = 180000,
+  launch = spawn, fetchRequest = fetch, getPort = availablePort, timeoutMs = 180000, onReady,
 } = {}) {
   let server
   let failure = 'Could not start the local model server.'
@@ -137,6 +137,7 @@ async function startServer({ executable, path, backend, signal, gpuId }, {
     failure = 'The local model did not pass the authenticated chat check.'
     await checkChat(request, key)
     startup.throwIfAborted()
+    onReady?.({ port, key })
     const chat = turn => streamChat({ url, key, fetchRequest, ending: server.ending }, turn)
     return { stop: server.stop, closed: server.closed, chat }
   } catch {

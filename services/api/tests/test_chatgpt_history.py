@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from app.api import ask, desktop_chats, desktop_projects
 from app.db import conversation_repository, project_repository, session
-from migration_fixture import remove_desktop_routing, remove_turn_routing
+from migration_fixture import remove_desktop_routing, remove_turn_routing, seed_history
 
 
 class ChatGPTHistoryTests(unittest.TestCase):
@@ -103,67 +103,54 @@ class ChatGPTHistoryTests(unittest.TestCase):
         previous = {"previousTurnId": self.turn_id}
         self.assertEqual(self.client.put(self.chat + "/local-only", json=previous).status_code, 409)
         self.assertEqual(self.client.put(path + "/chatgpt", json={**self.message, **previous}).status_code, 409)
-        self.assertEqual(self.client.put(path + "/ollama", json={**self.body, **previous, "connection": "ollama"}).status_code, 409)
+        self.assertEqual(self.client.put(path + "/ollama", json={**self.body, **previous, "connection": "ollama"}).status_code, 404)
         self.assertEqual(self.client.put(path, json={**self.body, **previous}).status_code, 409)
         self.assertEqual(len(self.client.get(self.chats).json()["chats"]), 1)
         self.assertEqual(len(self.client.get(self.chat).json()["exchanges"]), 1)
 
-    def test_ollama_history_survives_restart_and_requires_latest_turn(self):
-        route = self.turn + "/ollama"
-        project = self.client.post("/api/desktop/projects", json={"name": "Local"}).json()["id"]
-        first = {"connection": "ollama", "model": "llama3.1:latest", "projectId": project,
-                 "question": "Remember   blue", "reply": "OK"}
-        saved = self.client.put(route, json=first).json()
-        self.assertEqual(saved["title"], "Remember blue")
-        self.assertFalse(saved["needs_title"])
-        self.assertEqual(saved["projectId"], project)
-        self.assertEqual(self.client.put(route, json=first).json(), saved)
-        for change in [{"question": "Different"}, {"reply": "OK!"}, {"model": "other:latest"}]:
-            self.assertEqual(self.client.put(route, json={**first, **change}).status_code, 409)
-        second = f"{self.chat}/turns/{uuid4()}/ollama"
-        follow_up = {"connection": "ollama", "model": "other:latest", "question": "Which color?", "reply": "Blue"}
-        self.assertEqual(self.client.put(second, json=follow_up).status_code, 409)
-        follow_up["previousTurnId"] = self.turn_id
-        self.assertEqual(self.client.put(second, json=follow_up).status_code, 200)
-        third = f"{self.chat}/turns/{uuid4()}/ollama"
-        self.assertEqual(self.client.put(third, json=follow_up).status_code, 409)
+    def test_legacy_ollama_history_survives_restart_but_no_longer_accepts_turns_or_cloud_access(self):
+        with session.get_connection() as db:
+            seed_history(db, self.chat_id, [(self.turn_id, "ollama", "tiny:latest")])
         session.init_db()
-        loaded = self.client.get(self.chat).json()
-        summary, = self.client.get(self.chats).json()["chats"]
-        for chat in (loaded, summary):
-            self.assertEqual((chat["provider"], chat["connection"], chat["mode"]), ("ollama", "ollama", "chat"))
-            self.assertNotIn("accountKey", chat)
-        self.assertEqual([turn["model"] for turn in loaded["exchanges"]], ["llama3.1:latest", "other:latest"])
-        self.assertEqual([turn["reply"] for turn in loaded["exchanges"]], ["OK", "Blue"])
-
-    def test_ollama_rejects_invalid_turns_and_isolates_modified_models_from_other_routes(self):
-        route = self.turn + "/ollama"
-        first = {"connection": "ollama-uncensored", "model": "Qwen-Uncensored:Q4_K_M",
-                 "question": "Local", "reply": "Saved"}
-        for change in [{"connection": "ollama"}, {"provider": "openai"}, {"accountKey": str(uuid4())},
-                       {"reply": " "}, {"model": ""}, {"previousTurnId": str(uuid4())}, {"attachments": []}]:
-            self.assertIn(self.client.put(route, json={**first, **change}).status_code, (409, 422))
-        self.assertEqual(self.client.get(self.chat).status_code, 404)
-        self.assertEqual(self.client.put(route, json=first).status_code, 200)
-        second = f"{self.chat}/turns/{uuid4()}/ollama"
-        follow_up = {**first, "previousTurnId": self.turn_id, "model": "other-ABLITERATED:latest"}
-        standard = {**follow_up, "connection": "ollama", "model": "llama3.1:latest"}
-        self.assertEqual(self.client.put(second, json=standard).status_code, 200)
-        follow_up["previousTurnId"] = second.split("/")[-2]
-        second = f"{self.chat}/turns/{uuid4()}/ollama"
-        self.assertEqual(self.client.put(second, json=follow_up).status_code, 200)
-        self.assertEqual(self.client.get(self.chat).json()["connection"], "ollama-uncensored")
-        self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 409)
-        self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 409)
+        original = self.client.get(self.chat).json()
+        self.assertEqual(original["provider"], "ollama")
+        self.assertEqual(original["exchanges"][0]["model"], "tiny:latest")
+        self.assertFalse(original["localOnly"])
+        self.assertEqual(self.client.get(self.chat + "/route").json()["provider"], "ollama")
+        previous = {"previousTurnId": self.turn_id}
+        path = f"{self.chat}/turns/{uuid4()}"
+        for suffix, body in [("", self.body), ("/chatgpt", self.message),
+                             ("/llama-cpp", {**self.body, "connection": "llama-cpp", "model": str(uuid4())})]:
+            self.assertEqual(self.client.put(path + suffix, json={**body, **previous}).status_code, 409)
+        self.assertEqual(self.client.put(self.chat + "/local-only", json=previous).status_code, 409)
+        self.assertEqual(self.client.put(path + "/ollama", json=self.body).status_code, 404)
+        self.assertEqual(self.client.post(self.chat + "/continue-llama", json=previous).status_code, 404)
+        self.assertEqual(self.client.get(self.chat).json(), original)
         request = {"question": "Local", "model": self.body["model"]}
         with patch.object(desktop_chats, "read_openai_key") as title_key, patch.object(ask, "read_openai_key") as key:
             title = self.client.post(self.chat + "/title", json={"turn_id": self.turn_id})
-            self.assertEqual(title.json(), {"title": "Local"})
+            self.assertEqual(title.json(), {"title": "Legacy"})
             self.assertEqual(self.client.post(self.turn + "/branch", json=request).status_code, 404)
             result = self.client.post("/api/ask", json={**request, "chat_id": self.chat_id, "turn_id": self.turn_id})
             self.assertEqual(result.status_code, 404)
             title_key.assert_not_called()
             key.assert_not_called()
+
+    def test_mixed_history_ending_in_legacy_local_stays_read_only(self):
+        first = str(uuid4())
+        with session.get_connection() as db:
+            seed_history(db, self.chat_id, [(first, "openai-api", self.body["model"]),
+                                            (self.turn_id, "ollama", "tiny:latest")])
+        original = self.client.get(self.chat).json()
+        self.assertEqual([item["connection"] for item in original["exchanges"]], ["openai-api", "ollama"])
+        path = f"{self.chat}/turns/{uuid4()}"
+        follow = {**self.body, "previousTurnId": self.turn_id, "reply": ""}
+        self.assertEqual(self.client.put(path, json=follow).status_code, 409)
+        with patch.object(ask, "read_openai_key") as key:
+            request = {**self.body, "chat_id": self.chat_id, "turn_id": first}
+            self.assertEqual(self.client.post("/api/ask", json=request).status_code, 404)
+            key.assert_not_called()
+        self.assertEqual(self.client.get(self.chat).json(), original)
 
     def test_local_only_before_first_reply_survives_restart_and_local_switch(self):
         lock = self.chat + "/local-only"
@@ -175,9 +162,9 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(self.client.get(self.chats).json()["chats"], [])
         self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 409)
         self.assertEqual(self.client.put(self.plan, json=self.message).status_code, 409)
-        standard = {**self.body, "connection": "ollama", "model": "llama3.1"}
-        self.assertTrue(self.client.put(self.turn + "/ollama", json=standard).json()["localOnly"])
-        self.assertEqual(self.client.get(route).json(), {"exists": True, "localOnly": True})
+        standard = {**self.body, "connection": "llama-cpp", "model": str(uuid4())}
+        self.assertTrue(self.client.put(self.turn + "/llama-cpp", json=standard).json()["localOnly"])
+        self.assertEqual(self.client.get(route).json(), {"exists": True, "localOnly": True, "provider": "llama.cpp"})
         self.assertTrue(self.client.get(self.chats).json()["chats"][0]["localOnly"])
         self.assertTrue(self.client.patch(self.chat, json={"pinned": True}).json()["localOnly"])
         next_turn = f"{self.chat}/turns/{uuid4()}"
@@ -218,13 +205,12 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(self.client.put(next_plan, json=follow_up).status_code, 200)
 
     def test_mixed_chat_preserves_account_and_turn_routes(self):
-        first = {**self.body, "connection": "ollama", "model": "llama3.1"}
-        self.assertEqual(self.client.put(self.turn + "/ollama", json=first).status_code, 200)
         second, third, fourth = [str(uuid4()) for _ in range(3)]
-        plan = {**self.message, "previousTurnId": self.turn_id}
-        self.assertEqual(self.client.put(f"{self.chat}/turns/{second}/chatgpt", json=plan).status_code, 200)
-        self.assertEqual(self.client.put(f"{self.chat}/turns/{third}/ollama",
-                                        json={**first, "previousTurnId": second}).status_code, 200)
+        plan = self.message
+        with session.get_connection() as db:
+            seed_history(db, self.chat_id, [(self.turn_id, "ollama", "llama3.1"),
+                                            (second, "ollama", "tiny"),
+                                            (third, "chatgpt", plan["model"])], account=plan["accountKey"])
         next_turn = f"{self.chat}/turns/{fourth}"
         switched = {**plan, "previousTurnId": third, "accountKey": str(uuid4())}
         self.assertEqual(self.client.put(next_turn + "/chatgpt", json=switched).status_code, 409)
@@ -237,7 +223,7 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(loaded["accountKey"], plan["accountKey"])
         self.assertEqual(loaded["connection"], "openai-api")
         self.assertEqual([item["connection"] for item in loaded["exchanges"]],
-                         ["ollama", "chatgpt", "ollama", "openai-api"])
+                         ["ollama", "ollama", "chatgpt", "openai-api"])
         request = {"question": api["question"], "model": api["model"], "chat_id": self.chat_id, "turn_id": fourth}
         self.assertEqual(self.client.post("/api/ask", json=request).status_code, 409)
         self.assertEqual(len(ask.active_history(ask.AskRequest(**request, account_key=api["accountKey"]), api["question"])), 6)
@@ -272,7 +258,7 @@ class ChatGPTHistoryTests(unittest.TestCase):
             "unanswered": {"reply": ""},
         }
         for history, changes in histories.items():
-            for connection, model in [("ollama", "qwen"), ("ollama-uncensored", "qwen-uncensored")]:
+            for connection, model in [("llama-cpp", str(uuid4())), ("llama-cpp-uncensored", str(uuid4()))]:
                 with self.subTest(history=history, connection=connection):
                     chat = f"{self.chats}/{uuid4()}"
                     turn_id = str(uuid4())
@@ -283,7 +269,7 @@ class ChatGPTHistoryTests(unittest.TestCase):
                     previous = {"previousTurnId": turn_id}
                     follow_up = {**previous, "connection": connection, "model": model,
                                  "question": "Continue", "reply": "Done"}
-                    blocked = [("/local-only", previous), (f"/turns/{uuid4()}/ollama", follow_up)]
+                    blocked = [("/local-only", previous), (f"/turns/{uuid4()}/llama-cpp", follow_up)]
                     if "attachments" in changes:
                         blocked.append((f"/turns/{uuid4()}/chatgpt", {**self.message, **previous}))
                     for path, body in blocked:
@@ -313,9 +299,8 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertIsNone(conversation_repository.get_summary(self.chat_id, "hashed"))
 
     def test_version_ten_backfills_uncensored_locks(self):
-        first = {**self.body, "connection": "ollama-uncensored", "model": "qwen-abliterated"}
-        self.assertEqual(self.client.put(self.turn + "/ollama", json=first).status_code, 200)
         with session.get_connection() as db:
+            seed_history(db, self.chat_id, [(self.turn_id, "ollama-uncensored", "qwen-abliterated")])
             remove_turn_routing(db)
             db.execute("PRAGMA user_version = 10")
         session.init_db()

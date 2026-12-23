@@ -45,27 +45,8 @@ class DesktopTurn(TurnData):
     connection: Literal["openai-api", "chatgpt"] = "openai-api"
 
 
-class OllamaTurn(TurnData):
-    mode: Literal["chat"] = "chat"
-    provider: Literal["ollama"] = "ollama"
-    connection: Literal["ollama", "ollama-uncensored"]
-    model: str
-    effort: None = None
-    attachments: None = None
-
-
 LibraryModel = Annotated[str, Field(pattern=r"^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$")]
 LibraryConnection = Literal["llama-cpp", "llama-cpp-uncensored"]
-
-
-class ContinueLlama(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    previous_turn_id: UUID = Field(alias="previousTurnId")
-    source_model: str = Field(alias="sourceModel", min_length=1)
-    project_id: UUID | None = Field(default=None, alias="projectId")
-    model: LibraryModel
-    connection: LibraryConnection
 
 
 class LlamaCppTurn(TurnData):
@@ -87,7 +68,7 @@ class ChatGPTBinding(BaseModel):
 
 class LocalOnlyRequest(BaseModel):
     project_id: UUID | None = Field(default=None, alias="projectId")
-    connection: Literal["ollama-uncensored", "llama-cpp-uncensored"] | None = None
+    connection: Literal["llama-cpp-uncensored"] | None = None
     previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
     account_key: UUID | None = Field(default=None, alias="accountKey")
 
@@ -198,19 +179,6 @@ def move_to_coding(chat_id: UUID, request: MoveToCoding, workspace: Literal["cha
         raise HTTPException(409, str(error)) from None
 
 
-@router.post("/{chat_id}/continue-llama")
-def continue_llama(chat_id: UUID, request: ContinueLlama, workspace: Workspace = "chat"):
-    try:
-        return conversations.continue_llama(
-            chat_id, request.previous_turn_id, request.source_model, request.model, request.connection,
-            workspace=workspace, project_id=request.project_id,
-        )
-    except (conversations.ChatNotFound, ProjectNotFound) as error:
-        raise HTTPException(404, str(error)) from None
-    except conversations.TurnConflict as error:
-        raise HTTPException(409, str(error)) from None
-
-
 @router.delete("/{chat_id}")
 def delete_chat(chat_id: UUID, workspace: Workspace = "chat"):
     try:
@@ -271,18 +239,13 @@ def save_chatgpt_turn(
     return _save_turn(chat_id, turn_id, turn, workspace=workspace)
 
 
-@router.put("/{chat_id}/turns/{turn_id}/ollama")
-def save_ollama_turn(chat_id: UUID, turn_id: UUID, turn: OllamaTurn, workspace: Workspace = "chat"):
-    return _save_turn(chat_id, turn_id, turn, workspace=workspace)
-
-
 @router.put("/{chat_id}/turns/{turn_id}/llama-cpp")
 def save_llama_cpp_turn(chat_id: UUID, turn_id: UUID, turn: LlamaCppTurn, workspace: Workspace = "chat"):
     return _save_turn(chat_id, turn_id, turn, workspace=workspace)
 
 
 def _save_turn(
-    chat_id: UUID, turn_id: UUID, turn: DesktopTurn | OllamaTurn | LlamaCppTurn,
+    chat_id: UUID, turn_id: UUID, turn: DesktopTurn | LlamaCppTurn,
     workspace: Workspace = "chat",
 ):
     question = question_to_save(turn.question, turn.reply)

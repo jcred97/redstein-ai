@@ -1,8 +1,8 @@
 # Redstein AI web app
 
-The Next.js app pairs chat with a **Memory** panel. FastAPI uses Ollama for replies and stores messages and saved facts in SQLite. You can use the browser app without an OpenAI key. **Ask Redstein**, **Recents** and the Finance workspace are part of the [Windows desktop preview](../setup.md#windows-desktop-preview).
+The Next.js app pairs chat with a **Memory** panel. FastAPI uses llama.cpp for replies and stores messages and saved facts in SQLite. You can use the browser app without an OpenAI key. **Ask Redstein**, **Recents** and the Finance workspace are part of the [Windows desktop preview](../setup.md#windows-desktop-preview).
 
-Follow the [local setup guide](../setup.md#run-locally) to start FastAPI and Next.js, then open [Redstein AI](http://localhost:3000). For chat, start Ollama and install the configured model. Saving, listing and deleting memories work with Ollama stopped.
+Follow the [local setup guide](../setup.md#run-locally) to start FastAPI and Next.js, then open [Redstein AI](http://localhost:3000). Start the browser API with Redstein Standard for local chat. Saving, listing and deleting memories also work with FastAPI alone.
 
 ## Verify chat and memory
 
@@ -13,9 +13,9 @@ Follow the [local setup guide](../setup.md#run-locally) to start FastAPI and Nex
 
 ## How chat context works
 
-The [chat panel](../../apps/web/src/components/chat-panel.tsx) sends only the new question. For each Ollama request, the [chat endpoint](../../services/api/app/api/chat.py) loads up to ten recent messages from the web conversation in SQLite and up to ten of the newest saved memories. Desktop chats stay separate.
+The [chat panel](../../apps/web/src/components/chat-panel.tsx) sends only the new question. For each local request, the [chat endpoint](../../services/api/app/api/chat.py) loads up to ten recent messages from the web conversation in SQLite and up to ten of the newest saved memories. Desktop chats stay separate.
 
-After a refresh, the page shows the greeting and reloads the Memory panel. You can ask a follow-up about a recent exchange even though earlier messages no longer appear on screen. The greeting and connection errors stay on the page and never enter the conversation sent to Ollama.
+After a refresh, the page shows the greeting and reloads the Memory panel. You can ask a follow-up about a recent exchange even though earlier messages no longer appear on screen. The greeting and connection errors stay on the page and never enter the conversation sent to llama.cpp.
 
 ## Configure the API address
 
@@ -25,10 +25,10 @@ The browser client defaults to `http://127.0.0.1:8000`. If FastAPI uses a differ
 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8001
 ```
 
-Restart the web dev server after changing the value, or rebuild for production. The repository-root `.env` supplies backend settings such as `OLLAMA_MODEL` and `OLLAMA_BASE_URL`.
+Restart the web dev server after changing the value, or rebuild for production. The local launcher sets the private model server port and key in the FastAPI process environment. Never put these values in a browser environment file.
 
 ## Troubleshooting
 
 - **Chat and memory both fail.** Check [API health](http://127.0.0.1:8000/api/health) at the configured port. FastAPI accepts browser requests from `http://localhost:3000` and `http://127.0.0.1:3000`. If Next.js starts on another port, free port 3000 and restart the dev server.
-- **Memories load but chat fails.** Check that Ollama is running and that `ollama list` includes the configured model. The defaults are `http://localhost:11434` and `llama3.1`. Restart FastAPI after changing the root `.env`.
+- **Memories load but chat fails.** Confirm that the [browser API launcher](../setup.md#run-locally) started successfully. FastAPI alone supports memory management. If the model failed to load, check the Standard registration, the staged engine and available memory.
 - **The web build fails while downloading fonts.** The [web layout](../../apps/web/src/app/layout.tsx) uses Google Fonts for Geist and Geist Mono. The build may need network access to fetch them.

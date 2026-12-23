@@ -1,7 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { ChatSummary } from '../bridge/chat'
-import { ContinueLlama } from '../chat/history/ContinueLlama'
-import { isLlama } from '../chat/models/localConnections'
+import { isLlama, isOllama } from '../chat/models/localConnections'
 import { ExportChatDialog, type ExportTarget } from '../chat/history/ExportChatDialog'
 import { useCodingHistory, type CodingChat } from '../coding/useCodingHistory'
 import type { Project } from '../bridge/projects'
@@ -34,7 +33,8 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
     setFilesProject(null)
     filesButton.current?.focus()
   }
-  const filesToggle = project && (
+  const canBrowse = project && !isOllama(current.saved?.connection)
+  const filesToggle = canBrowse && (
     <button type="button" className="coding-files-toggle" ref={filesButton}
       aria-expanded={filesOpen} aria-controls={filesOpen ? 'coding-file-explorer' : undefined}
       onClick={() => setFilesProject(filesOpen ? null : project.id)}>
@@ -65,7 +65,7 @@ export function CodingScreen({ active, sidebarOpen, movedChat }: CodingScreenPro
             onCreate={openCreate} onSettings={openSettings} onOrganize={projectList.organize}
             onRemove={project => setAction({ kind: 'remove', project })} />
         }
-        explorer={project && <CodingFileExplorer key={project.id} project={project} open={filesOpen}
+        explorer={canBrowse && <CodingFileExplorer key={project.id} project={project} open={filesOpen}
           onClose={closeFiles}
           canAttach={!retained[current.id]?.busy && !history.updating && !history.opening}
           onAttach={(source, paths) => history.draftFiles.attach(current, source, paths)} />}>
@@ -130,8 +130,6 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
           {summary && (
             <>
               <h1 title={summary.title}>{summary.title}</h1>
-              {!busy && !history.updating && !history.opening && <ContinueLlama chat={summary} project={selected}
-                exchanges={exchanges} workspace="coding" onCreated={history.openContinuation} />}
               <button type="button" disabled={busy || !!history.updating}
                 onClick={() => void history.toggleArchive(summary)}>
                 {summary.archived ? 'Unarchive chat' : 'Archive chat'}
@@ -162,7 +160,9 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
           const log = event.currentTarget
           followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
         }} onOpenSource={window.openChatSource} />
-      <div className="coding-composer">
+      {isOllama(session.lockedConnection) ? (
+        <p className="composer-notices" role="status">This saved chat is read-only. Start a new chat to send messages.</p>
+      ) : <div className="coding-composer">
         <CodingComposer session={session} projectId={selected?.id} files={files}
           removeFile={file => history.draftFiles.remove(chat, file)}
           openFiles={openFiles} clearFiles={clearFiles}>
@@ -170,7 +170,7 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
             loading={loading} error={error} onRetry={retry}
             onSelect={history.selectProject} onCreate={onCreate} />
         </CodingComposer>
-      </div>
+      </div>}
     </main>
   )
 }

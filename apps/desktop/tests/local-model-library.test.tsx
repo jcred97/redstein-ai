@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { LibraryResult, LocalModel, LocalModelLibrary, OllamaCandidate, RuntimeStatus } from '../src/bridge/localModels'
+import type { LibraryResult, LocalModel, LocalModelLibrary, RuntimeStatus } from '../src/bridge/localModels'
 import { LocalModelLibraryCard } from '../src/settings/providers/LocalModelLibraryCard'
 import { setupDesktop } from './desktop'
 
@@ -10,22 +10,12 @@ const model: LocalModel = {
   quantization: 'Q4_K_M', hasChatTemplate: true, category: 'standard', status: 'available',
 }
 
-const candidate: OllamaCandidate = {
-  id: 'candidate-1', name: 'llama:8b', architecture: 'llama', quantization: 'Q4_K_M',
-  size: 4_900_000_000, hasChatTemplate: true,
-}
-
 function library(models: LocalModel[] = []) {
   return {
     list: vi.fn<LocalModelLibrary['list']>().mockResolvedValue({ models }),
     runtimeStatus: vi.fn<LocalModelLibrary['runtimeStatus']>().mockResolvedValue({ phase: 'idle' }),
     load: vi.fn<LocalModelLibrary['load']>(),
     unload: vi.fn<LocalModelLibrary['unload']>(),
-    discoverOllama: vi.fn<LocalModelLibrary['discoverOllama']>(),
-    addOllama: vi.fn<LocalModelLibrary['addOllama']>(),
-    copyToRedstein: vi.fn<LocalModelLibrary['copyToRedstein']>(),
-    cancelCopy: vi.fn<LocalModelLibrary['cancelCopy']>().mockResolvedValue(undefined),
-    onCopyProgress: vi.fn<LocalModelLibrary['onCopyProgress']>(() => vi.fn()),
     add: vi.fn<LocalModelLibrary['add']>(),
     update: vi.fn<LocalModelLibrary['update']>(),
     remove: vi.fn<LocalModelLibrary['remove']>(),
@@ -33,21 +23,20 @@ function library(models: LocalModel[] = []) {
   }
 }
 
-test('registers a GGUF by category and waits for verification even when Ollama is unavailable', async () => {
+test('registers a GGUF by category and waits for verification', async () => {
   const api = library()
   let finish!: (result: LibraryResult) => void
   api.add.mockImplementation(() => new Promise(resolve => { finish = resolve }))
   vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
   vi.stubGlobal('chatGPTSignIn', { account: async () => null })
   vi.stubGlobal('localModelLibrary', api)
-  const ollama = vi.fn().mockResolvedValue({ error: 'Ollama offline' })
-  vi.stubGlobal('listOllamaModels', ollama)
-  const { user, bridge } = setupDesktop()
+  const { user } = setupDesktop()
   await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
   await user.click(screen.getByRole('button', { name: 'Settings' }))
   expect(api.list).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Local' }))
-  expect(await screen.findByText('Ollama offline')).toBeVisible()
+  await screen.findByRole('button', { name: 'Refresh library' })
+  expect(screen.queryByText(/Ollama/)).toBeNull()
   const card = within(screen.getByRole('region', { name: 'Local model library' }))
   await user.click(card.getByRole('button', { name: 'Add GGUF' }))
   const choose = card.getByRole('button', { name: /Choose GGUF file/ })
@@ -62,166 +51,7 @@ test('registers a GGUF by category and waits for verification even when Ollama i
   expect(card.getByText('Llama')).toBeVisible()
   expect(card.getByText('Uncensored · llama · Q4_K_M · 4.9 GB · Chat template')).toBeVisible()
   expect(card.getByText(/llama-8b.gguf/)).toBeVisible()
-  expect(ollama).toHaveBeenCalledTimes(1)
-  expect(api.discoverOllama).not.toHaveBeenCalled()
   expect(api.load).not.toHaveBeenCalled()
-  expect(bridge.askOllama).not.toHaveBeenCalled()
-})
-
-test('reviews Ollama files on demand and verifies only the chosen model with an explicit category', async () => {
-  const user = userEvent.setup()
-  const api = library()
-  const second = { ...candidate, id: 'candidate-2', name: 'qwen:latest', architecture: 'qwen', hasChatTemplate: false }
-  api.discoverOllama.mockResolvedValue({ candidates: [candidate, second] })
-  let finish!: (result: LibraryResult) => void
-  api.addOllama.mockImplementation(() => new Promise(resolve => { finish = resolve }))
-  render(<LocalModelLibraryCard library={api} />)
-  const discover = await screen.findByRole('button', { name: 'Discover Ollama models' })
-  expect(api.discoverOllama).not.toHaveBeenCalled()
-  await user.click(discover)
-  expect(screen.getByText(/If Ollama deletes the linked file/)).toBeVisible()
-  const select = screen.getByLabelText('Ollama model')
-  expect(select).toHaveValue('')
-  await user.selectOptions(select, candidate.id)
-  expect(screen.getByText('llama · Q4_K_M · 4.9 GB · Chat template')).toBeVisible()
-  await user.selectOptions(screen.getByLabelText('Category'), 'standard')
-  await user.selectOptions(select, second.id)
-  expect(screen.getByText('qwen · Q4_K_M · 4.9 GB · No chat template')).toBeVisible()
-  const add = screen.getByRole('button', { name: 'Add to library' })
-  expect(add).toBeDisabled()
-  await user.selectOptions(screen.getByLabelText('Category'), 'uncensored')
-  expect(api.addOllama).not.toHaveBeenCalled()
-  await user.click(add)
-  expect(api.addOllama.mock.calls).toEqual([[second.id, 'uncensored']])
-  expect(screen.getByRole('status')).toHaveTextContent('SHA-256')
-  expect(select).toBeDisabled()
-  for (const button of screen.getAllByRole('button')) expect(button).toBeDisabled()
-  await act(async () => finish({ models: [{ ...model, ...second, id: 'registered', category: 'uncensored',
-    fileName: 'Ollama model file' }] }))
-  expect(screen.getByRole('heading', { name: second.name })).toBeVisible()
-  expect(screen.getByText(/Ollama model file/)).toBeVisible()
-  expect(discover).toBeEnabled()
-  expect(api.add).not.toHaveBeenCalled()
-})
-
-test('handles empty discovery, cancellation and stale Ollama files without losing library entries', async () => {
-  const user = userEvent.setup()
-  const api = library([model])
-  api.discoverOllama.mockRejectedValueOnce(new Error('private')).mockResolvedValueOnce({ candidates: [] })
-    .mockResolvedValue({ candidates: [candidate] })
-  api.addOllama.mockResolvedValue({ error: 'File changed. Discover again.' })
-  render(<LocalModelLibraryCard library={api} />)
-  const discover = await screen.findByRole('button', { name: 'Discover Ollama models' })
-  await user.click(discover)
-  expect(screen.getByRole('alert')).not.toHaveTextContent('private')
-  await user.click(discover)
-  expect(screen.getByRole('status')).toHaveTextContent('No new supported Ollama model files found.')
-  await user.click(screen.getByRole('button', { name: 'Close' }))
-  await user.click(discover)
-  await user.selectOptions(screen.getByLabelText('Ollama model'), candidate.id)
-  await user.click(screen.getByRole('button', { name: 'Cancel' }))
-  expect(api.addOllama).not.toHaveBeenCalled()
-  await user.click(discover)
-  await user.selectOptions(screen.getByLabelText('Ollama model'), candidate.id)
-  await user.selectOptions(screen.getByLabelText('Category'), 'standard')
-  await user.click(screen.getByRole('button', { name: 'Add to library' }))
-  expect(screen.getByRole('alert')).toHaveTextContent('File changed.')
-  await user.click(screen.getByRole('button', { name: 'Cancel' }))
-  expect(screen.queryByRole('alert')).toBeNull()
-  expect(discover).toBeEnabled()
-  expect(screen.getByText('Llama')).toBeVisible()
-})
-
-const linked: LocalModel = { ...model, fileName: 'Ollama model file', storage: 'ollama' }
-const button = (name: string | RegExp) => screen.getByRole('button', { name })
-
-test('only available Ollama links offer a copy and a verified copy replaces the link in place', async () => {
-  const user = userEvent.setup()
-  const api = library([linked, { ...model, id: 'external', name: 'External' },
-    { ...linked, id: 'missing', name: 'Missing', status: 'missing' },
-    { ...linked, id: 'changed', name: 'Changed', status: 'changed' }])
-  const unsubscribe = vi.fn()
-  api.onCopyProgress.mockReturnValue(unsubscribe)
-  let finish!: (result: LibraryResult) => void
-  api.copyToRedstein.mockImplementation(() => new Promise(resolve => { finish = resolve }))
-  render(<LocalModelLibraryCard library={api} />)
-  await user.click(await screen.findByRole('button', { name: 'Copy to Redstein' }))
-  expect(screen.getByText(/separate GGUF file/)).toHaveTextContent('4.6 GiB')
-  expect(screen.getByText(/Ollama keeps its original file/)).toHaveTextContent('leaves both files on disk')
-  await user.click(button('Cancel'))
-  expect(api.copyToRedstein).not.toHaveBeenCalled()
-  expect(api.cancelCopy).not.toHaveBeenCalled()
-  await user.click(button('Copy to Redstein'))
-  await user.click(button(/Choose folder/))
-  const [id, requestId] = api.copyToRedstein.mock.calls[0]
-  expect(id).toBe(linked.id)
-  expect(requestId).toMatch(/^[a-f0-9-]{36}$/)
-  const notify = api.onCopyProgress.mock.calls.at(-1)![0]
-  act(() => notify({ requestId: 'stale', percent: 99 }))
-  expect(screen.getByRole('progressbar')).not.toHaveAttribute('value')
-  act(() => notify({ requestId, percent: 64 }))
-  expect(screen.getByRole('progressbar')).toHaveAttribute('value', '64')
-  expect(screen.getByRole('status')).toHaveTextContent('64%')
-  expect(screen.getByText(/Leaving Local settings cancels/)).toBeVisible()
-  for (const item of screen.getAllByRole('button')) {
-    if (item.textContent !== 'Cancel copy') expect(item).toBeDisabled()
-  }
-  act(() => notify({ requestId, percent: 100 }))
-  expect(button('Cancel copy')).toBeDisabled()
-  await act(async () => finish({ models: [model] }))
-  expect(screen.getByRole('status')).toHaveTextContent('Copy verified')
-  expect(screen.queryByRole('button', { name: 'Copy to Redstein' })).toBeNull()
-  expect(screen.getByText(/llama-8b.gguf/)).toBeVisible()
-  expect(button('Load model')).toBeEnabled()
-  expect(unsubscribe).toHaveBeenCalledTimes(2)
-  expect(api.cancelCopy).not.toHaveBeenCalled()
-  expect(api.load).not.toHaveBeenCalled()
-})
-
-test('copy cancellation waits for cleanup and an unmount cancels only the active request', async () => {
-  const user = userEvent.setup()
-  const api = library([linked])
-  let finish!: (result: LibraryResult) => void
-  api.copyToRedstein.mockImplementation(() => new Promise(resolve => { finish = resolve }))
-  const view = render(<LocalModelLibraryCard library={api} />)
-  await user.click(await screen.findByRole('button', { name: 'Copy to Redstein' }))
-  await user.click(button(/Choose folder/))
-  const first = api.copyToRedstein.mock.calls[0][1]
-  await user.click(button('Cancel copy'))
-  expect(api.cancelCopy.mock.calls).toEqual([[first]])
-  expect(screen.getByRole('status')).toHaveTextContent('Cancelling')
-  expect(button('Cancel copy')).toBeDisabled()
-  expect(button('Add GGUF')).toBeDisabled()
-  await act(async () => finish({ cancelled: true }))
-  expect(screen.getByRole('status')).toHaveTextContent('Copy cancelled')
-  expect(screen.getByText(/Ollama model file/)).toBeVisible()
-  await user.click(button('Copy to Redstein'))
-  await user.click(button(/Choose folder/))
-  const second = api.copyToRedstein.mock.calls[1][1]
-  expect(second).not.toBe(first)
-  view.unmount()
-  expect(api.cancelCopy.mock.calls).toEqual([[first], [second]])
-  await act(async () => finish({ cancelled: true }))
-})
-
-test('loaded models disable copying and a failed copy leaves the original link available', async () => {
-  const user = userEvent.setup()
-  const api = library([linked])
-  api.runtimeStatus.mockResolvedValue({ phase: 'ready', backend: 'cuda', id: linked.id })
-  api.unload.mockResolvedValue({ phase: 'idle' })
-  api.copyToRedstein.mockResolvedValueOnce({ error: 'Not enough disk space.' })
-    .mockRejectedValueOnce(new Error('private file location'))
-  render(<LocalModelLibraryCard library={api} />)
-  expect(await screen.findByRole('button', { name: 'Copy to Redstein' })).toBeDisabled()
-  await user.click(button('Unload'))
-  await user.click(button('Copy to Redstein'))
-  await user.click(button(/Choose folder/))
-  expect(screen.getByRole('alert')).toHaveTextContent('Not enough disk space.')
-  await user.click(button(/Choose folder/))
-  expect(screen.getByRole('alert')).not.toHaveTextContent('private')
-  await user.click(button('Cancel'))
-  expect(button('Copy to Redstein')).toBeEnabled()
-  expect(screen.getByText(/Ollama model file/)).toBeVisible()
 })
 
 test('editing preserves the draft after a failed save and removal needs confirmation', async () => {

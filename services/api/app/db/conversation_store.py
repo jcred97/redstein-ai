@@ -47,7 +47,6 @@ def list_recent_messages(
         (conversation_id, limit),
     ).fetchall()
 
-    # SQL fetches newest first; Ollama chat history should read oldest to newest.
     return [dict(row) for row in reversed(rows)]
 
 
@@ -74,4 +73,3 @@ def save_message(
         """,
         (conversation_id,),
     )
-    connection.commit()

@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import type { ChatGPTModel } from '../../bridge/models'
 import type { LocalConnection } from '../../bridge/chat'
-import { isLlama, isUncensored } from './localConnections'
+import { isLlama, isOllama, isUncensored } from './localConnections'
 import { localLabel, useLocalPicker } from './useLocalChatModels'
 import { modelName } from '../../shared/modelName'
 import { ProviderIcon, ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
@@ -89,7 +89,6 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const selected = local ? localModels.selected(localChoice) : browsingPlan ? planModel?.slug : model
   const readOnly = blocked || (local && !onLocalModelChange) ||
     (browsingPlan && (!chatGPT.preference || !onPlanModelChange))
-  const disabledModel = (slug: string) => readOnly || (local && /embed/i.test(slug))
   const apiModels = useOrderedApiModels(apiAllowed ? selection.list?.models : undefined)
   const models: (ChatGPTModel & { detail?: string })[] | null | undefined = local
     ? localModels.models
@@ -119,7 +118,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   }
 
   function choose(value: ChatGPTModel) {
-    if (disabledModel(value.slug) || disabled) return
+    if (readOnly || disabled) return
     if (local) {
       localModels.choose(value.slug, onLocalModelChange)
     } else if (browsingPlan) {
@@ -143,7 +142,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           setConnection(connection ? undefined : currentConnection)
         }}
         aria-label={model || planModel || localChoice?.model ? `Select model, current model ${label}` : label}
-        title={linkedApi ? `OpenAI API · ${label}` : isLlama(localChoice?.connection) ? label : localChoice?.model || label}>
+        title={linkedApi ? `OpenAI API · ${label}` : label}>
         <ProviderIcon provider={localChoice ? localProvider : 'OpenAI'} />
         {linkedApi && 'API · '}{label}
       </button>
@@ -164,7 +163,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
             {loading ? 'Loading…' : error ? 'Retry' : 'Refresh'}
           </button>
         </div>
-        {!apiOnly && <ProviderStrip variant="models" selected={provider} onSelect={next => {
+        {!apiOnly && allowLlama && <ProviderStrip variant="models" selected={provider} onSelect={next => {
           if (next === provider) return
           if (next === 'Local' || next === 'Uncensored') setLocalRequested(true)
           if (next === 'OpenAI' && localChoice && apiAllowed && !selection.list && !selection.loading) void selection.loadModels()
@@ -183,7 +182,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
         <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
           selected={selected} saved={browsingPlan ? chatGPT.preference?.model : undefined} blocked={blocked}
           localCategory={local ? category : undefined} loading={loading} error={error} emptyChoice={emptyChoice}
-          disabledModel={disabledModel} choose={choose} />
+          unavailable={readOnly} choose={choose} />
         {cloudLocked ? (
           <p className="plan-chat-note" role="status">This chat is local only because it used an Uncensored or Abliterated model. Start a new chat to use cloud models.</p>
         ) : (blockedApi || blockedPlan) ? (
@@ -214,12 +213,12 @@ type ModelSearchProps = {
   emptyChoice?: ChatGPTModel | null
   loading: boolean
   error?: string
-  disabledModel: (slug: string) => boolean
+  unavailable: boolean
   choose: (model: ChatGPTModel) => void
 }
 
 function ModelSearch({ search, query, setQuery, models, selected, saved, blocked, localCategory, emptyChoice,
-  loading, error, disabledModel, choose }: ModelSearchProps) {
+  loading, error, unavailable, choose }: ModelSearchProps) {
   const filter = query.trim().toLowerCase()
   const matches = models?.filter(({ slug, displayName }) =>
     slug.toLowerCase().includes(filter) || displayName.toLowerCase().includes(filter))
@@ -245,19 +244,18 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
       {!blocked && <div className="model-options">
         {loading && !models && <p role="status" className="model-loading">Loading models…</p>}
         {error && <p role="alert">{error}</p>}
-        {models?.length === 0 && <p role="status">{localCategory ? `No ${localCategory} models installed.` : 'No compatible models available.'}</p>}
+        {!error && models?.length === 0 && <p role="status">{localCategory
+          ? `Load ${localCategory === 'uncensored' ? 'an uncensored' : 'a standard'} model in Settings → AI connections → Local.`
+          : 'No compatible models available.'}</p>}
         {!!models?.length && !matches?.length && <p role="status">No matching models</p>}
-        {matches?.map(item => {
-          const unavailable = disabledModel(item.slug)
-          return (
-            <button key={item.slug} type="button" title={localCategory ? item.slug : undefined} disabled={unavailable}
-              aria-pressed={unavailable ? undefined : selected === item.slug} onClick={() => choose(item)}>
-              <span>{item.displayName}{item.detail && <small aria-hidden="true">{item.detail}</small>}</span>
-              {selected === item.slug ? <span aria-hidden="true">✓</span> :
-                saved === item.slug && <small aria-hidden="true">Saved</small>}
-            </button>
-          )
-        })}
+        {matches?.map(item => (
+          <button key={item.slug} type="button" disabled={unavailable}
+            aria-pressed={unavailable ? undefined : selected === item.slug} onClick={() => choose(item)}>
+            <span>{item.displayName}{item.detail && <small aria-hidden="true">{item.detail}</small>}</span>
+            {selected === item.slug ? <span aria-hidden="true">✓</span> :
+              saved === item.slug && <small aria-hidden="true">Saved</small>}
+          </button>
+        ))}
       </div>}
     </>
   )
@@ -265,7 +263,7 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
 
 type CodingSource = 'Codex' | 'API' | 'Local' | 'Uncensored'
 const codingSources = {
-  chatgpt: 'Codex', 'openai-api': 'API', ollama: 'Local', 'ollama-uncensored': 'Uncensored',
+  chatgpt: 'Codex', 'openai-api': 'API',
   'llama-cpp': 'Local', 'llama-cpp-uncensored': 'Uncensored',
 } as const
 
@@ -295,7 +293,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
   const localModel = localChoice?.model
   const localProvider = localOnly || isUncensored(localChoice?.connection)
     ? 'Uncensored' : localChoice ? 'Local' : undefined
-  const lockedSource = localOnly ? 'Uncensored' : lockedConnection && codingSources[lockedConnection]
+  const lockedSource = localOnly ? 'Uncensored' : lockedConnection && !isOllama(lockedConnection) ? codingSources[lockedConnection] : undefined
   const initial = lockedSource ?? localProvider ?? (apiModel ? 'API' : 'Codex')
   const local = source === 'Local' || source === 'Uncensored'
   const category = source === 'Local' ? 'standard' : 'uncensored'
@@ -320,15 +318,15 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
     setSaveError('')
   }
 
-  function disabledModel(slug: string) {
+  function disabledModel() {
     if (disabled || !source || blocked(source)) return true
-    if (local) return !onChooseLocal || /embed/i.test(slug)
+    if (local) return !onChooseLocal
     if (browsingApi) return !onChooseApi || api.loading || !!api.error
     return !codex.preference || !!wrongAccount
   }
 
   async function choose(value: ChatGPTModel) {
-    if (disabledModel(value.slug)) return
+    if (disabledModel()) return
     if (local || browsingApi) {
       if (local) localModels.choose(value.slug, onChooseLocal)
       else onChooseApi?.(value.slug)
@@ -363,7 +361,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
     <div className="model-picker">
       <button type="button" className="model-trigger" popoverTarget={id} disabled={disabled || saving || isLlama(lockedConnection)}
         aria-label={model || localModel || apiModel ? `Select model, current model ${label}` : label}
-        title={isLlama(localChoice?.connection) ? label : localModel || label}
+        title={label}
         onClick={() => browse(source ? undefined : initial)}>
         <ProviderIcon provider={localProvider ?? 'OpenAI'} />
         {label}
@@ -408,7 +406,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
           saved={source === 'Codex' && !lockedConnection ? codex.preference?.model : undefined}
           blocked={disabled || !!wrongAccount} localCategory={local ? category : undefined}
           loading={catalog.loading} error={catalog.error || saveError}
-          disabledModel={disabledModel} choose={choose} />
+          unavailable={disabledModel()} choose={choose} />
         {wrongAccount && <p className="plan-chat-note">Sign in with the original ChatGPT account to change models.</p>}
       </div>
     </div>

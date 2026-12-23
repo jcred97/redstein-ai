@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ChatGPTFailureReason, ChatMetadata, Exchange } from '../../bridge/chat'
 import type { LocalChoice } from './localConnections'
-import { isLlama, isLocal, isUncensored } from './localConnections'
+import { isLlama, isOllama, isUncensored } from './localConnections'
 import { findAskDefault, useLocalChoice } from './useLocalChatModels'
 import type { ChatGPTModel, Speed } from '../../bridge/models'
 import { useSpeed } from './useSpeed'
@@ -43,7 +43,8 @@ function apiChoice(model: string): ApiChoice {
 
 function newChatChoice(lastSent: string): Choice {
   const preference = localStorage.getItem(connectionPreference)
-  if (isLocal(preference)) {
+  if (isOllama(preference)) return { connection: isUncensored(preference) ? 'llama-cpp-uncensored' : 'llama-cpp', model: '' }
+  if (isLlama(preference)) {
     return { connection: preference, model: localStorage.getItem(`${preference}.chatModel`) ?? '' }
   }
   if (preference === 'chatgpt') return { connection: 'chatgpt', checking: true }
@@ -111,9 +112,8 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const [boundAccount, setBoundAccount] = useState<string>()
   const [selectedChoice, setChoice] = useState<Choice>(() => {
     if (branch) return branch
-    if (isLocal(connection)) {
-      return { connection, model: (isLlama(connection) ? initialModel : exchanges.at(-1)?.model) ?? '' }
-    }
+    if (isOllama(connection)) return { connection: 'llama-cpp', model: '' }
+    if (isLlama(connection)) return { connection, model: initialModel ?? '' }
     if (connection === 'chatgpt') {
       const last = exchanges.at(-1)
       const slug = last?.model
@@ -132,7 +132,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     return newChatChoice(selection.lastSent)
   })
   const choice: Choice = localOnly && (selectedChoice.connection === 'openai-api' || selectedChoice.connection === 'chatgpt')
-    ? { connection: 'ollama', model: '' } : selectedChoice
+    ? { connection: 'llama-cpp', model: '' } : selectedChoice
   const { list, loadModels, lastSent } = selection
   const resetDefault = !active && isNew && !hasDraft && !branch
   const linkedAccountKey = initialAccountKey ?? boundAccount
@@ -163,7 +163,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   }, [active, choice, list, loadModels, planDraft, lastSent, resetDefault])
 
   useEffect(() => {
-    if (!active || !isNew || connection || branch || hasDraft || choice.model || !isLocal(choice.connection)) return
+    if (!active || !isNew || connection || branch || hasDraft || choice.model || !isLlama(choice.connection)) return
     const uncensored = isUncensored(choice.connection)
     let cancelled = false
     void window.localModelLibrary?.list().then(result => {
@@ -175,7 +175,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     return () => { cancelled = true }
   }, [active, isNew, connection, branch, hasDraft, choice])
 
-  const lockedLlama = isLlama(connection)
+  const lockedLlama = isLlama(connection) || isOllama(connection)
   const allowLlama = !connection && !exchanges.length
   const localChoice = useLocalChoice(active, choice.connection !== 'openai-api' && choice.connection !== 'chatgpt' ? choice : undefined, allowLlama)
   const plan = choice.connection === 'chatgpt' ? choice : undefined
@@ -260,8 +260,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     localOnly,
     localChoice,
     allowLlama,
-    onLocalModelChange: !lockedCodex && !lockedLlama && planReady ? (next: LocalChoice) => {
-      if (isLlama(next.connection) && !allowLlama) return
+    onLocalModelChange: allowLlama && !lockedCodex && planReady ? (next: LocalChoice) => {
       setChoice(next)
       if (isNew) {
         localStorage.setItem(`${next.connection}.chatModel`, next.model)

@@ -82,22 +82,17 @@ async function displayModel(row) {
   } catch {
     status = 'missing'
   }
-  const fileName = validPath(row.path) ? basename(row.path) : 'Ollama model file'
+  const fileName = validPath(row.path) ? basename(row.path) : 'Linked local model file'
   const model = { id, name, fileName, size, category, architecture, quantization, hasChatTemplate, status }
-  if (!validPath(row.path)) model.storage = 'ollama'
-  else if (category === 'standard' && status === 'available' && size === 4920739232 && row.sha256 === llama31InstructQ4KM) {
+  if (validPath(row.path) && category === 'standard' && status === 'available' && size === 4920739232 && row.sha256 === llama31InstructQ4KM) {
     model.redsteinStandard = true
-  } else if (category === 'uncensored' && status === 'available' && size === 5627044224 && row.sha256 === qwen35UncensoredQ4KM) {
+  } else if (validPath(row.path) && category === 'uncensored' && status === 'available' && size === 5627044224 && row.sha256 === qwen35UncensoredQ4KM) {
     model.redsteinUncensored = true
   }
   return model
 }
 
-function previewOllama(file, signal, digest) {
-  return inspectModel(file, signal, digest, true)
-}
-
-async function inspectModel(file, signal, digest, preview = false) {
+async function inspectModel(file, signal, digest) {
   if (!validPath(file, digest)) return { error: 'Choose a local .gguf file.' }
   const path = await fs.realpath(file)
   if (!validPath(path, digest) || (process.platform === 'win32' ? path.toLowerCase() !== file.toLowerCase() : path !== file)) {
@@ -112,7 +107,6 @@ async function inspectModel(file, signal, digest, preview = false) {
     if (stamp(info) !== initial || !Number.isSafeInteger(size)) throw new Error('Invalid file')
     const metadata = await inspectGguf(handle, size).catch(() => null)
     if (!metadata) return { error: 'Choose a valid, supported single-file GGUF model.' }
-    if (preview) return { ...metadata, size, stamp: initial }
     const hash = createHash('sha256')
     const buffer = Buffer.allocUnsafe(1024 * 1024)
     let position = 0
@@ -130,7 +124,7 @@ async function inspectModel(file, signal, digest, preview = false) {
     const name = label.replace(/[\x00-\x1f\x7f]/g, '').trim().slice(0, 120) || 'GGUF model'
     const sha256 = hash.digest('hex')
     if (digest !== undefined && digest !== sha256) {
-      return { error: 'The model file does not match its Ollama manifest. Check the model in Ollama.' }
+      return { error: 'The linked file does not match the registered model.' }
     }
     return { ...metadata, name, path, size, stamp: initial, sha256 }
   } finally {
@@ -138,4 +132,4 @@ async function inspectModel(file, signal, digest, preview = false) {
   }
 }
 
-module.exports = { readLibrary, saveLibrary, inspectModel, previewOllama, displayModel, fileStamp, validCategory, validName }
+module.exports = { readLibrary, saveLibrary, inspectModel, displayModel, validCategory, validName }

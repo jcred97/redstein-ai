@@ -69,8 +69,8 @@ class RepositoryTrust(BaseModel):
 
     sources: SourceFolders = Field(min_length=1)
     folders: list[Annotated[str, Field(max_length=100, pattern=r"^[0-9]+:[0-9]+:-?[0-9]+$")]]
-    connection: Literal["chatgpt", "openai-api", "ollama", "ollama-uncensored"]
-    accountKey: str | None
+    connection: Literal["chatgpt", "openai-api"]
+    accountKey: str
 
     @model_validator(mode="after")
     def check_scope(self):
@@ -80,11 +80,8 @@ class RepositoryTrust(BaseModel):
         if self.connection == "chatgpt":
             if not self.accountKey or str(UUID(self.accountKey)) != self.accountKey.lower():
                 raise ValueError("Choose a ChatGPT account.")
-        elif self.connection == "openai-api":
-            if not re.fullmatch(r"[a-f0-9]{64}", self.accountKey or ""):
-                raise ValueError("Choose an OpenAI connection.")
-        elif self.accountKey is not None:
-            raise ValueError("Local access cannot use a cloud account.")
+        elif not re.fullmatch(r"[a-f0-9]{64}", self.accountKey):
+            raise ValueError("Choose an OpenAI connection.")
         return self
 
 

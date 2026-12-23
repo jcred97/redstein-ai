@@ -228,11 +228,6 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
   return {
     summary: chats.find(chat => chat.id === current.id),
     current, retained, draftFiles, updateStatus, saved, start, open, archiveProject, updating, opening, error, savedIds,
-    openContinuation(chat: ChatSummary) {
-      changes.current.add(chat.id)
-      setChats(previous => [chat, ...previous.filter(item => item.id !== chat.id)])
-      void open(chat)
-    },
     clearError: () => setError(''),
     toggleArchive: (chat: ChatSummary) => updateChat(chat, { archived: !chat.archived }),
     togglePin: (chat: ChatSummary) => updateChat(chat, { pinned: !chat.pinned }),

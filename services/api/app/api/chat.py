@@ -1,7 +1,7 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
-from app.ai.ollama_client import ask_ollama
+from app.ai.llama_client import LocalChatUnavailable, ask_llama
 from app.db.conversation_store import (
     get_default_conversation_id,
     list_recent_messages,
@@ -40,7 +40,6 @@ async def chat(request: ChatRequest):
 
     memories = [dict(row) for row in rows]
 
-    # Keep only valid chat roles and non-empty messages before sending to Ollama.
     history = [
         {"role": message.role, "content": message.content}
         for message in request.history
@@ -52,17 +51,13 @@ async def chat(request: ChatRequest):
         with get_connection() as connection:
             history = list_recent_messages(connection, conversation_id)
 
-    # Persist both sides of the exchange so future chats can recover context.
+    try:
+        reply = await ask_llama(message=request.message, memories=memories, history=history)
+    except LocalChatUnavailable as error:
+        raise HTTPException(503, str(error)) from None
+
     with get_connection() as connection:
         save_message(connection, conversation_id, "user", request.message)
-
-    reply = await ask_ollama(
-        message=request.message,
-        memories=memories,
-        history=history,
-    )
-
-    with get_connection() as connection:
         save_message(connection, conversation_id, "assistant", reply)
 
     return {"reply": reply}

@@ -153,36 +153,37 @@ test('blocked plan exploration restores the question and waits for a reviewed se
   expect(send.mock.calls[1][1]).not.toHaveProperty('accessId')
 })
 
-test('local exploration stays on the chosen connection and fails closed without a turn grant', async () => {
+test('local exploration requires reviewing the destination and files', async () => {
   const codex = vi.fn()
   vi.stubGlobal('sendCodexMessage', codex)
   vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
-  vi.stubGlobal('listOllamaModels', async () => ({ models: [
-    { name: 'llama3.1:latest', category: 'standard', size: 4_900_000_000 },
-  ] }))
+  const model = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id: model }),
+    list: async () => ({ models: [{ id: model, name: 'Home', category: 'standard', status: 'available' }] }),
+  })
   const { user, codingProjects, repository, bridge } = setupDesktop()
   codingProjects.set('app', 'Desktop')
   repository.sources.mockResolvedValue({ paths: [source] })
-  repository.access.mockResolvedValue({ identity: 'local', label: 'On device', trusted: [] })
-  repository.explore.mockResolvedValueOnce(result).mockResolvedValue(authorized)
-  bridge.askOllama.mockResolvedValue({ reply: 'Local reply' })
+  repository.explore.mockResolvedValue(result)
+  bridge.askLlama.mockResolvedValue({ reply: 'Local reply' })
   await user.click(button('Coding'))
   await user.click(button('Desktop'))
   await user.click(button('Select model'))
   await user.click(button('Local'))
-  await user.click(await screen.findByRole('button', { name: 'Llama 3.1' }))
+  await user.click(await screen.findByRole('button', { name: 'Home · llama.cpp' }))
   await user.type(screen.getByLabelText('Coding message'), question + '{Enter}')
-  await user.click(await screen.findByLabelText('Allow once'))
-  expect(screen.queryByLabelText(/Allow sharing paths/)).toBeNull()
-  await user.click(button('Explore and send'))
-  await screen.findByText('Could not verify file permissions. Try again.')
-  expect(bridge.askOllama).not.toHaveBeenCalled()
-  await user.click(button('Explore and send'))
+  await screen.findByText(source)
+  expect(screen.queryByLabelText('Allow once')).toBeNull()
+  expect(repository.access).not.toHaveBeenCalled()
+  await user.click(button('Explore locally'))
+  await screen.findByText(readme.reviewedText)
+  expect(screen.getByRole('dialog')).toHaveTextContent('Local llama.cpp · Home')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  await user.click(button('Send with files'))
   await screen.findByText('Local reply')
-  expect(repository.explore).toHaveBeenCalledWith('app', expect.any(String), [source], question, [],
-    expect.objectContaining({ destination: { connection: 'ollama' }, cloudConsent: false }))
-  expect(bridge.askOllama.mock.calls[0][1]).toMatchObject({ prompt: question, ...authorized })
-  expect(bridge.askOllama.mock.calls[0][1]).not.toHaveProperty('contextFiles')
+  expect(bridge.askLlama.mock.calls[0][1]).toMatchObject({ prompt: question, model, contextFiles: [readme] })
+  expect(bridge.askLlama.mock.calls[0][1]).not.toHaveProperty('accessId')
   expect(codex).not.toHaveBeenCalled()
 })
 

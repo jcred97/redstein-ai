@@ -3,7 +3,6 @@ import { ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import { ChatGPTConnectionCard } from './ChatGPTConnectionCard'
 import { CodexCliRow } from './CodexCliRow'
 import { LocalModelLibraryCard } from './LocalModelLibraryCard'
-import { OllamaConnectionCard } from './OllamaConnectionCard'
 import { OpenAIAPICard } from './OpenAIAPICard'
 import './AIConnections.css'
 
@@ -16,10 +15,7 @@ export function AIConnections() {
     <div className="ai-connections">
       <ProviderStrip variant="connections" selected={provider} onSelect={setProvider} />
       {provider === 'Local' ? (
-        <>
-          {window.localModelLibrary && <LocalModelLibraryCard library={window.localModelLibrary} />}
-          <OllamaConnectionCard />
-        </>
+        window.localModelLibrary && <LocalModelLibraryCard library={window.localModelLibrary} />
       ) : (
         <>
           <div className="provider-card connection-rows">

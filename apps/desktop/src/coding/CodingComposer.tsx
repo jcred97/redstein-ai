@@ -26,7 +26,6 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
   const [review, setReview] = useState<'explore' | 'manual' | Exploration>()
   const llama = isLlama(session.localChoice?.connection)
   const destination = llama ? 'Local llama.cpp · ' + session.localChoice?.displayName
-    : session.localChoice ? 'Local Ollama · ' + session.localChoice.model
     : session.apiModel ? 'OpenAI API · ' + session.apiModel
     : 'OpenAI via ChatGPT · ' + model?.displayName
   const notice = files.length > 10 ? 'Attach up to 10 files per message.'
@@ -68,7 +67,7 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
       {review && review !== 'explore' && projectId && canSend && (
         <ConfirmFileSend projectId={projectId} files={files} destination={destination}
           exploration={review === 'manual' ? undefined : review}
-          question={question.trim()} local={llama ? 'llama.cpp' : session.localChoice ? 'Ollama' : undefined}
+          question={question.trim()} local={llama ? 'llama.cpp' : undefined}
           cancel={() => setReview(undefined)}
           confirm={reviewed => {
             setReview(undefined)

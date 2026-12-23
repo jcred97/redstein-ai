@@ -1,10 +1,11 @@
+import os
 import json
 import unittest
 from unittest.mock import patch
 
 import httpx
 
-from app.ai import ollama_client, openai_client
+from app.ai import llama_client, openai_client
 from app.core.config import ROOT_DIR
 
 
@@ -41,17 +42,18 @@ class ChatIdentityTests(unittest.IsolatedAsyncioTestCase):
 
         model = 'local"model\nlabel'
         response = httpx.Response(200, request=httpx.Request("POST", "http://localhost"),
-                                  json={"message": {"content": "OK"}})
-        with patch.object(ollama_client, "OLLAMA_MODEL", model), patch.object(
+                                  json={"choices": [{"message": {"content": "OK"}, "finish_reason": "stop"}]})
+        config = {"REDSTEIN_LLAMA_PORT": "8111", "REDSTEIN_LLAMA_API_KEY": "fake", "REDSTEIN_LLAMA_MODEL": model}
+        with patch.dict(os.environ, config), patch.object(
             httpx.AsyncClient, "post", return_value=response
         ) as post:
-            await ollama_client.ask_ollama(question, [{"title": "Preference", "content": "Tea"}], history)
+            await llama_client.ask_llama(question, [{"title": "Preference", "content": "Tea"}], history)
         system, *messages = post.await_args.kwargs["json"]["messages"]
         self.assertEqual(messages, inputs)
         self.assertEqual(system["role"], "system")
         self.assertTrue(system["content"].startswith(identity))
         self.assertNotIn(ask_style, system["content"])
-        self.assertIn("Ollama", system["content"])
+        self.assertIn("llama.cpp", system["content"])
         self.assertIn(json.dumps(model), system["content"])
         self.assertIn("Preference: Tea", system["content"])
         self.assertNotIn("web search", system["content"])

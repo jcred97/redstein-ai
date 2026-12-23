@@ -141,11 +141,11 @@ In a new Coding chat, choose a project and open **Select model → Codex**. Sele
 
 ### Check Standard Local in Coding
 
-Open **Coding → Select model → Local** and choose an installed standard Ollama chat model. Verify that **Send** requires a Coding project. Select a project and send a short prompt. Check the reply statistics, then restart Redstein and reopen the chat under the same project. Check that the last saved model returns and earlier statistics are gone. Select another installed standard model if available and verify the follow-up uses the saved conversation locally. If the model is unavailable, verify that the draft remains editable and no cloud request is made.
+[Load a Standard model](#test-a-local-model) and choose **Coding → Select model → Local**. Verify that Send requires a project. Send a short message and check reply statistics. After restarting, reload the same model and verify a follow-up. With the model unloaded the draft should stay editable without a cloud request.
 
 ### Check Uncensored in Coding
 
-Choose a Coding project and open **Select model → Uncensored**. Only installed Uncensored Ollama models should appear. Choose a model and send a short test message. Restart Redstein and reopen the chat under its project. Verify the picker allows only Uncensored models and a follow-up uses the previous exchange locally. Start a new chat to return to Codex.
+[Load an Uncensored model](#test-a-local-model), choose a Coding project and select **Uncensored**. Send a short message and restart. Verify that the chat requires the same local model and project. Start a new chat to return to Codex.
 
 ### P4.4.2.3.6.2 live Codex exploration
 
@@ -224,7 +224,7 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 ### Local model library
 
-Open **JR → Settings → AI connections → Local**. The library works even when the separate Ollama card shows **Unavailable**. Registration links files in place. Choose **Load model** separately to make an entry available for chat.
+Open **JR → Settings → AI connections → Local**. Registration links files in place. Choose **Load model** separately to make an entry available for chat.
 
 1. Select **Add GGUF**, choose **Standard** or **Uncensored**, then **Choose GGUF file…**. Pick a trusted single-file `.gguf` on this PC. Keep it in a location you plan to retain.
 2. Wait for Redstein to inspect the file and calculate its SHA-256 fingerprint. Large files take longer. The library rejects duplicate files, even with different names.
@@ -232,27 +232,7 @@ Open **JR → Settings → AI connections → Local**. The library works even wh
 4. If you move the file, choose **Refresh library**. For **File missing** or **File changed**, select **Relink** and choose the original or a byte-identical copy. If you replaced the file with a different version at the same path, remove the old entry before registering the replacement.
 5. Choose **Remove → Remove from library** to forget the registration. The source file stays on disk.
 
-**File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). To start a chat, [load a library model](#test-a-local-model) or use [Ollama](#installed-ollama-models).
-
-#### Discover Ollama models
-
-1. In **Settings → AI connections → Local**, select **Discover Ollama models**. Redstein checks the local store specified by `OLLAMA_MODELS` or the default `%USERPROFILE%\.ollama\models`. Ollama can be stopped.
-2. Review the model tag and file details. Tags that share one set of weights appear once. Already registered weights and unsupported files are omitted.
-3. Choose one model and select **Standard** or **Uncensored**. Confirm the addition and wait for Redstein to verify the file against its Ollama manifest. Cancel before confirming to leave the library unchanged.
-4. Select **Refresh library** after changing models in Ollama. Redstein links to the existing file. If Ollama deletes it, the entry shows **File missing**. Relink a byte-identical `.gguf` copy or remove the entry and discover the replacement.
-
-Discovery and registration run locally without downloading, copying or starting a model. See [L2.5.2](engineering/local-inference.md#l252-discover-ollama-models) for the checks.
-
-#### Copy an Ollama model to Redstein
-
-1. In **Settings → AI connections → Local**, [register the Ollama model](#discover-ollama-models) if needed. If a model is loaded, choose **Unload**.
-2. Find the available **Ollama model file** in the library. Select **Copy to Redstein → Choose folder…**. Pick a local folder you intend to keep outside the Ollama model store. Allow enough free space for another full copy of the weights.
-3. Stay in Settings while Redstein writes and verifies the GGUF. **Cancel copy** stops the operation and removes the unfinished file. If the destination filename already exists, choose another folder. Redstein never overwrites it.
-4. After **Copy verified**, check that the same entry now shows a GGUF filename. [Load the model](#test-a-local-model) and reopen a saved llama.cpp chat to verify a follow-up. The original Ollama file stays in place. Removing the entry from the library leaves both files on disk.
-
-**Before removing Ollama**, use [Continue in llama.cpp](#continue-an-ollama-chat-in-llamacpp) for any eligible Ollama conversations you want to continue locally. Copying the weights preserves existing llama.cpp chats. Original Ollama chats still use Ollama, and creating a continuation requires the original tag and weights to be available.
-
-If a crash interrupts the copy, refresh the library. If it still points to Ollama, try again in an empty folder. A partial file may remain in the first folder.
+**File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). To start a chat, [load a library model](#test-a-local-model).
 
 #### Test a local model
 
@@ -271,44 +251,21 @@ If the check fails, read the message and choose **Retry load** after correcting 
 
 In **Select model**, each local tab shows its available default first even when unloaded. Choose it or press Enter in the empty search field if no model is selected in that category. Browsing alone leaves the current model unchanged. A new Ask chat with a local connection preference and no saved model uses the default for that category automatically. Saved model choices, cloud defaults, existing conversations and Coding stay unchanged. Load the model explicitly before sending.
 
-1. [Load a library model](#test-a-local-model) and wait for **Local chat check passed**. You can close Settings. No Ollama service or provider key is required.
-2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the name marked **llama.cpp**. An Ollama tag for the same weights uses a different connection.
+1. [Load a library model](#test-a-local-model) and wait for **Local chat check passed**. You can close Settings. No provider key is required.
+2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the name marked **llama.cpp**.
 3. Send “Remember the code TULIP-572 and reply OK.” Check that the reply streams, then ask “Which code did I give you?” Check the generation rate and output token count when reported. **Stop** keeps a visible partial reply in memory or restores the draft if nothing appeared. Only completed exchanges enter saved history.
 4. In Coding, review the destination and any selected file text before sending. The files apply to that turn only. The model cannot run commands, write files or request additional repository tools.
 5. After restarting Redstein, load the same library entry with its original category before continuing. If the file moved, **Relink** the original entry. Adding it again creates a different ID. A different model or provider needs a new conversation.
 
 The model stays in memory until you unload it, quit, or a memory or runtime failure stops it. Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
 
-### Continue an Ollama chat in llama.cpp
+### Legacy local chats
 
-1. In **Settings → AI connections → Local**, [discover the Ollama model](#discover-ollama-models) used for the last saved reply or register a byte-identical GGUF. Use the same Standard or Uncensored category. Select **Load model** and wait for the chat check to pass.
-2. Open the saved Ollama chat in Ask Redstein or Coding. Select **Continue in llama.cpp** in its header. Only completed Ollama text exchanges are eligible. Histories containing cloud turns or saved attachments cannot be copied here.
-3. Review the chat, project, number of exchanges, last Ollama tag, loaded model and category. The match checks the weights behind the tag **today**. Earlier conversations stored the tag without a fingerprint, so the original weights cannot be proved. Templates and generation settings can also differ.
-4. Select **Create copy** to open an independent conversation. **Cancel** leaves the chat unchanged. Creating the copy sends no prompt. The source keeps its draft and any pending files. Copied turns retain their original labels and the new chat keeps any local-only lock.
-5. Ask a follow-up and check that it appears only in the copy. After restarting, load the same library entry to send again. You can still read both histories without loading a model.
+Chats whose current connection is Ollama remain readable in their original workspace. Start a new chat with a loaded GGUF to send more messages. Redstein does not move earlier messages into a different model automatically. Existing llama.cpp continuation copies still use their original library entry and preserve the labels of earlier turns.
 
-If verification fails, check that the exact tag and its weights are still available locally. A similar filename or display name is insufficient. Restore missing or damaged weights from a trusted source before trying again. To keep the continuation working independently of Ollama, [copy the weights](#copy-an-ollama-model-to-redstein) before removing the Ollama file. [Verification details](engineering/local-inference.md#l27-existing-conversations).
+Sending with an Uncensored model permanently limits the chat to local models, including after Stop, failure or restart. Starting a new chat leaves that restriction on the original.
 
-### Installed Ollama models
-
-Existing Ollama chats continue to use Ollama. If a library entry points to an Ollama file, keep that file available even when the service is stopped.
-
-With Ollama running on this PC, open **JR → Settings → AI connections → Local**. Compare the installed model names with `ollama list`. Electron reads Ollama’s local `GET /api/tags` endpoint without downloading a model or sending a prompt.
-
-Redstein groups Ollama models by name. Names containing hints such as `uncensored` or `abliterated` appear under **Uncensored**. Other models appear under **Standard**. These labels do not verify model behavior.
-
-In Ask Redstein, open **New chat → Select model**. Choose **Local** for standard models or **Uncensored** for modified variants. Search for a full tag from `ollama list` and choose **Refresh** after installing or removing models. Embedding models cannot be used for chat.
-
-To continue an existing chat with Ollama, use a history of completed text exchanges without attachments. Start a new chat if the history includes files or unanswered questions. The desktop applies the same [64,000-character check](#chatgpt-conversation-limits) to Ollama and ChatGPT. Each model also has its own context limit.
-
-1. Select an installed chat model. Send “Remember the code TULIP-572 and reply OK.” The first reply may take longer while Ollama loads the model.
-2. After saving finishes, restart Redstein. Reopen the chat in **Recents** and ask “Which code did I give you?” Verify the model, response and previous exchange.
-3. In a standard Local text chat, select an Uncensored or Abliterated model and read the warning. Before sending, switch back to Local or a cloud model. Sending to a cloud model shares the saved text context with that provider.
-4. Send a message with an Uncensored or Abliterated model. Even if you stop the reply or inference fails, the chat stays local only. Reopen it, switch to standard Local and verify that the **ChatGPT** provider tab still explains the restriction. Choose **New chat** to use a cloud model again.
-
-**Stop response** keeps visible partial text in memory. Only completed exchanges are saved. If Ollama is unavailable, start it and resend your draft. If saving fails, **Retry saving reply** retries the local write without generating another reply.
-
-The [Ollama client](../apps/desktop/electron/ipc/ollama.cjs) enables memory mapping (`use_mmap=true`) for the HauhauCS Qwen3.6 35B A3B Uncensored Aggressive Q4_K_M tag to address a CUDA initialization failure on Windows. It uses 12 GPU layers, a batch size of 128 and a 4,096-token context with thinking disabled. This model can use most of the memory on a 32 GB PC. Other tags use Ollama’s model defaults.
+A previously registered file can still point to an external model store. Keep that file in place or relink an identical GGUF if it goes missing. Removing a library entry does not delete the source file.
 
 ### Sign in with ChatGPT
 
@@ -468,7 +425,7 @@ Run live checks only on user request, with an isolated test prompt. Never infer 
 
 All three ChatGPT plan requests used GPT-6.2 Sol with Fast (`priority`). Direct ChatGPT reported `default`. Codex omitted the applied tier. None confirmed Fast processing. The estimated rates divide output tokens by total elapsed seconds, including network delays. Ollama uses `eval_count × 1,000,000,000 / eval_duration`, which excludes model loading and prompt evaluation. These short checks verify the display. Avoid comparing the two kinds of rates.
 
-Qwen initially failed during CUDA initialization. Redstein now enables [memory mapping](#installed-ollama-models) only for the affected Q4_K_M tag. Both Qwen rows show cold starts with Ollama 0.40.22 after the fix. The checks verified `use_mmap=true` in the original requests, unloaded the model between runs and confirmed the local-only lock in both workspaces.
+Qwen initially failed during CUDA initialization. That build enabled memory mapping only for the affected Q4_K_M tag. Both Qwen rows show cold starts with Ollama 0.40.22 after the fix. The checks verified `use_mmap=true` in the original requests, unloaded the model between runs and confirmed the local-only lock in both workspaces.
 
 **Coverage limits.** Isolated Electron windows used temporary chat storage, a synthetic prior exchange for Ask Codex and a test Coding project. The checks excluded native typing and the user's saved conversations. Direct OpenAI API and API-backed Codex used simulated responses only. No live Ultrafast request was sent. Offline tests covered simultaneous replies, missing measurements, stopped replies and restart. Statistics stay in memory across chat switches and clear on restart.
 
@@ -537,7 +494,7 @@ To repeat the check manually, use a temporary Coding project with two [source fo
 
 ## P4.3.5 sending selected files verification
 
-The desktop tests use simulated providers and temporary files. They cover both Codex connections, both Ollama categories, changed content, invalid paths and saving the original message.
+The desktop tests use simulated providers and temporary files. They cover both Codex connections, both local categories, changed content, invalid paths and saving the original message.
 
 1. Attach a small sample file and type a question. Press **Enter** and verify the destination, message and file text. Cancel and confirm the draft stays intact.
 2. Open the review again, change the file on disk and choose **Send with files**. Verify the request stops with a message to review again.
@@ -552,7 +509,7 @@ An isolated Windows Electron check used the real [review dialog](../apps/desktop
 - Changing the selected file after review blocked the send. Reviewing again and confirming sent only the updated file and its relative path with the question. Every observed file open in the sample folder was read-only and targeted the selected file.
 - The saved question contained only the typed message. The next request omitted the attachment. A model reply can quote the original text, and that reply remains in history.
 
-The desktop regression tests also cover both Codex connections and both Ollama categories. They check revoked source folders, links, stale callers, interrupted reads, unchanged file bytes, draft recovery and save retries. Simulated Codex App Server requests for file changes, commands and tools are blocked even when the attached text asks for a write.
+The desktop regression tests also cover both Codex connections and both local categories. They check revoked source folders, links, stale callers, interrupted reads, unchanged file bytes, draft recovery and save retries. Simulated Codex App Server requests for file changes, commands and tools are blocked even when the attached text asks for a write.
 
 To repeat the focused offline checks from the repository root, run
 
@@ -666,14 +623,21 @@ For backend development, start FastAPI in a separate terminal before opening Ele
 
 ## Run locally
 
-[Start FastAPI](#manual-api-startup). In a second terminal, install the browser dependencies on first use and whenever the web lockfile changes.
+For Windows browser chat, [stage llama.cpp](#windows-local-inference-bundle) and [register Redstein Standard](#chat-with-llamacpp) once. Unload the desktop model first to free memory. With port 8000 available, start the browser API from the repository root. Use `cpu` instead of `cuda` for CPU inference.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd run web:api -- cuda
+```
+
+The launcher verifies the engine and GGUF and starts a private llama.cpp instance and FastAPI. Press Ctrl+C to stop them. For memory management alone, [start FastAPI](#manual-api-startup) without a model instead. In a second terminal, install the browser dependencies on first use and whenever the web lockfile changes.
 
 ```powershell
 Set-Location apps\web
 npm.cmd ci
 ```
 
-For chat, install and start Ollama, then run `ollama pull llama3.1` once for the default model. You can skip Ollama to try only the Memory panel.
+From the repository root, start Next.js.
 
 ```powershell
 Set-Location apps\web
@@ -716,7 +680,7 @@ npm.cmd test -- --maxWorkers=4
 npm.cmd run build
 ```
 
-Run backend tests with isolated test databases and simulated provider responses. The [chat history tests](../services/api/tests/test_chatgpt_history.py) use temporary SQLite files. Use this fixture for the [Ollama save regression](bugs/README.md#bug-026) to avoid locking a real chat.
+Run backend tests with isolated test databases and simulated provider responses. The [chat history tests](../services/api/tests/test_chatgpt_history.py) use temporary SQLite files. Test [legacy chat protections](bugs/README.md#bug-026) with temporary records only.
 
 ```powershell
 Set-Location services\api

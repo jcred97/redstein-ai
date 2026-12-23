@@ -50,14 +50,15 @@ async function setup(mode = 'once', extraFiles = [], supported = true) {
   }
   const repository = registerRepositoryHandlers({
     ipcMain, window, desktopRequest, isChatId: id => [projectId, chatId, requestId].includes(id),
-    supportsRepositoryTools: supported ? connection => connection === 'ollama' : undefined,
+    chatGPTSignIn: { modelPreference: async () => ({ accountKey: requestId }), account: async () => ({ planAccess: true }) },
+    supportsRepositoryTools: supported ? connection => connection === 'chatgpt' : undefined,
   })
   const invoke = (action, ...args) => handlers.get('coding-repository-' + action)(
     { senderFrame: webContents.mainFrame }, projectId, ...args)
-  const destination = { connection: 'ollama' }
+  const destination = { connection: 'chatgpt', accountKey: requestId }
   const { identity } = await invoke('access', destination)
   const authorize = sources => invoke('agent-explore', requestId, sources, prompt, [], {
-    mode, chatId, destination, identity, cloudConsent: false,
+    mode, chatId, destination, identity, cloudConsent: true,
   })
   const result = await authorize([source])
   if (!supported) return { result, trust }

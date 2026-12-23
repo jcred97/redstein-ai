@@ -1,5 +1,4 @@
 const { runCodexAgent } = require('../agents/codex-agent.cjs')
-const { listOllamaModels } = require('./ollama.cjs')
 const { replyInstructions } = require('../reply-instructions.cjs')
 const { repositoryTools } = require('./repository-tools.cjs')
 const { codexContext, validThreadId } = require('./codex-history.cjs')
@@ -315,11 +314,6 @@ function registerProviderHandlers({
     pendingCatalog = runCodex(event, 'catalog', refresh).finally(() => { pendingCatalog = undefined })
     if (refresh === true) pendingCatalog.then(codexModelsChanged)
     return pendingCatalog
-  })
-
-  ipcMain.handle('ollama-models', event => {
-    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid model request.' }
-    return listOllamaModels()
   })
 
   ipcMain.handle('chatgpt-models', async (event, refresh) => {

@@ -14,6 +14,7 @@
     "build": "tsc --noEmit && vite build --base ./ --outDir out",
     "bundle:codex": "node scripts/bundle-codex.mjs",
     "bundle:llama": "node scripts/bundle-llama.mjs",
+    "web:api": "node scripts/web-api.mjs",
     "check:llama": "node scripts/check-llama.mjs",
     "package:win": "npm run build && npm run bundle:codex && npm run bundle:llama && node scripts/package-windows.mjs",
     "start": "electron ."

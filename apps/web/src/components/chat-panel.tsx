@@ -39,11 +39,12 @@ export function ChatPanel() {
         },
       ]);
     } catch {
+      setInput(current => current || userMessage);
       setMessages((current) => [
         ...current,
         {
           role: "assistant",
-          content: "Could not reach the Redstein API.",
+          content: "Local chat is unavailable. Check the local model and Redstein API, then try again.",
         },
       ]);
     } finally {
@@ -56,7 +57,7 @@ export function ChatPanel() {
       <header className="shrink-0 border-b border-zinc-800 pb-4">
         <h1 className="text-2xl font-semibold">Redstein AI</h1>
         <p className="mt-1 text-sm text-zinc-400">
-          Local chat powered by FastAPI, Ollama, and llama3.1
+          Local chat with llama.cpp
         </p>
       </header>
 

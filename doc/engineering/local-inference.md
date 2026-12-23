@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**L2.8 implemented on Windows.** [Copy an Ollama model](../setup.md#copy-an-ollama-model-to-redstein) to keep a verified GGUF independently of the Ollama store. [Continue an Ollama chat](../setup.md#continue-an-ollama-chat-in-llamacpp) in a separate llama.cpp conversation. [Chat with llama.cpp](../setup.md#chat-with-llamacpp) in Ask Redstein and Coding using a loaded library entry. Existing [Ollama](../setup.md#installed-ollama-models) chats keep their connection. The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
+**Current behavior.** [Desktop local chat](../setup.md#chat-with-llamacpp) and [browser chat](../guides/web.md) use llama.cpp. Ollama discovery, file copying, messaging and new conversation migration have been retired. [Existing histories](../setup.md#legacy-local-chats) and previously registered weights are preserved. The trial results below describe the versions tested at the time.
 
 ## What could be reused
 
@@ -73,7 +73,7 @@ For a future desktop trial, prioritize CUDA on this hardware and test keeping th
 
 **Text compatibility passed with 12 GPU layers.** The existing Qwen3.6 35B A3B Uncensored Aggressive Q4_K_M file matched its manifest SHA-256. An isolated client loaded the 21,166,758,016-byte GGUF directly without the projector or Ollama service. The same verified b13638 CUDA build and PC as L2.2 ran one slot on authenticated loopback with network downloads and the web UI disabled.
 
-The trial followed the [existing Windows settings](../setup.md#installed-ollama-models) with memory mapping, 12 GPU layers, eight CPU threads, batch and microbatch 128, and 4,096 tokens of context. It used the embedded Jinja template, `--reasoning off`, `enable_thinking=false`, temperature zero and seed 42. The rendered prompt included a closed empty thinking block. No reasoning deltas or raw template markers appeared in the replies.
+The trial followed the Windows settings at the time with memory mapping, 12 GPU layers, eight CPU threads, batch and microbatch 128, and 4,096 tokens of context. It used the embedded Jinja template, `--reasoning off`, `enable_thinking=false`, temperature zero and seed 42. The rendered prompt included a closed empty thinking block. No reasoning deltas or raw template markers appeared in the replies.
 
 | Check | Single-run observation |
 |---|---|
@@ -112,7 +112,7 @@ The L2.5.1 desktop run passed all 1,139 tests across 88 files. The production bu
 
 ## L2.5.2 Discover Ollama models
 
-[Discovery](../setup.md#discover-ollama-models) runs only on request. [Electron](../../apps/desktop/electron/local-models/ollama.cjs) reads local manifests, derives model filenames from SHA-256 digests and checks GGUF headers. The Settings view receives display details and temporary IDs. Selecting a model requires an explicit category. Electron rechecks the selection and hashes the full file before saving a reference in the same library as manually selected files.
+The former discovery flow inspected local manifests and verified the selected weights before registering a reference.
 
 Ollama manages the source file. Removing a tag can leave the file available if other tags share it. A new version of a tag does not redirect an existing registration. The library tracks the original weights and never deletes them.
 
@@ -140,7 +140,7 @@ The picker shows the loaded library entry in its assigned category for new chats
 
 ## L2.7 Existing conversations
 
-[Electron](../../apps/desktop/electron/ipc/llama-continuation.cjs) checks the current manifest for the exact tag on the last saved Ollama exchange, including aliases that share one set of weights. It requires a ready library entry with the same category, size and SHA-256. If the source is a distinct file, it also verifies that file. A single-use review token binds the chat, workspace, project, last turn, source and target identities and lock state. Confirmation repeats verification before requesting a copy. The renderer receives no file paths or digests.
+The former continuation flow verified matching weights and created a separate llama.cpp conversation. Existing copies retain their original turn labels and local-only locks.
 
 [FastAPI](../../services/api/app/db/conversation_repository.py) validates the workspace, project, last saved turn and eligible history in one SQLite transaction. It copies completed exchanges with their original timestamps, turn IDs, connection tags and model choices. The new chat has its own ID and local-only lock when applicable. The `desktop_llama_continuations` table records the destination library UUID and the last copied turn, so the copy can reopen before its first llama.cpp reply. Later exchanges must use the bound model. Deleting either conversation leaves the other intact.
 
@@ -148,7 +148,7 @@ The picker shows the loaded library entry in its assigned category for new chats
 
 ## L2.8 Independent local model storage
 
-**Copy to Redstein** works on available Ollama links. Electron takes a library ID and request ID, then asks for a destination folder through the native picker. The renderer receives progress and the resulting filename. Source and destination paths stay in Electron.
+The retired **Copy to Redstein** action worked on available Ollama links. Electron takes a library ID and request ID, then asks for a destination folder through the native picker. The renderer receives progress and the resulting filename. Source and destination paths stay in Electron.
 
 After checking free space, Electron creates a new file exclusively. Progress covers copying and hashing the source in the first half, then reading and hashing the destination in the second half. Both SHA-256 values must match the registered digest. Electron checks the file stamps and library again before saving the new path and stamp under the original ID. Cancellation and failures before the save leave the registration intact. A hard interruption can leave an incomplete file. A retry will refuse to overwrite it.
 
@@ -171,4 +171,4 @@ An isolated Windows test used verified SmolLM2 135M weights, temporary profiles 
 
 FastAPI must continue enforcing workspace ownership and local-only restrictions independently of the UI. Imported filenames alone cannot reliably identify Uncensored variants. Preserve the lock even after cancellation, a failed send or a later switch to Standard. If a model is missing, preserve the draft and ask the user to resolve it. Never fall back to a cloud provider or resend automatically.
 
-The [browser app](../guides/web.md) keeps its existing Ollama integration. This proposal does not change the [Codex execution paths](architecture.md#redstein-agent-harness).
+The [browser app](../guides/web.md) uses a separate local llama.cpp process. The [Codex execution paths](architecture.md#redstein-agent-harness) remain unchanged.

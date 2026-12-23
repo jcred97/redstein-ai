@@ -21,19 +21,19 @@ test('only completed replies with measurements show a summary outside the answer
   expect(summary.previousElementSibling).toHaveTextContent(/^Answer$/)
 })
 
-test('Ollama uses generation nanoseconds independently of elapsed time and omits cloud tiers', () => {
+test('llama.cpp uses generation nanoseconds independently of elapsed time and omits cloud tiers', () => {
   expect(formatReplyStatistics({ outputTokens: 120, generationNs: 2_500_000_000, firstTokenMs: 2000, totalMs: 5000 }))
     .toBe('48 tokens/s · 120 output tokens · 2.0 s to first token · 5.0 s total')
 })
 
 test.each([undefined, 0, -1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
-  'Ollama omits the rate for unreliable generation duration %s', generationNs => {
+  'llama.cpp omits the rate for unreliable generation duration %s', generationNs => {
     expect(formatReplyStatistics({ outputTokens: 12, generationNs, totalMs: 3000 }))
       .toBe('12 output tokens · 3.0 s total')
   },
 )
 
-test('Ollama reports available timings without inventing token counts', () => {
+test('llama.cpp reports available timings without inventing token counts', () => {
   expect(formatReplyStatistics({ generationNs: 500_000_000, totalMs: 1000 })).toBe('1.0 s total')
   expect(formatReplyStatistics({ outputTokens: 0, generationNs: 500_000_000, totalMs: 1000 }))
     .toBe('0 output tokens · 1.0 s total')

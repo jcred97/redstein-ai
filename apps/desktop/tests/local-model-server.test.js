@@ -25,8 +25,8 @@ function fixture({ backend = 'cpu', offload = true, timeoutMs, denied = 401, con
     if (!headers) return new Response('{}', { status: denied })
     return Response.json({ choices: [{ message: { role: 'assistant', content } }] })
   })
-  const start = () => startServer({ executable, path, backend, signal: controller.signal, gpuId },
-    { launch, fetchRequest, getPort: async () => 45678, timeoutMs })
+  const start = onReady => startServer({ executable, path, backend, signal: controller.signal, gpuId },
+    { launch, fetchRequest, getPort: async () => 45678, timeoutMs, onReady })
   return { controller, child, launch, fetchRequest, start }
 }
 
@@ -56,6 +56,17 @@ test.each(['cpu', 'cuda'])('isolates the %s server and checks authentication bef
   expect(child.kill).not.toHaveBeenCalled()
   await Promise.all([server.stop(), server.stop(), server.closed])
   expect(child.kill).toHaveBeenCalledOnce()
+})
+
+test('provides the browser launcher with loopback credentials only after a successful probe', async () => {
+  const ready = vi.fn()
+  await expect(fixture({ denied: 200 }).start(ready)).rejects.toThrow()
+  expect(ready).not.toHaveBeenCalled()
+  const { start, launch } = fixture()
+  const server = await start(ready)
+  expect(ready).toHaveBeenCalledWith({ port: 45678, key: launch.mock.calls[0][2].env.LLAMA_API_KEY })
+  expect(server).not.toHaveProperty('key')
+  await server.stop()
 })
 
 test('uses a new key each time and never applies the startup deadline to a loaded server', async () => {

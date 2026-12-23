@@ -547,56 +547,6 @@ test('ChatGPT sign-in stays disconnected and allows retry after errors and brows
   }
 })
 
-test('Local checks Ollama on opening, groups installed models and refreshes without contacting OpenAI', async () => {
-  const standard = 'qwen3:8b'
-  const uncensored = 'example/qwen3-abliterated:8b'
-  const list = vi.fn<Window['listOllamaModels']>()
-    .mockResolvedValueOnce({ models: [
-      { name: uncensored, size: 5_100_000_000, category: 'uncensored' },
-      { name: standard, size: 5_200_000_000, category: 'standard', quantization: 'Q4_K_M', parameterSize: '8B' },
-    ] })
-    .mockResolvedValueOnce({ models: [] })
-  vi.stubGlobal('listOllamaModels', list)
-  const { user, bridge, discover, settings } = await openSignIn()
-  expect(list).not.toHaveBeenCalled()
-  await user.click(screen.getByRole('button', { name: 'Local' }))
-  expect(screen.getByRole('heading', { name: 'Ollama' })).toBeVisible()
-  const standardModels = within(await screen.findByRole('region', { name: 'Standard' }))
-  const uncensoredModels = within(screen.getByRole('region', { name: 'Uncensored' }))
-  expect(standardModels.getByText(standard)).toBeVisible()
-  expect(uncensoredModels.getByText(uncensored)).toBeVisible()
-  expect(list).toHaveBeenCalledTimes(1)
-
-  await user.click(screen.getByRole('button', { name: 'Refresh' }))
-  expect(await screen.findByText('No models installed.')).toBeVisible()
-  expect(screen.queryByText(standard)).toBeNull()
-  expect(screen.queryByText(uncensored)).toBeNull()
-  expect(list).toHaveBeenCalledTimes(2)
-  expect(discover).not.toHaveBeenCalled()
-  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
-  expect(bridge.askRedstein).not.toHaveBeenCalled()
-  expect(bridge.askChatGPT).not.toHaveBeenCalled()
-  expect(settings.testAndSave).not.toHaveBeenCalled()
-  expect(settings.disconnect).not.toHaveBeenCalled()
-})
-
-test('Local shows an Ollama error and retries only on request', async () => {
-  const error = 'Could not reach Ollama. Start Ollama and try again.'
-  const list = vi.fn<Window['listOllamaModels']>()
-    .mockResolvedValueOnce({ error })
-    .mockResolvedValueOnce({ models: [] })
-  vi.stubGlobal('listOllamaModels', list)
-  const { user } = await openSignIn()
-  await user.click(screen.getByRole('button', { name: 'Local' }))
-  expect(await screen.findByText(error)).toBeVisible()
-  expect(screen.queryByText('No models installed.')).toBeNull()
-  expect(list).toHaveBeenCalledTimes(1)
-  await user.click(screen.getByRole('button', { name: 'Retry' }))
-  expect(await screen.findByText('No models installed.')).toBeVisible()
-  expect(screen.queryByText(error)).toBeNull()
-  expect(list).toHaveBeenCalledTimes(2)
-})
-
 test('switching to Local leaves OpenAI credentials alone and clears unsaved changes', async () => {
   const { user, api, settings, bridge } = await openSignIn()
   const tabs = within(screen.getByRole('group', { name: 'AI providers' }))

@@ -2,13 +2,13 @@
 
 **In progress · [P4.4.2.3.6.2, live Codex exploration through ChatGPT](setup.md#p442362-live-codex-exploration).** Confirm that the live turn follows the import and returns the expected value before starting API work.
 
-**Already working** · ChatGPT and [local Ollama chat](setup.md#installed-ollama-models) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
+**Already working** · ChatGPT and [local llama.cpp chat](setup.md#chat-with-llamacpp) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
 **Later** · Add approvals for edits and terminal commands in [P4](#p4--local-repositories-and-coding-agents).
 
 ## Development focus
 
-Focus new feature work on the Windows app in `apps/desktop`. Development of the legacy browser app in `apps/web` is paused. Preserve its Ollama chat, history and saved memories when changing the shared backend. Revisit [BUG-004](bugs/README.md#bug-004) if browser development resumes.
+Focus new feature work on the Windows app in `apps/desktop`. Development of the legacy browser app in `apps/web` is paused. Preserve its local chat, history and saved memories when changing the shared backend. Revisit [BUG-004](bugs/README.md#bug-004) if browser development resumes.
 
 ## Chat reliability
 
@@ -38,12 +38,9 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | Ask Redstein reply length | All Ask connections request brief answers by default. [Two live comparisons](engineering/ask-verbosity.md) found mixed results. The additional Ollama example remains experimental. |
 | L1.1 | The [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) adds **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
 | L1.2 | Benchmarked Qwen on the local PC. |
-| L1.3 | [Settings → AI connections → Local](setup.md#installed-ollama-models) lists installed Ollama models under **Standard** and **Uncensored**. |
-| L1.4 | The [chat picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) replaces local examples with read-only lists of installed Ollama models. Search full tags and refresh either tab. |
-| L1.5 | Select a local chat model, stream text replies and [continue saved conversations](setup.md#installed-ollama-models). |
-| L1.5.1 | Switch between cloud and standard Local in text chats. Sending with an Uncensored or Abliterated model permanently limits the conversation to local models. |
+| L1.3–L1.5.1 | Local chat moved to [llama.cpp](setup.md#chat-with-llamacpp). Keep [legacy conversations](setup.md#legacy-local-chats) readable and preserve local-only locks. |
 | L2.5.1 | [Local model library](setup.md#local-model-library) registers single-file GGUF models without Ollama. Edit labels and categories, reconnect moved files and remove entries without deleting weights. Chat routing is unchanged. |
-| L2.8 | [Copy to Redstein](setup.md#copy-an-ollama-model-to-redstein) saves an independent GGUF for a registered Ollama model while preserving its library ID, category and llama.cpp conversations. |
+| L2.8 | Existing independent GGUF copies retain their library IDs. [Register a GGUF](setup.md#local-model-library) to add another model. |
 | P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. |
 | P1.7 | Settings checks for expired sessions and automatically tries to renew them. See [refresh and restart verification](engineering/architecture.md#chatgpt-session-refresh-verification). |
 | P1.8 | [Disconnect ChatGPT on this PC](setup.md#disconnect-chatgpt) while keeping saved chats and the OpenAI API key. See [disconnect verification](engineering/architecture.md#local-disconnect-verification). |
@@ -55,7 +52,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.5 | [ChatGPT replies](setup.md#ask-redstein) stream in Ask Redstein. A failed request restores the draft. |
 | P2.6 | [Stop response](design/ask-redstein.md#step-816--reply-activity) keeps visible ChatGPT text or restores the draft if no text has appeared. |
 | P2.7 | Completed ChatGPT exchanges share [local history](engineering/architecture.md#conversation-metadata) with API chats and remain readable, even offline. |
-| P2.7.1 | ChatGPT, OpenAI API and Ollama use one [Redstein identity](engineering/architecture.md#shared-assistant-identity). |
+| P2.7.1 | ChatGPT, OpenAI API and llama.cpp use one [Redstein identity](engineering/architecture.md#shared-assistant-identity). |
 | P2.8 | [ChatGPT follow-ups](setup.md#verify-chatgpt-follow-ups) use completed exchanges from the active chat and check the linked account before sending. |
 | P2.9 | [Local ChatGPT titles](setup.md#verify-local-chatgpt-titles) appear in the heading and Recents while the reply streams. |
 | P2.10 | [ChatGPT conversation limits](setup.md#chatgpt-conversation-limits) protect drafts and saved history when a request is too large. |
@@ -80,7 +77,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | [P3.11 · Workspace separation](#p311--workspace-separation) | Give Ask Redstein and Coding independent conversations and projects using shared chat components. | Switch during a reply and reopen the app. Verify each workspace shows only its own saved chats. |
 | [P3.11.8 · Fast and Ultrafast](setup.md#p3118-speed-verification) · Complete | Verify speed availability in both workspaces. | GPT-6.2 Sol accepted both Fast requests. Direct ChatGPT reported Standard. Codex did not report a tier. |
 | [P3.11.9 · Reply statistics](#response-speed-and-statistics) · Complete | Show token counts, tokens per second, timing and requested versus reported speed. | Check simultaneous replies and missing provider data. |
-| [P3.11.10 · Standard Local in Coding](#standard-local-in-coding) · Complete | Add installed standard Ollama models to the Coding picker under **Local**. | Verify project ownership, local processing, reply statistics and reopening with the original model. |
+| [P3.11.10 · Standard Local in Coding](#standard-local-in-coding) · Complete | Add the loaded Standard library model to the Coding picker under **Local**. | Verify project ownership, local processing, reply statistics and reopening with the original model. |
 | **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Choose **Draft in Canvas** to turn a project discussion into a structured draft. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **[8.1.13.4 · File viewer and editor](design/file-viewer.md) · Complete** | Open external files in My desk. Edit copies of text, code, Markdown and delimited data. Preview Word, Excel, PDFs and images. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
@@ -194,7 +191,7 @@ The [live Llama 3.1 check](setup.md#p31110-standard-local-verification) verified
 
 ### P4 · Local repositories and coding agents
 
-The [Redstein agent harness](engineering/architecture.md#redstein-agent-harness) is part of the desktop architecture. Build it first in Coding. Redstein hosts the Codex loop for both Codex connections and will run its own local loop for compatible Ollama models. Each turn has one loop owner. Electron enforces repository permissions across both paths.
+The [Redstein agent harness](engineering/architecture.md#redstein-agent-harness) is part of the desktop architecture. Build it first in Coding. Redstein hosts the Codex loop for both Codex connections and will run its own local loop for compatible llama.cpp models. Each turn has one loop owner. Electron enforces repository permissions across both paths.
 
 | Milestones | Harness responsibility |
 |---|---|
@@ -202,7 +199,7 @@ The [Redstein agent harness](engineering/architecture.md#redstein-agent-harness)
 | [P4.4.2.3.2–P4.4.2.3.6](#p4423--ai-directed-tool-execution-loop) | Verify authorized, multi-step reads through Codex on the ChatGPT plan, including cancellation, revocation and limits. |
 | [P4.4.2.3.6.1](#p442361--redstein-agent-harness-foundation) | Extract shared turn coordination and controls while preserving the verified Codex workflow. |
 | [P4.4.2.3.6.2](setup.md#p442362-live-codex-exploration) | Enable and verify live Codex agent exploration through ChatGPT. |
-| [P4.4.2.3.7–P4.4.2.3.9](#p4423--ai-directed-tool-execution-loop) | Extend the harness to the API proxy and local Ollama loop. Verify consistent permissions, cancellation and provider isolation. |
+| [P4.4.2.3.7–P4.4.2.3.9](#p4423--ai-directed-tool-execution-loop) | Extend the harness to the API proxy and local llama.cpp loop. Verify consistent permissions, cancellation and provider isolation. |
 | P4.4.2.4–P4.4.2.5 | Show consistent activity across adapters and verify that stopped or revoked turns cannot share pending results. |
 | P4.5–P4.10 | Add change previews, edit approvals, command approvals, tests and Git inspection in order. |
 | P4.11–P4.12 | Delegate Coding tasks within the parent turn’s permissions and track each subagent independently. |
@@ -279,7 +276,7 @@ The [hybrid architecture](engineering/architecture.md#hybrid-repository-explorat
 | [P4.4.2.3.6.1 · Complete](#p442361--redstein-agent-harness-foundation) | Redstein Agent Harness Foundation. | Run the same Codex scenarios before and after extraction. Verify identical permissions, activity, limits, cleanup and results. |
 | [P4.4.2.3.6.2 · In progress](setup.md#p442362-live-codex-exploration) | Enable live Codex exploration through ChatGPT. | One live turn completed with two file previews. Confirm the import chain and exact answer in a separately approved check. |
 | P4.4.2.3.7 | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
-| P4.4.2.3.8 | Add the local Ollama loop. | Exercise tool-only replies and follow-ups in Local and Uncensored. Verify all processing stays local. |
+| P4.4.2.3.8 | Add the local llama.cpp loop. | Exercise tool-only replies and follow-ups in Local and Uncensored. Verify all processing stays local. |
 | P4.4.2.3.9 | Verify compatibility across connections. | Offer review for unsupported models. Confirm no silent provider switch, tool access on reviewed sends or tool context in later turns. |
 
 Expose only read-only tools to the selected model. Electron must verify the project, folder boundaries and destination before each operation and before returning results. Reject links, path escapes and sensitive files. Treat repository text as untrusted data. Bound tool calls, elapsed time and returned text per turn. Keep provider isolation and show when a connection lacks tool support. Offer reviewed files without silently switching providers.
@@ -329,7 +326,7 @@ These questions can wait. They do not change the [build order](#build-order).
 
 - **Personal workflows beyond Coding.** Which tasks in Ask Redstein, My desk or Finance would benefit from the [agent harness](engineering/architecture.md#redstein-agent-harness)? Define workspace-specific permissions and data boundaries before extending it. P4.11–P4.12 cover Coding subagents only.
 - **Provider-specific reply instructions.** The [local prompt experiment](engineering/ask-verbosity.md) shortened replies on Llama and Qwen. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
-- **Local inference without a separate Ollama installation.** [L2.1 passed](engineering/local-inference.md#l21-isolated-trial) with the existing Llama 3.1 weights. [L2.2 compared CPU and GPU performance](engineering/local-inference.md#l22-cpu-and-gpu-comparison). Warm GPU generation was similar, and Ollama delivered the first text sooner on an unloaded model. [L2.3 verified Qwen hybrid inference](engineering/local-inference.md#l23-qwen-hybrid-inference) with 12 GPU layers. Startup left little available RAM. [L2.4 bundled llama.cpp](engineering/local-inference.md#l24-windows-bundle) and verified both packaged backends locally. A clean Windows check without Ollama remains open. Keep Ollama and existing chats working throughout evaluation.
+- **Local inference without a separate Ollama installation.** [L2.1 passed](engineering/local-inference.md#l21-isolated-trial) with the existing Llama 3.1 weights. [L2.2 compared CPU and GPU performance](engineering/local-inference.md#l22-cpu-and-gpu-comparison). Warm GPU generation was similar, and Ollama delivered the first text sooner on an unloaded model. [L2.3 verified Qwen hybrid inference](engineering/local-inference.md#l23-qwen-hybrid-inference) with 12 GPU layers. Startup left little available RAM. [L2.4 bundled llama.cpp](engineering/local-inference.md#l24-windows-bundle) and verified both packaged backends locally. A clean Windows check without Ollama remains open. Both desktop workspaces and browser chat now use llama.cpp for local replies.
 
 ## Product phases
 

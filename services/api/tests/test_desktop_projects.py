@@ -1,4 +1,5 @@
 import base64
+import json
 import sqlite3
 import unittest
 from contextlib import closing
@@ -40,7 +41,8 @@ class DesktopProjectTests(unittest.TestCase):
         body = {"name": "Demo", "paths": [r"C:\Demo", r"D:\App"]}
         project = self.client.post(self.projects + "?workspace=coding", json=body).json()
         base = f"{self.projects}/{project['id']}/repository"
-        trust = {"connection": "ollama", "sources": body["paths"][:1], "folders": ["1:2:3"], "accountKey": None}
+        trust = {"connection": "chatgpt", "sources": body["paths"][:1], "folders": ["1:2:3"],
+                 "accountKey": str(uuid4())}
         return base, body, trust
 
     def test_trust_survives_restart_and_rename_but_not_revocation_folder_change_or_delete(self):
@@ -72,12 +74,25 @@ class DesktopProjectTests(unittest.TestCase):
         self.assertEqual(self.client.get(base + "/trust?workspace=chat").status_code, 422)
         self.assertEqual(self.client.put(url, json={**trust, "sources": [r"C:\Other"]}).status_code, 409)
         for invalid in [
-            {"folders": []}, {"sources": []}, {"folders": ["invalid"]}, {"accountKey": str(uuid4())},
-            {"connection": "chatgpt"}, {"connection": "openai-api"}, {"write": True},
+            {"folders": []}, {"sources": []}, {"folders": ["invalid"]}, {"accountKey": None},
+            {"connection": "ollama"}, {"connection": "openai-api"}, {"write": True},
             {"sources": [r"C:\Demo\..\Other"]},
         ]:
             self.assertEqual(self.client.put(url, json={**trust, **invalid}).status_code, 422)
         self.assertEqual(self.client.get(url).json(), {"trust": None})
+
+    def test_saved_legacy_local_trust_is_inactive(self):
+        base, _, trust = self.repository_fixture()
+        project_id = base.split("/")[-2]
+        old = {**trust, "connection": "ollama", "accountKey": None}
+        with self.db:
+            self.db.execute("INSERT INTO coding_repository_trust(project_id, permission) VALUES (?, ?)",
+                            (project_id, json.dumps(old)))
+        url = base + "/trust?workspace=coding"
+        self.assertEqual(self.client.get(url).json(), {"trust": None})
+        self.assertEqual(self.client.put(url, json=old).status_code, 422)
+        saved = self.db.execute("SELECT permission FROM coding_repository_trust").fetchone()
+        self.assertEqual(json.loads(saved["permission"]), old)
 
     def test_api_trust_matches_the_saved_credential_even_with_identical_suffixes(self):
         base, _, trust = self.repository_fixture()

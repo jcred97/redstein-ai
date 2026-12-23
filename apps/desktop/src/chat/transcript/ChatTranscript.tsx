@@ -47,8 +47,8 @@ export function ChatTranscript({
         const showChange = hasReply || pending === exchange.id
         return (
           <div key={exchange.id}>
-            {llamaChat && isOllama(exchange.connection) ? (
-              <div className="model-change">Copied from Ollama · {exchange.model} · {isUncensored(exchange.connection) ? 'Uncensored' : 'Standard'}</div>
+            {isOllama(exchange.connection) ? (
+              <div className="model-change">{llamaChat ? 'Copied from Ollama' : 'Ollama'} · {exchange.model} · {isUncensored(exchange.connection) ? 'Uncensored' : 'Standard'}</div>
             ) : continued ? (
               <div className="model-change">Continued in llama.cpp</div>
             ) : showChange && from && to && from !== to &&

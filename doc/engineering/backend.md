@@ -13,7 +13,7 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 | [`/api/ask`](../../services/api/app/api/ask.py) | Validate a desktop question, model and reasoning effort. Return a complete reply or a stream of newline-delimited JSON events. |
 | [`/api/desktop/projects`](../../services/api/app/api/desktop_projects.py) | Manage project names, reusable context and Canvas documents. |
 | [`/api/providers/openai`](../../services/api/app/api/providers.py) | Connect or disconnect a key, report connection status, list models and handle optional OpenAI receipt scans. |
-| [`/api/chat`](../../services/api/app/api/chat.py) and [`/api/memory`](../../services/api/app/api/memory.py) | Run browser chat through Ollama and manage local memories. Browser chat uses a default conversation with a null `desktop_id`. |
+| [`/api/chat`](../../services/api/app/api/chat.py) and [`/api/memory`](../../services/api/app/api/memory.py) | Run browser chat through an authenticated loopback llama.cpp server and manage local memories. Browser chat uses a default conversation with a null `desktop_id`. |
 
 ### Desktop workspace ownership
 
@@ -27,7 +27,7 @@ The Coding project menu uses `PATCH /api/desktop/projects/{project_id}/organizat
 
 The repository settings use `GET` and `PUT /api/desktop/projects/{project_id}/repository?workspace=coding`. Both require explicit Coding scope and verify ownership inside the transaction. PUT saves the project name, ordered `paths` array and optional [logo](#coding-project-storage) together. An empty array unlinks all folders. Position zero is primary. Startup migrates a previously selected single path to position zero. Paths stay out of project lists, context and chat history. Deleting a project removes the settings. No route opens the folders.
 
-Ask Redstein keeps projects optional and still supports existing Codex chats. Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding requires a verified project on both Ollama routes. Only `ollama-uncensored` requires the local-only lock. Standard `ollama` rejects a locked chat.
+Ask Redstein keeps projects optional and still supports existing Codex chats. Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding verifies project ownership on local sends. Uncensored chat requires a local-only lock. Legacy Ollama bindings remain readable but cannot accept new turns.
 
 Coding follow-ups keep the original connection. Users can [switch models](../design/coding.md#model-switching-in-coding) within that connection. Each saved turn retains its model, and reopening a chat restores the model from the latest saved turn.
 

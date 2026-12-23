@@ -60,13 +60,16 @@ test('a project discussion becomes an editable draft and exports revisions indep
 })
 
 test('a local draft uses saved history and ignores a cancelled request even if it finishes late', async () => {
-  const model = 'llama3.1:latest'
-  vi.stubGlobal('listOllamaModels', async () => ({ models: [{ name: model, category: 'standard', size: 4900000000 }] }))
+  const model = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id: model }),
+    list: async () => ({ models: [{ id: model, name: 'Home', category: 'standard', status: 'available' }] }),
+  })
   const { projects, chats, remount, user, bridge, planRequests } = setupDesktop()
   projects.set('library', 'Library')
   chats.set('notes', {
-    id: 'notes', title: 'Planning', projectId: 'library', connection: 'ollama',
-    exchanges: [{ ...original, model, connection: 'ollama' }],
+    id: 'notes', title: 'Planning', projectId: 'library', connection: 'llama-cpp', provider: 'llama.cpp', mode: 'chat', localOnly: false, model,
+    exchanges: [{ ...original, model, connection: 'llama-cpp' }],
   })
   remount()
   await user.click(await screen.findByRole('button', { name: 'Library' }))
@@ -75,8 +78,8 @@ test('a local draft uses saved history and ignores a cancelled request even if i
   await user.type(composer, request)
   await waitFor(() => expect(button('Draft in Canvas')).toBeEnabled())
   await user.click(button('Draft in Canvas'))
-  expect(bridge.askOllama).toHaveBeenCalledWith(expect.any(String), {
-    model, chatId: 'notes', previousTurnId: original.id, connection: 'ollama', prompt: expect.stringContaining(request),
+  expect(bridge.askLlama).toHaveBeenCalledWith(expect.any(String), {
+    model, chatId: 'notes', previousTurnId: original.id, connection: 'llama-cpp', prompt: expect.stringContaining(request),
   })
   await user.click(button('Stop response'))
   expect(composer).toHaveValue(request)

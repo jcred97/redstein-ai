@@ -6,16 +6,7 @@ contextBridge.exposeInMainWorld('localModelLibrary', {
   load: (id, backend) => ipcRenderer.invoke('local-model-load', id, backend),
   unload: () => ipcRenderer.invoke('local-model-unload'),
   add: category => ipcRenderer.invoke('local-model-add', category),
-  discoverOllama: () => ipcRenderer.invoke('local-model-discover-ollama'),
-  addOllama: (id, category) => ipcRenderer.invoke('local-model-add-ollama', id, category),
   update: (id, name, category) => ipcRenderer.invoke('local-model-update', id, name, category),
-  copyToRedstein: (id, requestId) => ipcRenderer.invoke('local-model-copy', id, requestId),
-  cancelCopy: requestId => ipcRenderer.invoke('local-model-cancel-copy', requestId),
-  onCopyProgress: callback => {
-    const listener = (_event, progress) => callback(progress)
-    ipcRenderer.on('local-model-copy-progress', listener)
-    return () => ipcRenderer.removeListener('local-model-copy-progress', listener)
-  },
   relink: id => ipcRenderer.invoke('local-model-relink', id),
   remove: id => ipcRenderer.invoke('local-model-remove', id),
 })
@@ -78,9 +69,6 @@ contextBridge.exposeInMainWorld('desktopChats', {
   moveToCoding: (chatId, projectId) => ipcRenderer.invoke('desktop-chat-move-to-coding', chatId, projectId),
   delete: (chatId, workspace) => ipcRenderer.invoke('desktop-chat-delete', chatId, workspace),
   generateTitle: (chatId, turnId) => ipcRenderer.invoke('desktop-chat-title', chatId, turnId),
-  previewLlama: (chatId, workspace) => ipcRenderer.invoke('desktop-chat-preview-llama', chatId, workspace),
-  continueLlama: token => ipcRenderer.invoke('desktop-chat-continue-llama', token),
-  cancelLlama: token => ipcRenderer.invoke('desktop-chat-cancel-llama', token),
   branch: (chatId, turnId, question, model, files) => ipcRenderer.invoke('desktop-chat-branch', chatId, turnId, question, model, files),
   save: (chatId, turnId, question, reply, model, files, projectId, options) =>
     ipcRenderer.invoke('desktop-turn-save', chatId, turnId, question, reply, model, files, projectId, options)
@@ -104,7 +92,6 @@ contextBridge.exposeInMainWorld('onCodexModelsChanged', callback => {
   return () => ipcRenderer.removeListener('codex-models-changed', listener)
 })
 contextBridge.exposeInMainWorld('sendCodexMessage', (requestId, input) => ipcRenderer.invoke('codex-turn', requestId, input))
-contextBridge.exposeInMainWorld('listOllamaModels', () => ipcRenderer.invoke('ollama-models'))
 contextBridge.exposeInMainWorld('listChatGPTModels', refresh => ipcRenderer.invoke('chatgpt-models', refresh === true))
 contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invoke('openai-models', refresh === true))
 contextBridge.exposeInMainWorld('listReceiptModels', refresh => ipcRenderer.invoke('openai-receipt-models', refresh === true))
@@ -116,7 +103,6 @@ contextBridge.exposeInMainWorld('onOpenAIModelsChanged', callback => {
   return () => ipcRenderer.removeListener('openai-models-changed', listener)
 })
 contextBridge.exposeInMainWorld('askLlama', (requestId, input) => ipcRenderer.invoke('ask-llama', requestId, input))
-contextBridge.exposeInMainWorld('askOllama', (requestId, input) => ipcRenderer.invoke('ask-ollama', requestId, input))
 contextBridge.exposeInMainWorld('askChatGPT', (requestId, input) => ipcRenderer.invoke('ask-chatgpt', requestId, input))
 contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model, reasoningEffort, accountKey, speed) =>
   ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model, reasoningEffort, accountKey, speed))

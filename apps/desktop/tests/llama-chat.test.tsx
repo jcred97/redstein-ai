@@ -8,8 +8,9 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const trigger = () => screen.findByRole('button', { name: /Select model/ })
 
 test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
-  'an empty local preference (%s) uses the verified Ask default for its category', async connection => {
+  'an empty or legacy local preference (%s) uses the verified Ask default for its category', async connection => {
     localStorage.setItem('chat.connection', connection)
+    if (connection.startsWith('ollama')) localStorage.setItem(connection + '.chatModel', 'legacy:8b')
     const uncensored = connection.endsWith('-uncensored')
     const entry = uncensored
       ? { id, name: 'Redstein Uncensored', redsteinUncensored: true, category: 'uncensored', status: 'available' }
@@ -27,8 +28,23 @@ test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
     if (uncensored) {
       expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
     } else expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
-    expect(bridge.askOllama).not.toHaveBeenCalled()
   })
+
+test('a legacy local preference without a verified default never sends its tag or falls back to cloud', async () => {
+  localStorage.setItem('chat.connection', 'ollama-uncensored')
+  localStorage.setItem('ollama-uncensored.chatModel', 'old:8b')
+  vi.stubGlobal('localModelLibrary', { list: async () => ({ models: [] }) })
+  const { bridge, user } = setupDesktop()
+  const draft = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(draft, 'Private{Enter}')
+  expect(draft).toHaveValue('Private')
+  expect(button('Send message')).toBeDisabled()
+  expect(document.body).not.toHaveTextContent('old:8b')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+})
 
 test('a saved local choice takes priority over the Ask default even if the other model is loaded', async () => {
   localStorage.setItem('chat.connection', 'llama-cpp')
@@ -49,7 +65,6 @@ async function selectLoaded(coding: boolean, uncensored: boolean) {
   const runtimeStatus = vi.fn().mockResolvedValue({ phase: 'ready', id, backend: 'cpu' })
   const entry = { id, name: 'Home model', category: uncensored ? 'uncensored' : 'standard', status: 'available' }
   vi.stubGlobal('localModelLibrary', { runtimeStatus, list: async () => ({ models: [entry] }) })
-  vi.stubGlobal('listOllamaModels', async () => ({ error: 'Ollama unavailable' }))
   const app = setupDesktop()
   if (coding) {
     app.codingProjects.set('app', 'Desktop')
@@ -58,7 +73,7 @@ async function selectLoaded(coding: boolean, uncensored: boolean) {
   await app.user.click(await trigger())
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   await app.user.click(menu.getByRole('button', { name: uncensored ? 'Local' : 'Uncensored' }))
-  await menu.findByText('Ollama unavailable')
+  await menu.findByText(uncensored ? /Load a standard model in Settings/ : /Load an uncensored model in Settings/)
   expect(menu.queryByRole('button', { name: label })).toBeNull()
   await app.user.click(menu.getByRole('button', { name: uncensored ? 'Uncensored' : 'Local' }))
   await app.user.click(await menu.findByRole('button', { name: label }))
@@ -100,9 +115,26 @@ test.each([false, true])('Ask uses only the loaded library ID, streams and reope
   await user.type(input(), 'Another question')
   expect(button('Send message')).toBeDisabled()
   expect(bridge.askLlama).toHaveBeenCalledTimes(2)
-  expect(bridge.askOllama).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('failed locks keep the draft and retrying a save never resends the local message', async () => {
+  const { user, bridge, chats } = await selectLoaded(false, true)
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  bridge.desktopChats.lockLocal.mockResolvedValueOnce({ error: 'Lock failed' })
+  await user.type(input, 'Keep me{Enter}')
+  expect(await screen.findByText('Lock failed')).toBeVisible()
+  expect(input).toHaveValue('Keep me')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  bridge.desktopChats.save.mockResolvedValueOnce({ error: 'Could not save.' })
+  bridge.askLlama.mockResolvedValue({ reply: 'Local reply' })
+  await user.click(button('Send message'))
+  await user.click(await screen.findByRole('button', { name: 'Retry saving reply' }))
+  await waitFor(() => expect(chats.size).toBe(1))
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledTimes(2)
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save.mock.calls[1]).toEqual(bridge.desktopChats.save.mock.calls[0])
 })
 
 test('a failed Uncensored Ask draft can use Standard and reopens with its local lock intact', async () => {
@@ -177,5 +209,4 @@ test('Coding verifies the project, keeps the local lock after failure and sends 
   await user.type(input(), 'Continue{Enter}')
   expect(bridge.askLlama.mock.calls[2][1]).toEqual({ ...scope, chatId, model: id, prompt: 'Continue', previousTurnId: first[0] })
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
-  expect(bridge.askOllama).not.toHaveBeenCalled()
 })

@@ -235,13 +235,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
     if (projectId === id) setProjectId(null)
   }
 
-  function openContinuation(chat: ChatSummary) {
-    historyRevision.current++
-    setChats(previous => [chat, ...previous.filter(item => item.id !== chat.id)])
-    void openChat(chat.id, chat)
-  }
-
-  async function openChat(id: string, created?: ChatSummary) {
+  async function openChat(id: string) {
     const revision = ++navigation.current
     setHistoryError('')
     if (id === current.id) return
@@ -253,7 +247,7 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
       const result = await window.desktopChats.load(id)
       if (revision !== navigation.current) return
       if ('error' in result) throw new Error(result.error)
-      const summary = created ?? chats.find(chat => chat.id === id)
+      const summary = chats.find(chat => chat.id === id)
       const llama = isLlama(summary?.connection) || summary?.provider === 'llama.cpp' || isLlama(result.connection) ||
         result.provider === 'llama.cpp' || result.inheritedThrough !== undefined || result.exchanges.some(turn => isLlama(turn.connection))
       if (llama && !verifyLlamaChat(result, summary, 'chat')) {
@@ -262,7 +256,8 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
       const exchanges = replyStatistics.restore(id, result.exchanges)
       setCurrent({
         id, exchanges, model: result.model, localOnly: result.localOnly, accountKey: result.accountKey,
-        connection: result.connection ?? summary?.connection, mode: result.mode ?? summary?.mode,
+        connection: result.connection ?? summary?.connection ?? result.exchanges.at(-1)?.connection,
+        mode: result.mode ?? summary?.mode,
       })
     } catch (failure) {
       if (revision === navigation.current) {
@@ -439,8 +434,6 @@ export function ChatScreen({ active, sidebarOpen, onWorkspaceChange, onMovedToCo
             initialConnection={id === current.id ? current.connection : undefined}
             initialMode={id === current.id ? current.mode : undefined}
             initialModel={id === current.id ? current.model : undefined}
-            summary={selected?.id === id && !updating && !deleting ? selected : undefined}
-            onContinued={openContinuation}
             initialExchanges={start?.exchanges ?? (id === current.id ? current.exchanges : [])} title={selected?.title}
             archived={selected?.archived}
             actions={selected?.id === id && !deleting && !updating && !protectedIds.has(id)

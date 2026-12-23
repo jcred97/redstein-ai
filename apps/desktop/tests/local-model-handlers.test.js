@@ -1,3 +1,4 @@
+import { inspectModel, saveLibrary } from '../electron/local-models/library.cjs'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,7 +16,6 @@ function fixture() {
   onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
   const file = join(directory, 'tiny.gguf')
   const index = join(directory, 'local-models.json')
-  const ollamaRoot = join(directory, 'models')
   writeFileSync(file, ggufFixture())
   const dialog = { showOpenDialog: vi.fn().mockResolvedValue({ canceled: false, filePaths: [file] }) }
   const select = path => dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [path] })
@@ -29,7 +29,7 @@ function fixture() {
     const event = { sender: webContents, senderFrame: webContents.mainFrame }
     const window = { webContents, isDestroyed: () => false }
     const runtime = createModelRuntime({ directory, resources: 'resources', ...dependencies })
-    const stop = registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollamaRoot, runtime })
+    const stop = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime })
     const ipcRenderer = Object.assign(new EventEmitter(), {
       invoke: async (channel, ...args) => handlers.get(channel)(event, ...args),
     })
@@ -38,25 +38,21 @@ function fixture() {
     runInNewContext(readFileSync('electron/preload.cjs', 'utf8'), { require: () => ({ ipcRenderer, contextBridge }) })
     return { library: bridge.localModelLibrary, handlers, event, webContents, stop, runtime }
   }
-  return { ...open(), directory, file, index, dialog, select, open, ollamaRoot }
+  return { ...open(), directory, file, index, dialog, select, open }
 }
 
-function ollamaFixture() {
+async function linkedFixture() {
   const context = fixture()
-  const { ollamaRoot } = context
-  const folder = join(ollamaRoot, 'manifests', 'registry.ollama.ai', 'library', 'llama3.1')
-  mkdirSync(folder, { recursive: true })
-  mkdirSync(join(ollamaRoot, 'blobs'))
+  const folder = join(context.directory, 'blobs')
+  mkdirSync(folder)
   const weights = ggufFixture()
   const hash = createHash('sha256').update(weights).digest('hex')
-  const blob = join(ollamaRoot, 'blobs', 'sha256-' + hash)
-  const manifest = join(folder, 'latest')
+  const blob = join(folder, 'sha256-' + hash)
   writeFileSync(blob, weights)
-  writeFileSync(manifest, JSON.stringify({
-    schemaVersion: 2,
-    layers: [{ mediaType: 'application/vnd.ollama.image.model', digest: 'sha256:' + hash, size: weights.length }],
-  }))
-  return { ...context, manifest, blob }
+  const signal = new AbortController().signal
+  const row = { ...await inspectModel(blob, signal, hash), id: crypto.randomUUID(), category: 'standard' }
+  await saveLibrary(context.directory, [row], signal)
+  return { ...context, blob, row }
 }
 
 test.each([
@@ -85,141 +81,22 @@ test.each([
   expect(await flagged()).toBeUndefined()
 })
 
-test('groups Ollama aliases and skips malformed, adapter and multi-model manifests', async () => {
-  const { library, manifest } = ollamaFixture()
-  const data = JSON.parse(readFileSync(manifest, 'utf8'))
-  copyFileSync(manifest, manifest + '-alias')
-  writeFileSync(manifest + '-broken', '{')
-  expect((await library.discoverOllama()).candidates).toHaveLength(1)
-  rmSync(manifest + '-alias')
-  for (const extra of [data.layers[0], { mediaType: 'application/vnd.ollama.image.adapter' }]) {
-    writeFileSync(manifest, JSON.stringify({ ...data, layers: [...data.layers, extra] }))
-    expect(await library.discoverOllama()).toEqual({ candidates: [] })
+test('registered legacy weights stay private and relink by digest without any discovery or copy APIs', async () => {
+  const { library, row, blob, handlers, select } = await linkedFixture()
+  for (const action of ['discoverOllama', 'addOllama', 'copyToRedstein', 'onCopyProgress', 'cancelCopy']) {
+    expect(library[action]).toBeUndefined()
   }
-})
-
-test('verifies the complete Ollama file even if the header and size match', async () => {
-  const { library, blob, index, select } = ollamaFixture()
+  expect([...handlers.keys()].some(name => /ollama|copy/i.test(name))).toBe(false)
+  const { models } = await library.list()
+  expect(models[0]).toMatchObject({ id: row.id, status: 'available', fileName: 'Linked local model file' })
+  expect(JSON.stringify(models)).not.toContain(row.sha256)
+  expect(JSON.stringify(models)).not.toContain(blob)
   select(blob)
   expect(await library.add('standard')).toHaveProperty('error')
-  const modified = ggufFixture()
-  modified[modified.length - 1] = 1
-  writeFileSync(blob, modified)
-  const { candidates } = await library.discoverOllama()
-  expect(await library.addOllama(candidates[0].id, 'standard')).toHaveProperty('error', expect.stringMatching(/manifest/i))
-  expect(existsSync(index)).toBe(false)
-})
-
-test('previews Ollama metadata and registers selected weights by reference across restarts', async () => {
-  const { library, index, dialog, blob, open, directory } = ollamaFixture()
-  const { candidates } = await library.discoverOllama()
-  expect(candidates).toEqual([{
-    id: expect.any(String), name: 'llama3.1:latest', size: ggufFixture().length,
-    architecture: 'llama', quantization: 'Q4_K_M', hasChatTemplate: true,
-  }])
-  expect(existsSync(index)).toBe(false)
-  const { models } = await library.addOllama(candidates[0].id, 'uncensored')
-  expect(models).toEqual([{
-    ...candidates[0], id: expect.any(String), category: 'uncensored', status: 'available', fileName: 'Ollama model file', storage: 'ollama',
-  }])
-  expect(JSON.stringify(models)).not.toContain(directory)
-  expect(dialog.showOpenDialog).not.toHaveBeenCalled()
-  expect(JSON.parse(readFileSync(index, 'utf8')).models[0].path).toBe(blob)
-  const restarted = open().library
-  expect(await restarted.list()).toEqual({ models })
-  expect(await restarted.discoverOllama()).toEqual({ candidates: [] })
-  expect(await restarted.remove(models[0].id)).toEqual({ models: [] })
-  expect(readFileSync(blob)).toEqual(ggufFixture())
-  expect(await library.addOllama(candidates[0].id, 'standard')).toHaveProperty('error')
-})
-
-test('copies Ollama weights through the folder picker and reopens the same entry without Ollama', async () => {
-  const { library, select, directory, dialog, blob, open } = ollamaFixture()
-  const { candidates } = await library.discoverOllama()
-  const { models: [{ id }] } = await library.addOllama(candidates[0].id, 'uncensored')
-  await library.update(id, 'Keep this name', 'uncensored')
-  const requestId = crypto.randomUUID()
-  const progress = []
-  const unsubscribe = library.onCopyProgress(update => {
-    progress.push(update)
-    void library.cancelCopy(crypto.randomUUID())
-  })
-  select(directory)
-  const result = await library.copyToRedstein(id, requestId)
-  unsubscribe()
-  expect(dialog.showOpenDialog.mock.calls[0][1].properties).toContain('openDirectory')
-  expect(progress[0]).toEqual({ requestId, percent: 0 })
-  expect(progress.at(-1)).toEqual({ requestId, percent: 100 })
-  expect(JSON.stringify(result)).not.toContain(directory)
-  expect(result.models).toHaveLength(1)
-  const [model] = result.models
-  expect(model).toMatchObject({ id, name: 'Keep this name', category: 'uncensored', status: 'available' })
-  expect(model.storage).toBeUndefined()
-  expect(readFileSync(join(directory, model.fileName))).toEqual(readFileSync(blob))
-  expect(await library.discoverOllama()).toEqual({ candidates: [] })
-  rmSync(blob)
-  expect(await open().library.list()).toEqual(result)
-  expect(await library.copyToRedstein(id, requestId)).toHaveProperty('error')
-  expect(dialog.showOpenDialog).toHaveBeenCalledOnce()
-  await library.remove(id)
-  expect(readFileSync(join(directory, model.fileName))).toEqual(ggufFixture())
-})
-
-test('rejects supplied paths and cancels only the active copy without changing the library', async () => {
-  const { library, directory, select, index, dialog, webContents, stop } = ollamaFixture()
-  const { candidates } = await library.discoverOllama()
-  const { models: [{ id }] } = await library.addOllama(candidates[0].id, 'standard')
-  const saved = readFileSync(index, 'utf8')
-  const requestId = crypto.randomUUID()
-  expect(await library.copyToRedstein(id, directory)).toHaveProperty('error')
-  expect(dialog.showOpenDialog).not.toHaveBeenCalled()
-  dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true })
-  expect(await library.copyToRedstein(id, requestId)).toEqual({ cancelled: true })
-  for (const cancel of [() => library.cancelCopy(requestId), () => webContents.emit('render-process-gone'), stop]) {
-    select(directory)
-    let stopped
-    const unsubscribe = library.onCopyProgress(({ percent }) => {
-      if (percent === 50) stopped = cancel()
-    })
-    const copying = library.copyToRedstein(id, requestId)
-    expect(await library.remove(id)).toHaveProperty('error')
-    expect(await copying).toEqual({ cancelled: true })
-    await stopped
-    unsubscribe()
-    expect(readFileSync(index, 'utf8')).toBe(saved)
-  }
-})
-
-test('rejects unreviewed, stale and changed Ollama selections without writing the library', async () => {
-  const { library, blob, index, webContents, manifest } = ollamaFixture()
-  const discover = async () => (await library.discoverOllama()).candidates[0].id
-  const first = await discover()
-  expect(await library.addOllama(blob, 'standard')).toHaveProperty('error')
-  expect(await library.addOllama(first, 'invalid')).toHaveProperty('error')
-  const second = await discover()
-  expect(await library.addOllama(first, 'standard')).toHaveProperty('error')
-  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
-  expect(await library.addOllama(second, 'standard')).toHaveProperty('error')
-  const third = await discover()
-  rmSync(manifest)
-  expect(await library.addOllama(third, 'standard')).toHaveProperty('error')
-  expect(existsSync(index)).toBe(false)
-})
-
-test('excludes manual duplicates and lets a missing Ollama file relink to identical GGUF weights', async () => {
-  const { library, blob } = ollamaFixture()
-  const { candidates } = await library.discoverOllama()
-  const added = await library.add('standard')
-  expect(await library.addOllama(candidates[0].id, 'standard')).toHaveProperty('error')
-  expect(await library.discoverOllama()).toEqual({ candidates: [] })
-  await library.remove(added.models[0].id)
-  const fresh = await library.discoverOllama()
-  const { models } = await library.addOllama(fresh.candidates[0].id, 'standard')
   rmSync(blob)
   expect((await library.list()).models[0].status).toBe('missing')
-  const relinked = { ...models[0], fileName: 'tiny.gguf', storage: undefined }
-  expect(await library.relink(models[0].id)).toEqual({ models: [relinked] })
-  expect(await library.list()).toEqual({ models: [relinked] })
+  const result = await library.relink(row.id)
+  expect(result.models[0]).toMatchObject({ id: row.id, status: 'available', fileName: 'tiny.gguf' })
 })
 
 test('registers by reference, keeps file paths in Electron and persists edits across restarts', async () => {
@@ -327,10 +204,9 @@ function runtimeFixture(context = fixture()) {
   return { ...context, ...context.open(dependencies), ...dependencies, memory, server, closed, unwatch }
 }
 
-test('loads reviewed Ollama weights by ID and keeps device IDs and file paths in Electron', async () => {
-  const { library, blob, memory, checkMemory, verifyBackend, startServer, server, unwatch } = runtimeFixture(ollamaFixture())
-  const { candidates } = await library.discoverOllama()
-  const { models } = await library.addOllama(candidates[0].id, 'standard')
+test('loads previously registered linked weights by ID and keeps device IDs and file paths in Electron', async () => {
+  const { library, blob, memory, checkMemory, verifyBackend, startServer, server, unwatch } = runtimeFixture(await linkedFixture())
+  const { models } = await library.list()
   const { id } = models[0]
   expect(await library.runtimeStatus()).toEqual({ phase: 'idle' })
   expect(await library.load(blob, 'cpu')).toHaveProperty('error')
@@ -346,7 +222,7 @@ test('loads reviewed Ollama weights by ID and keeps device IDs and file paths in
   })
   expect(await library.remove(id)).toHaveProperty('error')
   expect(await library.relink(id)).toHaveProperty('error')
-  expect(await library.copyToRedstein(id, crypto.randomUUID())).toHaveProperty('error', expect.stringMatching(/unload/i))
+  expect(await library.update(id, 'New name', 'standard')).toHaveProperty('error', expect.stringMatching(/unload/i))
   expect(await library.load(id, 'cpu')).toHaveProperty('error')
   expect(await library.runtimeStatus()).toEqual(ready)
   expect(await library.unload()).toEqual({ phase: 'idle' })

@@ -38,13 +38,15 @@ function setup() {
 test('trust persists within its folder and provider scope and can be revoked during a request', async () => {
   const { manager, project, paths, restart, approval } = setup()
   const selection = paths.slice(0, 2)
-  const grant = await approval('ollama', 'trust')
+  const grant = { ...await approval('openai-api', 'trust'), cloudConsent: true }
   await manager.authorize(project, selection, grant)
   const restored = restart()
   expect(await restored.trust(project)).toEqual({
-    trust: { connection: 'ollama', label: 'Local Ollama', sources: selection },
+    trust: { connection: 'openai-api', label: 'OpenAI API · API key ending 1234', sources: selection },
   })
-  expect((await restored.access(project, { connection: 'ollama-uncensored' })).trusted).toEqual([])
+  for (const connection of ['ollama', 'ollama-uncensored', 'llama-cpp']) {
+    await expect(restored.access(project, { connection })).rejects.toThrow()
+  }
   expect((await restored.access(project, { connection: 'chatgpt', accountKey: 'user' })).trusted).toEqual([])
   const reuse = { ...grant, mode: 'trusted' }
   await expect(restored.authorize(project, paths, reuse)).rejects.toThrow()
@@ -57,7 +59,7 @@ test('trust persists within its folder and provider scope and can be revoked dur
 
 test.each(['once', 'trust'])('%s rejects moved roots, blocked folders, stale projects and removed sources', async mode => {
   const { manager, project, paths, approval, checkedTarget } = setup()
-  const grant = await approval('ollama', mode)
+  const grant = { ...await approval('openai-api', mode), cloudConsent: true }
   const [source] = paths
   checkedTarget.mockResolvedValueOnce(null)
   await expect(manager.authorize(project, [source], grant)).rejects.toThrow()
@@ -94,7 +96,7 @@ test.each(['openai-api', 'chatgpt'])('%s requires separate consent and rejects a
 
 test('cancellation during folder verification prevents a persisted grant', async () => {
   const { manager, project, paths, approval, checkedTarget } = setup()
-  const grant = await approval('ollama', 'trust')
+  const grant = { ...await approval('openai-api', 'trust'), cloudConsent: true }
   await expect(manager.authorize(project, paths, grant, () => !checkedTarget.mock.calls.length)).rejects.toThrow()
   expect(await manager.trust(project)).toEqual({ trust: null })
 })

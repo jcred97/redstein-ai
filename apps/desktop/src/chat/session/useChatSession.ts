@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { RepositoryContext } from '../../bridge/projects'
-import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes, OllamaUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
+import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes, LocalUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
-import { isLlama, isUncensored } from '../models/localConnections'
+import { isOllama, isUncensored } from '../models/localConnections'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
@@ -28,7 +28,7 @@ const CHECKPOINT_INTERVAL_MS = 1500
 
 type SessionRequest = (PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })) & RepositoryContext
 
-type CompletedReply = { reply: string } & ReplyUsage & OllamaUsage
+type CompletedReply = { reply: string } & ReplyUsage & LocalUsage
 type DocumentHandler = (markdown: string) => void
 
 function composePrompt(question: string, document: boolean) {
@@ -50,13 +50,9 @@ async function askPlan(id: string, request: SessionRequest, input: {
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
     const local = request.projectId
       ? { ...input, ...context, workspace: 'coding' as const, projectId: request.projectId } : input
-    if (isLlama(request.connection)) {
-      if (request.accessId) return { error: 'Review files before sending to llama.cpp.' }
-      return window.askLlama(id, { ...local, connection: request.connection })
-        .catch(() => ({ error: 'Could not reach llama.cpp. Check the loaded model in Local settings.' }))
-    }
-    return window.askOllama(id, { ...local, connection: request.connection })
-      .catch(() => ({ error: 'Ollama could not complete the reply. Try again.' }))
+    if (request.accessId) return { error: 'Review files before sending to llama.cpp.' }
+    return window.askLlama(id, { ...local, connection: request.connection })
+      .catch(() => ({ error: 'Could not reach llama.cpp. Check the loaded model in Local settings.' }))
   }
   const turn = { ...input, ...(request.effort && { effort: request.effort }), ...(request.speed && { speed: request.speed }) }
   if (request.mode !== 'codex') {
@@ -286,6 +282,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
 
   async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void,
     onDocument?: DocumentHandler) {
+    if (isOllama(connection)) return
     const prompt = composePrompt(question, !!onDocument)
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
     const target = request.connection
@@ -341,7 +338,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
 
   async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[],
     linkedAccount = accountKey ?? undefined, onDocument?: DocumentHandler) {
-    if (localOnly || request.connection !== 'openai-api') return
+    if (localOnly || isOllama(connection) || request.connection !== 'openai-api') return
     const { model, effort } = request
     const prompt = composePrompt(question, !!onDocument)
     const submitted = saved?.question ?? prompt
@@ -360,7 +357,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn,
       const { questionAt } = saved ?? await saveTurn({
         chatId, id: requestId, question: submitted, model, files, reply: '', connection: 'openai-api', effort,
         accountKey: linkedAccount,
-        previousTurnId: connection === 'ollama' || connection === 'chatgpt' ? lastSavedId.current : undefined,
+        previousTurnId: connection === 'chatgpt' ? lastSavedId.current : undefined,
       })
       lastSavedId.current = requestId
       setConnection('openai-api')

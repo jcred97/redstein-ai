@@ -46,7 +46,7 @@ Use this file as the operating guide for coding sessions. Follow
    is complete. Coding now lists and creates projects through Electron.
    [P3.11.4.5, Coding workflow verification](doc/plan.md#p311--workspace-separation) is complete.
    P3.11.5 is complete. Coding supports text-only Codex through the ChatGPT
-   plan or explicit API selection, plus Local and Uncensored Ollama chats. Require a
+   plan or explicit API selection, plus Local and Uncensored llama.cpp chats. Require a
    verified Coding project before sending and on every save. Keep legacy Codex chats in Ask
    Redstein until explicitly moved. P3.11.6, chat lists and moves, is complete.
    P3.11.6.1 is complete. Restore the account’s saved Codex model only when
@@ -60,7 +60,7 @@ Use this file as the operating guide for coding sessions. Follow
    Coding returned no tier (Unreported). Neither plan catalog advertised Ultrafast.
    [P3.11.9 reply statistics](doc/setup.md#p3119-reply-statistics-verification)
    is complete. Keep statistics in memory per chat and turn. Preserve the
-   distinction between Ollama generation rates and estimated OpenAI averages.
+   distinction between llama.cpp generation rates and estimated OpenAI averages.
    [P3.11.10, Standard Local in Coding](doc/setup.md#p31110-standard-local-verification),
    is complete. Keep the project requirement, fixed connection and local processing.
    [8.1.13.2, Canvas export](doc/setup.md#canvas-export-verification), is complete.
@@ -240,7 +240,8 @@ npm.cmd run build
 - Frontend: keep UI practical and focused on the working assistant, not a
   marketing page.
 - SQLite is enough for the current MVP.
-- Ollama powers desktop Local and Uncensored chat and browser chat. Preserve
-  the [local-only rule](doc/setup.md#installed-ollama-models) across restarts.
+- llama.cpp powers desktop Local and Uncensored chat and browser chat.
+  Keep legacy Ollama chats readable without sending new requests. Preserve
+  the [local-only rule](doc/setup.md#legacy-local-chats) across restarts.
   Manual Finance and Tesseract receipt scanning work without a provider key.
 - Prefer clear names over clever abstractions.

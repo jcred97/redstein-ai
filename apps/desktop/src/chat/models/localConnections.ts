@@ -1,7 +1,7 @@
 import type { LlamaConnection, LocalConnection, OllamaConnection } from '../../bridge/chat'
 
 export type LocalChoice = {
-  connection: LocalConnection; model: string; effort?: undefined; accountKey?: undefined
+  connection: LlamaConnection; model: string; effort?: undefined; accountKey?: undefined
   displayName?: string; notice?: string
 }
 

@@ -3,7 +3,6 @@ const fs = process.versions.electron ? require('original-fs').promises : require
 
 const names = new Map([
   ['chatgpt', 'ChatGPT'], ['openai-api', 'OpenAI API'],
-  ['ollama', 'Local Ollama'], ['ollama-uncensored', 'Uncensored Ollama'],
 ])
 
 function check(condition) {
@@ -28,13 +27,10 @@ function createRepositoryAccess({ desktopRequest, chatGPTSignIn, checkedTarget, 
       check(display?.planAccess && accountKey === preference.accountKey)
       return { connection, accountKey, label: name + ' · ' + (display.email || display.name || accountKey.slice(0, 8)) }
     }
-    if (connection === 'openai-api') {
-      const api = await request(project, 'api-identity')
-      check(!api.error && typeof api.accountKey === 'string' && /^[a-f0-9]{64}$/.test(api.accountKey)
-        && typeof api.label === 'string' && /^API key ending .{4}$/.test(api.label))
-      return { connection, accountKey: api.accountKey, label: name + ' · ' + api.label }
-    }
-    return { connection, accountKey: null, label: name }
+    const api = await request(project, 'api-identity')
+    check(!api.error && typeof api.accountKey === 'string' && /^[a-f0-9]{64}$/.test(api.accountKey)
+      && typeof api.label === 'string' && /^API key ending .{4}$/.test(api.label))
+    return { connection, accountKey: api.accountKey, label: name + ' · ' + api.label }
   }
 
   function identity(project, owner) {
@@ -103,7 +99,7 @@ function createRepositoryAccess({ desktopRequest, chatGPTSignIn, checkedTarget, 
     check(['once', 'trust', 'trusted'].includes(mode))
     const owner = await account(project, destination)
     check(identity(project, owner) === approval.identity)
-    check(!owner.accountKey || mode === 'trusted' || cloudConsent === true)
+    check(mode === 'trusted' || cloudConsent === true)
     check(active())
     let folders
     const { connection, accountKey } = owner

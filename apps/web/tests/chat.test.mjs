@@ -25,3 +25,8 @@ test("chat requests omit page history even when a caller supplies visible messag
     { message: "Repeat it" },
   ]);
 });
+
+test("unavailable local inference fails without displaying a server error as a reply", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => Response.json({ detail: "private" }, { status: 503 }));
+  await assert.rejects(sendChatMessage("Try again"), /Local chat is unavailable/);
+});

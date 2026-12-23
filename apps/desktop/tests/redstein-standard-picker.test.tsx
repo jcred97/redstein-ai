@@ -20,14 +20,12 @@ async function openLocal(loaded?: string, coding = false, entry = standard) {
     list: async () => ({ models: [other, entry, uncensored] }), load: vi.fn(),
   }
   vi.stubGlobal('localModelLibrary', library)
-  vi.stubGlobal('listOllamaModels', async () => ({ models: [{ name: 'qwen3:8b', size: 5_200_000_000, category: 'standard' }] }))
   const { user, bridge } = setupDesktop()
   if (coding) await user.click(screen.getByRole('button', { name: 'Coding' }))
   const trigger = await screen.findByRole('button', { name: /Select model/ })
   await user.click(trigger)
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   await user.click(menu.getByRole('button', { name: 'Local' }))
-  await menu.findByRole('button', { name: 'Qwen 3' })
   return { user, bridge, library, trigger, menu }
 }
 
@@ -45,7 +43,6 @@ test('browsing Local preserves cloud selection until Enter picks the unloaded As
   expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
   expect(library.load).not.toHaveBeenCalled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
-  expect(bridge.askOllama).not.toHaveBeenCalled()
 })
 
 test('the loaded default appears once and stays out of Uncensored', async () => {
@@ -90,7 +87,6 @@ test('the loaded Uncensored default appears once and locks only on a send', asyn
   expect(bridge.askLlama).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
     connection: 'llama-cpp-uncensored', model: uncensored.id, prompt: 'Hello',
   }))
-  expect(bridge.askOllama).not.toHaveBeenCalled()
 })
 
 test('another loaded Local model remains selectable and empty Enter preserves it', async () => {

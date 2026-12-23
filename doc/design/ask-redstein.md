@@ -1,6 +1,6 @@
 # Ask Redstein workspace
 
-For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access or [connect an OpenAI API key](../setup.md#configure-openai). Sending through either connection shares the request with OpenAI. For local processing, choose a [loaded llama.cpp model](../setup.md#chat-with-llamacpp) or an [installed Ollama model](../setup.md#installed-ollama-models) under **Local** or **Uncensored**.
+For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access or [connect an OpenAI API key](../setup.md#configure-openai). Sending through either connection shares the request with OpenAI. For local processing, choose a [loaded llama.cpp model](../setup.md#chat-with-llamacpp) under **Local** or **Uncensored**.
 
 **Reply length.** Ask Redstein requests 2–4 sentences and at most one example for simple questions. Actual length varies by model. Ask for a step-by-step walkthrough or a specific format when you need more detail. You can keep your current intelligence level. [See the live comparisons](../engineering/ask-verbosity.md).
 
@@ -49,17 +49,15 @@ Assistant replies display Markdown tables with a shaded header and bordered cell
 
 With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats start on **ChatGPT** unless you already chose a connection or have a saved API model. Redstein uses the model saved for your account. If you have no saved ChatGPT model, automatic selection uses the first model in the list. If a saved model becomes unavailable, refresh the list or choose another model.
 
-New and existing chats share the **Select model** heading and provider tabs. Under **ChatGPT** (OpenAI logo), choose **ChatGPT** for plan access or **API** for your OpenAI API key. The API list follows Codex order for shared models, then shows API-only models. If the Codex catalog is unavailable, the API list keeps its own order.
+New chats show the **Select model** heading and provider tabs. Saved cloud chats show only cloud connections. Under **ChatGPT** (OpenAI logo), choose **ChatGPT** for plan access or **API** for your OpenAI API key. The API list follows Codex order for shared models, then shows API-only models. If the Codex catalog is unavailable, the API list keeps its own order.
 
-**Local** and **Uncensored** show the Standard and Uncensored groups from [installed Ollama models](../setup.md#installed-ollama-models). New chats also show the loaded [local library](../setup.md#local-model-library) model in its assigned category with a **llama.cpp** label. In a new chat, [Redstein Standard and Redstein Uncensored](../setup.md#chat-with-llamacpp) appear first under **Local** and **Uncensored** respectively when registered and available. The picker marks each **Default** and shows **Not loaded** until ready. A saved llama.cpp chat stays with that library entry and connection. To keep an existing Ollama conversation and start a separate copy with matching weights, use [Continue in llama.cpp](../setup.md#continue-an-ollama-chat-in-llamacpp). Choose a chat model in a new chat to remember that connection and model. To check the connection, reopen the model picker. Browsing leaves your draft and selection intact. Embedding models cannot answer chat messages.
+New chats show the loaded [local library](../setup.md#local-model-library) model in its assigned category with a **llama.cpp** label. In a new chat, [Redstein Standard and Redstein Uncensored](../setup.md#chat-with-llamacpp) appear first under **Local** and **Uncensored** respectively when registered and available. The picker marks each **Default** and shows **Not loaded** until ready. A saved llama.cpp chat stays with that library entry and connection. [Legacy local chats](../setup.md#legacy-local-chats) are read-only. Choose a chat model in a new chat to remember that connection and model. To check the connection, reopen the model picker. Browsing leaves your draft and selection intact. Embedding models cannot answer chat messages.
 
-In a conversation with completed text exchanges, you can move from either cloud connection to either local group. Standard Local can also switch to cloud. Sending to a cloud model shares the saved text context with that provider. Chats with attachments require the OpenAI API.
+Start a new chat to change between cloud and local processing or to use a different llama.cpp model.
 
-Selecting an **Uncensored** or **Abliterated** model displays a warning. You can still change your selection. Sending permanently limits this conversation to both local groups, even if you stop the reply, inference fails or you reopen Redstein. Stopped partial replies stay in memory until exit. If a request fails, the draft remains available for you to retry.
+Selecting an **Uncensored** model displays a warning. You can still change your selection. Sending permanently limits this conversation to local models, even if you stop the reply, inference fails or you reopen Redstein. Stopped partial replies stay in memory until exit. If a request fails, the draft remains available for you to retry.
 
-The picker shortens model names but keeps **Uncensored** or **Abliterated** visible when the tag contains that word. Hover over a model or open **Settings → AI connections → Local** to see its full tag. You can search by the short name or the full tag.
-
-To switch connections in a text conversation, open the model picker, choose **ChatGPT** or **API**, then select a model. Browsing a tab leaves the current selection and draft intact. ChatGPT receives the saved exchanges that have replies. Unanswered API questions stay visible in the chat and are left out of ChatGPT requests. Chats with attachments still require the API.
+To switch connections in a cloud text conversation, open the model picker, choose **ChatGPT** or **API**, then select a model. Browsing a tab leaves the current selection and draft intact. ChatGPT receives the saved exchanges that have replies. Unanswered API questions stay visible in the chat and are left out of ChatGPT requests. Chats with attachments still require the API.
 
 Selecting a ChatGPT model in an API chat leaves the chat unlinked until you save your first ChatGPT exchange. If you disconnect or change accounts before then, you can select an API model again and keep your draft.
 
@@ -117,9 +115,8 @@ An API reply might show **≈24 tokens/s · 120 output tokens · 2.0 s to first 
 
 Both timers start when you send. The first stops at the first nonempty reply text and the second when the response finishes. Display animation adds no time to either measurement. Redstein omits missing measurements and skips the rate when its duration is zero or unreliable.
 
-- **Ollama Local and Uncensored** · Redstein calculates generation tokens per second from the [final Ollama record](https://docs.ollama.com/api/chat) using `eval_count × 1,000,000,000 / eval_duration`. This excludes loading and prompt evaluation. Ollama replies omit cloud speed labels.
 - **llama.cpp** · Redstein uses the server’s generation time and output token count when both measurements cover the same tokens.
-- **Direct ChatGPT, OpenAI API and Codex** · Redstein estimates average tokens per second using the turn’s reported output tokens divided by total elapsed seconds. It uses [Codex turn usage](https://github.com/openai/symphony/blob/main/elixir/docs/token_accounting.md) without double-counting cumulative updates. [Reported output](https://developers.openai.com/api/docs/guides/token-counting) can include hidden reasoning, and elapsed time includes network delays. This average cannot be compared directly with Ollama’s generation rate.
+- **Direct ChatGPT, OpenAI API and Codex** · Redstein estimates average tokens per second using the turn’s reported output tokens divided by total elapsed seconds. It uses [Codex turn usage](https://github.com/openai/symphony/blob/main/elixir/docs/token_accounting.md) without double-counting cumulative updates. [Reported output](https://developers.openai.com/api/docs/guides/token-counting) can include hidden reasoning, and elapsed time includes network delays. This average cannot be compared directly with llama.cpp’s generation rate.
 
 ## Step 8.1.6.1 · Animation preferences
 
@@ -155,7 +152,7 @@ Archiving keeps the conversation available in **Archived**. The open chat and dr
 
 ## Step 8.1.9 · Chat attachments
 
-The **+** to the left of the model picker accepts files only in OpenAI API chats in Ask Redstein. It stays disabled for ChatGPT, Ollama, llama.cpp and all Coding chats.
+The **+** to the left of the model picker accepts files only in OpenAI API chats in Ask Redstein. It stays disabled for ChatGPT, llama.cpp and all Coding chats.
 
 Choose **+** beside the model picker, drop files into the composer or paste a screenshot. Select a file to preview images or UTF-8 text. PDF and DOCX cards show the name and size only. Use **×** to remove a file before sending.
 

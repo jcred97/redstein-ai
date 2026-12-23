@@ -10,7 +10,7 @@ type Props = {
   exploration?: Exploration
   destination: string
   question: string
-  local?: 'Ollama' | 'llama.cpp'
+  local?: 'llama.cpp'
   cancel: () => void
   confirm: (files: ReviewedFile[]) => void
 }

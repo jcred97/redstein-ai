@@ -34,17 +34,11 @@ If web development resumes, allow the page to scroll and Memory to expand on sta
 
 **Expected** · The remaining expenses matching the visible filters appear immediately after deletion.
 
+## Fixed
+
 ### BUG-014
 
-**Low · Retrying a failed browser question sends it to Ollama twice.** Deferred while [browser development is paused](../plan.md#development-focus).
-
-**Reproduce** · Submit `sample` to the [browser chat endpoint](../../services/api/app/api/chat.py), simulate an Ollama connection failure, then retry the same question without supplying history.
-
-**Observed** · The endpoint saved the question before the failure. The next [Ollama request](../../services/api/app/ai/ollama_client.py) contained two consecutive user messages with identical text. This API check required no browser refresh.
-
-**Expected** · The retry includes the failed question once and preserves earlier successful exchanges.
-
-## Fixed
+**Retrying a failed browser question duplicated the prompt.** The [chat endpoint](../../services/api/app/api/chat.py) now saves the question and reply together after a successful local response. A failed request leaves the database history unchanged.
 
 ### BUG-023
 

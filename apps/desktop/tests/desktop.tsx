@@ -7,7 +7,7 @@ import type { ChatBridge, ChatSummary, Exchange, ReplyStatus } from '../src/brid
 type Turn = Exchange & { model: string }
 type Chat = ChatSummary & { exchanges: Turn[]; accountKey?: string | null; inheritedThrough?: string }
 type UpdateListener = Parameters<Window['onRedsteinUpdate']>[0]
-type Result = Awaited<ReturnType<Window['askRedstein'] | Window['askOllama']>>
+type Result = Awaited<ReturnType<Window['askRedstein'] | Window['askLlama']>>
 type Request = {
   id: string
   chatId: string
@@ -161,9 +161,6 @@ export function setupDesktop() {
         const { exchanges, accountKey, ...summary } = chat
         return summary
       }),
-      previewLlama: vi.fn<Window['desktopChats']['previewLlama']>(),
-      continueLlama: vi.fn<Window['desktopChats']['continueLlama']>(),
-      cancelLlama: vi.fn<Window['desktopChats']['cancelLlama']>().mockResolvedValue(undefined),
       lockLocal: vi.fn<Window['desktopChats']['lockLocal']>(async id => {
         locks.add(id)
         const chat = chats.get(id)
@@ -189,12 +186,10 @@ export function setupDesktop() {
       save: vi.fn<Window['desktopChats']['save']>(async (chatId, id, question, reply, model = '', files, projectId, options) => {
         const chat: Chat = history(options?.workspace).get(chatId) ?? {
           id: chatId, title: question, projectId, exchanges: [], accountKey: options?.accountKey,
-          provider: options?.connection.startsWith('ollama') ? 'ollama' : 'openai',
           connection: options?.connection ?? 'openai-api', mode: options?.mode ?? 'chat',
         }
         chat.connection = options?.connection ?? 'openai-api'
-        chat.provider = chat.connection.startsWith('llama-cpp') ? 'llama.cpp'
-          : chat.connection.startsWith('ollama') ? 'ollama' : 'openai'
+        chat.provider = chat.connection.startsWith('llama-cpp') ? 'llama.cpp' : 'openai'
         chat.accountKey ??= options?.accountKey
         if (locks.has(chatId)) chat.localOnly = true
         const turn = chat.exchanges.find(item => item.id === id)
@@ -223,8 +218,6 @@ export function setupDesktop() {
       return () => listeners.delete(listener)
     },
     askLlama: vi.fn<Window['askLlama']>(id =>
-      new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
-    askOllama: vi.fn<Window['askOllama']>(id =>
       new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
     askChatGPT: vi.fn<Window['askChatGPT']>(id =>
       new Promise<Result>(resolve => planRequests.push({ id, resolve }))),

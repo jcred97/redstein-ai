@@ -4,13 +4,6 @@ export type ModelList = {
   reasoning_efforts: Record<string, string[]>
   speed_tiers?: Record<string, Speed[]>
 }
-export type OllamaModel = {
-  name: string
-  size: number
-  parameterSize?: string
-  quantization?: string
-  category: 'standard' | 'uncensored'
-}
 
 export type CodexModel = Omit<ChatGPTModel, 'slug'> & { id: string; model: string }
 
@@ -33,7 +26,6 @@ export interface ModelBridge {
     read(): Promise<(ChatGPTModelPreference & { models?: CodexModel[] }) | { error: string }>
     save(accountKey: string, model: string, effort?: string): Promise<{ ok: true } | { error: string }>
   }
-  listOllamaModels(): Promise<{ models: OllamaModel[] } | { error: string }>
   chatGPTModelPreference: {
     read(): Promise<ChatGPTModelPreference | { error: string }>
     save(accountKey: string, model: string, effort?: string): Promise<{ ok: true } | { error: string }>

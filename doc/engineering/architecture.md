@@ -14,7 +14,7 @@ Redstein is a local-first personal AI platform. Its agent harness coordinates a 
 |---|---|---|
 | Codex via ChatGPT plan | Bundled Codex App Server | Host the native loop. Verify this route first with a simulated provider. Handle approved tool requests over stdio. |
 | Codex via OpenAI API | Same Codex App Server | Use the same adapter once FastAPI supports bounded continuations. Keep the API key in FastAPI. |
-| Local and Uncensored | Redstein in Electron | Send tool schemas to a compatible Ollama model, execute authorized calls and return results through the temporary local conversation. |
+| Local and Uncensored | Redstein in Electron | Send tool schemas to a compatible llama.cpp model, execute authorized calls and return results through the temporary local conversation. |
 
 For example, if a model reads an entry point and follows an import, Codex or Electron requests the next model response according to the table. In both cases Electron checks each read and its destination before releasing the result. Hosting Codex’s loop does not enable its native filesystem, shell, skills or MCP integrations. See the [capability investigation](../plan.md#p44231--codex-capability-comparison).
 
@@ -47,8 +47,8 @@ flowchart LR
     API --> DB[(SQLite)]
     API -->|API key requests| OpenAI
     Main -->|ChatGPT plan requests| OpenAI
-    Main -->|Desktop local chat| Ollama
-    API -->|Browser chat| Ollama
+    Main -->|Desktop local chat| DesktopEngine[Private llama.cpp server]
+    API -->|Browser chat| BrowserEngine[Browser llama.cpp server]
     UI -->|Local export| Files[Word, PDF, Markdown]
 ```
 
@@ -58,7 +58,7 @@ flowchart LR
 | Electron | The [preload bridge](../../apps/desktop/electron/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/electron/main.cjs) registers [chat and project handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/electron/ipc/api-client.cjs). The [local launcher](../../apps/desktop/electron/local-api.cjs) manages FastAPI startup and shutdown. |
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
 | AI connections | Electron streams ChatGPT replies using plan access. FastAPI saves completed ChatGPT turns alongside OpenAI API chats. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. Manual Finance uses sample data and works without a provider key. |
-| Local inference | Ollama loads the downloaded model and generates replies. [Desktop chat](../../apps/desktop/electron/ipc/ollama.cjs) calls Ollama directly from Electron for both Standard and Uncensored models. [Browser chat](../guides/web.md) reaches Ollama through [FastAPI](../../services/api/app/ai/ollama_client.py) and keeps its own history and memories. |
+| Local inference | [Desktop](../../apps/desktop/electron/local-models/runtime.cjs) and [browser](../guides/web.md) chat use separate authenticated loopback llama.cpp instances. The [browser API launcher](../../apps/desktop/scripts/web-api.mjs) uses the verified Standard model and passes the private port and temporary key to FastAPI. |
 
 ## ChatGPT sign-in and storage
 
@@ -66,7 +66,7 @@ flowchart LR
 
 [AI connections](../../apps/desktop/src/settings/providers/AIConnections.tsx) and the chat model picker share the animated [provider tabs](../../apps/desktop/src/shared/ui/ProviderStrip.tsx). Each keeps its own selection. Browsing providers in Settings leaves the active chat unchanged.
 
-The [local model library](local-inference.md#l251-local-model-library) is independent of the Ollama catalog. Its [Electron handlers](../../apps/desktop/electron/ipc/local-model-handlers.cjs) own file selection, verification and the per-profile index. React receives a filename and display metadata through [`window.localModelLibrary`](../../apps/desktop/src/bridge/localModels.ts). Editing a library category does not change a saved chat’s provider or local-only restrictions. The library does not start an inference server.
+The [local model library](local-inference.md#l251-local-model-library) registers local GGUF files. Its [Electron handlers](../../apps/desktop/electron/ipc/local-model-handlers.cjs) own file selection, verification and the per-profile index. React receives a filename and display metadata through [`window.localModelLibrary`](../../apps/desktop/src/bridge/localModels.ts). Editing a library category does not change a saved chat’s provider or local-only restrictions. Loading is explicit.
 
 The [ChatGPT row](../../apps/desktop/src/settings/providers/ChatGPTConnectionCard.tsx) uses [`window.chatGPTSignIn`](../../apps/desktop/src/bridge/providers.ts) to start or cancel sign-in, read the saved account and disconnect locally. Electron accepts these calls only from the main frame. React receives status, name, email and a plan permission flag. Tokens stay in Electron’s main process and encrypted local storage.
 
@@ -114,7 +114,7 @@ Treat desktop chats created before schema version 9 as OpenAI → OpenAI API →
 
 FastAPI saves the question and completed ChatGPT reply together. A manual retry uses the same turn ID without another inference request. Stopped partials and failed streams stay out of persistent history. ChatGPT saves never trigger API-key title generation.
 
-Desktop Ollama chats use the same completed-turn save pattern with provider `ollama` and connection `ollama` or `ollama-uncensored`. Electron verifies the installed tag and chat capability, checks the saved connection and latest turn, and streams from the [loopback Ollama service](../../apps/desktop/electron/ipc/ollama.cjs). The request includes the shared identity, the active chat’s saved turns and the current prompt. FastAPI stores the exact tag with each turn and derives the title locally. Browser memories, cloud credentials and other chats stay out of the local request.
+Desktop local chats save completed exchanges with the library ID. Electron verifies the model, connection and saved history before sending. [Legacy local chats](../setup.md#legacy-local-chats) remain readable. Only existing llama.cpp continuations can use copied legacy turns as a verified prefix.
 
 SQLite records the connection per turn and retains the linked ChatGPT account across switches. Before the first Uncensored or Abliterated request, Electron asks FastAPI to record the chat ID in `desktop_local_only`. This survives a stopped or failed request without creating an empty conversation in Recents. Electron checks the restriction before ChatGPT inference. FastAPI rejects cloud saves, API inference, summaries and titles for restricted chats. Migration 11 also marks existing Uncensored conversations.
 
@@ -145,7 +145,7 @@ The checks used synthetic history and simulated backend responses. The history r
 All Ask Redstein models receive the same [brief reply instructions](../../shared/ask-instructions.txt), including local models and legacy Codex chats. For simple questions, aim for 2–4 sentences and at most one example. Expand on request or when needed for completeness. This default leaves reasoning effort and output limits unchanged. Coding and browser chat keep their own behavior.
 
 - **Direct ChatGPT and OpenAI API.** [Electron](../../apps/desktop/electron/auth/chatgpt-response.cjs) and [FastAPI](../../services/api/app/ai/openai_client.py) send Responses requests directly, bypassing Codex. Both set `text.verbosity` to `low` for GPT-6 Astra, Sol, Luna and Terra, including minor versions and dated variants. Other models receive the guidance alone.
-- **Local and Uncensored.** [Desktop Ollama](../../apps/desktop/electron/ipc/ollama.cjs) puts the [workspace instructions](../../apps/desktop/electron/reply-instructions.cjs) in the system message before history. Both workspaces currently require Ollama for these chats. [Browser Ollama](../../services/api/app/ai/ollama_client.py) uses the [shared identity](../../services/api/app/ai/identity.py) with its own context.
+- **Local and Uncensored.** The [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) uses [workspace instructions](../../apps/desktop/electron/reply-instructions.cjs) before history. The [browser client](../../services/api/app/ai/llama_client.py) uses the shared identity with browser memories and history.
 - **Legacy Codex chats and both OpenAI connections in Coding.** Windows packages include the [pinned Codex engine](#codex-engine), so users need no separate Codex installation. The [adapter](../../apps/desktop/electron/agents/codex-agent.cjs) requests low verbosity for both workspaces. Each [isolated thread](../../apps/desktop/electron/codex/turn.cjs) supplies Redstein’s workspace-specific `baseInstructions`, which [take precedence over the model template](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/session/mod.rs#L1098-L1102). Access restrictions stay in `developerInstructions`.
 
 [Codex 0.179.0](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/client.rs#L1463-L1478) checks model support before applying `model_verbosity` or the catalog default. [GPT-6.3 Astra](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/models-manager/models.json#L4-L7) and [GPT-6 Luna](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/models-manager/models.json#L1223-L1226) already default to low. Reply length still varies. The [Ollama prompt experiment](ask-verbosity.md) and [bundled llama.cpp checks](local-inference.md#l24-windows-bundle) are separate from the current chat paths.
@@ -236,7 +236,7 @@ Both screens use the [shared composer styles](../../apps/desktop/src/chat/compos
 
 App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` mounted and inactive while away to preserve drafts, background replies and unsaved Canvas edits. Opening Coding starts no inference or repository operation.
 
-**[P3.11.5 Coding sessions](../plan.md#p311--workspace-separation).** [useCodingSession](../../apps/desktop/src/coding/useCodingSession.ts) uses the shared chat session keyed by chat ID. The picker offers Codex, Local and Uncensored. Saved Coding chats can change models within their original connection. Each turn retains its model. Electron verifies the latest saved model against the last exchange and checks the previous turn ID. Ollama chats stay in their original model category. Before the first Uncensored request, Electron locks the chat to local use in the Coding workspace. That lock survives interrupted replies. Electron checks the project through FastAPI before a new turn and compares the project on saved history before follow-ups. It binds a completed reply to the verified workspace and project for saving and retries. Ask Redstein can continue a saved Codex conversation with its previous turn ID.
+**[P3.11.5 Coding sessions](../plan.md#p311--workspace-separation).** [useCodingSession](../../apps/desktop/src/coding/useCodingSession.ts) uses the shared chat session keyed by chat ID. The picker offers Codex, Local and Uncensored. Saved Codex chats can change models within their original connection. Each turn retains its model. Electron verifies the latest saved model against the last exchange and checks the previous turn ID. Local chats retain their original library model and category. Before the first Uncensored request, Electron locks the chat to local use in the Coding workspace. That lock survives interrupted replies. Electron checks the project through FastAPI before a new turn and compares the project on saved history before follow-ups. It binds a completed reply to the verified workspace and project for saving and retries. Ask Redstein can continue a saved Codex conversation with its previous turn ID.
 
 **Project membership.** FastAPI requires a matching Coding project for each save, rejects unassignment and blocks deletion of nonempty Coding projects, including those with only archived chats. Ask Redstein projects remain optional.
 
@@ -358,7 +358,7 @@ Separate the one-use access ID from the discovery file list. Bind it to the veri
 
 The [API proxy](../../services/api/app/api/codex_api.py) currently consumes a grant on the first request and accepts text messages only. Keep that path for reviewed sends. For authorized exploration, bind a separate expiring grant to the verified chat, project, latest turn, model and key identity. Limit rounds, validate allowed schemas and match outputs to outstanding call IDs. Recheck authorization on each request, disable upstream storage and invalidate the grant on completion, cancellation or connection changes. Keep the key in FastAPI.
 
-For [Ollama](../../apps/desktop/electron/ipc/ollama.cjs), isolate the proposed loop in `electron/ipc/ollama-tool-loop.cjs`. Reuse the same turn executor, cancellation signal and budgets. Keep intermediate messages in memory and never forward a local request to a cloud connection.
+A future llama.cpp tool loop would need the same turn executor, cancellation signal and budgets. Local sends currently use reviewed files only.
 
 ### Connecting features
 

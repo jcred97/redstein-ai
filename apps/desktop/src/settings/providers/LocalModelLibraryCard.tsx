@@ -1,18 +1,17 @@
 import { useEffect, useState } from 'react'
 import type {
-  DiscoveryResult, LibraryResult, LocalBackend, LocalModel, LocalModelCategory, LocalModelLibrary,
-  OllamaCandidate, RuntimeStatus,
+  LibraryResult, LocalBackend, LocalModel, LocalModelCategory, LocalModelLibrary,
+  RuntimeStatus,
 } from '../../bridge/localModels'
 import { useLocalModelRuntime } from './useLocalModelRuntime'
-import { CopyOllamaModel } from './CopyOllamaModel'
 import './LocalModelLibraryCard.css'
 
 const categories = { standard: 'Standard', uncensored: 'Uncensored' }
 const fileStatus = { available: 'File available', missing: 'File missing', changed: 'File changed' }
 const verifying = 'Checking the file and verifying its SHA-256 hash. Large models can take a while.'
 
-type Panel = { action: 'add' } | { action: 'discover'; candidates: OllamaCandidate[] }
-  | { action: 'edit' | 'remove' | 'relink' | 'load' | 'copy'; id: string }
+type Panel = { action: 'add' }
+  | { action: 'edit' | 'remove' | 'relink' | 'load'; id: string }
 
 function gib(bytes: number) {
   return (bytes / 2 ** 30).toFixed(1) + ' GiB'
@@ -45,15 +44,14 @@ function RuntimeDetails({ status, unload }: { status: RuntimeStatus; unload: () 
   )
 }
 
-function details(model: OllamaCandidate) {
+function details(model: LocalModel) {
   const size = model.size >= 1e9 ? (model.size / 1e9).toFixed(1) + ' GB' : Math.ceil(model.size / 1e6) + ' MB'
   return [model.architecture, model.quantization, size, model.hasChatTemplate ? 'Chat template' : 'No chat template']
     .filter(Boolean).join(' · ')
 }
 
-function ModelForm({ model, busy, cancel, submit, addLabel }: {
+function ModelForm({ model, busy, cancel, submit }: {
   model?: LocalModel
-  addLabel?: string
   busy: boolean
   cancel: () => void
   submit: (name: string, category: LocalModelCategory) => void
@@ -71,7 +69,7 @@ function ModelForm({ model, busy, cancel, submit, addLabel }: {
           <input autoFocus required maxLength={120} value={name} onChange={event => setName(event.target.value)} />
         </label>}
         <label>Category
-          <select required autoFocus={!model && !addLabel} value={category}
+          <select required autoFocus={!model} value={category}
             onChange={event => setCategory(event.target.value as LocalModelCategory)}>
             {!model && <option value="" disabled>Choose a category</option>}
             <option value="standard">{categories.standard}</option>
@@ -81,7 +79,7 @@ function ModelForm({ model, busy, cancel, submit, addLabel }: {
         <div className="provider-actions">
           <button type="button" onClick={cancel}>Cancel</button>
           <button type="submit" className="provider-save" disabled={!category || (!!model && !name.trim())}>
-            {model ? 'Save' : addLabel ?? 'Choose GGUF file…'}
+            {model ? 'Save' : 'Choose GGUF file…'}
           </button>
         </div>
       </fieldset>
@@ -89,66 +87,24 @@ function ModelForm({ model, busy, cancel, submit, addLabel }: {
   )
 }
 
-function OllamaReview({ candidates, busy, cancel, add }: {
-  candidates: OllamaCandidate[]
-  busy: boolean
-  cancel: () => void
-  add: (id: string, category: LocalModelCategory) => void
-}) {
-  const [selected, setSelected] = useState('')
-  const candidate = candidates.find(item => item.id === selected)
-
-  return (
-    <>
-      {candidates.length ? (
-        <>
-          <p>If Ollama deletes the linked file, Redstein will show “File missing” in the library.
-            After adding a model, choose Copy to Redstein to keep a separate file.</p>
-          <label>Ollama model
-            <select autoFocus disabled={busy} value={selected} onChange={event => setSelected(event.target.value)}>
-              <option value="" disabled>Choose a model</option>
-              {candidates.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-            </select>
-          </label>
-        </>
-      ) : <p role="status">No new supported Ollama model files found.</p>}
-      {candidate ? (
-        <>
-          <p>{details(candidate)}</p>
-          <ModelForm key={candidate.id} busy={busy} cancel={cancel} addLabel="Add to library"
-            submit={(_, category) => add(candidate.id, category)} />
-        </>
-      ) : (
-        <div className="provider-actions">
-          <button type="button" onClick={cancel}>{candidates.length ? 'Cancel' : 'Close'}</button>
-        </div>
-      )}
-    </>
-  )
-}
-
 export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary }) {
   const [models, setModels] = useState<LocalModel[]>()
   const [panel, setPanel] = useState<Panel>()
-  const [copyNotice, setCopyNotice] = useState<{ id: string; message: string }>()
   const [pending, setPending] = useState('Checking files…')
   const [error, setError] = useState('')
   const { status, load, unload } = useLocalModelRuntime(library)
 
   function show(next?: Panel) {
-    setCopyNotice(undefined)
     setPanel(next)
     setError('')
   }
 
-  async function run(message: string, operation: () => Promise<LibraryResult | DiscoveryResult>) {
-    setCopyNotice(undefined)
+  async function run(message: string, operation: () => Promise<LibraryResult>) {
     setPending(message)
     setError('')
     try {
       const result = await operation()
       if ('error' in result) setError(result.error)
-      if ('candidates' in result) show({ action: 'discover', candidates: result.candidates })
       if ('models' in result) {
         setModels(result.models)
         show()
@@ -182,10 +138,6 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
           <h2 id="library-title">Local model library</h2>
           <div className="provider-actions">
             <button type="button" disabled={locked} onClick={refresh}>Refresh library</button>
-            <button type="button" disabled={locked || !models}
-              onClick={() => void run('Looking for Ollama models…', () => library.discoverOllama())}>
-              Discover Ollama models
-            </button>
             <button type="button" className="provider-save" disabled={locked || !models}
               onClick={() => show({ action: 'add' })}>Add GGUF</button>
           </div>
@@ -195,10 +147,6 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
         {panel?.action === 'add' && (
           <ModelForm busy={!!pending} cancel={() => show()}
             submit={(_, category) => void run(verifying, () => library.add(category))} />
-        )}
-        {panel?.action === 'discover' && (
-          <OllamaReview candidates={panel.candidates} busy={!!pending} cancel={() => show()}
-            add={(id, category) => void run(verifying, () => library.addOllama(id, category))} />
         )}
         {(!panel || !('id' in panel)) && feedback}
       </div>
@@ -219,11 +167,6 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
                     onClick={() => show({ action: 'load', id: model.id })}>
                     {current && status.error ? 'Retry load' : 'Load model'}
                   </button>}
-                  {model.status === 'available' && model.storage === 'ollama' && (
-                    <button type="button" disabled={locked} onClick={() => show({ action: 'copy', id: model.id })}>
-                      Copy to Redstein
-                    </button>
-                  )}
                   {model.status !== 'available' && <button type="button" disabled={locked}
                     onClick={() => show({ action: 'relink', id: model.id })}>Relink</button>}
                   <button type="button" disabled={locked} onClick={() => show({ action: 'edit', id: model.id })}>Edit</button>
@@ -232,16 +175,6 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
               )}
             </div>
             {current && runtime}
-            {copyNotice?.id === model.id && <p role="status">{copyNotice.message}</p>}
-            {action === 'copy' && (
-              <CopyOllamaModel library={library} model={model} close={() => show()} finish={updated => {
-                if (updated) setModels(updated)
-                show()
-                setCopyNotice({ id: model.id, message: updated
-                  ? 'Copy verified. Redstein now uses the separate GGUF file.'
-                  : 'Copy cancelled. Redstein still links to the Ollama file.' })
-              }} />
-            )}
             {action === 'load' && (
               <>
                 <p>Redstein checks memory and runs a short local chat test with a sample prompt.

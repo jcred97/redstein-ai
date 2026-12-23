@@ -53,7 +53,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   })
 
   const dialog = { showOpenDialog: vi.fn() }
-  const runtime = { chat: vi.fn(), matchOllama: vi.fn() }
+  const runtime = { chat: vi.fn() }
   registerChatHandlers({ ipcMain, window, dialog, shell, runtime, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
     supportsRepositoryTools })
   const bridge = {}
@@ -61,7 +61,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, event, webContents, window, dialog, runtime, apiRequest, routeRequest, shell, chatGPTSignIn,
+  return { bridge, handlers, event, webContents, window, dialog, runtime, apiRequest, routeRequest, shell, chatGPTSignIn,
     detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn }
 }
 
@@ -844,8 +844,8 @@ test.runIf(process.platform === 'win32')('Coding rejects an invalid file set bef
     const files = [...contextFiles, bad]
     expect(await bridge.sendCodexMessage(documentId, { ...apiCodex, contextFiles: files }))
       .toHaveProperty('status', 'context-error')
-    expect(await bridge.askOllama(turn, { chatId: chat, workspace: 'coding', projectId,
-      connection: 'ollama', model: 'standard', prompt: 'Review', contextFiles: files })).toHaveProperty('error')
+    expect(await bridge.askLlama(turn, { chatId: chat, workspace: 'coding', projectId,
+      connection: 'llama-cpp', model: fileId, prompt: 'Review', contextFiles: files })).toHaveProperty('error')
   }
   const tooMany = Array.from({ length: 11 }, (_, index) => {
     const path = index + '.txt'
@@ -868,7 +868,7 @@ test('Ask Redstein cannot submit Coding context references', async () => {
   const contextFiles = [{ source: settings.paths[0], path: 'private.txt', reviewedText: 'local only' }]
   expect(await bridge.sendCodexMessage(documentId, { ...legacyInput, previousTurnId: fileId, contextFiles }))
     .toHaveProperty('status', 'invalid')
-  expect(await bridge.askOllama(turn, { chatId: chat, connection: 'ollama', model: 'standard', prompt: 'Q', contextFiles }))
+  expect(await bridge.askLlama(turn, { chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Q', contextFiles }))
     .toHaveProperty('error')
   expect(apiRequest).not.toHaveBeenCalled()
   expect(sendCodexTurn).not.toHaveBeenCalled()
@@ -1424,83 +1424,22 @@ test('Codex detection accepts no renderer options and shares only the current ma
   expect(chatGPTSignIn.account).not.toHaveBeenCalled()
 })
 
-test('Ollama lists only installed models from the fixed local endpoint for the main frame', async () => {
-  const { bridge, event, apiRequest } = setupBridge()
-  const hf = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
-  const fetch = vi.fn().mockResolvedValueOnce(Response.json({ models: [
-    { name: 'qwen:latest', size: 20_000_000_000, digest: 'private',
-      details: { parameter_size: '35B', quantization_level: 'Q4_K_M', family: 'qwen' } },
-    { name: hf, size: 32 },
-    { name: 'custom:ABLITERATED', size: 12 },
-    { name: 'embed:latest', size: 8 },
-    { name: 'remote:cloud', size: 0 },
-    { name: 'remote:20b-cloud', size: 1 },
-    { name: 'alias:latest', remote_host: 'https://example.org', size: 2 },
-  ] })).mockResolvedValueOnce(Response.json({ models: [] }))
-  vi.stubGlobal('fetch', fetch)
-  expect(await bridge.listOllamaModels('https://example.org')).toEqual({ models: [
-    { name: 'qwen:latest', size: 20_000_000_000, parameterSize: '35B', quantization: 'Q4_K_M', category: 'standard' },
-    { name: hf, size: 32, category: 'uncensored' },
-    { name: 'custom:ABLITERATED', size: 12, category: 'uncensored' },
-    { name: 'embed:latest', size: 8, category: 'standard' },
-  ] })
-  expect(fetch).toHaveBeenCalledWith('http://127.0.0.1:11434/api/tags', {
-    method: 'GET', redirect: 'error', signal: expect.any(AbortSignal),
-  })
-  expect(await bridge.listOllamaModels()).toEqual({ models: [] })
-  event.senderFrame = {}
-  expect(await bridge.listOllamaModels()).toHaveProperty('error')
-  expect(fetch).toHaveBeenCalledTimes(2)
+test('retires local provider and continuation channels and rejects stale saves and locks', async () => {
+  const { bridge, handlers, apiRequest } = setupBridge()
+  expect(bridge.askOllama).toBeUndefined()
+  expect(bridge.listOllamaModels).toBeUndefined()
+  for (const name of ['previewLlama', 'continueLlama', 'cancelLlama']) expect(bridge.desktopChats[name]).toBeUndefined()
+  for (const name of ['ask-ollama', 'ollama-models', 'desktop-chat-preview-llama', 'desktop-chat-cancel-llama', 'desktop-chat-continue-llama']) {
+    expect(handlers.has(name)).toBe(false)
+  }
+  for (const connection of ['ollama', 'ollama-uncensored']) {
+    const scope = { workspace: 'coding', projectId, connection }
+    expect(await bridge.desktopChats.lockLocal(chat, undefined, scope)).toHaveProperty('error')
+    expect(await bridge.desktopChats.save(chat, turn, 'Q', 'A', 'old', undefined, projectId, scope)).toHaveProperty('error')
+    expect(await bridge.desktopChats.save(chat, turn, 'Q', 'A', 'old', undefined, undefined, { connection })).toHaveProperty('error')
+  }
   expect(apiRequest).not.toHaveBeenCalled()
 })
-
-test('Ollama reports unavailable and malformed catalogs without leaking response details', async () => {
-  const { bridge } = setupBridge()
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValueOnce(new Error('private'))
-    .mockResolvedValueOnce(new Response('private', { status: 500 }))
-    .mockResolvedValueOnce(new Response('private'))
-    .mockResolvedValueOnce(Response.json({ models: [{ name: 'private', size: -1 }] })))
-  expect(await bridge.listOllamaModels()).toEqual({ error: 'Could not reach Ollama. Start Ollama and try again.' })
-  for (let i = 0; i < 3; i++) {
-    expect(await bridge.listOllamaModels()).toEqual({ error: 'Could not read installed Ollama models. Try again.' })
-  }
-})
-
-const qwen = 'hf.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive:Q4_K_M'
-const localInput = { chatId: chat, connection: 'ollama-uncensored', model: qwen, prompt: 'Continue' }
-
-function mockOllama(name = qwen, info = { capabilities: ['completion'] }) {
-  const fetch = vi.fn()
-    .mockResolvedValueOnce(Response.json({ models: [{ name, size: 16 }] }))
-    .mockResolvedValueOnce(Response.json(info))
-  vi.stubGlobal('fetch', fetch)
-  return fetch
-}
-
-test.runIf(process.platform === 'win32').each(['ollama', 'ollama-uncensored'])(
-  'Coding sends selected files locally through %s and saves only the question', async connection => {
-    const { bridge, root, contextFiles, routeRequest, apiRequest, sendCodexTurn } = contextProject()
-    const updates = vi.fn()
-    bridge.onRedsteinUpdate(updates)
-    const localOnly = connection === 'ollama-uncensored'
-    routeRequest.mockResolvedValueOnce({ data: { projectId, localOnly, exists: false } })
-    const model = localOnly ? qwen : 'standard'
-    const fetch = mockOllama(model).mockResolvedValueOnce(new Response('{"message":{"content":"OK"},"done":true}'))
-    const options = { workspace: 'coding', connection }
-    const input = { ...options, chatId: chat, projectId, model, prompt: 'Review', contextFiles }
-    expect(await bridge.askOllama(turn, input)).toEqual({ reply: 'OK' })
-    expect(updates.mock.calls).toEqual([
-      [turn, { status: 'verifying' }], [turn, { status: 'reading' }], [turn, { status: 'requesting' }], [turn, { delta: 'OK' }],
-    ])
-    const messages = JSON.parse(fetch.mock.lastCall[1].body).messages
-    expect(messages[0]).toMatchObject({ role: 'system', content: expect.stringContaining('short summary') })
-    expect(messages[0].content).not.toContain(askInstructions)
-    checkSelectedPrompt(messages.at(-1).content, input.prompt, root)
-    expect(await bridge.desktopChats.save(chat, turn, input.prompt, 'OK', model, undefined, projectId, options))
-      .toEqual({ title: 'Saved' })
-    expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({ question: 'Review', reply: 'OK', model, connection, projectId })
-    expect(sendCodexTurn).not.toHaveBeenCalled()
-  })
 
 test.runIf(process.platform === 'win32')('llama.cpp uses only reviewed Coding context and saves the original question', async () => {
   const { bridge, root, contextFiles, runtime, apiRequest, routeRequest } = contextProject(supportsRepositoryTools)
@@ -1525,67 +1464,12 @@ test.runIf(process.platform === 'win32')('llama.cpp uses only reviewed Coding co
   })
 })
 
-function continuationFixture(coding = false) {
-  const app = setupBridge()
-  const workspace = coding ? 'coding' : 'chat'
-  const connection = coding ? 'ollama-uncensored' : 'ollama'
-  const sourceModel = coding ? 'custom-uncensored:q4' : 'llama3.1:latest'
-  const prior = { id: turn, model: sourceModel, connection, question: 'Remember', reply: 'OK' }
-  const source = { provider: 'ollama', mode: 'chat', connection, model: sourceModel,
-    projectId: coding ? projectId : null, localOnly: coding, exchanges: [prior] }
-  const target = { id: documentId, mode: 'chat', provider: 'llama.cpp', model: fileId, localOnly: coding,
-    projectId: source.projectId, connection: coding ? 'llama-cpp-uncensored' : 'llama-cpp' }
-  const match = { id: fileId, name: 'Home', stamp: 'original', sha256: 'digest', fingerprint: 'manifest' }
-  app.apiRequest.mockImplementation(async (_, options) => ({ data: options.method === 'POST' ? target : source }))
-  app.runtime.matchOllama.mockResolvedValue(match)
-  const preview = () => app.bridge.desktopChats.previewLlama(chat, workspace)
-  return { ...app, workspace, source, target, match, prior, preview }
-}
-
-test.each([false, true])('continues reviewed Ollama history once without generating, coding=%s', async coding => {
-  const { bridge, apiRequest, runtime, source, target, workspace, preview } = continuationFixture(coding)
-  const review = await preview()
-  expect(review).toEqual({ token: expect.any(String), sourceModel: source.model, targetName: 'Home',
-    projectId: source.projectId, localOnly: coding, turnCount: 1 })
-  expect(runtime.matchOllama).toHaveBeenCalledWith(source.model, coding ? 'uncensored' : 'standard', expect.anything())
-  expect(await bridge.desktopChats.continueLlama(review.token)).toEqual(target)
-  expect(runtime.matchOllama).toHaveBeenCalledTimes(2)
-  expect(runtime.chat).not.toHaveBeenCalled()
-  expect(await bridge.desktopChats.continueLlama(review.token)).toHaveProperty('error')
-  expect(apiRequest.mock.calls.filter(([, options]) => options.method === 'POST')).toHaveLength(1)
-  expect(apiRequest.mock.lastCall[0]).toBe(`desktop/chats/${chat}/continue-llama?workspace=${workspace}`)
-  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({ previousTurnId: turn, model: fileId,
-    sourceModel: source.model, projectId: source.projectId, connection: target.connection })
-})
-
-test('invalidates a review on cancellation, navigation, source or model changes', async () => {
-  const { bridge, apiRequest, runtime, source, match, preview, webContents, event } = continuationFixture()
-  const confirm = bridge.desktopChats.continueLlama
-  const cancelled = await preview()
-  await bridge.desktopChats.cancelLlama(cancelled.token)
-  expect(await confirm(cancelled.token)).toHaveProperty('error')
-  const navigated = await preview()
-  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
-  expect(await confirm(navigated.token)).toHaveProperty('error')
-  const original = event.senderFrame
-  event.senderFrame = {}
-  expect(await preview()).toHaveProperty('error')
-  event.senderFrame = original
-  for (const change of [{ fingerprint: 'changed' }, { stamp: 'new' }, { id: chat }, { sha256: 'replacement' }]) {
-    const { token } = await preview()
-    runtime.matchOllama.mockResolvedValueOnce({ ...match, ...change })
-    expect(await confirm(token)).toHaveProperty('error')
-  }
-  const stale = await preview()
-  source.exchanges[0].id = projectId
-  expect(await confirm(stale.token)).toHaveProperty('error')
-  source.exchanges[0].connection = 'openai-api'
-  expect(await preview()).toHaveProperty('error')
-  expect(apiRequest.mock.calls.some(([, options]) => options.method === 'POST')).toBe(false)
-})
-
 test.each([false, true])('validates the copied prefix before first and subsequent local sends, coding=%s', async coding => {
-  const { bridge, apiRequest, runtime, prior, target } = continuationFixture(coding)
+  const { bridge, apiRequest, runtime } = setupBridge()
+  const prior = { id: turn, model: coding ? 'custom-uncensored:q4' : 'llama3.1:latest',
+    connection: coding ? 'ollama-uncensored' : 'ollama', question: 'Remember', reply: 'OK' }
+  const target = { id: documentId, mode: 'chat', provider: 'llama.cpp', model: fileId, localOnly: coding,
+    projectId: coding ? projectId : null, connection: coding ? 'llama-cpp-uncensored' : 'llama-cpp' }
   const scope = coding ? { workspace: 'coding', projectId } : {}
   const input = { chatId: target.id, connection: target.connection, model: fileId, previousTurnId: turn, prompt: 'Next', ...scope }
   const data = { ...target, inheritedThrough: turn, exchanges: [prior] }
@@ -1613,7 +1497,6 @@ test('llama.cpp validates the provider, model and history and isolates its local
   const input = { connection, model: fileId, chatId: chat, prompt: 'Next', previousTurnId: documentId }
   const prior = { id: documentId, connection, model: fileId, question: 'Q', reply: 'A' }
   const data = { provider: 'llama.cpp', connection, mode: 'chat', localOnly: false, model: fileId, exchanges: [prior] }
-  expect(await bridge.askOllama(turn, input)).toHaveProperty('error')
   expect(await bridge.askLlama(turn, { ...input, connection: 'ollama' })).toHaveProperty('error')
   expect(await bridge.askLlama(turn, { ...input, workspace: 'coding', projectId, accessId: chat })).toHaveProperty('error')
   expect(apiRequest).not.toHaveBeenCalled()
@@ -1664,131 +1547,10 @@ test('llama.cpp Stop waits for cleanup and rejects late output and incomplete sa
   expect(await bridge.desktopChats.save(chat, turn, 'Hello', 'late', fileId, undefined, undefined, input)).toHaveProperty('error')
 })
 
-test('Coding locks, verifies and saves Uncensored replies in the selected project', async () => {
-  const { bridge, apiRequest, routeRequest, chatGPTSignIn } = setupBridge()
-  const scope = { workspace: 'coding', projectId }
-  const { connection, prompt } = localInput
-  const path = `desktop/chats/${chat}`
-  apiRequest.mockResolvedValueOnce({ data: { localOnly: true } })
-  expect(await bridge.desktopChats.lockLocal(chat, undefined, scope)).toEqual({ localOnly: true })
-  expect(apiRequest.mock.calls[0][0]).toBe(`${path}/local-only?workspace=coding`)
-  expect(JSON.parse(apiRequest.mock.calls[0][1].body)).toEqual({ connection, projectId })
-  routeRequest.mockResolvedValueOnce({ data: { localOnly: true, projectId, exists: false } })
-  const reply = () => new Response('{"message":{"content":"OK"},"done":true}')
-  mockOllama().mockResolvedValueOnce(reply())
-  expect(await bridge.askOllama(turn, { ...localInput, ...scope })).toEqual({ reply: 'OK' })
-  expect(routeRequest.mock.calls[0][0]).toBe(`${path}/route?workspace=coding&project_id=${projectId}`)
-  apiRequest.mockResolvedValueOnce({ data: { title: prompt } })
-  expect(await bridge.desktopChats.save(chat, turn, prompt, 'OK', qwen, undefined, projectId,
-    { connection, workspace: 'coding' })).toEqual({ title: prompt })
-  expect(apiRequest.mock.calls[1][0]).toBe(`${path}/turns/${turn}/ollama?workspace=coding`)
-  expect(JSON.parse(apiRequest.mock.calls[1][1].body)).toMatchObject({ connection, projectId })
-  apiRequest.mockResolvedValueOnce({ data: {
-    provider: 'ollama', connection, mode: 'chat', model: qwen, projectId, localOnly: true,
-    exchanges: [{ id: turn, question: prompt, reply: 'OK', connection, model: qwen }],
-  } })
-  const fetch = mockOllama().mockResolvedValueOnce(reply())
-  expect(await bridge.askOllama(fileId, { ...localInput, ...scope, previousTurnId: turn })).toEqual({ reply: 'OK' })
-  expect(apiRequest.mock.calls[2][0]).toBe(`${path}?workspace=coding`)
-  expect(JSON.parse(fetch.mock.calls[2][1].body).messages[2]).toEqual({ role: 'assistant', content: 'OK' })
-  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
-})
-
-test('Coding verifies Standard Local without a lock and keeps its project and model for follow-ups', async () => {
-  const { bridge, apiRequest, routeRequest, chatGPTSignIn } = setupBridge()
-  const model = 'standard'
-  const connection = 'ollama'
-  const options = { workspace: 'coding', connection }
-  const input = { ...localInput, ...options, model, projectId }
-  const path = `desktop/chats/${chat}`
-  const reply = () => new Response('{"message":{"content":"OK"},"done":true,"eval_count":4,"eval_duration":500000000}')
-  const result = { reply: 'OK', outputTokens: 4, generationNs: 500000000 }
-  routeRequest.mockResolvedValueOnce({ data: { localOnly: false, projectId, exists: false } })
-  mockOllama(model).mockResolvedValueOnce(reply())
-  expect(await bridge.askOllama(turn, input)).toEqual(result)
-  expect(routeRequest.mock.calls[0][0]).toBe(`${path}/route?workspace=coding&project_id=${projectId}`)
-  expect(apiRequest).not.toHaveBeenCalled()
-  apiRequest.mockResolvedValueOnce({ data: { title: 'Q' } })
-  expect(await bridge.desktopChats.save(chat, turn, 'Q', 'OK', model, undefined, projectId, options)).toEqual({ title: 'Q' })
-  expect(apiRequest.mock.calls[0][0]).toBe(`${path}/turns/${turn}/ollama?workspace=coding`)
-  expect(JSON.parse(apiRequest.mock.calls[0][1].body)).toEqual({ question: 'Q', reply: 'OK', model, connection, projectId })
-  apiRequest.mockResolvedValueOnce({ data: {
-    provider: 'ollama', connection, mode: 'chat', model, projectId, localOnly: false,
-    exchanges: [{ id: turn, question: 'Q', reply: 'OK', connection, model }],
-  } })
-  const fetch = mockOllama(model).mockResolvedValueOnce(reply())
-  expect(await bridge.askOllama(fileId, { ...input, previousTurnId: turn })).toEqual(result)
-  expect(apiRequest.mock.calls[1][0]).toBe(`${path}?workspace=coding`)
-  expect(JSON.parse(fetch.mock.calls[2][1].body).messages[2]).toEqual({ role: 'assistant', content: 'OK' })
-  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
-})
-
-test.each([
-  ['ollama', 'standard', 'previous'],
-  ['ollama-uncensored', qwen, 'previous-uncensored'],
-])('Coding preserves %s history across local model changes', async (connection, model, previous) => {
-  const { bridge, apiRequest } = setupBridge()
-  const input = { ...localInput, workspace: 'coding', projectId, connection, model, previousTurnId: turn }
-  const first = { id: chat, question: 'Q', reply: 'OK', connection, model }
-  const last = { ...first, id: turn, model: previous, reply: 'Next' }
-  apiRequest.mockResolvedValueOnce({ data: {
-    provider: 'ollama', connection, mode: 'chat', model: previous, projectId,
-    localOnly: connection === 'ollama-uncensored', exchanges: [first, last],
-  } })
-  const fetch = mockOllama(model).mockResolvedValueOnce(new Response('{"message":{"content":"OK"},"done":true}'))
-  expect(await bridge.askOllama(fileId, input)).toEqual({ reply: 'OK' })
-  const body = JSON.parse(fetch.mock.calls[2][1].body)
-  expect(body.model).toBe(model)
-  expect(body.messages[2]).toEqual({ role: 'assistant', content: 'OK' })
-  expect(body.messages[4]).toEqual({ role: 'assistant', content: 'Next' })
-})
-
-test('Standard Local refuses locked, mixed or changed Coding chats before sending to Ollama', async () => {
-  const { bridge, apiRequest, routeRequest } = setupBridge()
-  const input = { ...localInput, workspace: 'coding', projectId, model: 'standard', connection: 'ollama' }
-  const fetch = mockOllama(input.model)
-  routeRequest.mockResolvedValueOnce({ data: { localOnly: true, projectId, exists: false } })
-  expect(await bridge.askOllama(turn, input)).toHaveProperty('error')
-  const exchange = { id: turn, question: 'Q', reply: 'OK', model: input.model, connection: input.connection }
-  for (const change of [{ localOnly: true }, { projectId: fileId }, { accountKey: projectId }, { model: 'other' },
-    { connection: 'ollama-uncensored' }, { exchanges: [{ ...exchange, model: 'other' }] },
-    { exchanges: [{ ...exchange, connection: 'openai-api' }] }]) {
-    apiRequest.mockResolvedValueOnce({ data: { provider: 'ollama', connection: input.connection, mode: 'chat',
-      model: input.model, projectId, localOnly: false, exchanges: [exchange], ...change } })
-    expect(await bridge.askOllama(fileId, { ...input, previousTurnId: turn })).toHaveProperty('error')
-  }
-  expect(fetch).not.toHaveBeenCalled()
-})
-
-test('Coding refuses invalid local scope, mixed history and inconsistent project or model metadata before inference', async () => {
-  const { bridge, apiRequest, routeRequest } = setupBridge()
-  const input = { ...localInput, workspace: 'coding', projectId }
-  const fetch = mockOllama()
-  for (const change of [{ projectId: undefined }, { workspace: 'other' }, { connection: 'ollama' }, { model: 'standard' }]) {
-    expect(await bridge.askOllama(turn, { ...input, ...change })).toHaveProperty('error')
-  }
-  expect(await bridge.desktopChats.lockLocal(chat, undefined, { workspace: 'coding' })).toHaveProperty('error')
-  expect(await bridge.desktopChats.save(chat, turn, 'Q', 'A', 'standard', undefined, undefined,
-    { connection: 'ollama', workspace: 'coding' })).toHaveProperty('error')
-  expect(apiRequest).not.toHaveBeenCalled()
-  expect(routeRequest).not.toHaveBeenCalled()
-  routeRequest.mockResolvedValueOnce({ data: { localOnly: true, exists: false, projectId: fileId } })
-  expect(await bridge.askOllama(turn, input)).toHaveProperty('error')
-  expect(await bridge.askOllama(turn, input)).toHaveProperty('error')
-  const exchange = { id: turn, question: 'Q', reply: 'A', model: qwen, connection: input.connection }
-  for (const change of [{ projectId: fileId }, { model: 'other' }, { exchanges: [{ ...exchange, connection: 'openai-api' }] }]) {
-    apiRequest.mockResolvedValueOnce({ data: { provider: 'ollama', connection: input.connection, mode: 'chat',
-      model: qwen, projectId, localOnly: true, exchanges: [exchange], ...change } })
-    expect(await bridge.askOllama(fileId, { ...input, previousTurnId: turn })).toHaveProperty('error')
-  }
-  expect(fetch).not.toHaveBeenCalled()
-})
-
 test('Uncensored requires a stored lock before the first prompt and a hidden lock prevents ChatGPT', async () => {
   const { bridge, apiRequest, routeRequest, chatGPTSignIn, event } = setupBridge()
-  const fetch = mockOllama()
-  expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
-  expect(fetch).not.toHaveBeenCalled()
+  expect(await bridge.askLlama(turn, { chatId: chat, connection: 'llama-cpp-uncensored', model: fileId,
+    prompt: 'Continue' })).toHaveProperty('error')
   expect(routeRequest.mock.calls[0][0]).toBe(`desktop/chats/${chat}/route`)
   apiRequest.mockResolvedValueOnce({ data: { localOnly: true, private: 'ignored' } })
   expect(await bridge.desktopChats.lockLocal(chat)).toEqual({ localOnly: true })
@@ -1806,13 +1568,15 @@ test('Uncensored requires a stored lock before the first prompt and a hidden loc
 
 test('ChatGPT accepts mixed text history only when unlocked and the original account matches', async () => {
   const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
-  const first = { connection: 'chatgpt', id: turn, question: 'Q', reply: 'A', model }
-  const second = { connection: 'ollama', id: fileId, question: 'X', reply: 'Y', model: 'qwen:latest' }
-  const chatData = { provider: 'ollama', connection: 'ollama', mode: 'chat', localOnly: false,
+  const first = { connection: 'ollama', id: turn, question: 'Q', reply: 'A', model: 'qwen:latest' }
+  const second = { connection: 'chatgpt', id: fileId, question: 'X', reply: 'Y', model }
+  const chatData = { provider: 'openai', connection: 'chatgpt', mode: 'chat', localOnly: false,
     accountKey: projectId, exchanges: [first, second] }
   const input = { chatId: chat, accountKey: projectId, previousTurnId: fileId, model, prompt: 'Next' }
   for (const change of [{ localOnly: true }, { accountKey: null }, { accountKey: chat },
-    { exchanges: [{ ...first, connection: 'ollama-uncensored', model: qwen }, second] }]) {
+    { provider: 'ollama', connection: 'ollama', exchanges: [first, { ...first, id: fileId }] },
+    { exchanges: [first, { ...first, id: fileId }] },
+    { exchanges: [{ ...first, connection: 'ollama-uncensored', model: 'custom-uncensored' }, second] }]) {
     apiRequest.mockResolvedValueOnce({ data: { ...chatData, ...change } })
     expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
   }
@@ -1828,7 +1592,7 @@ test('ChatGPT accepts mixed text history only when unlocked and the original acc
     { role: 'user', content: 'X' }, { role: 'assistant', content: 'Y' },
   ])
   apiRequest.mockResolvedValueOnce({ data: { ...chatData, accountKey: null,
-    exchanges: [{ ...first, connection: 'openai-api' }, second] } })
+    connection: 'openai-api', exchanges: [first, { ...second, connection: 'openai-api' }] } })
   expect(await bridge.askChatGPT(documentId, input)).toEqual({ reply: 'OK' })
 })
 
@@ -1895,132 +1659,6 @@ test('OpenAI API verifies the signed-in ChatGPT account before forwarding a link
   apiRequest.mockResolvedValueOnce({ data: { reply: 'OK' } })
   expect(await bridge.askRedstein('Hi', chat, turn, model, undefined, projectId)).toEqual({ reply: 'OK' })
   expect(JSON.parse(apiRequest.mock.calls[0][1].body)).toMatchObject({ account_key: projectId })
-})
-
-test('Ollama sends verified local history, streams only visible text and saves the completed turn', async () => {
-  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
-  const updates = vi.fn()
-  bridge.onRedsteinUpdate(updates)
-  const { connection, model, prompt } = localInput
-  apiRequest.mockResolvedValueOnce({ data: {
-    provider: 'openai', connection: 'chatgpt', mode: 'chat', localOnly: true, accountKey: projectId,
-    exchanges: [{ id: turn, model: 'cloud-model', connection: 'chatgpt', question: 'Q', reply: 'A' }],
-  } })
-  const fetch = mockOllama().mockResolvedValueOnce(new Response(
-    '{"message":{"thinking":"private","content":"Hi"}}\n' +
-    '{"message":{"content":"!"},"done":true,"eval_count":12,"eval_duration":500000000,"total_duration":900000000}'
-  ))
-  expect(await bridge.askOllama(fileId, { ...localInput, previousTurnId: turn, history: ['ignored'] }))
-    .toStrictEqual({ reply: 'Hi!', outputTokens: 12, generationNs: 500000000 })
-  expect(updates.mock.calls).toEqual([[fileId, { delta: 'Hi' }], [fileId, { delta: '!' }]])
-  expect(fetch.mock.calls.map(([url]) => url)).toEqual(['tags', 'show', 'chat'].map(route =>
-    `http://127.0.0.1:11434/api/${route}`))
-  for (const [, options] of fetch.mock.calls) expect(options.redirect).toBe('error')
-  expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ model })
-  expect(JSON.parse(fetch.mock.calls[2][1].body).messages[0].content).toContain(askInstructions)
-  expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({
-    model, stream: true, truncate: false, think: false, options: { num_gpu: 12, num_batch: 128, num_ctx: 4096, use_mmap: true },
-    messages: [
-      { role: 'system', content: expect.stringContaining(readFileSync('../../shared/redstein-identity.txt', 'utf8').trim()) },
-      { role: 'user', content: 'Q' }, { role: 'assistant', content: 'A' }, { role: 'user', content: prompt },
-    ],
-  })
-  apiRequest.mockResolvedValueOnce({ data: { title: 'Q' } })
-  await bridge.desktopChats.save(chat, fileId, prompt, 'Hi!', model, undefined, undefined, { connection, previousTurnId: turn })
-  const [route, options] = apiRequest.mock.calls[1]
-  expect(route).toBe(`desktop/chats/${chat}/turns/${fileId}/ollama`)
-  expect(options.method).toBe('PUT')
-  expect(JSON.parse(options.body)).toEqual({ connection, previousTurnId: turn, question: prompt, reply: 'Hi!', model })
-  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
-})
-
-test('Ollama refuses invalid history, stale turns, invalid senders and invalid local saves', async () => {
-  const { bridge, apiRequest, event } = setupBridge()
-  const fetch = mockOllama()
-  const exchange = { id: turn, model: qwen, question: 'Q', reply: 'A' }
-  const saved = { provider: 'ollama', connection: 'ollama-uncensored', mode: 'chat', localOnly: true, exchanges: [exchange] }
-  for (const change of [{ connection: 'ollama' }, { provider: 'openai' }, { exchanges: [{ ...exchange, id: projectId }] },
-    { exchanges: [{ ...exchange, model: 'standard' }] }, { exchanges: [{ ...exchange, reply: '' }] }]) {
-    apiRequest.mockResolvedValueOnce({ data: { ...saved, ...change } })
-    expect(await bridge.askOllama(fileId, { ...localInput, previousTurnId: turn })).toHaveProperty('error')
-  }
-  for (const model of ['other', 'uncensored:cloud', 'uncensored-embed:latest']) {
-    expect(await bridge.askOllama(turn, { ...localInput, model })).toHaveProperty('error')
-    expect(await bridge.desktopChats.save(chat, turn, 'Q', 'A', model, [], undefined, { connection: localInput.connection }))
-      .toHaveProperty('error')
-  }
-  event.senderFrame = {}
-  expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
-  expect(fetch).not.toHaveBeenCalled()
-})
-
-test.each([
-  [24, 1500000000, { outputTokens: 24, generationNs: 1500000000 }],
-  [0, 0, { outputTokens: 0 }],
-  [4, undefined, { outputTokens: 4 }],
-  [undefined, 1000, { generationNs: 1000 }],
-  [-1, -2, {}],
-  [1.5, 2.5, {}],
-  ['3', '4', {}],
-  [Number.MAX_SAFE_INTEGER + 1, Number.MAX_SAFE_INTEGER + 1, {}],
-])('Ollama only exposes validated final eval_count %j and eval_duration %j', async (eval_count, eval_duration, expected) => {
-  const { bridge } = setupBridge()
-  const records = [
-    { message: { content: 'OK' }, eval_count: 99, eval_duration: 999 },
-    { done: true, eval_count, eval_duration, prompt_eval_count: 10, load_duration: 50, context: ['private'] },
-  ]
-  mockOllama('standard').mockResolvedValueOnce(new Response(records.map(record => JSON.stringify(record)).join('\n')))
-  expect(await bridge.askOllama(turn, { ...localInput, model: 'standard', connection: 'ollama' }))
-    .toStrictEqual({ reply: 'OK', ...expected })
-})
-
-test('Ollama verifies local chat capability before sending any messages', async () => {
-  const { bridge, routeRequest } = setupBridge()
-  routeRequest.mockResolvedValue({ data: { exists: false, localOnly: true } })
-  for (const info of [{ capabilities: ['embedding'] }, { capabilities: ['completion'], remote_host: 'private' }]) {
-    const fetch = mockOllama(qwen, info)
-    expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
-    expect(fetch).toHaveBeenCalledTimes(2)
-  }
-  const missing = mockOllama('other')
-  expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
-  expect(missing).toHaveBeenCalledTimes(1)
-})
-
-test('Ollama keeps the defaults for a different quantization of the Uncensored Qwen model', async () => {
-  const { bridge, routeRequest } = setupBridge()
-  routeRequest.mockResolvedValue({ data: { exists: false, localOnly: true } })
-  const model = qwen.replace(':Q4_K_M', ':Q5_K_M')
-  const fetch = mockOllama(model).mockResolvedValueOnce(new Response('{"message":{"content":"OK"},"done":true}'))
-  expect(await bridge.askOllama(turn, { ...localInput, model })).toEqual({ reply: 'OK' })
-  const body = JSON.parse(fetch.mock.calls[2][1].body)
-  expect(body).not.toHaveProperty('options')
-  expect(body).not.toHaveProperty('think')
-})
-
-test('Ollama preserves standard model defaults and reports context overflow without retrying', async () => {
-  const { bridge } = setupBridge()
-  const fetch = mockOllama('standard').mockResolvedValueOnce(
-    Response.json({ error: 'context length exceeded' }, { status: 400 }))
-  expect(await bridge.askOllama(turn, { ...localInput, model: 'standard', connection: 'ollama' }))
-    .toEqual({ error: expect.stringContaining('Shorten') })
-  expect(fetch).toHaveBeenCalledTimes(3)
-  const body = JSON.parse(fetch.mock.calls[2][1].body)
-  expect(body.messages[0].content).toContain(askInstructions)
-  expect(body).not.toHaveProperty('options')
-})
-
-test('Ollama aborts on Stop and rejects interrupted streams', async () => {
-  const { bridge, routeRequest } = setupBridge()
-  routeRequest.mockResolvedValue({ data: { exists: false, localOnly: true } })
-  const fetch = mockOllama().mockImplementationOnce((_, { signal }) =>
-    new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
-  const pending = bridge.askOllama(turn, localInput)
-  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3))
-  await bridge.stopRedstein(turn)
-  expect(await pending).toHaveProperty('error')
-  mockOllama().mockResolvedValueOnce(new Response('{"message":{"content":"partial"}}\n'))
-  expect(await bridge.askOllama(turn, localInput)).toHaveProperty('error')
 })
 
 test('Manage usage opens only the fixed ChatGPT usage page from the main frame', async () => {

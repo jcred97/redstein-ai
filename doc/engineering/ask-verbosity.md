@@ -29,7 +29,7 @@ The mean fell 16%, but the API and Local replies grew. Both Astra replies in the
 
 ## Controlled Ollama experiment
 
-The [desktop Ollama client](../../apps/desktop/electron/ipc/ollama.cjs) streamed replies from the [installed models](../setup.md#installed-ollama-models) with empty history. The experiment replaced only the Ask guidance in the outgoing system message and set matching seeds for each comparison. It retained the identity, connection and model data, and Qwen’s existing hardware and thinking settings.
+The retired desktop Ollama client streamed replies from the installed models with empty history. The experiment replaced only the Ask guidance in the outgoing system message and set matching seeds for each comparison. It retained the identity, connection and model data, and Qwen’s existing hardware and thinking settings.
 
 Use the API question above, “Why does bread rise?” and “What is the difference between RAM and storage?” in that order. The counts below follow this order. Each Llama pair lists seeds 42 and 73. Qwen used seed 42 only.
 
@@ -59,6 +59,4 @@ The initial implementation passed 1,106 desktop tests, 142 backend tests, the ar
 
 Run further live checks only on user request. Cloud calls can use plan allowance or API credits. Keep synthetic prompts isolated from saved conversations. Restart FastAPI after changing the prompt it loads at startup. The [ChatGPT connection check](../setup.md#live-chatgpt-connection-check) requires a fixed greeting, so it cannot measure default answer length. The comparisons above used temporary test scripts.
 
-One option is to keep `shared/ask-instructions.txt` for direct ChatGPT, API and legacy Codex and add `shared/ask-ollama-instructions.txt` for desktop Local and Uncensored. If adopted, include both files in the Windows package and test that Coding and browser chat retain their existing guidance.
-
-Before adopting separate Ollama guidance, repeat across more topics, seeds and follow-ups after long answers. Check accuracy, completeness, unsolicited introductions and the share of simple answers under 60 words. Include explicit detail and format requests. Test the same structure separately on OpenAI and Codex before drawing conclusions for those paths. Avoid forcing a token cutoff. The current Ollama client treats a length stop as a context error.
+These trials predate the move to llama.cpp. Repeat the comparison on the current runtime before adopting different guidance.

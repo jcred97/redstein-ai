@@ -11,6 +11,7 @@ export async function sendChatMessage(message: string): Promise<string> {
     body: JSON.stringify({ message }),
   });
 
+  if (!response.ok) throw new Error("Local chat is unavailable.");
   const data = await response.json();
   return data.reply ?? "No reply received.";
 }
