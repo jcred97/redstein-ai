@@ -75,7 +75,8 @@ Use this file as the operating guide for coding sessions. Follow
    [P4.4.1, Autonomous read-only repository exploration](doc/setup.md#p441-repository-exploration-verification), is complete.
    [P4.4.2.1, Repository access permissions](doc/setup.md#p4421-repository-access-verification), is complete.
    [P4.4.2.2, Read-only repository tools](doc/setup.md#p4422-repository-tool-verification), is complete.
-   Next is [P4.4.2.3, AI-directed tool execution loop](doc/plan.md#p442--agent-directed-repository-exploration).
+   Coding work is paused. See the [proposed Ask Redstein tasks](doc/plan.md#proposed-ask-redstein-tasks)
+   and [local chat rollout](doc/engineering/local-chat-rollout.md) for the current focus.
    Use the turn's Electron tools only for approved sources. Keep reviewed sends tool-free.
    Keep the right panel closed by default. Saving a path grants no file access.
    Browse names locally within the selected source folder without reading file contents or sending model requests.

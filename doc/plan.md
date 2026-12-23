@@ -1,18 +1,31 @@
 # Redstein desktop plan
 
-**In progress · [P4.4.2.3.6.2, live Codex exploration through ChatGPT](setup.md#p442362-live-codex-exploration).** Confirm that the live turn follows the import and returns the expected value before starting API work.
+**Current focus** · [Ask Redstein local chat](#proposed-ask-redstein-tasks). Both [local defaults](engineering/local-chat-rollout.md) are implemented. Loading directly from Ask is proposed next.
 
 **Already working** · ChatGPT and [local llama.cpp chat](setup.md#chat-with-llamacpp) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
-**Later** · Add approvals for edits and terminal commands in [P4](#p4--local-repositories-and-coding-agents).
+**Coding paused** · When work resumes, [live Codex exploration through ChatGPT](setup.md#p442362-live-codex-exploration) still needs an import-chain and exact-answer check before API work.
 
 ## Development focus
 
 Focus new feature work on the Windows app in `apps/desktop`. Development of the legacy browser app in `apps/web` is paused. Preserve its local chat, history and saved memories when changing the shared backend. Revisit [BUG-004](bugs/README.md#bug-004) if browser development resumes.
 
+## Proposed Ask Redstein tasks
+
+These steps are proposals awaiting review. Start with L3.1 only. Keep Coding on hold and focus on the two [tested local defaults](engineering/local-chat-rollout.md).
+
+| Step | User-visible goal | How to check it |
+|---|---|---|
+| L3.1 | Load or switch models directly in Ask Redstein. | Confirm before replacing a loaded model. Protect active replies, drafts, saved chat bindings and local-only locks. Loading alone sends no message. |
+| L3.2 | Release memory after an idle period. | Verify idle unload and recovery without interrupting generation or losing the draft. |
+| L3.3 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
+| L3.4 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |
+| L3.5 | Attach local files in Ask. | Verify which content reaches the model and keep it local to the intended turn. |
+| L3.6 | Verify the Windows package offline. | On a clean PC without Ollama, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
+
 ## Chat reliability
 
-The desktop regression suite covers these four issues.
+These checks record the behavior verified at the time. The Ollama save path has since been retired.
 
 | Order | Issue | Regression check |
 |---|---|---|
@@ -36,11 +49,13 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | 8.1.13.2 | [Canvas export](design/ask-redstein.md#step-81132--canvas-export) includes the current title and unsaved edits in Word, PDF and Markdown. |
 | Provider selector | OpenAI, Local and Uncensored offer live chat. |
 | Ask Redstein reply length | All Ask connections request brief answers by default. [Two live comparisons](engineering/ask-verbosity.md) found mixed results. The additional Ollama example remains experimental. |
-| L1.1 | The [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) adds **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
+| L1.1 | The original [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) added **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
 | L1.2 | Benchmarked Qwen on the local PC. |
 | L1.3–L1.5.1 | Local chat moved to [llama.cpp](setup.md#chat-with-llamacpp). Keep [legacy conversations](setup.md#legacy-local-chats) readable and preserve local-only locks. |
 | L2.5.1 | [Local model library](setup.md#local-model-library) registers single-file GGUF models without Ollama. Edit labels and categories, reconnect moved files and remove entries without deleting weights. Chat routing is unchanged. |
-| L2.8 | Existing independent GGUF copies retain their library IDs. [Register a GGUF](setup.md#local-model-library) to add another model. |
+| L2.5–L2.6 | [Manual model management](engineering/local-inference.md#l25-model-management) and local chat in Ask Redstein and Coding. |
+| L2.5.2, L2.7–L2.8 | [Ollama discovery, chat migration and weight copying](engineering/local-chat-rollout.md#how-the-implementation-changed) were implemented and later retired. Existing independent files and copies retain their IDs. |
+| Ask defaults | Added Standard and Uncensored defaults and removed Claude and Gemini previews. Desktop and browser local replies now use llama.cpp. |
 | P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. |
 | P1.7 | Settings checks for expired sessions and automatically tries to renew them. See [refresh and restart verification](engineering/architecture.md#chatgpt-session-refresh-verification). |
 | P1.8 | [Disconnect ChatGPT on this PC](setup.md#disconnect-chatgpt) while keeping saved chats and the OpenAI API key. See [disconnect verification](engineering/architecture.md#local-disconnect-verification). |
@@ -274,7 +289,7 @@ The [hybrid architecture](engineering/architecture.md#hybrid-repository-explorat
 | P4.4.2.3.5 · Complete | Follow multiple results. | Changing the import changed the second read and the simulated provider’s citation. Both targets were outside the initial ten-file sample. |
 | P4.4.2.3.6 · Complete | Enforce cancellation and budgets. | Tests covered interrupted reads and the limits of 20 calls, 60 seconds and 48,000 serialized result characters per authorized turn. |
 | [P4.4.2.3.6.1 · Complete](#p442361--redstein-agent-harness-foundation) | Redstein Agent Harness Foundation. | Run the same Codex scenarios before and after extraction. Verify identical permissions, activity, limits, cleanup and results. |
-| [P4.4.2.3.6.2 · In progress](setup.md#p442362-live-codex-exploration) | Enable live Codex exploration through ChatGPT. | One live turn completed with two file previews. Confirm the import chain and exact answer in a separately approved check. |
+| [P4.4.2.3.6.2 · Paused](setup.md#p442362-live-codex-exploration) | Enable live Codex exploration through ChatGPT. | One live turn completed with two file previews. Confirm the import chain and exact answer in a separately approved check. |
 | P4.4.2.3.7 | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
 | P4.4.2.3.8 | Add the local llama.cpp loop. | Exercise tool-only replies and follow-ups in Local and Uncensored. Verify all processing stays local. |
 | P4.4.2.3.9 | Verify compatibility across connections. | Offer review for unsupported models. Confirm no silent provider switch, tool access on reviewed sends or tool context in later turns. |
@@ -326,7 +341,7 @@ These questions can wait. They do not change the [build order](#build-order).
 
 - **Personal workflows beyond Coding.** Which tasks in Ask Redstein, My desk or Finance would benefit from the [agent harness](engineering/architecture.md#redstein-agent-harness)? Define workspace-specific permissions and data boundaries before extending it. P4.11–P4.12 cover Coding subagents only.
 - **Provider-specific reply instructions.** The [local prompt experiment](engineering/ask-verbosity.md) shortened replies on Llama and Qwen. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
-- **Local inference without a separate Ollama installation.** [L2.1 passed](engineering/local-inference.md#l21-isolated-trial) with the existing Llama 3.1 weights. [L2.2 compared CPU and GPU performance](engineering/local-inference.md#l22-cpu-and-gpu-comparison). Warm GPU generation was similar, and Ollama delivered the first text sooner on an unloaded model. [L2.3 verified Qwen hybrid inference](engineering/local-inference.md#l23-qwen-hybrid-inference) with 12 GPU layers. Startup left little available RAM. [L2.4 bundled llama.cpp](engineering/local-inference.md#l24-windows-bundle) and verified both packaged backends locally. A clean Windows check without Ollama remains open. Both desktop workspaces and browser chat now use llama.cpp for local replies.
+- **Clean Windows verification.** [Earlier trials](engineering/local-inference.md) covered CPU, CUDA and hybrid inference. [L3.6](#proposed-ask-redstein-tasks) would verify the complete offline setup on a clean PC.
 
 ## Product phases
 

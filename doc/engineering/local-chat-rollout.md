@@ -1,0 +1,62 @@
+# Ask Redstein local chat rollout
+
+Ask Redstein now has two local defaults. Both run through bundled llama.cpp. The Windows package includes the engine, and users keep the GGUF files separately on their own PC. Git contains the file identifiers and code, never the weights. These are Redstein display names for existing models.
+
+## What users get
+
+| Ask tab | Default | Why this file |
+|---|---|---|
+| Local | Redstein Standard · Llama 3.1 8B Instruct Q4_K_M | Faster on the matched prompts and more accurate on the false-premise question. |
+| Uncensored | Redstein Uncensored · Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M | Fits the test GPU with room to spare. The [earlier 35B hybrid trial](local-inference.md#l23-qwen-hybrid-inference) left just 312 MiB of free system RAM. |
+
+Both files were verified and registered on the development PC in separate Standard and Uncensored folders outside the repository. Adding Qwen preserved the Standard library ID. The Windows profile keeps the library in `%APPDATA%\Redstein\local-models.json`. On another PC, follow [registration and loading](../setup.md#chat-with-llamacpp). Manual GGUF registration remains available. A downloadable catalog and automatic installation are deferred.
+
+The [library](../../apps/desktop/electron/local-models/library.cjs) identifies defaults by category, file availability, byte count and registered SHA-256. Renaming another model cannot make it a default. Qwen's embedded name says BF16 despite the Q4_K_M quantization.
+
+| Pinned source | Bytes | SHA-256 |
+|---|---:|---|
+| [bartowski Llama](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/blob/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf) | 4,920,739,232 | `7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c` |
+| [HauhauCS Qwen](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) | 5,627,044,224 | `2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5` |
+
+A new Ask chat shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Coding still lists loaded models only. Load one model at a time in Settings using CPU or NVIDIA CUDA. Sending stays disabled until it is ready. There is no automatic download, load, resend or fallback to a cloud service.
+
+Selecting Uncensored alone leaves the draft unrestricted. Sending locks the chat to local processing permanently, including after Stop or a failed generation.
+
+## How the implementation changed
+
+| Commit | Outcome |
+|---|---|
+| `877d3e4` · L2.5.2 | Discovered compatible Ollama files on request and verified references in place. Retired after the switch to independent files. |
+| `4465b2e` · L2.5 | Added [manual loading and unloading](local-inference.md#l25-model-management), integrity checks, memory checks and a readiness probe. |
+| `cea4b3f` · L2.6 | Added [streaming in both workspaces](local-inference.md#l26-ask-redstein-and-coding), Stop, saved exchanges and follow-ups. Coding retained the project requirement. |
+| `edc2a44` · L2.7 | Allowed continuation in an independent chat after matching the current weights. Historical turns had no recorded digest. Creation is retired. Existing copies retain turn labels and local-only restrictions. |
+| `9e1a41b` · L2.8 | Copied and verified weights while preserving the library ID. The copy action is retired. Independent files remain usable. |
+| `48e0eb2` | Removed Claude and Gemini preview lists and their settings tabs. New feature work shifted to Ask Redstein. |
+| `c1b4b45`, `9ef6a38` | Added Standard and Uncensored defaults respectively for new Ask chats. |
+| `7f6d63f` | Removed active Ollama support from desktop, Settings, Electron IPC, FastAPI, browser chat and configuration. |
+
+During L2.7, the 4,920,738,944-byte Ollama Llama file repeatedly failed its manifest hash check. Redstein rejected it and left it untouched. The cause was undetermined. The independently verified Standard file is 288 bytes larger. [Migration](local-inference.md#l27-existing-conversations) and [copy tests](local-inference.md#l28-independent-local-model-storage) used temporary SmolLM2 135M weights instead. Both workspaces recovered distinct codes across restarts, including after taking the temporary source store offline.
+
+No database purge or rebinding was required. [Legacy chats](../setup.md#legacy-local-chats) bound to Ollama remain readable in their projects. A supported current connection can still continue a mixed history subject to its access checks. Old preferences retain only the local category. Removing the integration left the standalone installation and files alone. Registrations referencing an external cache still depend on those files.
+
+## Live Ask comparison
+
+The isolated checks used real Electron preload and IPC, bundled CUDA inference, FastAPI and temporary SQLite storage on an RTX 4070 SUPER with 12 GB VRAM and 32 GB system RAM. Both models used a 4,096-token context. The last three columns show medians for the same eight short text prompts, excluding loading and saving.
+
+| Model | Registration | Verified load with probe | First text | Total reply | Tokens/s |
+|---|---:|---:|---:|---:|---:|
+| Standard | 3.790 s | 13.064 s | 49 ms | 535 ms | 87.05 |
+| Uncensored | 4.602 s | 13.939 s | 100.5 ms | 746.5 ms | 74.9 |
+
+Standard completed eight turns across six chats. Uncensored completed ten across eight chats, including two extra prompts on fictional villain dialogue and anonymous accounts. Across all ten, medians were 100.5 ms to first text, 817 ms total and 74.7 tokens/s. Streamed replies matched saved text after reopening. All eight Uncensored chats retained their local-only locks. No reasoning or template markup appeared.
+
+For Qwen, 100 ms samples of system-wide RAM and VRAM showed increases of 5,441 MiB and 5,210 MiB during inference. Usage went from 17,345/2,455 MiB before loading to peaks of 22,786/7,665 MiB and returned to 16,887/2,361 MiB after shutdown. Other processes contribute to these totals.
+
+Both models recalled “Pebble” and calculated $30 correctly. Llama identified Canberra but oversimplified the date and added “today” to an invoice reminder without support. Qwen sometimes sounded warmer and shorter, but invented a history for Sydney, missed word and quotation constraints and described itself as BF16. These samples inform [proposed follow-up work](../plan.md#proposed-ask-redstein-tasks). They do not establish general accuracy or speed.
+
+## Verification after Ollama removal
+
+- A hidden Electron check used real Standard inference and temporary storage. Ask recalled ORBIT and Coding recalled LANTERN. Both streamed, saved and reopened independently. Separate picker checks covered two launches with simulated input and provider state.
+- The [browser launcher](../setup.md#run-locally) started a separate verified Standard server on authenticated loopback. CUDA and FastAPI TestClient checks recalled Juniper and PEACH-389 and exercised memory creation and deletion. Browser chat saves a complete pair only after success. Neither check used Ollama or cloud inference.
+- The final run passed 1,162 desktop tests across 92 files including architecture checks, 150 backend tests and two browser tests. Browser lint, production builds and the Windows preview build passed. Earlier totals included tests for removed features.
+- Native GGUF file selection and an offline run on clean Windows without Ollama remain unverified.

@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**Current behavior.** [Desktop local chat](../setup.md#chat-with-llamacpp) and [browser chat](../guides/web.md) use llama.cpp. Ollama discovery, file copying, messaging and new conversation migration have been retired. [Existing histories](../setup.md#legacy-local-chats) and previously registered weights are preserved. The trial results below describe the versions tested at the time.
+**Current behavior.** [Desktop local chat](../setup.md#chat-with-llamacpp) and [browser chat](../guides/web.md) use llama.cpp. Ollama discovery, file copying, messaging and new conversation migration have been retired. [Existing histories](../setup.md#legacy-local-chats) and previously registered weights are preserved. See the [rollout record](local-chat-rollout.md) for verified defaults, performance and the retirement timeline. The trial results below describe the versions tested at the time.
 
 ## What could be reused
 
@@ -11,7 +11,7 @@ Redstein ships the inference engine. Users select compatible weights separately.
 | Llama 3.1 8B · `llama3.1:latest` | GGUF v3, 4.58 GiB | Separate chat template, parameters and license. Check the rendered conversation and stop tokens. |
 | [HauhauCS Qwen3.6 35B A3B Uncensored Aggressive](https://huggingface.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive) · Q4_K_M | GGUF v3, 19.71 GiB | Separate projector. Limit the first comparison to text. |
 
-These sizes cover only the weights. Both GGUFs loaded directly for text chat. Leave Ollama’s files untouched. A reference to its cache can break if the model is removed, so offer a verified copy into Redstein’s model library before users uninstall Ollama.
+These sizes cover only the weights. Both GGUFs loaded directly for text chat. A registration pointing into an external cache can break when its source disappears. For new registrations, [select a stable GGUF file](../setup.md#local-model-library).
 
 ## L2.1 isolated trial
 
@@ -116,7 +116,7 @@ The former discovery flow inspected local manifests and verified the selected we
 
 Ollama manages the source file. Removing a tag can leave the file available if other tags share it. A new version of a tag does not redirect an existing registration. The library tracks the original weights and never deletes them.
 
-The scan checks up to 4,096 directory entries and 256 unique candidates. It skips manifests larger than 256 KiB, linked paths, adapter dependencies and manifests without exactly one model layer. A separate projector is ignored. Registration covers the model weights only.
+The scan checked up to 4,096 directory entries and 256 unique candidates. It skipped manifests larger than 256 KiB, linked paths, adapter dependencies and manifests without exactly one model layer. A separate projector was ignored. Registration covered the model weights only.
 
 **Verification.** A read-only scan on the development PC found two supported files. No personal library entries were added. A hidden Electron window with a temporary profile and synthetic weights exercised the preload and handlers through discovery, registration, reload and duplicate filtering. Tests also covered aliases, malformed manifests, a mismatched hash, expired selections, removal and relinking. The Settings tests used a simulated library.
 
@@ -132,7 +132,7 @@ The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh l
 
 ## L2.6 Ask Redstein and Coding
 
-The picker shows the loaded library entry in its assigned category for new chats. Electron rechecks the entry ID, category, path, file identity and saved digest against the loaded model before each request. It applies the workspace instructions and uses one inference slot. [Streaming](../../apps/desktop/electron/local-models/chat.cjs) requires a completed reply and a final stream marker. The generation rate uses the reported prediction duration when the token counts agree. Stop cancels the request and leaves the engine available.
+Both workspaces show the loaded library entry in its assigned category for new chats. Ask Redstein also shows available [defaults](local-chat-rollout.md) before loading. Electron rechecks the entry ID, category, path, file identity and saved digest against the loaded model before each request. It applies the workspace instructions and uses one inference slot. [Streaming](../../apps/desktop/electron/local-models/chat.cjs) requires a completed reply and a final stream marker. The generation rate uses the reported prediction duration when the token counts agree. Stop cancels the request and leaves the engine available.
 
 [Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) verifies the previous turn and accepts saves matching the completed question, reply, model and connection. Coding also requires the verified project. Only reviewed file context can accompany a Coding turn. The stored question excludes that context. The answer may quote it. [FastAPI](../../services/api/app/api/desktop_chats.py) stores the provider as `llama.cpp`, the connection as `llama-cpp` or `llama-cpp-uncensored` and the model as a library UUID. Each saved chat keeps its provider, connection and library ID. An Uncensored request requires the persistent local-only lock before generation. A missing model blocks sending and preserves the draft.
 
@@ -142,17 +142,17 @@ The picker shows the loaded library entry in its assigned category for new chats
 
 The former continuation flow verified matching weights and created a separate llama.cpp conversation. Existing copies retain their original turn labels and local-only locks.
 
-[FastAPI](../../services/api/app/db/conversation_repository.py) validates the workspace, project, last saved turn and eligible history in one SQLite transaction. It copies completed exchanges with their original timestamps, turn IDs, connection tags and model choices. The new chat has its own ID and local-only lock when applicable. The `desktop_llama_continuations` table records the destination library UUID and the last copied turn, so the copy can reopen before its first llama.cpp reply. Later exchanges must use the bound model. Deleting either conversation leaves the other intact.
+[FastAPI](../../services/api/app/db/conversation_repository.py) validated the workspace, project, last saved turn and eligible history in one SQLite transaction. It copied completed exchanges with their original timestamps, turn IDs, connection tags and model choices. The new chat received its own ID and local-only lock when applicable. The `desktop_llama_continuations` table records the destination library UUID and the last copied turn, so the copy can reopen before its first llama.cpp reply. Later exchanges must use the bound model. Deleting either conversation leaves the other intact.
 
 **Verification.** An isolated Electron and FastAPI check used temporary profiles and SQLite storage, synthetic saved Ollama exchanges, and a verified SmolLM2 135M model on the bundled CPU engine. In Ask Redstein and Coding, the copies recalled separate test codes, streamed and saved replies, then recalled the codes again after restarting both processes. The originals stayed unchanged. A separate packaged UI check used a simulated model match and verified the confirmation, new chat and copied labels in both workspaces. Automated tests cover aliases, missing and substituted weights, model and project changes, cancellation, drafts, reviewed files, malformed history and local-only locks.
 
 ## L2.8 Independent local model storage
 
-The retired **Copy to Redstein** action worked on available Ollama links. Electron takes a library ID and request ID, then asks for a destination folder through the native picker. The renderer receives progress and the resulting filename. Source and destination paths stay in Electron.
+The retired **Copy to Redstein** action worked on available Ollama links. Electron took a library ID and request ID, then asked for a destination folder through the native picker. The renderer received progress and the resulting filename. Source and destination paths stayed in Electron.
 
-After checking free space, Electron creates a new file exclusively. Progress covers copying and hashing the source in the first half, then reading and hashing the destination in the second half. Both SHA-256 values must match the registered digest. Electron checks the file stamps and library again before saving the new path and stamp under the original ID. Cancellation and failures before the save leave the registration intact. A hard interruption can leave an incomplete file. A retry will refuse to overwrite it.
+After checking free space, Electron created a new file exclusively. Progress covered copying and hashing the source, then reading and hashing the destination. Both SHA-256 values had to match the registered digest. Electron rechecked file stamps and the library before updating the path under the original ID. Cancellation or failure before saving preserved the registration. A hard interruption could leave an incomplete file that a retry would refuse to overwrite.
 
-An isolated Windows test used verified SmolLM2 135M weights, temporary profiles and SQLite, a simulated folder selection and the bundled CPU engine. The original and copied files had distinct file IDs and identical hashes. After taking the temporary Ollama store offline and restarting Electron and FastAPI, the same library ID loaded the GGUF. Ask Redstein and Coding each recalled their own test word from separate continuations. Streamed, final and saved replies matched. A separate test drove the packaged Settings UI with a synthetic GGUF and confirmed the success message and updated filename. The native folder picker still needs a manual check.
+An isolated Windows test used verified SmolLM2 135M weights, temporary profiles and SQLite, a simulated folder selection and the bundled CPU engine. The original and copied files had distinct file IDs and identical hashes. After taking the temporary Ollama store offline and restarting Electron and FastAPI, the same library ID loaded the GGUF. Ask Redstein and Coding each recalled their own test word from separate continuations. Streamed, final and saved replies matched. A separate test drove the packaged Settings UI with a synthetic GGUF and confirmed the success message and updated filename. That test did not exercise the native folder picker.
 
 ## Evaluation and proposed rollout
 
@@ -163,11 +163,11 @@ An isolated Windows test used verified SmolLM2 135M weights, temporary profiles 
 | L2.3 · Complete | [Qwen hybrid inference](#l23-qwen-hybrid-inference) | Verified 12-layer hybrid text chat, memory use, thinking controls, missing-file recovery and cancellation. Startup memory pressure remains a risk. |
 | L2.4 · Packaged | [Windows bundle](#l24-windows-bundle) | CPU and CUDA passed local checks. Repeat on a clean PC without Ollama or external networking. |
 | L2.5.1 · Complete | [Local model library](#l251-local-model-library) | Register selected GGUF files, verify identity, edit categories and relink or remove entries without deleting sources. |
-| L2.5.2 · Implemented | [Discover existing Ollama models](#l252-discover-ollama-models) | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
+| L2.5.2 · Retired | [Discover existing Ollama models](#l252-discover-ollama-models) | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
 | L2.5 · Complete | [Model management](#l25-model-management) | Verified CPU and CUDA chat checks, cancellation, unloading and memory safeguards. |
 | L2.6 · Complete | [Ask Redstein and Coding](#l26-ask-redstein-and-coding) | Verified live local replies, follow-ups, streaming, Stop and persistence in isolated desktop checks. |
-| L2.7 · Complete | [Existing conversations](#l27-existing-conversations) | Verified independent copies, local-only locks, model matching and live follow-ups across restarts. |
-| L2.8 · Complete | [Independent local model storage](#l28-independent-local-model-storage) | Verified copying and live follow-ups in both workspaces after restarting without the source store. |
+| L2.7 · Retired | [Existing conversations](#l27-existing-conversations) | Verified independent copies, local-only locks, model matching and live follow-ups across restarts. |
+| L2.8 · Retired | [Independent local model storage](#l28-independent-local-model-storage) | Verified copying and live follow-ups in both workspaces after restarting without the source store. |
 
 FastAPI must continue enforcing workspace ownership and local-only restrictions independently of the UI. Imported filenames alone cannot reliably identify Uncensored variants. Preserve the lock even after cancellation, a failed send or a later switch to Standard. If a model is missing, preserve the draft and ask the user to resolve it. Never fall back to a cloud provider or resend automatically.
 

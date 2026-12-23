@@ -15,6 +15,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **New chat** beside an existing project or **+** beside **Projects** to create one. | Creating a project opens a blank chat. Return to unsent text through [Search projects → Drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
+**Ask Redstein local defaults.** Use Llama 3.1 8B Instruct under **Local** or Qwen 3.5 9B Uncensored under **Uncensored**. [Register and load the files](doc/setup.md#chat-with-llamacpp) separately. See the [model comparison and rollout](doc/engineering/local-chat-rollout.md) and [proposed Ask tasks](doc/plan.md#proposed-ask-redstein-tasks).
+
 **Reply length.** Ask Redstein defaults to brief answers across connections. Ask for a walkthrough when you want more detail. The [live comparisons](doc/engineering/ask-verbosity.md) show how much reply length varies by model.
 
 **Windows requirements.** The Windows package includes Codex for OpenAI-powered Coding and legacy Codex chats. Ordinary Ask Redstein chats run without Codex. The preview now bundles [llama.cpp for CPU and NVIDIA CUDA](doc/setup.md#windows-local-inference-bundle) for desktop chat. [Older local chats](doc/setup.md#legacy-local-chats) remain readable. See the [local inference trials](doc/engineering/local-inference.md) for performance and memory results.
@@ -59,7 +61,7 @@ With **Codex via ChatGPT**, you can let Codex choose what to read in the checked
 
 Expand the [activity row](doc/design/coding.md#agent-activity) above a Coding reply to see elapsed times for project checks, attachment checks, generation and saving. **Reply saved** confirms local storage. If you see **Save failed**, choose **Retry saving reply** to save the existing reply without contacting the model again. If you see **Request failed**, expand it beside the restored draft before editing.
 
-The [read-only repository tools](doc/engineering/architecture.md#read-only-repository-tools) can list folders, read line ranges and search code in Electron. [Verification](doc/setup.md#p4422-repository-tool-verification) uses a simulated provider. Live model-directed browsing is the next step.
+The [read-only repository tools](doc/engineering/architecture.md#read-only-repository-tools) can list folders, read line ranges and search code in Electron. [Verification](doc/setup.md#p4422-repository-tool-verification) uses a simulated provider. Further Coding work is paused while development focuses on Ask Redstein.
 
 You can [draft a follow-up](doc/design/coding.md#sending-a-message) while Coding replies. Send becomes available after **Finishing…** clears. Right-click a saved chat to [manage it](doc/design/coding.md#finding-a-conversation). Drag the dividers beside Projects, Files, chat history or Canvas to [resize each panel independently](doc/setup.md#desktop-workspace-checks).
 

@@ -245,6 +245,8 @@ If the check fails, read the message and choose **Retry load** after correcting 
 
 ### Chat with llama.cpp
 
+The Windows bundle includes the engine. Supply the model files separately and keep them in a stable folder outside the repository. See [verified sizes, SHA-256 hashes and live results](engineering/local-chat-rollout.md) for both defaults.
+
 **Redstein Standard** is the default under **Local** for new Ask Redstein chats. To register it on another PC, use [Add GGUF](#local-model-library) with the [Llama 3.1 8B Instruct Q4_K_M file](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/blob/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf) and choose **Standard**. You can edit the display name to **Redstein Standard**. Redstein uses the registered file fingerprint to identify this version.
 
 **Redstein Uncensored** is the default under **Uncensored** for new Ask Redstein chats. Use **Add GGUF** with the [Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M file](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) and choose **Uncensored**. Its embedded name ends in BF16 even though the file is Q4_K_M. Choose **Edit** to name it **Redstein Uncensored**. Sending with this model permanently limits that chat to local models.
