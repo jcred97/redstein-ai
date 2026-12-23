@@ -5,6 +5,7 @@ import { setImmediate } from 'node:timers/promises'
 import { runInNewContext } from 'node:vm'
 import { expect, test, vi } from 'vitest'
 import { registerProviderHandlers } from '../electron/ipc/provider-handlers.cjs'
+import { registerLocalModelHandlers } from '../electron/ipc/local-model-handlers.cjs'
 import { supportsRepositoryTools } from '../electron/agents/codex-agent.cjs'
 
 const main = readFileSync('electron/main.cjs', 'utf8')
@@ -33,6 +34,7 @@ function startDesktop(detectCodexCli, stopServer) {
     './agents/codex-agent.cjs': { supportsRepositoryTools },
     './ipc/api-client.cjs': { createApiClient: () => ({ startLocalApi: vi.fn() }) },
     './ipc/chat-handlers.cjs': { registerChatHandlers: vi.fn() },
+    './ipc/local-model-handlers.cjs': { registerLocalModelHandlers },
     './ipc/provider-handlers.cjs': { registerProviderHandlers },
     './codex/detection.cjs': { detectCodexCli },
     './codex/app-server.cjs': { createCodexServerCheck: () => ({ stop: stopServer }) },
@@ -40,7 +42,7 @@ function startDesktop(detectCodexCli, stopServer) {
   runInNewContext(main, {
     require: name => modules[name], __dirname: 'electron', process: { argv: [], platform: 'win32' },
   })
-  return { app, stopApi, registerChat: modules['./ipc/chat-handlers.cjs'].registerChatHandlers,
+  return { app, stopApi, handlers, registerChat: modules['./ipc/chat-handlers.cjs'].registerChatHandlers,
     detect: () => handlers.get('codex-cli-detect')({ senderFrame: mainFrame }) }
 }
 
@@ -48,6 +50,14 @@ test('desktop passes the Codex repository capability to chat handlers', async ()
   const { registerChat } = startDesktop(vi.fn(), vi.fn())
   await setImmediate()
   expect(registerChat).toHaveBeenCalledWith(expect.objectContaining({ supportsRepositoryTools }))
+})
+
+test('desktop registers the local model library without starting a model', async () => {
+  const { handlers } = startDesktop(vi.fn(), vi.fn())
+  await setImmediate()
+  for (const action of ['list', 'add', 'update', 'remove', 'relink']) {
+    expect(handlers.get('local-model-' + action)).toBeTypeOf('function')
+  }
 })
 
 test.each(['CLI detection', 'server cleanup'])('repeated quit waits for pending %s', async pending => {

@@ -66,6 +66,8 @@ flowchart LR
 
 [AI connections](../../apps/desktop/src/settings/providers/AIConnections.tsx) and the chat model picker share the animated [provider tabs](../../apps/desktop/src/shared/ui/ProviderStrip.tsx). Each keeps its own selection. Browsing providers in Settings leaves the active chat unchanged.
 
+The [local model library](local-inference.md#l251-local-model-library) is independent of the Ollama catalog. Its [Electron handlers](../../apps/desktop/electron/ipc/local-model-handlers.cjs) own file selection, verification and the per-profile index. React receives a filename and display metadata through [`window.localModelLibrary`](../../apps/desktop/src/bridge/localModels.ts). Editing a library category does not change a saved chat’s provider or local-only restrictions. The library does not start an inference server.
+
 The [ChatGPT row](../../apps/desktop/src/settings/providers/ChatGPTConnectionCard.tsx) uses [`window.chatGPTSignIn`](../../apps/desktop/src/bridge/providers.ts) to start or cancel sign-in, read the saved account and disconnect locally. Electron accepts these calls only from the main frame. React receives status, name, email and a plan permission flag. Tokens stay in Electron’s main process and encrypted local storage.
 
 1. The [sign-in handler](../../apps/desktop/electron/auth/chatgpt-sign-in.cjs) checks that protected storage is available, starts a [callback listener](../../apps/desktop/electron/auth/chatgpt-callback.cjs) on `127.0.0.1` and opens the system browser. Each attempt uses fresh OAuth state, a nonce and a PKCE verifier. Electron checks the returned state before exchanging the code.

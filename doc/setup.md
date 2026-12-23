@@ -222,13 +222,25 @@ Select **Finance → Overview**, choose a month and open a category to compare t
 
 In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) runs on the device. **Scan with OpenAI** sends the receipt image to OpenAI and may incur charges.
 
+### Local model library
+
+Open **JR → Settings → AI connections → Local**. The library works even when the separate Ollama card shows **Unavailable**. It registers files in place. It does not copy weights, start a model or add a chat option.
+
+1. Select **Add GGUF**, choose **Standard** or **Uncensored**, then **Choose GGUF file…**. Pick a trusted single-file `.gguf` on this PC. Keep it in a location you plan to retain.
+2. Wait for Redstein to inspect the file and calculate its SHA-256 fingerprint. Large files take longer. The library rejects duplicate files, even with different names.
+3. Check the filename, size, architecture, quantization when known and chat template indicator. **Edit** changes only the display name and category. Restart Redstein to verify they persist.
+4. If you move the file, choose **Refresh library**. For **File missing** or **File changed**, select **Relink** and choose the original or a byte-identical copy. If you replaced the file with a different version at the same path, remove the old entry before registering the replacement.
+5. Choose **Remove → Remove from library** to forget the registration. The source file stays on disk.
+
+**File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). For local chat, continue using the Ollama section below.
+
 ### Installed Ollama models
 
 Both desktop workspaces currently require Ollama for **Local** and **Uncensored**. The [bundled llama.cpp servers](#windows-local-inference-bundle) are available for isolated checks only. Keep Ollama and its model files installed for now.
 
 With Ollama running on this PC, open **JR → Settings → AI connections → Local**. Compare the installed model names with `ollama list`. Electron reads Ollama’s local `GET /api/tags` endpoint without downloading a model or sending a prompt.
 
-Redstein groups models by name. Names containing hints such as `uncensored` or `abliterated` appear under **Uncensored**. Other models appear under **Standard**. These labels do not verify model behavior.
+Redstein groups Ollama models by name. Names containing hints such as `uncensored` or `abliterated` appear under **Uncensored**. Other models appear under **Standard**. These labels do not verify model behavior.
 
 In Ask Redstein, open **New chat → Select model**. Choose **Local** for standard models or **Uncensored** for modified variants. Search for a full tag from `ollama list` and choose **Refresh** after installing or removing models. Embedding models cannot be used for chat.
 

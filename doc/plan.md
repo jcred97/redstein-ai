@@ -42,6 +42,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | L1.4 | The [chat picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) replaces local examples with read-only lists of installed Ollama models. Search full tags and refresh either tab. |
 | L1.5 | Select a local chat model, stream text replies and [continue saved conversations](setup.md#installed-ollama-models). |
 | L1.5.1 | Switch between cloud and standard Local in text chats. Sending with an Uncensored or Abliterated model permanently limits the conversation to local models. |
+| L2.5.1 | [Local model library](setup.md#local-model-library) registers single-file GGUF models without Ollama. Edit labels and categories, reconnect moved files and remove entries without deleting weights. Chat routing is unchanged. |
 | P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. |
 | P1.7 | Settings checks for expired sessions and automatically tries to renew them. See [refresh and restart verification](engineering/architecture.md#chatgpt-session-refresh-verification). |
 | P1.8 | [Disconnect ChatGPT on this PC](setup.md#disconnect-chatgpt) while keeping saved chats and the OpenAI API key. See [disconnect verification](engineering/architecture.md#local-disconnect-verification). |

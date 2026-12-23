@@ -1,0 +1,18 @@
+.model-library .library-line,
+.model-library .library-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.model-library .library-form { align-items: flex-end; }
+.model-library .library-form label { flex: 1 1 160px; min-width: 0; }
+.model-library .provider-details { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.model-library h3 { font-size: 15px; line-height: 20px; font-weight: 600; margin: 0; }
+.model-library small { margin-top: 0; }
+.model-library [data-status="available"] { color: #8cd9ac; }
+.model-library :is([data-status="missing"], [data-status="changed"]) { color: #ffbe8a; }
+.model-library .provider-actions { justify-content: flex-start; }
+.model-library form { min-width: 0; }

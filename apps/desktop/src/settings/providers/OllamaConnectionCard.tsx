@@ -58,7 +58,7 @@ export function OllamaConnectionCard() {
           </>
         )}
       </div>
-      <p className="connection-note">Redstein groups models by name. Checking the list does not load or run them.</p>
+      <p className="connection-note">Redstein groups Ollama models by name. Checking the list does not load or run them.</p>
     </>
   )
 }

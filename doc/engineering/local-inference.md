@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**L2.4 packaged on Windows x64.** The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). L2.5–L2.7 remain proposals and leave the [current build order](../plan.md#build-order) unchanged.
+**L2.5.1 implemented on Windows.** The [local model library](../setup.md#local-model-library) can register GGUF files without Ollama. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
 
 ## What could be reused
 
@@ -96,6 +96,20 @@ The preview included 53 llama.cpp files totaling 888,189,472 bytes (about 847 Mi
 
 **Verified locally.** Both packaged servers loaded the Llama 3.1 weights directly with a minimal environment and no inherited PATH. Both rejected unauthenticated chat requests, streamed the expected reply, exited and released their ports. CUDA logs confirmed GPU offload on the RTX 4070 SUPER. Testing used the existing PC with Ollama installed and the Microsoft Visual C++ x64 runtime available. A fresh Windows machine without Ollama and with external networking disabled remains unverified.
 
+## L2.5.1 Local model library
+
+The [Settings card](../../apps/desktop/src/settings/providers/LocalModelLibraryCard.tsx) uses a [typed bridge](../../apps/desktop/src/bridge/localModels.ts). [Electron](../../apps/desktop/electron/ipc/local-model-handlers.cjs) checks the requesting window and main frame, opens the file picker and accepts one change at a time. The renderer receives display fields and an ID. Only Electron handles full paths, templates and fingerprints.
+
+The [library](../../apps/desktop/electron/local-models/library.cjs) stores local paths, file identity, SHA-256, display metadata and explicit categories in `local-models.json` under the Electron user data directory. Treat this profile file as private. Updates use a temporary file and rename. Opening or refreshing the list compares file identity, size and timestamps. Adding and relinking read the file in chunks and check for changes before saving. Relinking requires the original digest. Removing an entry only changes the index.
+
+The [GGUF reader](../../apps/desktop/electron/local-models/gguf.cjs) checks supported little-endian v2 and v3 files, metadata and tensor bounds. It limits the header and tensor directory to 64 MiB, 4,096 metadata entries, 100,000 tensors and one million elements per metadata array. Split weights, adapters, projectors and unsupported tensor layouts are outside this step. The presence of a chat template alone does not establish compatibility.
+
+**Verification.** Tests cover malformed files, duplicate content, foreign callers, navigation during selection, declined selections, changed files and invalid profile data. A hidden Electron check used a temporary profile, a synthetic model and simulated file selection. The real preload and handlers persisted edits across two launches, detected a move, relinked the file and removed the entry without deleting it. A separate UI check with Ollama unavailable and a simulated library covered 400, 700 and 1,200 px widths.
+
+Read-only header checks recognized the existing Llama 3.1 and Qwen 3.6 models. An isolated registration test used a temporary `.gguf` copy of the 4,920,738,944-byte Llama file. The stored digest matched the original model manifest. Removal left the test file intact. The test then cleaned up its copy and index. Neither model was added to a personal profile.
+
+The L2.5.1 desktop run passed all 1,139 tests across 88 files. The production build and Windows packaging succeeded. The generated preview contained the library UI, preload, handlers and reader. It excluded model weights, the profile index and local databases. Native file selection still needs a manual check using the [library walkthrough](../setup.md#local-model-library).
+
 ## Proposed chat integration
 
 Electron would launch [llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) on demand for a selected local file. Bind only to loopback, require a fresh per-run credential, enable offline mode and disable the web UI and tools. Keep credentials and engine access in Electron. Stream replies through validated IPC and wait for cleanup on quit. A separate process isolates native engine failures. [node-llama-cpp](https://node-llama-cpp.withcat.ai/guide/electron) could avoid a local HTTP listener but would require native module packaging and a separate isolation strategy.
@@ -108,7 +122,9 @@ Electron would launch [llama-server](https://github.com/ggml-org/llama.cpp/blob/
 | L2.2 · Complete | [Compare with Ollama](#l22-cpu-and-gpu-comparison) | Repeated cold and warm CPU and GPU trials with the same weights, prompts and history. Measured latency, generation, memory and recovery after cancellation. |
 | L2.3 · Complete | [Qwen hybrid inference](#l23-qwen-hybrid-inference) | Verified 12-layer hybrid text chat, memory use, thinking controls, missing-file recovery and cancellation. Startup memory pressure remains a risk. |
 | L2.4 · Packaged | [Windows bundle](#l24-windows-bundle) | CPU and CUDA passed local checks. Repeat on a clean PC without Ollama or external networking. |
-| L2.5 | Model library | Import selected GGUF files or compatible Ollama weights. Verify identity and chat support, record Standard or Uncensored explicitly and test load, unload and removal without deleting source files. |
+| L2.5.1 · Complete | [Local model library](#l251-local-model-library) | Register selected GGUF files, verify identity, edit categories and relink or remove entries without deleting sources. |
+| L2.5.2 · Proposed | Discover existing Ollama models | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
+| L2.5 · Remaining | Model management | Verify chat support and test model loading and unloading with memory checks. |
 | L2.6 | Ask Redstein and Coding | Preserve workspace instructions, streaming, reply statistics, Stop behavior and Coding project checks. Keep repository permissions in Electron. |
 | L2.7 | Existing conversations | Preserve saved provider tags and model choices. Verify mappings to local files before reuse. Reopen after restart and test missing models, substitutions and local-only locks. Keep Ollama available during migration. |
 

@@ -5,6 +5,7 @@ const { createChatGPTSignIn } = require('./auth/chatgpt-sign-in.cjs')
 const { createChatGPTStorage } = require('./auth/chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
+const { registerLocalModelHandlers } = require('./ipc/local-model-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
 const { detectCodexCli } = require('./codex/detection.cjs')
 const { createCodexServerCheck } = require('./codex/app-server.cjs')
@@ -97,6 +98,7 @@ function openDesktop() {
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
+  registerLocalModelHandlers({ ipcMain, window, dialog, directory: app.getPath('userData') })
   const runCodexTurn = registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
     detectCodexCli: () => {
