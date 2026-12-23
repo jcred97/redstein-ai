@@ -21,6 +21,7 @@ export type RuntimeStatus = {
   phase: 'idle' | 'loading' | 'ready' | 'unloading'
   id?: string
   backend?: LocalBackend
+  busy?: boolean
   error?: string
   memory?: { freeRam: number; requiredRam: number; freeVram?: number; requiredVram?: number }
 }
@@ -28,7 +29,9 @@ export type RuntimeStatus = {
 export interface LocalModelLibrary {
   list(): Promise<LibraryResult>
   runtimeStatus(): Promise<RuntimeStatus>
-  load(id: string, backend: LocalBackend): Promise<RuntimeStatus>
+  load(id: string, backend: LocalBackend | 'auto'): Promise<RuntimeStatus>
+  switchModel?(expectedId: string, id: string, backend: LocalBackend | 'auto'): Promise<RuntimeStatus>
+  cancelLoad?(id: string): Promise<RuntimeStatus>
   unload(): Promise<RuntimeStatus>
   add(category: LocalModelCategory): Promise<LibraryResult>
   update(id: string, name: string, category: LocalModelCategory): Promise<LibraryResult>

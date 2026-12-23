@@ -18,9 +18,18 @@ The [library](../../apps/desktop/electron/local-models/library.cjs) identifies d
 | [bartowski Llama](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/blob/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf) | 4,920,739,232 | `7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c` |
 | [HauhauCS Qwen](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) | 5,627,044,224 | `2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5` |
 
-A new Ask chat shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Coding still lists loaded models only. Load one model at a time in Settings using CPU or NVIDIA CUDA. Sending stays disabled until it is ready. There is no automatic download, load, resend or fallback to a cloud service.
+A new Ask chat shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Coding still lists loaded models only. Use Settings to load other library models or to choose CPU or NVIDIA CUDA explicitly.
 
 Selecting Uncensored alone leaves the draft unrestricted. Sending locks the chat to local processing permanently, including after Stop or a failed generation.
+
+## L3.1 automatic loading on Send
+
+In Ask Redstein, **Send** is the only action that triggers automatic loading. Starting the app, browsing or selecting a model, typing and reopening a chat leave the engine alone. Manual loading in Settings remains available and never submits a draft.
+
+1. Press **Send** with either registered default selected. For a saved chat, use its original model ID and category. If that model is ready, send immediately.
+2. If another model is loaded, name both models and ask before switching. Never interrupt a local reply in Ask or Coding.
+3. While loading, show **Preparing [model name]…** and offer **Cancel**. Ignore duplicate sends. Once ready, verify the chat, model and draft still match the request, then submit the message once.
+4. If preparation fails or the user cancels, keep the draft and existing chat restrictions. Explain any problem and wait for another explicit **Send**. Never retry automatically or switch to a cloud provider.
 
 ## How the implementation changed
 

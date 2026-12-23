@@ -14,7 +14,7 @@ function createModelRuntime({
   let active
 
   function status() {
-    return state
+    return active?.busy ? { ...state, busy: true } : state
   }
 
   function finish(run, error) {
@@ -26,7 +26,14 @@ function createModelRuntime({
 
   async function preflight(run, size) {
     run.failure = 'Could not check available memory.'
-    const { error, gpuId, ...memory } = await checkMemory(size, state.backend)
+    let result = await checkMemory(size, state.backend ?? 'cuda')
+    run.controller.signal.throwIfAborted()
+    if (!state.backend) {
+      const useCpu = result.error && result.freeRam >= result.requiredRam && result.requiredVram
+      state = { ...state, backend: useCpu ? 'cpu' : 'cuda' }
+      if (useCpu) result = await checkMemory(size, 'cpu')
+    }
+    const { error, gpuId, ...memory } = result
     run.controller.signal.throwIfAborted()
     state = { ...state, memory }
     if (error) {
@@ -37,7 +44,7 @@ function createModelRuntime({
   }
 
   async function start(run) {
-    const { id, backend } = state
+    const { id } = state
     const { signal } = run.controller
     run.failure = 'Model unavailable. Refresh the library or locate the original file.'
     const models = await readLibrary(directory)
@@ -45,6 +52,7 @@ function createModelRuntime({
     if (!entry || (await displayModel(entry)).status !== 'available') throw new Error(run.failure)
     signal.throwIfAborted()
     await preflight(run, entry.size)
+    const { backend } = state
 
     run.failure = 'Could not verify the bundled llama.cpp engine. Check the Redstein installation.'
     const executable = await verifyBackend(resources, backend, signal)
@@ -79,12 +87,12 @@ function createModelRuntime({
 
   async function load(id, backend) {
     if (active) return { ...state, error: 'Unload the current model first.' }
-    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || !['cpu', 'cuda'].includes(backend)) {
+    if (typeof id !== 'string' || !/^[a-f0-9-]{36}$/.test(id) || !['cpu', 'cuda', 'auto'].includes(backend)) {
       return { phase: 'idle', error: 'Choose a library model and a supported backend.' }
     }
     const run = { controller: new AbortController() }
     active = run
-    state = { phase: 'loading', id, backend }
+    state = { phase: 'loading', id, backend: backend === 'auto' ? undefined : backend }
     run.starting = start(run)
     try {
       await run.starting

@@ -13,6 +13,7 @@ import { isLlama, isLocal, isOllama } from '../models/localConnections'
 import { ChatTranscript } from '../transcript/ChatTranscript'
 import { chatGPTTitle } from './chatGPTTitle'
 import { useChatSession, type SavedTurn } from './useChatSession'
+import { useLocalPreparation } from './useLocalPreparation'
 import './ChatSession.css'
 
 type BranchStart = { exchanges: Exchange[]; turn: Exchange; request: ApiChoice }
@@ -69,7 +70,7 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
     send, sendPlan, stop, savedRetryForDraft, retrySave,
   } = useChatSession({ chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey })
   const isNewChat = exchanges.length === 0
-  const { request, planRequest, planTurn, onPlanFailure, ...binding } = useChatBinding(
+  const { request, planRequest, planTurn, onPlanFailure, refreshLocalChoice, ...binding } = useChatBinding(
     active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )
   const last = exchanges.at(-1)
@@ -88,7 +89,9 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
   const draftTitle = !active && !firstQuestion && draftName
     ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
-  const saving = historyBusy || !!retrySave || branching
+  const preparation = useLocalPreparation(active, chatId, project?.id, question, exchanges, binding.localChoice, localOnly)
+  const preparing = !!preparation.notice
+  const saving = historyBusy || !!retrySave || branching || preparing
   const apiChat = !localOnly && (!connection || connection === 'openai-api')
   const canBranch = apiChat && !binding.linkedAccountKey
   const canRetry = apiChat && !!request && !pending && !saving && !edit
@@ -128,13 +131,17 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
   useLayoutEffect(() => { assignedProject.current = project?.id }, [project?.id])
 
   function submit(exchange?: Exchange, draftDocument = false) {
+    if (preparing) return
     const openDraft = draftDocument && onDocument ? (markdown: string) => {
       if (assignedProject.current === project?.id) onDocument(markdown)
     } : undefined
     setBranchError('')
     if (planRequest && !exchange && !attachments.length) {
       followLatest.current = true
-      void sendPlan(planRequest, onPlanFailure, openDraft)
+      const sendMessage = () => void sendPlan(planRequest, onPlanFailure, openDraft)
+      if (planRequest.connection !== 'chatgpt' && planRequest.autoLoad) {
+        void preparation.prepare(planRequest, sendMessage, refreshLocalChoice)
+      } else sendMessage()
       return
     }
     if (!request) return
@@ -235,13 +242,15 @@ export function ChatSession({ initialModel, ProjectContextBar, chatId, project, 
         question={edit?.text ?? question}
         pending={!!pending}
         historyBusy={historyBusy || branching}
-        error={branchError || (edit ? '' : error) || historyError}
+        preparing={preparing}
+        onCancelPreparation={preparation.cancel}
+        error={preparation.error || branchError || (edit || preparing ? '' : error) || historyError}
         selection={selection}
         model={request?.model ?? ''}
         {...binding}
         planTurn={planTurn}
         usageLimit={usageLimit && !!planRequest}
-        planNotice={binding.planNotice ?? (planTurn && stopped && !pending && !error && !historyError
+        planNotice={preparation.notice || binding.planNotice || (planTurn && stopped && !pending && !error && !historyError
           ? 'Stopped replies stay on this PC until exit and are excluded from follow-ups.'
           : undefined)}
         onQuestionChange={value => {

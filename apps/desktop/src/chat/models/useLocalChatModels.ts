@@ -6,9 +6,9 @@ import { isUncensored } from './localConnections'
 const loadedSlug = 'llama.cpp · loaded'
 const defaultSlug = 'llama.cpp · default'
 
-type LibrarySnapshot = { model?: LocalModel; models?: LocalModel[]; ready: boolean; error?: string }
+type LibrarySnapshot = { model?: LocalModel; models?: LocalModel[]; ready: boolean; busy?: boolean; error?: string }
 
-function isAskDefault(model: LocalModel, category: LocalModelCategory) {
+export function isAskDefault(model: LocalModel, category: LocalModelCategory) {
   return model.category === category && model.status === 'available' &&
     (category === 'standard' ? model.redsteinStandard : model.redsteinUncensored) === true
 }
@@ -27,6 +27,7 @@ function useLibrary(active: boolean, selected?: string, revision = 0, includeDef
     let timer: number | undefined
     let model: LocalModel | undefined
     async function check() {
+      let busy = false
       try {
         const status = await library!.runtimeStatus()
         if (cancelled) return
@@ -39,11 +40,12 @@ function useLibrary(active: boolean, selected?: string, revision = 0, includeDef
           model = result.models.find(item => item.id === id)
           if (includeDefaults) models = result.models
         }
-        setSnapshot({ model, models, ready: model?.status === 'available' && status.phase === 'ready' && status.id === id })
+        busy = status.phase === 'loading' || status.phase === 'unloading'
+        setSnapshot({ model, models, busy, ready: model?.status === 'available' && status.phase === 'ready' && status.id === id })
       } catch {
         if (!cancelled) setSnapshot({ ready: false, error: 'Could not check the llama.cpp model in Local settings.' })
       }
-      if (!cancelled && selected) timer = window.setTimeout(check, 5000)
+      if (!cancelled && selected) timer = window.setTimeout(check, busy ? 500 : 5000)
     }
     void check()
     return () => {
@@ -54,17 +56,19 @@ function useLibrary(active: boolean, selected?: string, revision = 0, includeDef
   return snapshot
 }
 
-export function useLocalChoice(active: boolean, choice?: LocalChoice, includeDefaults = false) {
-  const snapshot = useLibrary(active && !!choice?.model, choice?.model)
+export function useLocalChoice(active: boolean, choice?: LocalChoice, includeDefaults = false, revision = 0) {
+  const snapshot = useLibrary(active && !!choice?.model, choice?.model, revision)
   if (!choice?.model) return choice
   const model = snapshot?.model?.id === choice.model ? snapshot.model : undefined
   const category = isUncensored(choice.connection) ? 'uncensored' : 'standard'
-  const needsLoad = includeDefaults && model && isAskDefault(model, category)
-    ? `Load ${model.name} in Settings → AI connections → Local to send a message.`
+  const eligible = includeDefaults && model && isAskDefault(model, category)
+  const autoLoad = !!eligible && !snapshot?.busy
+  const needsLoad = eligible
+    ? snapshot?.busy ? 'Waiting for the local model to finish loading or unloading…' : `${model.name} will load when you send.`
     : 'Load the original model in Settings → Local with the same category to continue.'
   const notice = !snapshot ? 'Checking the llama.cpp model…'
     : snapshot.error ?? (!model || model.category !== category || !snapshot.ready ? needsLoad : undefined)
-  return { ...choice, displayName: model?.name ?? 'Library model', notice }
+  return { ...choice, displayName: model?.name ?? 'Library model', notice, autoLoad }
 }
 
 export function localLabel(choice: LocalChoice) {

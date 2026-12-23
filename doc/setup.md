@@ -245,19 +245,21 @@ If the check fails, read the message and choose **Retry load** after correcting 
 
 ### Chat with llama.cpp
 
+Ask Redstein [loads either registered default automatically](engineering/local-chat-rollout.md#l31-automatic-loading-on-send) when you press **Send**. Confirm before replacing a loaded model. While **Preparing** is visible, **Cancel** keeps your draft and stops the send. Selecting a model or reopening a chat won’t trigger loading.
+
 The Windows bundle includes the engine. Supply the model files separately and keep them in a stable folder outside the repository. See [verified sizes, SHA-256 hashes and live results](engineering/local-chat-rollout.md) for both defaults.
 
 **Redstein Standard** is the default under **Local** for new Ask Redstein chats. To register it on another PC, use [Add GGUF](#local-model-library) with the [Llama 3.1 8B Instruct Q4_K_M file](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/blob/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf) and choose **Standard**. You can edit the display name to **Redstein Standard**. Redstein uses the registered file fingerprint to identify this version.
 
 **Redstein Uncensored** is the default under **Uncensored** for new Ask Redstein chats. Use **Add GGUF** with the [Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M file](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) and choose **Uncensored**. Its embedded name ends in BF16 even though the file is Q4_K_M. Choose **Edit** to name it **Redstein Uncensored**. Sending with this model permanently limits that chat to local models.
 
-In **Select model**, each local tab shows its available default first even when unloaded. Choose it or press Enter in the empty search field if no model is selected in that category. Browsing alone leaves the current model unchanged. A new Ask chat with a local connection preference and no saved model uses the default for that category automatically. Saved model choices, cloud defaults, existing conversations and Coding stay unchanged. Load the model explicitly before sending.
+In **Select model**, each local tab shows its available default first even when unloaded. Choose it or press Enter in the empty search field if no model is selected in that category. Browsing alone leaves the current model unchanged. A new Ask chat with a local connection preference and no saved model uses the default for that category automatically. Saved model choices, cloud defaults, existing conversations and Coding stay unchanged.
 
-1. [Load a library model](#test-a-local-model) and wait for **Local chat check passed**. You can close Settings. No provider key is required.
+1. For either Ask default, registration is enough. For Coding, other models or an explicit CPU or CUDA choice, [load the model in Settings](#test-a-local-model) and wait for **Local chat check passed**. No provider key is required.
 2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the name marked **llama.cpp**.
 3. Send “Remember the code TULIP-572 and reply OK.” Check that the reply streams, then ask “Which code did I give you?” Check the generation rate and output token count when reported. **Stop** keeps a visible partial reply in memory or restores the draft if nothing appeared. Only completed exchanges enter saved history.
 4. In Coding, review the destination and any selected file text before sending. The files apply to that turn only. The model cannot run commands, write files or request additional repository tools.
-5. After restarting Redstein, load the same library entry with its original category before continuing. If the file moved, **Relink** the original entry. Adding it again creates a different ID. A different model or provider needs a new conversation.
+5. After restarting Redstein, press **Send** to reload a saved Ask default. For other models or Coding, manually load the same library entry with its original category. If the file moved, **Relink** the original entry. Adding it again creates a different ID. A different model or provider needs a new conversation.
 
 The model stays in memory until you unload it, quit, or a memory or runtime failure stops it. Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
 

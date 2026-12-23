@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('localModelLibrary', {
   list: () => ipcRenderer.invoke('local-model-list'),
   runtimeStatus: () => ipcRenderer.invoke('local-model-runtime-status'),
   load: (id, backend) => ipcRenderer.invoke('local-model-load', id, backend),
+  switchModel: (expectedId, id, backend) => ipcRenderer.invoke('local-model-switch', expectedId, id, backend),
+  cancelLoad: id => ipcRenderer.invoke('local-model-cancel-load', id),
   unload: () => ipcRenderer.invoke('local-model-unload'),
   add: category => ipcRenderer.invoke('local-model-add', category),
   update: (id, name, category) => ipcRenderer.invoke('local-model-update', id, name, category),

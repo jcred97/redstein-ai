@@ -362,19 +362,98 @@ test.each([
   await runtime.unload()
 })
 
-test('reserves one generation slot and ignores replies from an unloaded model', async () => {
-  const { runtime, library, server } = runtimeFixture()
+async function pairFixture() {
+  const context = runtimeFixture()
+  const { library, select, directory } = context
   const { models: [{ id }] } = await library.add('standard')
+  const other = join(directory, 'second.gguf')
+  writeFileSync(other, ggufFixture({ name: 'Second model' }))
+  select(other)
+  const next = (await library.add('uncensored')).models.find(model => model.id !== id).id
+  await library.load(id, 'cpu')
+  return { ...context, id, next }
+}
+
+test('auto selects a backend before launch and never retries an engine failure', async () => {
+  const { library, checkMemory, verifyBackend, startServer, memory } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  checkMemory.mockResolvedValueOnce({ ...memory, freeRam: 1, error: 'Low RAM' })
+  expect(await library.load(id, 'auto')).toHaveProperty('error', 'Low RAM')
+  expect(verifyBackend).not.toHaveBeenCalled()
+  checkMemory.mockResolvedValueOnce({ ...memory, gpuId: 'first' }).mockResolvedValueOnce({ ...memory, gpuId: 'first' })
+  startServer.mockRejectedValueOnce(new Error())
+  expect(await library.load(id, 'auto')).toMatchObject({ phase: 'idle', backend: 'cuda', error: expect.any(String) })
+  expect(startServer).toHaveBeenCalledOnce()
+  checkMemory.mockResolvedValueOnce({ ...memory, requiredVram: 8000, error: 'No GPU' })
+  expect(await library.load(id, 'auto')).toMatchObject({ phase: 'ready', backend: 'cpu' })
+  expect(checkMemory.mock.calls.map(([, backend]) => backend)).toEqual(['cuda', 'cuda', 'cuda', 'cuda', 'cpu', 'cpu'])
+  expect(startServer).toHaveBeenLastCalledWith(expect.objectContaining({ backend: 'cpu' }))
+  await library.unload()
+})
+
+test('switch checks the confirmed model and waits for shutdown before loading the replacement', async () => {
+  const { id, next, handlers, library, server, startServer, closed } = await pairFixture()
+  expect(await handlers.get('local-model-switch')({}, id, next, 'cpu')).toHaveProperty('error', expect.stringMatching(/denied/))
+  expect(await library.switchModel(crypto.randomUUID(), next, 'cpu')).toHaveProperty('error')
+  expect(await library.switchModel(id, crypto.randomUUID(), 'cpu')).toHaveProperty('error')
+  expect(await library.switchModel(id, next, 'invalid')).toHaveProperty('error')
+  expect(server.stop).not.toHaveBeenCalled()
+  server.stop.mockResolvedValue(undefined)
+  const second = Promise.withResolvers()
+  startServer.mockResolvedValueOnce({ stop: async () => second.resolve(), closed: second.promise })
+  const switching = library.switchModel(id, next, 'cpu')
+  await vi.waitFor(() => expect(server.stop).toHaveBeenCalledOnce())
+  expect(await library.switchModel(id, next, 'cpu')).toHaveProperty('error')
+  expect(await library.remove(next)).toHaveProperty('error')
+  expect(startServer).toHaveBeenCalledOnce()
+  closed.resolve()
+  expect(await switching).toMatchObject({ phase: 'ready', id: next })
+  expect(await library.cancelLoad(next)).toMatchObject({ phase: 'ready', id: next })
+  await library.unload()
+})
+
+test.each(['cancel', 'quit'])('aborts a pending switch during shutdown on %s', async reason => {
+  const { id, next, library, server, startServer, closed, stop } = await pairFixture()
+  server.stop.mockResolvedValue(undefined)
+  const switching = library.switchModel(id, next, 'auto')
+  await vi.waitFor(() => expect(server.stop).toHaveBeenCalledOnce())
+  const cancel = reason === 'cancel' ? library.cancelLoad(next) : stop()
+  closed.resolve()
+  await cancel
+  expect(await switching).toEqual({ phase: 'idle' })
+  expect(startServer).toHaveBeenCalledOnce()
+})
+
+test('only cancels loading for the requested model', async () => {
+  const { library, verifyBackend, startServer } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  const checking = Promise.withResolvers()
+  verifyBackend.mockReturnValueOnce(checking.promise)
+  const load = library.load(id, 'cpu')
+  await vi.waitFor(() => expect(verifyBackend).toHaveBeenCalledOnce())
+  expect(await library.cancelLoad(crypto.randomUUID())).toMatchObject({ phase: 'loading', id })
+  const cancel = library.cancelLoad(id)
+  checking.resolve('verified.exe')
+  expect(await cancel).toEqual({ phase: 'idle' })
+  expect(await load).toEqual({ phase: 'idle' })
+  expect(startServer).not.toHaveBeenCalled()
+})
+
+test('reserves one generation slot and ignores replies from an unloaded model', async () => {
+  const { runtime, library, server, id, next } = await pairFixture()
   const pending = Promise.withResolvers()
   server.chat = vi.fn(() => pending.promise)
   const input = {
     connection: 'llama-cpp', model: id, prompt: 'next', history: [],
     signal: new AbortController().signal, onDelta: vi.fn(), coding: false,
   }
-  await runtime.load(id, 'cpu')
   const first = runtime.chat(input)
   expect(await runtime.chat(input)).toHaveProperty('error', expect.stringMatching(/Wait/))
   await vi.waitFor(() => expect(server.chat).toHaveBeenCalledOnce())
+  expect(await library.runtimeStatus()).toMatchObject({ phase: 'ready', busy: true })
+  expect(await library.unload()).toHaveProperty('error', expect.stringMatching(/Wait/))
+  expect(await library.switchModel(id, next, 'cpu')).toHaveProperty('error', expect.stringMatching(/Wait/))
+  expect(server.stop).not.toHaveBeenCalled()
   await runtime.unload()
   server.chat.mock.calls[0][0].onDelta('late')
   pending.resolve({ reply: 'late' })

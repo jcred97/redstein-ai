@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Current focus** · [Ask Redstein local chat](#proposed-ask-redstein-tasks). Both [local defaults](engineering/local-chat-rollout.md) are implemented. Loading directly from Ask is proposed next.
+**Current focus** · [Ask Redstein local chat](#proposed-ask-redstein-tasks). Both [local defaults](engineering/local-chat-rollout.md) are implemented. L3.1 loads the selected default automatically when the user sends a message.
 
 **Already working** · ChatGPT and [local llama.cpp chat](setup.md#chat-with-llamacpp) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
 
@@ -12,11 +12,11 @@ Focus new feature work on the Windows app in `apps/desktop`. Development of the 
 
 ## Proposed Ask Redstein tasks
 
-These steps are proposals awaiting review. Start with L3.1 only. Keep Coding on hold and focus on the two [tested local defaults](engineering/local-chat-rollout.md).
+L3.1 is implemented for the two [tested local defaults](engineering/local-chat-rollout.md), Standard and Uncensored. Later steps await review. Keep Coding on hold.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
-| L3.1 | Load or switch models directly in Ask Redstein. | Confirm before replacing a loaded model. Protect active replies, drafts, saved chat bindings and local-only locks. Loading alone sends no message. |
+| L3.1 | On **Send**, load the selected local default if needed, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
 | L3.2 | Release memory after an idle period. | Verify idle unload and recovery without interrupting generation or losing the draft. |
 | L3.3 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
 | L3.4 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |

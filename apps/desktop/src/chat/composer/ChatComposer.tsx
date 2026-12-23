@@ -5,7 +5,7 @@ import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
 import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
-import { isUncensored } from '../models/localConnections'
+import { canSendLocal, isUncensored } from '../models/localConnections'
 import { SpeedPicker } from '../models/SpeedPicker'
 import type { Speed } from '../../bridge/models'
 import type { ChatModelSelection } from '../models/useChatModel'
@@ -72,6 +72,8 @@ type ChatComposerProps = PlanPickerProps & {
   inputRef: Ref<HTMLTextAreaElement>
   question: string
   pending: boolean
+  preparing?: boolean
+  onCancelPreparation?: () => void
   historyBusy: boolean
   error: string
   selection: ChatModelSelection
@@ -92,7 +94,8 @@ type ChatComposerProps = PlanPickerProps & {
 export function ChatComposer({
   ProjectContextBar, project, selectors, canvasOpen, onCanvas, onDraftDocument,
   attachments, onAttachmentsChange, keepOriginalFiles,
-  placeholder, assistantName = 'Redstein', inputRef, question, pending, historyBusy, error,
+  placeholder, assistantName = 'Redstein', inputRef, question, pending: responding, historyBusy, error,
+  preparing = false, onCancelPreparation,
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
   speeds, speed, chooseSpeed,
   checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
@@ -106,11 +109,12 @@ export function ChatComposer({
   const plan = !!localChoice || isChatGPT
   const codex = isChatGPT && planMode === 'codex'
   const connectionLabel = localChoice ? 'llama.cpp' : 'ChatGPT'
+  const pending = responding || preparing
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const attachmentsBlocked = blocked || plan
   const hasDraft = Boolean(question.trim())
-  const textReady = localChoice ? !!localChoice.model && !localChoice.notice : !!planModel && !!planAccountKey
+  const textReady = localChoice ? canSendLocal(localChoice) : !!planModel && !!planAccountKey
   const ready = plan ? textReady && !attachments.length && !editing : !!model
   const canSend = ready && hasDraft && !reading && !pending && !historyBusy && !onRetrySave
   const generation = useRef(0)
@@ -221,7 +225,7 @@ export function ChatComposer({
           <IntelligencePicker choices={efforts} effort={effort} disabled={pending || (plan && !planAccountKey)} onChoose={onEffortChange} />
         )}
         <SpeedPicker choices={speeds} speed={speed} disabled={pending || (plan && !planAccountKey)} onChoose={chooseSpeed} />
-        {pending ? (
+        {responding && !preparing ? (
           <button type="button" aria-label="Stop response" title="Stop response" disabled={historyBusy} onClick={onStop}>
             <span className="stop-icon" aria-hidden="true" />
           </button>
@@ -238,7 +242,7 @@ export function ChatComposer({
         <ComposerSelectors {...selectors} disabled={selectors.disabled || blocked || reading || editing} />
         {project && <button type="button" className="canvas-trigger" onClick={onCanvas}
           aria-label={canvasOpen ? 'Hide canvas' : 'Open canvas'} aria-expanded={canvasOpen}
-          disabled={selectors.disabled} title={canvasOpen ? 'Hide canvas' : 'Open canvas'}>
+          disabled={selectors.disabled || preparing} title={canvasOpen ? 'Hide canvas' : 'Open canvas'}>
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none"
             stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
             <rect x="2" y="3" width="16" height="14" rx="2" />
@@ -293,9 +297,12 @@ export function ChatComposer({
             )}
           </div>
         )}
-        {!checkingConnection && !usageLimit && notice && (
+        {(preparing || (!checkingConnection && !usageLimit)) && notice && (
           <div className="composer-notice">
             <span role="status">{notice}</span>
+            {preparing && onCancelPreparation && (
+              <button type="button" className="composer-recovery" onClick={onCancelPreparation}>Cancel</button>
+            )}
             {planRecovery && (
               <button type="button" className="composer-recovery" disabled={blocked} onClick={planRecovery.refresh}>
                 {planRecovery.label}

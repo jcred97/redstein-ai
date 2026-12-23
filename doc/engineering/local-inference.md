@@ -126,7 +126,7 @@ The [Electron runtime](../../apps/desktop/electron/local-models/runtime.cjs) own
 
 The [memory checks](../../apps/desktop/electron/local-models/memory.cjs) run before verification and again before launch. Both backends require free system RAM of at least the weight file size plus 4 GiB. CUDA also requires free VRAM of at least the file size plus 2 GiB on NVIDIA device 0. The server sees only that device. These estimates leave startup headroom but cannot guarantee a fit. They can exclude models that would work with partial GPU placement. Hybrid placement is outside this step. Three consecutive samples below 1 GiB of available RAM, taken 200 ms apart, trigger shutdown.
 
-The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh loopback port and key, one slot, a 4,096-token context, offline mode and no web UI. Startup has a three-minute timeout. The check confirms that an unauthenticated chat request is rejected, then requests a short reply to a fixed sample prompt. A nonempty reply confirms basic text generation only. CUDA also requires observed GPU offload. Unload, cancellation, renderer loss and app shutdown wait for the server to exit before reuse. No model starts automatically.
+The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh loopback port and key, one slot, a 4,096-token context, offline mode and no web UI. Startup has a three-minute timeout. The check confirms that an unauthenticated chat request is rejected, then requests a short reply to a fixed sample prompt. A nonempty reply confirms basic text generation only. CUDA also requires observed GPU offload. Unload, cancellation, renderer loss and app shutdown wait for the server to exit before reuse. Opening the app starts no model.
 
 **Verification.** An isolated Electron profile linked the installed 4.58 GiB Llama 3.1 weights. Cancellation during verification worked. CPU and CUDA both passed the authenticated chat check. CPU unload and shutdown with CUDA active left no test server running. An isolated Settings card using the packaged preload, handlers and engine passed CPU loading and unloading. The backend chooser fit at 400, 700 and 1,200 px. Automated tests simulated low memory and unexpected exits. The larger Qwen model was left unloaded.
 
@@ -153,6 +153,14 @@ The retired **Copy to Redstein** action worked on available Ollama links. Electr
 After checking free space, Electron created a new file exclusively. Progress covered copying and hashing the source, then reading and hashing the destination. Both SHA-256 values had to match the registered digest. Electron rechecked file stamps and the library before updating the path under the original ID. Cancellation or failure before saving preserved the registration. A hard interruption could leave an incomplete file that a retry would refuse to overwrite.
 
 An isolated Windows test used verified SmolLM2 135M weights, temporary profiles and SQLite, a simulated folder selection and the bundled CPU engine. The original and copied files had distinct file IDs and identical hashes. After taking the temporary Ollama store offline and restarting Electron and FastAPI, the same library ID loaded the GGUF. Ask Redstein and Coding each recalled their own test word from separate continuations. Streamed, final and saved replies matched. A separate test drove the packaged Settings UI with a synthetic GGUF and confirmed the success message and updated filename. That test did not exercise the native folder picker.
+
+## L3.1 Load on Send in Ask Redstein
+
+Only **Send** in Ask Redstein triggers automatic loading of a registered default. Starting Redstein, opening a chat and selecting a model leave the engine unchanged. With no model loaded, Electron checks memory for NVIDIA CUDA first and chooses CPU if GPU memory is unavailable or insufficient and system RAM is adequate. Switching reuses the current backend. A failed launch never triggers another attempt.
+
+Electron reuses the requested model if ready. Before replacing another model, ask for confirmation and recheck that the same model is still loaded and idle. Protect active replies in both Ask and Coding. Wait for shutdown before loading the requested model with the existing file, memory and readiness checks.
+
+Once ready, recheck the pending request, saved chat binding and local-only restrictions, then submit the original message once. If loading fails, the user cancels or the request becomes invalid, keep the draft and stop. Never retry automatically or switch to a cloud provider.
 
 ## Evaluation and proposed rollout
 

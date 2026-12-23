@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import type { ChatGPTFailureReason, ChatMetadata, Exchange } from '../../bridge/chat'
 import type { LocalChoice } from './localConnections'
-import { isLlama, isOllama, isUncensored } from './localConnections'
+import { canSendLocal, isLlama, isOllama, isUncensored } from './localConnections'
 import { findAskDefault, useLocalChoice } from './useLocalChatModels'
 import type { ChatGPTModel, Speed } from '../../bridge/models'
 import { useSpeed } from './useSpeed'
@@ -177,7 +177,9 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
 
   const lockedLlama = isLlama(connection) || isOllama(connection)
   const allowLlama = !connection && !exchanges.length
-  const localChoice = useLocalChoice(active, choice.connection !== 'openai-api' && choice.connection !== 'chatgpt' ? choice : undefined, allowLlama)
+  const [localRevision, refreshLocalChoice] = useReducer((value: number) => value + 1, 0)
+  const localChoice = useLocalChoice(active, choice.connection !== 'openai-api' && choice.connection !== 'chatgpt' ? choice : undefined,
+    allowLlama || isLlama(connection), localRevision)
   const plan = choice.connection === 'chatgpt' ? choice : undefined
   const codex = plan?.mode === 'codex'
   const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
@@ -227,7 +229,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const tier = speed === 'normal' ? {} : { speed }
   const request: ApiChoice | undefined = model ? { connection: 'openai-api', model, effort, ...tier } : undefined
   const selectedEffort = plan ? planEffort(plan) : request?.effort
-  const planRequest: PlanRequest | undefined = localChoice?.model && !localChoice.notice ? localChoice : !plan?.unbound && planModel && plan?.accountKey
+  const planRequest: PlanRequest | undefined = localChoice && canSendLocal(localChoice) ? localChoice : !plan?.unbound && planModel && plan?.accountKey
     ? { connection: 'chatgpt', mode: plan.mode, accountKey: plan.accountKey, model: planModel.slug, effort: selectedEffort, ...tier } : undefined
 
   async function bindAccount() {
@@ -259,6 +261,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     apiAllowed: canSwitch,
     localOnly,
     localChoice,
+    refreshLocalChoice,
     allowLlama,
     onLocalModelChange: allowLlama && !lockedCodex && planReady ? (next: LocalChoice) => {
       setChoice(next)

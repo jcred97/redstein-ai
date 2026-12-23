@@ -1,5 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
+import type { RuntimeStatus } from '../src/bridge/localModels'
 import { setupDesktop } from './desktop'
 
 const id = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
@@ -61,10 +62,105 @@ test('a saved local choice takes priority over the Ask default even if the other
   expect(bridge.askLlama).not.toHaveBeenCalled()
 })
 
+function homeModel(uncensored: boolean) {
+  return {
+    id, name: 'Home model', status: 'available', category: uncensored ? 'uncensored' : 'standard',
+    redsteinStandard: !uncensored, redsteinUncensored: uncensored,
+  }
+}
+
+async function prepareColdSend(uncensored = false) {
+  localStorage.setItem('chat.connection', uncensored ? 'llama-cpp-uncensored' : 'llama-cpp')
+  const entry = homeModel(uncensored)
+  const runtimeStatus = vi.fn().mockResolvedValue({ phase: 'idle' })
+  let resolveLoad!: (status: RuntimeStatus) => void
+  const pending = new Promise<RuntimeStatus>(resolve => { resolveLoad = resolve })
+  const load = vi.fn(() => pending)
+  function finish(status: RuntimeStatus) {
+    runtimeStatus.mockResolvedValue(status)
+    resolveLoad(status)
+  }
+  const cancelLoad = vi.fn().mockResolvedValue({ phase: 'idle' })
+  const switchModel = vi.fn()
+  vi.stubGlobal('localModelLibrary', { runtimeStatus, list: async () => ({ models: [entry] }), load, cancelLoad, switchModel })
+  const { user, bridge } = setupDesktop()
+  await screen.findByRole('button', { name: 'Select model, current model ' + label })
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input, 'Private draft')
+  await waitFor(() => expect(button('Send message')).toBeEnabled())
+  expect(load).not.toHaveBeenCalled()
+  return { user, bridge, input, runtimeStatus, load, cancelLoad, switchModel, finish, entry }
+}
+
+test('one Send loads once, ignores a second Enter and locks before the Uncensored reply', async () => {
+  const { user, bridge, load, finish } = await prepareColdSend(true)
+  await user.keyboard('{Enter}{Enter}')
+  await screen.findByText(/Preparing/)
+  expect(load).toHaveBeenCalledExactlyOnceWith(id, 'auto')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  await act(async () => finish({ phase: 'ready', id, backend: 'cuda' }))
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  expect(bridge.askLlama.mock.calls[0][1]).toMatchObject({ model: id, connection: 'llama-cpp-uncensored', prompt: 'Private draft' })
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
+})
+
+test('cancelling preparation preserves the draft even if the model becomes ready late', async () => {
+  const { user, bridge, input, cancelLoad, finish, load } = await prepareColdSend()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(load).toHaveBeenCalledOnce())
+  await user.click(await screen.findByRole('button', { name: /Cancel/ }))
+  expect(cancelLoad).toHaveBeenCalledWith(id)
+  await act(async () => finish({ phase: 'ready', id, backend: 'cuda' }))
+  expect(input).toHaveValue('Private draft')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('a failed load leaves the draft without retrying or sending to cloud', async () => {
+  const { user, bridge, input, load, finish } = await prepareColdSend()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(load).toHaveBeenCalledOnce())
+  await act(async () => finish({ phase: 'idle', error: 'Not enough free NVIDIA memory.' }))
+  await screen.findByText(/Not enough free NVIDIA memory/)
+  expect(input).toHaveValue('Private draft')
+  expect(load).toHaveBeenCalledOnce()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('a registration that changed during loading cannot receive the draft', async () => {
+  const { user, bridge, input, entry, load, finish } = await prepareColdSend()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(load).toHaveBeenCalledOnce())
+  entry.status = 'changed'
+  await act(async () => finish({ phase: 'ready', id, backend: 'cuda' }))
+  expect(input).toHaveValue('Private draft')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+})
+
+test('Send rechecks the shared engine and leaves another active reply running', async () => {
+  const { user, bridge, input, runtimeStatus, load, switchModel } = await prepareColdSend()
+  const confirm = vi.fn(() => true)
+  vi.stubGlobal('confirm', confirm)
+  runtimeStatus.mockResolvedValue({ phase: 'ready', id: 'other', backend: 'cuda', busy: true })
+  await user.click(button('Send message'))
+  expect(input).toHaveValue('Private draft')
+  expect(confirm).not.toHaveBeenCalled()
+  expect(switchModel).not.toHaveBeenCalled()
+  expect(load).not.toHaveBeenCalled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+})
+
 async function selectLoaded(coding: boolean, uncensored: boolean) {
   const runtimeStatus = vi.fn().mockResolvedValue({ phase: 'ready', id, backend: 'cpu' })
-  const entry = { id, name: 'Home model', category: uncensored ? 'uncensored' : 'standard', status: 'available' }
-  vi.stubGlobal('localModelLibrary', { runtimeStatus, list: async () => ({ models: [entry] }) })
+  const entry = homeModel(uncensored)
+  const switchModel = vi.fn(async () => {
+    const ready = { phase: 'ready', id, backend: 'cuda' }
+    runtimeStatus.mockResolvedValue(ready)
+    return ready
+  })
+  vi.stubGlobal('localModelLibrary', { runtimeStatus, list: async () => ({ models: [entry] }), switchModel })
   const app = setupDesktop()
   if (coding) {
     app.codingProjects.set('app', 'Desktop')
@@ -79,11 +175,11 @@ async function selectLoaded(coding: boolean, uncensored: boolean) {
   await app.user.click(await menu.findByRole('button', { name: label }))
   await screen.findByRole('button', { name: 'Select model, current model ' + label })
   expect(document.body).not.toHaveTextContent(id)
-  return { ...app, runtimeStatus, entry }
+  return { ...app, runtimeStatus, entry, switchModel }
 }
 
-test.each([false, true])('Ask uses only the loaded library ID, streams and reopens, uncensored=%s', async uncensored => {
-  const { user, bridge, chats, planRequests, emitPlan, remount, runtimeStatus } = await selectLoaded(false, uncensored)
+test.each([false, true])('Ask streams and restores the bound model only after confirmation, uncensored=%s', async uncensored => {
+  const { user, bridge, chats, planRequests, emitPlan, remount, runtimeStatus, switchModel } = await selectLoaded(false, uncensored)
   const connection = uncensored ? 'llama-cpp-uncensored' : 'llama-cpp'
   const input = () => screen.getByRole('textbox', { name: 'Message Redstein' })
   await user.type(input(), 'Remember red{Enter}')
@@ -108,13 +204,23 @@ test.each([false, true])('Ask uses only the loaded library ID, streams and reope
   await act(async () => planRequests[1].resolve({ reply: 'Late response' }))
   expect(input()).toHaveValue('Which color?')
   expect(screen.queryByText('Late response')).toBeNull()
-  runtimeStatus.mockResolvedValue({ phase: 'ready', id: 'different-model' })
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.stubGlobal('confirm', confirm)
+  runtimeStatus.mockResolvedValue({ phase: 'ready', id: 'different-model', backend: 'cuda' })
   remount()
   await user.click(await screen.findByRole('button', { name: 'Remember red' }))
-  await screen.findByText(/Load the original model/)
-  await user.type(input(), 'Another question')
-  expect(button('Send message')).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + label })).toBeDisabled()
+  expect(confirm).not.toHaveBeenCalled()
+  await user.type(input(), 'Another question{Enter}')
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
+  expect(input()).toHaveValue('Another question')
+  expect(switchModel).not.toHaveBeenCalled()
   expect(bridge.askLlama).toHaveBeenCalledTimes(2)
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(3))
+  expect(confirm).toHaveBeenCalledTimes(2)
+  expect(switchModel).toHaveBeenCalledExactlyOnceWith('different-model', id, 'cuda')
+  expect(bridge.askLlama.mock.calls[2][1]).toMatchObject({ chatId, connection, model: id, previousTurnId: first.id, prompt: 'Another question' })
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })

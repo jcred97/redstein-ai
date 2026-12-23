@@ -15,7 +15,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **New chat** beside an existing project or **+** beside **Projects** to create one. | Creating a project opens a blank chat. Return to unsent text through [Search projects → Drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
-**Ask Redstein local defaults.** Use Llama 3.1 8B Instruct under **Local** or Qwen 3.5 9B Uncensored under **Uncensored**. [Register and load the files](doc/setup.md#chat-with-llamacpp) separately. See the [model comparison and rollout](doc/engineering/local-chat-rollout.md) and [proposed Ask tasks](doc/plan.md#proposed-ask-redstein-tasks).
+**Ask Redstein local defaults.** Use Llama 3.1 8B Instruct under **Local** or Qwen 3.5 9B Uncensored under **Uncensored**. [Register the files](doc/setup.md#chat-with-llamacpp) separately. Ask loads the selected default on **Send**. See the [model comparison and rollout](doc/engineering/local-chat-rollout.md) and [proposed Ask tasks](doc/plan.md#proposed-ask-redstein-tasks).
 
 **Reply length.** Ask Redstein defaults to brief answers across connections. Ask for a walkthrough when you want more detail. The [live comparisons](doc/engineering/ask-verbosity.md) show how much reply length varies by model.
 

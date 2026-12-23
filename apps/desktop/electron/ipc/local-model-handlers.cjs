@@ -11,10 +11,12 @@ function registerLocalModelHandlers({
   const contents = window.webContents
   let pending
   let active
+  let switching
   let quitting = false
 
   function cancel() {
     active?.abort()
+    if (switching) switching.cancelled = true
     return runtime.unload()
   }
 
@@ -90,12 +92,52 @@ function registerLocalModelHandlers({
   const denied = { error: 'Local model library access denied.' }
   const unavailable = { error: 'Could not access the local model library. Check your Redstein profile.' }
   const runtimeDenied = { phase: 'idle', ...denied }
+  const wait = () => ({ ...runtime.status(), error: 'Wait for the current library change to finish.' })
+  const busy = () => ({ ...runtime.status(), error: 'Wait for the loaded model to finish its current reply.' })
   ipcMain.handle('local-model-runtime-status', event => trusted(event) ? runtime.status() : runtimeDenied)
-  ipcMain.handle('local-model-unload', event => trusted(event) ? runtime.unload() : runtimeDenied)
+  ipcMain.handle('local-model-unload', event => {
+    if (!trusted(event)) return runtimeDenied
+    if (runtime.status().busy) return busy()
+    if (switching) switching.cancelled = true
+    return runtime.unload()
+  })
+  ipcMain.handle('local-model-cancel-load', (event, id) => {
+    if (!trusted(event)) return runtimeDenied
+    const current = runtime.status()
+    if (switching && switching.id === id) switching.cancelled = true
+    return current.phase === 'loading' && current.id === id ? runtime.unload() : current
+  })
   ipcMain.handle('local-model-load', (event, id, backend) => {
     if (!trusted(event)) return runtimeDenied
-    if (pending) return { ...runtime.status(), error: 'Wait for the current library change to finish.' }
+    if (pending || switching) return wait()
     return runtime.load(id, backend)
+  })
+  ipcMain.handle('local-model-switch', async (event, expectedId, id, backend) => {
+    if (!trusted(event)) return runtimeDenied
+    if (pending || switching) return wait()
+    if (expectedId === id || !['cpu', 'cuda', 'auto'].includes(backend)) {
+      return { ...runtime.status(), error: 'Choose another model and a supported backend.' }
+    }
+    switching = { id, cancelled: false }
+    try {
+      const entry = (await readLibrary(directory)).find(model => model.id === id)
+      if (!entry || (await displayModel(entry)).status !== 'available') {
+        return { ...runtime.status(), error: 'Model unavailable. Refresh the local library.' }
+      }
+      if (!trusted(event) || switching.cancelled) return runtime.status()
+      const current = runtime.status()
+      if (current.busy) return busy()
+      if (current.phase !== 'ready' || current.id !== expectedId) {
+        return { ...current, error: 'The loaded model changed. Check the selection and try again.' }
+      }
+      const stopped = await runtime.unload()
+      if (!trusted(event) || switching.cancelled || stopped.phase !== 'idle' || stopped.error) return stopped
+      return await runtime.load(id, backend)
+    } catch {
+      return { ...runtime.status(), ...unavailable }
+    } finally {
+      switching = undefined
+    }
   })
   ipcMain.handle('local-model-list', async event => {
     if (!trusted(event)) return denied
@@ -110,7 +152,7 @@ function registerLocalModelHandlers({
   for (const action of ['add', 'update', 'remove', 'relink']) {
     ipcMain.handle('local-model-' + action, (event, ...args) => {
       if (!trusted(event)) return denied
-      if (pending) return { error: 'Wait for the current library change to finish.' }
+      if (pending || switching) return { error: 'Wait for the current library change to finish.' }
       active = new AbortController()
       pending = change(event, action, args, active.signal)
         .catch(() => active.signal.aborted ? { cancelled: true } : unavailable)
