@@ -243,6 +243,15 @@ Open **JR → Settings → AI connections → Local**. The library works even wh
 
 Discovery and registration run locally without downloading, copying or starting a model. See [L2.5.2](engineering/local-inference.md#l252-discover-ollama-models) for the checks.
 
+#### Test a local model
+
+1. In **Settings → AI connections → Local**, find an entry marked **File available**. Choose **Load for test**. In development, [stage the engine](#windows-local-inference-bundle) first.
+2. Choose **Load on CPU** or **Load on NVIDIA CUDA**. Redstein checks available memory, verifies the model and bundled engine, then sends a fixed sample prompt to the local engine. This can take time on large files. **Cancel load** stops the check.
+3. Look for **Local chat check passed** and the memory readings taken before startup. The sample uses no personal chats or files beyond the selected model. A successful test leaves that model in memory even when you leave Settings. Local and Uncensored chats still use Ollama.
+4. Choose **Unload** before loading another model. Quitting Redstein also releases the model. The next launch starts with no test model loaded.
+
+If the check fails, read the message and choose **Retry load** after correcting the problem. CUDA requires a compatible NVIDIA driver and a working `nvidia-smi.exe` in the Windows System32 directory. If memory is low, close other apps or choose a smaller model. You can choose CPU explicitly when GPU memory is insufficient. Redstein also unloads the test model if available RAM stays critically low. See [memory estimates and limits](engineering/local-inference.md#l25-model-management).
+
 ### Installed Ollama models
 
 Both desktop workspaces currently require Ollama for **Local** and **Uncensored**. The [bundled llama.cpp servers](#windows-local-inference-bundle) are available for isolated checks only. Keep Ollama and its model files installed for now.

@@ -2,6 +2,9 @@ const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('localModelLibrary', {
   list: () => ipcRenderer.invoke('local-model-list'),
+  runtimeStatus: () => ipcRenderer.invoke('local-model-runtime-status'),
+  load: (id, backend) => ipcRenderer.invoke('local-model-load', id, backend),
+  unload: () => ipcRenderer.invoke('local-model-unload'),
   add: category => ipcRenderer.invoke('local-model-add', category),
   discoverOllama: () => ipcRenderer.invoke('local-model-discover-ollama'),
   addOllama: (id, category) => ipcRenderer.invoke('local-model-add-ollama', id, category),

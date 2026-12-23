@@ -29,6 +29,7 @@ const codexServer = createCodexServerCheck(codexOptions, {
   }
 })
 let detection
+let stopLocalModels
 const { startLocalApi, apiRequest } = createApiClient(localApi)
 const checkingChatGPT = !app.isPackaged && process.argv.includes('--check-chatgpt')
 const checkingExploration = !app.isPackaged && process.argv.includes('--check-codex-exploration')
@@ -98,7 +99,9 @@ function openDesktop() {
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
-  registerLocalModelHandlers({ ipcMain, window, dialog, directory: app.getPath('userData') })
+  stopLocalModels = registerLocalModelHandlers({
+    ipcMain, window, dialog, directory: app.getPath('userData'), resources: codexOptions.resourcesPath,
+  })
   const runCodexTurn = registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
     detectCodexCli: () => {
@@ -139,6 +142,7 @@ function stopBeforeQuit(event) {
   stopping ??= Promise.all([
     localApi.stop().catch(error => console.error(error.message)),
     codexServer.stop(),
+    stopLocalModels?.(),
     detection
   ]).finally(() => {
     app.off('will-quit', stopBeforeQuit)

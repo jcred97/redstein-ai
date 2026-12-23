@@ -1,7 +1,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { LibraryResult, LocalModel, LocalModelLibrary, OllamaCandidate } from '../src/bridge/localModels'
+import type { LibraryResult, LocalModel, LocalModelLibrary, OllamaCandidate, RuntimeStatus } from '../src/bridge/localModels'
 import { LocalModelLibraryCard } from '../src/settings/providers/LocalModelLibraryCard'
 import { setupDesktop } from './desktop'
 
@@ -18,6 +18,9 @@ const candidate: OllamaCandidate = {
 function library(models: LocalModel[] = []) {
   return {
     list: vi.fn<LocalModelLibrary['list']>().mockResolvedValue({ models }),
+    runtimeStatus: vi.fn<LocalModelLibrary['runtimeStatus']>().mockResolvedValue({ phase: 'idle' }),
+    load: vi.fn<LocalModelLibrary['load']>(),
+    unload: vi.fn<LocalModelLibrary['unload']>(),
     discoverOllama: vi.fn<LocalModelLibrary['discoverOllama']>(),
     addOllama: vi.fn<LocalModelLibrary['addOllama']>(),
     add: vi.fn<LocalModelLibrary['add']>(),
@@ -58,6 +61,7 @@ test('registers a GGUF by category and waits for verification even when Ollama i
   expect(card.getByText(/llama-8b.gguf/)).toBeVisible()
   expect(ollama).toHaveBeenCalledTimes(1)
   expect(api.discoverOllama).not.toHaveBeenCalled()
+  expect(api.load).not.toHaveBeenCalled()
   expect(bridge.askOllama).not.toHaveBeenCalled()
 })
 
@@ -164,8 +168,10 @@ test('refresh detects file changes and relinking preserves the entry on cancella
     .mockResolvedValueOnce({ models: [model] })
   render(<LocalModelLibraryCard library={api} />)
   expect(await screen.findByText('File missing')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Load for test' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Refresh library' }))
   expect(screen.getByText('File changed')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Load for test' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Relink' }))
   const choose = screen.getByRole('button', { name: /Choose matching file/ })
   await user.click(choose)
@@ -177,4 +183,68 @@ test('refresh detects file changes and relinking preserves the entry on cancella
   expect(api.relink).toHaveBeenLastCalledWith(model.id)
   expect(screen.getByText('File available')).toBeVisible()
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+test('requires explicit backend selection, explains memory failure and allows a manual CPU retry', async () => {
+  const user = userEvent.setup()
+  const api = library([model])
+  const gib = 2 ** 30
+  api.load.mockResolvedValueOnce({
+    phase: 'idle', id: model.id, backend: 'cuda', error: 'Not enough VRAM. Try CPU.',
+    memory: { freeRam: 12 * gib, requiredRam: 8 * gib, freeVram: 3 * gib, requiredVram: 6 * gib },
+  }).mockResolvedValueOnce({ phase: 'ready', id: model.id, backend: 'cpu' })
+  api.unload.mockResolvedValue({ phase: 'idle' })
+  render(<LocalModelLibraryCard library={api} />)
+  await user.click(await screen.findByRole('button', { name: 'Load for test' }))
+  expect(screen.getByText(/short local chat test with a sample prompt/)).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(api.load).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Load for test' }))
+  await user.click(screen.getByRole('button', { name: 'Load on NVIDIA CUDA' }))
+  expect(api.load.mock.calls).toEqual([[model.id, 'cuda']])
+  expect(screen.getByRole('alert')).toHaveTextContent('Not enough VRAM')
+  expect(screen.getByText(/RAM at load time/)).toHaveTextContent('12.0 GiB free · 8.0 GiB estimated need')
+  expect(screen.getByText(/VRAM at load time/)).toHaveTextContent('3.0 GiB free · 6.0 GiB estimated need')
+  await user.click(screen.getByRole('button', { name: 'Retry load' }))
+  await user.click(screen.getByRole('button', { name: 'Load on CPU' }))
+  expect(api.load.mock.calls).toEqual([[model.id, 'cuda'], [model.id, 'cpu']])
+  expect(screen.getByRole('status')).toHaveTextContent('Loaded on CPU. Local chat check passed.')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: 'Unload' }))
+  expect(api.unload).toHaveBeenCalledOnce()
+  expect(screen.getByRole('button', { name: 'Load for test' })).toBeEnabled()
+})
+
+test('cancels startup, waits for cleanup and ignores late load results', async () => {
+  const user = userEvent.setup()
+  const api = library([model, { ...model, id: 'other', name: 'Other' }])
+  let finish!: (result: RuntimeStatus) => void
+  let stop!: (result: RuntimeStatus) => void
+  api.load.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  api.unload.mockImplementation(() => new Promise(resolve => { stop = resolve }))
+  render(<LocalModelLibraryCard library={api} />)
+  const row = within(await screen.findByRole('region', { name: 'Llama' }))
+  await user.click(row.getByRole('button', { name: 'Load for test' }))
+  await user.click(row.getByRole('button', { name: 'Load on CPU' }))
+  expect(row.getByRole('status')).toHaveTextContent(/loading on CPU/)
+  for (const button of screen.getAllByRole('button', { name: 'Load for test' })) expect(button).toBeDisabled()
+  await user.click(row.getByRole('button', { name: 'Cancel load' }))
+  expect(row.getByRole('status')).toHaveTextContent('Unloading')
+  expect(screen.getByRole('button', { name: 'Add GGUF' })).toBeDisabled()
+  await act(async () => stop({ phase: 'idle' }))
+  await act(async () => finish({ phase: 'ready', id: model.id, backend: 'cpu' }))
+  expect(screen.queryByRole('button', { name: 'Unload' })).toBeNull()
+  expect(row.getByRole('button', { name: 'Load for test' })).toBeEnabled()
+})
+
+test('recovers a loaded model on remount and reports unexpected exit without restarting', async () => {
+  const api = library([model])
+  api.runtimeStatus.mockResolvedValueOnce({ phase: 'ready', id: model.id, backend: 'cuda' })
+    .mockResolvedValueOnce({ phase: 'idle', id: model.id, error: 'The model stopped unexpectedly.' })
+  render(<LocalModelLibraryCard library={api} />)
+  expect(await screen.findByText(/Loaded on NVIDIA CUDA/)).toBeVisible()
+  expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent('stopped unexpectedly')
+  expect(screen.getByRole('button', { name: 'Retry load' })).toBeEnabled()
+  expect(api.load).not.toHaveBeenCalled()
 })

@@ -1,11 +1,13 @@
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { registerLocalModelHandlers } from '../electron/ipc/local-model-handlers.cjs'
+import { createModelRuntime } from '../electron/local-models/runtime.cjs'
 import { ggufFixture } from './gguf-fixture'
 
 function fixture() {
@@ -17,18 +19,19 @@ function fixture() {
   writeFileSync(file, ggufFixture())
   const dialog = { showOpenDialog: vi.fn().mockResolvedValue({ canceled: false, filePaths: [file] }) }
   const select = path => dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [path] })
-  function open() {
+  function open(dependencies) {
     const handlers = new Map()
     const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
     const webContents = Object.assign(new EventEmitter(), { mainFrame: {} })
     const event = { sender: webContents, senderFrame: webContents.mainFrame }
     const window = { webContents, isDestroyed: () => false }
-    registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollamaRoot })
+    const runtime = createModelRuntime({ directory, resources: 'resources', ...dependencies })
+    const stop = registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollamaRoot, runtime })
     const ipcRenderer = { invoke: async (channel, ...args) => handlers.get(channel)(event, ...args) }
     const bridge = {}
     const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
     runInNewContext(readFileSync('electron/preload.cjs', 'utf8'), { require: () => ({ ipcRenderer, contextBridge }) })
-    return { library: bridge.localModelLibrary, handlers, event, webContents }
+    return { library: bridge.localModelLibrary, handlers, event, webContents, stop }
   }
   return { ...open(), directory, file, index, dialog, select, open, ollamaRoot }
 }
@@ -215,8 +218,146 @@ test('blocks overlapping mutations and drops a selection after navigation', asyn
   const pending = library.add('standard')
   await vi.waitFor(() => expect(finish).toBeDefined())
   expect(await library.add('standard')).toHaveProperty('error')
+  expect(await library.load(crypto.randomUUID(), 'cpu')).toHaveProperty('error', expect.stringMatching(/wait/i))
   webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
   finish({ canceled: false, filePaths: [file] })
   expect(await pending).toEqual({ cancelled: true })
   expect(await library.list()).toEqual({ models: [] })
+})
+
+function runtimeFixture(context = fixture()) {
+  const closed = Promise.withResolvers()
+  const server = { stop: vi.fn(async () => closed.resolve()), closed: closed.promise }
+  const memory = { freeRam: 9000, requiredRam: 8000 }
+  const unwatch = vi.fn()
+  const dependencies = {
+    checkMemory: vi.fn().mockResolvedValue(memory),
+    watchMemory: vi.fn(() => unwatch),
+    verifyBackend: vi.fn().mockResolvedValue('verified.exe'),
+    startServer: vi.fn().mockResolvedValue(server),
+  }
+  return { ...context, ...context.open(dependencies), ...dependencies, memory, server, closed, unwatch }
+}
+
+test('loads reviewed Ollama weights by ID and keeps device IDs and file paths in Electron', async () => {
+  const { library, blob, memory, checkMemory, verifyBackend, startServer, server, unwatch } = runtimeFixture(ollamaFixture())
+  const { candidates } = await library.discoverOllama()
+  const { models } = await library.addOllama(candidates[0].id, 'standard')
+  const { id } = models[0]
+  expect(await library.runtimeStatus()).toEqual({ phase: 'idle' })
+  expect(await library.load(blob, 'cpu')).toHaveProperty('error')
+  expect(await library.load(id, 'unknown')).toHaveProperty('error')
+  expect(checkMemory).not.toHaveBeenCalled()
+  checkMemory.mockResolvedValueOnce({ ...memory, gpuId: 'first' }).mockResolvedValueOnce({ ...memory, gpuId: 'second' })
+  const ready = { phase: 'ready', id, backend: 'cuda', memory }
+  expect(await library.load(id, 'cuda')).toEqual(ready)
+  expect(verifyBackend).toHaveBeenCalledWith('resources', 'cuda', expect.anything())
+  expect(checkMemory).toHaveBeenCalledTimes(2)
+  expect(startServer).toHaveBeenCalledWith({
+    executable: 'verified.exe', path: blob, backend: 'cuda', gpuId: 'second', signal: expect.anything(),
+  })
+  expect(await library.remove(id)).toHaveProperty('error')
+  expect(await library.relink(id)).toHaveProperty('error')
+  expect(await library.load(id, 'cpu')).toHaveProperty('error')
+  expect(await library.runtimeStatus()).toEqual(ready)
+  expect(await library.unload()).toEqual({ phase: 'idle' })
+  expect(server.stop).toHaveBeenCalledOnce()
+  expect(unwatch).toHaveBeenCalledOnce()
+  expect(await library.remove(id)).toEqual({ models: [] })
+})
+
+test('rechecks the SHA-256, stamp and memory before launch and hides raw failures', async () => {
+  const { library, index, file, checkMemory, memory, verifyBackend, startServer } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  const saved = readFileSync(index, 'utf8')
+  const invalid = JSON.parse(saved)
+  invalid.models[0].sha256 = '0'.repeat(64)
+  writeFileSync(index, JSON.stringify(invalid))
+  expect(await library.load(id, 'cpu')).toMatchObject({ phase: 'idle', error: expect.stringMatching(/verified/) })
+  writeFileSync(index, saved)
+  verifyBackend.mockRejectedValueOnce(new Error(file))
+  expect((await library.load(id, 'cpu')).error).not.toContain(file)
+  const low = { freeRam: 50, requiredRam: 8000 }
+  checkMemory.mockResolvedValueOnce({ ...low, error: 'Low RAM' })
+  expect(await library.load(id, 'cpu')).toEqual({ phase: 'idle', id, backend: 'cpu', error: 'Low RAM', memory: low })
+  checkMemory.mockResolvedValueOnce(memory).mockResolvedValueOnce({ ...low, error: 'Low RAM' })
+  expect(await library.load(id, 'cpu')).toHaveProperty('error', 'Low RAM')
+  checkMemory.mockResolvedValueOnce(memory).mockImplementationOnce(async () => {
+    writeFileSync(file, 'replaced')
+    return memory
+  })
+  expect(await library.load(id, 'cpu')).toHaveProperty('error', expect.stringMatching(/changed/))
+  expect(startServer).not.toHaveBeenCalled()
+})
+
+test('cancels during verification and waits for pending cleanup on repeated quit', async () => {
+  const { library, stop, verifyBackend, startServer } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  const checking = Promise.withResolvers()
+  verifyBackend.mockReturnValueOnce(checking.promise)
+  const loading = library.load(id, 'cpu')
+  await vi.waitFor(() => expect(verifyBackend).toHaveBeenCalledOnce())
+  expect(await library.runtimeStatus()).toMatchObject({ phase: 'loading', id })
+  const cancel = library.unload()
+  expect(verifyBackend.mock.calls[0][2].aborted).toBe(true)
+  expect(await library.runtimeStatus()).toMatchObject({ phase: 'unloading', id })
+  const quitting = Promise.all([stop(), stop()])
+  expect(await library.load(id, 'cpu')).toHaveProperty('error')
+  checking.resolve('verified.exe')
+  const results = await Promise.all([cancel, loading, ...await quitting])
+  for (const result of results) expect(result).toEqual({ phase: 'idle' })
+  expect(startServer).not.toHaveBeenCalled()
+})
+
+test('unloads if weights are replaced while the chat check runs', async () => {
+  const { library, file, server, startServer, unwatch } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  startServer.mockImplementationOnce(async () => {
+    writeFileSync(file, 'replaced')
+    return server
+  })
+  expect(await library.load(id, 'cpu')).toMatchObject({ phase: 'idle', error: expect.stringMatching(/changed/) })
+  expect(server.stop).toHaveBeenCalledOnce()
+  expect(unwatch).toHaveBeenCalledOnce()
+})
+
+test('reports safe chat errors and releases the monitor after a cancelled retry', async () => {
+  const { LocalServerError } = createRequire(import.meta.url)('../electron/local-models/server.cjs')
+  const { library, startServer, unwatch, webContents } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  startServer.mockRejectedValueOnce(new LocalServerError('Chat check failed.'))
+  expect(await library.load(id, 'cpu')).toMatchObject({ phase: 'idle', error: 'Chat check failed.' })
+  expect(unwatch).toHaveBeenCalledOnce()
+  startServer.mockImplementationOnce(({ signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => reject(new LocalServerError('Cancelled')), { once: true })
+  }))
+  const retry = library.load(id, 'cpu')
+  await vi.waitFor(() => expect(startServer).toHaveBeenCalledTimes(2))
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true })
+  expect(await library.runtimeStatus()).toMatchObject({ phase: 'loading' })
+  webContents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })
+  expect(await retry).toEqual({ phase: 'idle' })
+  expect(unwatch).toHaveBeenCalledTimes(2)
+})
+
+test.each(['renderer loss', 'RAM pressure', 'engine exit', 'quit'])('cleans up the active model on %s', async cause => {
+  const { library, server, closed, stop, webContents, watchMemory, unwatch } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  await library.load(id, 'cpu')
+  server.stop.mockResolvedValue(undefined)
+  let quitting
+  if (cause === 'renderer loss') webContents.emit('render-process-gone')
+  if (cause === 'RAM pressure') watchMemory.mock.calls[0][0]()
+  if (cause === 'quit') quitting = stop()
+  if (cause !== 'engine exit') {
+    await vi.waitFor(() => expect(server.stop).toHaveBeenCalledOnce())
+    if (!quitting) expect(await library.runtimeStatus()).toMatchObject({ phase: 'unloading' })
+    expect(unwatch).not.toHaveBeenCalled()
+  }
+  closed.resolve()
+  await vi.waitFor(() => expect(unwatch).toHaveBeenCalledOnce())
+  const result = await (quitting ?? library.runtimeStatus())
+  expect(result.phase).toBe('idle')
+  if (cause === 'RAM pressure' || cause === 'engine exit') expect(result.error).toBeTruthy()
+  else expect(result.error).toBeUndefined()
 })

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import hashes from '../scripts/llama-files.json'
+import hashes from '../electron/local-models/llama-files.json'
 import { archives, checkLlamaBundle, notices, version } from '../scripts/llama-release.mjs'
 import * as release from '../scripts/release-files.mjs'
 

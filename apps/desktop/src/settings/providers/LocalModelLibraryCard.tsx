@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import type {
-  DiscoveryResult, LibraryResult, LocalModel, LocalModelCategory, LocalModelLibrary, OllamaCandidate,
+  DiscoveryResult, LibraryResult, LocalBackend, LocalModel, LocalModelCategory, LocalModelLibrary,
+  OllamaCandidate, RuntimeStatus,
 } from '../../bridge/localModels'
+import { useLocalModelRuntime } from './useLocalModelRuntime'
 import './LocalModelLibraryCard.css'
 
 const categories = { standard: 'Standard', uncensored: 'Uncensored' }
@@ -9,7 +11,38 @@ const fileStatus = { available: 'File available', missing: 'File missing', chang
 const verifying = 'Checking the file and verifying its SHA-256 hash. Large models can take a while.'
 
 type Panel = { action: 'add' } | { action: 'discover'; candidates: OllamaCandidate[] }
-  | { action: 'edit' | 'remove' | 'relink'; id: string }
+  | { action: 'edit' | 'remove' | 'relink' | 'load'; id: string }
+
+function gib(bytes: number) {
+  return (bytes / 2 ** 30).toFixed(1) + ' GiB'
+}
+
+function RuntimeDetails({ status, unload }: { status: RuntimeStatus; unload: () => void }) {
+  const { phase, backend, memory, error } = status
+  const device = backend === 'cuda' ? 'NVIDIA CUDA' : 'CPU'
+  return (
+    <>
+      {phase === 'loading' && <p role="status">Checking memory, loading on {device} and testing local chat…</p>}
+      {phase === 'ready' && <p role="status">Loaded on {device}. Local chat check passed.</p>}
+      {phase === 'unloading' && <p role="status">Unloading model…</p>}
+      {memory && (
+        <small>
+          RAM at load time · {gib(memory.freeRam)} free · {gib(memory.requiredRam)} estimated need
+          {memory.requiredVram !== undefined && (
+            <><br />VRAM at load time · {memory.freeVram === undefined ? 'Free memory unknown' : gib(memory.freeVram) + ' free'}
+              {' · '}{gib(memory.requiredVram)} estimated need</>
+          )}
+        </small>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {(phase === 'loading' || phase === 'ready') && (
+        <div className="provider-actions">
+          <button type="button" onClick={unload}>{phase === 'loading' ? 'Cancel load' : 'Unload'}</button>
+        </div>
+      )}
+    </>
+  )
+}
 
 function details(model: OllamaCandidate) {
   const size = model.size >= 1e9 ? (model.size / 1e9).toFixed(1) + ' GB' : Math.ceil(model.size / 1e6) + ' MB'
@@ -97,6 +130,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
   const [panel, setPanel] = useState<Panel>()
   const [pending, setPending] = useState('Checking files…')
   const [error, setError] = useState('')
+  const { status, load, unload } = useLocalModelRuntime(library)
 
   function show(next?: Panel) {
     setPanel(next)
@@ -127,7 +161,13 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
 
   useEffect(refresh, [library])
 
-  const locked = !!pending || !!panel
+  function testModel(id: string, backend: LocalBackend) {
+    show()
+    void load(id, backend)
+  }
+
+  const locked = !!pending || !!panel || status?.phase !== 'idle'
+  const runtime = status && <RuntimeDetails status={status} unload={unload} />
   const feedback = pending ? <p role="status">{pending}</p> : error && <p role="alert">{error}</p>
 
   return (
@@ -145,7 +185,8 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
               onClick={() => show({ action: 'add' })}>Add GGUF</button>
           </div>
         </div>
-        <p>Redstein links to files on this PC without copying or running them. Chats still use Ollama.</p>
+        <p>Adding a model links its file without copying or running it. Chats still use Ollama.</p>
+        {!models?.some(model => model.id === status?.id) && runtime}
         {panel?.action === 'add' && (
           <ModelForm busy={!!pending} cancel={() => show()}
             submit={(_, category) => void run(verifying, () => library.add(category))} />
@@ -158,6 +199,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
       </div>
       {models?.map(model => {
         const action = panel && 'id' in panel && panel.id === model.id ? panel.action : undefined
+        const current = status?.id === model.id
         return (
           <section key={model.id} className="provider-row" aria-label={model.name}>
             <div className="library-line">
@@ -168,6 +210,10 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
               </div>
               {!action && (
                 <div className="provider-actions">
+                  {model.status === 'available' && <button type="button" disabled={locked}
+                    onClick={() => show({ action: 'load', id: model.id })}>
+                    {current && status.error ? 'Retry load' : 'Load for test'}
+                  </button>}
                   {model.status !== 'available' && <button type="button" disabled={locked}
                     onClick={() => show({ action: 'relink', id: model.id })}>Relink</button>}
                   <button type="button" disabled={locked} onClick={() => show({ action: 'edit', id: model.id })}>Edit</button>
@@ -175,6 +221,18 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
                 </div>
               )}
             </div>
+            {current && runtime}
+            {action === 'load' && (
+              <>
+                <p>Redstein checks memory and runs a short local chat test with a sample prompt.
+                  The model stays loaded until you unload it or quit Redstein.</p>
+                <div className="provider-actions">
+                  <button type="button" onClick={() => show()}>Cancel</button>
+                  <button type="button" onClick={() => testModel(model.id, 'cpu')}>Load on CPU</button>
+                  <button type="button" onClick={() => testModel(model.id, 'cuda')}>Load on NVIDIA CUDA</button>
+                </div>
+              </>
+            )}
             {action === 'edit' && (
               <ModelForm model={model} busy={!!pending} cancel={() => show()}
                 submit={(name, category) => void run('Saving…', () => library.update(model.id, name, category))} />

@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import files from './llama-files.json' with { type: 'json' }
+import files from '../electron/local-models/llama-files.json' with { type: 'json' }
 import { verify } from './release-files.mjs'
 
 export const version = 'b13638'

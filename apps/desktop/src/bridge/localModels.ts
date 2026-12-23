@@ -16,8 +16,20 @@ export type OllamaCandidate = Omit<LocalModel, 'fileName' | 'category' | 'status
 export type LibraryResult = { models: LocalModel[] } | { error: string } | { cancelled: true }
 export type DiscoveryResult = { candidates: OllamaCandidate[] } | { error: string } | { cancelled: true }
 
+export type LocalBackend = 'cpu' | 'cuda'
+export type RuntimeStatus = {
+  phase: 'idle' | 'loading' | 'ready' | 'unloading'
+  id?: string
+  backend?: LocalBackend
+  error?: string
+  memory?: { freeRam: number; requiredRam: number; freeVram?: number; requiredVram?: number }
+}
+
 export interface LocalModelLibrary {
   list(): Promise<LibraryResult>
+  runtimeStatus(): Promise<RuntimeStatus>
+  load(id: string, backend: LocalBackend): Promise<RuntimeStatus>
+  unload(): Promise<RuntimeStatus>
   discoverOllama(): Promise<DiscoveryResult>
   addOllama(id: string, category: LocalModelCategory): Promise<LibraryResult>
   add(category: LocalModelCategory): Promise<LibraryResult>

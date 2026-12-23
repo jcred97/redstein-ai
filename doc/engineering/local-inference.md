@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**L2.5.2 implemented on Windows.** The [local model library](../setup.md#local-model-library) can register GGUF files without Ollama. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
+**L2.5 implemented on Windows.** [Load for test](../setup.md#test-a-local-model) checks local chat support on CPU or NVIDIA CUDA. The [local model library](../setup.md#local-model-library) can register GGUF files without Ollama. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
 
 ## What could be reused
 
@@ -90,7 +90,7 @@ The second trial did not establish whether 16 layers would fit or run faster. Th
 
 ## L2.4 Windows bundle
 
-The [Windows packager](../../apps/desktop/scripts/package-windows.mjs) includes the CPU and CUDA 13.5 servers from b13638. [Release metadata](../../apps/desktop/scripts/llama-release.mjs) pins the source archives and license files. The [file list](../../apps/desktop/scripts/llama-files.json) pins each extracted file. Codex and llama.cpp share [download verification and staging](../../apps/desktop/scripts/release-files.mjs). The build checks both backend directories before replacement and after copying, and runs the CPU executable’s version check. No GPU, model or inference request is needed to package the app.
+The [Windows packager](../../apps/desktop/scripts/package-windows.mjs) includes the CPU and CUDA 13.5 servers from b13638. [Release metadata](../../apps/desktop/scripts/llama-release.mjs) pins the source archives and license files. The [file list](../../apps/desktop/electron/local-models/llama-files.json) pins each extracted file. Codex and llama.cpp share [download verification and staging](../../apps/desktop/scripts/release-files.mjs). The build checks both backend directories before replacement and after copying, and runs the CPU executable’s version check. No GPU, model or inference request is needed to package the app.
 
 The preview included 53 llama.cpp files totaling 888,189,472 bytes (about 847 MiB), including LLVM OpenMP, llama.cpp, JSON and NVIDIA notices. Model files, Ollama, the CUDA driver and unrelated tools are excluded. Review the [NVIDIA CUDA terms](https://docs.nvidia.com/cuda/archive/13.5.0/eula/index.html) and bundled third-party notices before public distribution. When upgrading, verify the archive hashes against the official release, inspect the new file inventory, update the file pins and rerun both [packaged checks](../setup.md#windows-local-inference-bundle).
 
@@ -120,9 +120,19 @@ The scan checks up to 4,096 directory entries and 256 unique candidates. It skip
 
 **Verification.** A read-only scan on the development PC found two supported files. No personal library entries were added. A hidden Electron window with a temporary profile and synthetic weights exercised the preload and handlers through discovery, registration, reload and duplicate filtering. Tests also covered aliases, malformed manifests, a mismatched hash, expired selections, removal and relinking. The Settings tests used a simulated library.
 
+## L2.5 Model management
+
+The [Electron runtime](../../apps/desktop/electron/local-models/runtime.cjs) owns one manually selected model. It checks the saved identity and SHA-256 of the GGUF and verifies the selected backend against the same file hashes used for packaging. Only a library ID and backend choice cross from Settings. Model paths, GPU identifiers and credentials stay in Electron.
+
+The [memory checks](../../apps/desktop/electron/local-models/memory.cjs) run before verification and again before launch. Both backends require free system RAM of at least the weight file size plus 4 GiB. CUDA also requires free VRAM of at least the file size plus 2 GiB on NVIDIA device 0. The server sees only that device. These estimates leave startup headroom but cannot guarantee a fit. They can exclude models that would work with partial GPU placement. Hybrid placement is outside this step. Three consecutive samples below 1 GiB of available RAM, taken 200 ms apart, trigger shutdown.
+
+The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh loopback port and key, one slot, a 4,096-token context, offline mode and no web UI. Startup has a three-minute timeout. The check confirms that an unauthenticated chat request is rejected, then requests a short reply to a fixed sample prompt. A nonempty reply confirms basic text generation only. CUDA also requires observed GPU offload. Unload, cancellation, renderer loss and app shutdown wait for the server to exit before reuse. No model starts automatically.
+
+**Verification.** An isolated Electron profile linked the installed 4.58 GiB Llama 3.1 weights. Cancellation during verification worked. CPU and CUDA both passed the authenticated chat check. CPU unload and shutdown with CUDA active left no test server running. An isolated Settings card using the packaged preload, handlers and engine passed CPU loading and unloading. The backend chooser fit at 400, 700 and 1,200 px. Automated tests simulated low memory and unexpected exits. The larger Qwen model was left unloaded.
+
 ## Proposed chat integration
 
-Electron would launch [llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) on demand for a selected local file. Bind only to loopback, require a fresh per-run credential, enable offline mode and disable the web UI and tools. Keep credentials and engine access in Electron. Stream replies through validated IPC and wait for cleanup on quit. A separate process isolates native engine failures. [node-llama-cpp](https://node-llama-cpp.withcat.ai/guide/electron) could avoid a local HTTP listener but would require native module packaging and a separate isolation strategy.
+For L2.6, reuse the verified [llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) lifecycle for user-initiated chat. Keep credentials and engine access in Electron. Stream replies through validated IPC and wait for cleanup on quit. A separate process isolates native engine failures. [node-llama-cpp](https://node-llama-cpp.withcat.ai/guide/electron) could avoid a local HTTP listener but would require native module packaging and a separate isolation strategy.
 
 ## Evaluation and proposed rollout
 
@@ -134,7 +144,7 @@ Electron would launch [llama-server](https://github.com/ggml-org/llama.cpp/blob/
 | L2.4 · Packaged | [Windows bundle](#l24-windows-bundle) | CPU and CUDA passed local checks. Repeat on a clean PC without Ollama or external networking. |
 | L2.5.1 · Complete | [Local model library](#l251-local-model-library) | Register selected GGUF files, verify identity, edit categories and relink or remove entries without deleting sources. |
 | L2.5.2 · Implemented | [Discover existing Ollama models](#l252-discover-ollama-models) | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
-| L2.5 · Remaining | Model management | Verify chat support and test model loading and unloading with memory checks. |
+| L2.5 · Complete | [Model management](#l25-model-management) | Verified CPU and CUDA chat checks, cancellation, unloading and memory safeguards. |
 | L2.6 | Ask Redstein and Coding | Preserve workspace instructions, streaming, reply statistics, Stop behavior and Coding project checks. Keep repository permissions in Electron. |
 | L2.7 | Existing conversations | Preserve saved provider tags and model choices. Verify mappings to local files before reuse. Reopen after restart and test missing models, substitutions and local-only locks. Keep Ollama available during migration. |
 

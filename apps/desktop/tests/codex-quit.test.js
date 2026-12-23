@@ -10,7 +10,7 @@ import { supportsRepositoryTools } from '../electron/agents/codex-agent.cjs'
 
 const main = readFileSync('electron/main.cjs', 'utf8')
 
-function startDesktop(detectCodexCli, stopServer) {
+function startDesktop(detectCodexCli, stopServer, registerModels = registerLocalModelHandlers) {
   const app = Object.assign(new EventEmitter(), {
     getVersion: () => '1.0.0', getPath: vi.fn(), requestSingleInstanceLock: () => true,
     whenReady: () => Promise.resolve(), quit: vi.fn(),
@@ -34,7 +34,7 @@ function startDesktop(detectCodexCli, stopServer) {
     './agents/codex-agent.cjs': { supportsRepositoryTools },
     './ipc/api-client.cjs': { createApiClient: () => ({ startLocalApi: vi.fn() }) },
     './ipc/chat-handlers.cjs': { registerChatHandlers: vi.fn() },
-    './ipc/local-model-handlers.cjs': { registerLocalModelHandlers },
+    './ipc/local-model-handlers.cjs': { registerLocalModelHandlers: registerModels },
     './ipc/provider-handlers.cjs': { registerProviderHandlers },
     './codex/detection.cjs': { detectCodexCli },
     './codex/app-server.cjs': { createCodexServerCheck: () => ({ stop: stopServer }) },
@@ -55,9 +55,25 @@ test('desktop passes the Codex repository capability to chat handlers', async ()
 test('desktop registers the local model library without starting a model', async () => {
   const { handlers } = startDesktop(vi.fn(), vi.fn())
   await setImmediate()
-  for (const action of ['list', 'add', 'update', 'remove', 'relink']) {
+  for (const action of ['list', 'add', 'update', 'remove', 'relink', 'load', 'unload', 'runtime-status']) {
     expect(handlers.get('local-model-' + action)).toBeTypeOf('function')
   }
+})
+
+test('repeated quit waits for the local model server to close', async () => {
+  const cleanup = Promise.withResolvers()
+  const stopModels = vi.fn(() => cleanup.promise)
+  const { app } = startDesktop(vi.fn(), vi.fn(), () => stopModels)
+  await setImmediate()
+  const preventDefault = vi.fn()
+  app.emit('will-quit', { preventDefault })
+  app.emit('will-quit', { preventDefault })
+  await setImmediate()
+  expect(stopModels).toHaveBeenCalledOnce()
+  expect(app.quit).not.toHaveBeenCalled()
+  cleanup.resolve()
+  await setImmediate()
+  expect(app.quit).toHaveBeenCalledOnce()
 })
 
 test.each(['CLI detection', 'server cleanup'])('repeated quit waits for pending %s', async pending => {

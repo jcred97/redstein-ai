@@ -3,16 +3,22 @@ const {
   readLibrary, saveLibrary, inspectModel, displayModel, validName, validCategory,
 } = require('../local-models/library.cjs')
 const { defaultOllamaRoot, discoverOllama, verifyOllama } = require('../local-models/ollama.cjs')
+const { createModelRuntime } = require('../local-models/runtime.cjs')
 
-function registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollamaRoot }) {
+function registerLocalModelHandlers({
+  ipcMain, window, dialog, directory, ollamaRoot, resources,
+  runtime = createModelRuntime({ directory, resources }),
+}) {
   const contents = window.webContents
   const reviewed = new Map()
   let pending
   let active
+  let quitting = false
 
   function cancel() {
     reviewed.clear()
     active?.abort()
+    return runtime.unload()
   }
 
   contents.on('did-start-navigation', details => {
@@ -22,7 +28,7 @@ function registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollama
   contents.on('destroyed', cancel)
 
   function trusted(event) {
-    return !window.isDestroyed() && event.sender === contents && event.senderFrame &&
+    return !quitting && !window.isDestroyed() && event.sender === contents && event.senderFrame &&
       event.senderFrame === contents.mainFrame
   }
 
@@ -87,6 +93,10 @@ function registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollama
     const adding = action === 'add' || fromOllama
     const entry = adding ? undefined : models.find(row => row.id === id)
     if (!adding && !entry) return { error: 'Model not found. Refresh the library.' }
+    const current = runtime.status()
+    if ((action === 'remove' || action === 'relink') && current.phase !== 'idle' && current.id === id) {
+      return { error: 'Unload this model before removing or relinking it.' }
+    }
 
     if (action === 'remove') {
       models.splice(models.indexOf(entry), 1)
@@ -117,6 +127,14 @@ function registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollama
 
   const denied = { error: 'Local model library access denied.' }
   const unavailable = { error: 'Could not access the local model library. Check your Redstein profile.' }
+  const runtimeDenied = { phase: 'idle', ...denied }
+  ipcMain.handle('local-model-runtime-status', event => trusted(event) ? runtime.status() : runtimeDenied)
+  ipcMain.handle('local-model-unload', event => trusted(event) ? runtime.unload() : runtimeDenied)
+  ipcMain.handle('local-model-load', (event, id, backend) => {
+    if (!trusted(event)) return runtimeDenied
+    if (pending) return { ...runtime.status(), error: 'Wait for the current library change to finish.' }
+    return runtime.load(id, backend)
+  })
   ipcMain.handle('local-model-list', async event => {
     if (!trusted(event)) return denied
     await pending
@@ -137,6 +155,10 @@ function registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollama
         .finally(() => { active = pending = undefined })
       return pending
     })
+  }
+  return () => {
+    quitting = true
+    return cancel()
   }
 }
 
