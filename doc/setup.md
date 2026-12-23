@@ -243,6 +243,17 @@ Open **JR → Settings → AI connections → Local**. The library works even wh
 
 Discovery and registration run locally without downloading, copying or starting a model. See [L2.5.2](engineering/local-inference.md#l252-discover-ollama-models) for the checks.
 
+#### Copy an Ollama model to Redstein
+
+1. In **Settings → AI connections → Local**, [register the Ollama model](#discover-ollama-models) if needed. If a model is loaded, choose **Unload**.
+2. Find the available **Ollama model file** in the library. Select **Copy to Redstein → Choose folder…**. Pick a local folder you intend to keep outside the Ollama model store. Allow enough free space for another full copy of the weights.
+3. Stay in Settings while Redstein writes and verifies the GGUF. **Cancel copy** stops the operation and removes the unfinished file. If the destination filename already exists, choose another folder. Redstein never overwrites it.
+4. After **Copy verified**, check that the same entry now shows a GGUF filename. [Load the model](#test-a-local-model) and reopen a saved llama.cpp chat to verify a follow-up. The original Ollama file stays in place. Removing the entry from the library leaves both files on disk.
+
+**Before removing Ollama**, use [Continue in llama.cpp](#continue-an-ollama-chat-in-llamacpp) for any eligible Ollama conversations you want to continue locally. Copying the weights preserves existing llama.cpp chats. Original Ollama chats still use Ollama, and creating a continuation requires the original tag and weights to be available.
+
+If a crash interrupts the copy, refresh the library. If it still points to Ollama, try again in an empty folder. A partial file may remain in the first folder.
+
 #### Test a local model
 
 1. In **Settings → AI connections → Local**, find an entry marked **File available**. Choose **Load model**. In development, [stage the engine](#windows-local-inference-bundle) first.
@@ -270,7 +281,7 @@ The model stays in memory until you unload it, quit, or a memory or runtime fail
 4. Select **Create copy** to open an independent conversation. **Cancel** leaves the chat unchanged. Creating the copy sends no prompt. The source keeps its draft and any pending files. Copied turns retain their original labels and the new chat keeps any local-only lock.
 5. Ask a follow-up and check that it appears only in the copy. After restarting, load the same library entry to send again. You can still read both histories without loading a model.
 
-If verification fails, check that the exact tag and its weights are still available locally. A similar filename or display name is insufficient. Restore missing or damaged weights from a trusted source before trying again. If the library points at an Ollama-managed file, removing that file can also prevent the copy from sending. [Verification details](engineering/local-inference.md#l27-existing-conversations).
+If verification fails, check that the exact tag and its weights are still available locally. A similar filename or display name is insufficient. Restore missing or damaged weights from a trusted source before trying again. To keep the continuation working independently of Ollama, [copy the weights](#copy-an-ollama-model-to-redstein) before removing the Ollama file. [Verification details](engineering/local-inference.md#l27-existing-conversations).
 
 ### Installed Ollama models
 

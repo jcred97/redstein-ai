@@ -81,7 +81,9 @@ async function displayModel(row) {
     status = 'missing'
   }
   const fileName = validPath(row.path) ? basename(row.path) : 'Ollama model file'
-  return { id, name, fileName, size, category, architecture, quantization, hasChatTemplate, status }
+  const model = { id, name, fileName, size, category, architecture, quantization, hasChatTemplate, status }
+  if (!validPath(row.path)) model.storage = 'ollama'
+  return model
 }
 
 function previewOllama(file, signal, digest) {

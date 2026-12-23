@@ -16,3 +16,4 @@
 .model-library :is([data-status="missing"], [data-status="changed"]) { color: #ffbe8a; }
 .model-library .provider-actions { justify-content: flex-start; }
 .model-library form { min-width: 0; }
+.model-library progress { width: 100%; min-width: 0; accent-color: #8cd9ac; }

@@ -3,6 +3,7 @@ const {
   readLibrary, saveLibrary, inspectModel, displayModel, validName, validCategory,
 } = require('../local-models/library.cjs')
 const { defaultOllamaRoot, discoverOllama, verifyOllama } = require('../local-models/ollama.cjs')
+const { copyModel, CopyError } = require('../local-models/copy.cjs')
 const { createModelRuntime } = require('../local-models/runtime.cjs')
 
 function registerLocalModelHandlers({
@@ -13,6 +14,8 @@ function registerLocalModelHandlers({
   const reviewed = new Map()
   let pending
   let active
+  let copyRequest
+  let copying = false
   let quitting = false
 
   function cancel() {
@@ -83,6 +86,45 @@ function registerLocalModelHandlers({
     }
   }
 
+  async function copy(event, models, entry, requestId, signal) {
+    if (typeof requestId !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(requestId)) {
+      return { error: 'Invalid copy request.' }
+    }
+    const model = await displayModel(entry)
+    if (model.storage !== 'ollama' || model.status !== 'available') {
+      return { error: 'Choose an available Ollama model in the library.' }
+    }
+    if (signal.aborted || !trusted(event)) return { cancelled: true }
+    const selection = await dialog.showOpenDialog(window, {
+      title: 'Choose a folder for the Redstein model copy',
+      properties: ['openDirectory', 'dontAddToRecent'],
+    })
+    if (selection.canceled || signal.aborted || !trusted(event)) return { cancelled: true }
+    if (selection.filePaths.length !== 1) return { error: 'Choose one local folder.' }
+    copying = true
+    try {
+      await copyModel(entry, selection.filePaths[0], signal, percent => {
+        if (!signal.aborted && trusted(event)) contents.send('local-model-copy-progress', { requestId, percent })
+      }, async updated => {
+        const latest = await readLibrary(directory)
+        if (JSON.stringify(latest) !== JSON.stringify(models)) {
+          throw new CopyError('The library changed during the copy. Refresh and try again.')
+        }
+        if (!trusted(event)) active.abort()
+        signal.throwIfAborted()
+        models[models.indexOf(entry)] = updated
+        await saveLibrary(directory, models, signal)
+      })
+      return display(models)
+    } catch (error) {
+      if (error instanceof CopyError) return { error: error.message }
+      if (signal.aborted) return { cancelled: true }
+      return { error: 'Could not complete the copy. Check the folder and your Redstein profile.' }
+    } finally {
+      copying = false
+    }
+  }
+
   async function change(event, action, args, signal) {
     if (action === 'discover-ollama') reviewed.clear()
     const models = await readLibrary(directory)
@@ -94,10 +136,11 @@ function registerLocalModelHandlers({
     const entry = adding ? undefined : models.find(row => row.id === id)
     if (!adding && !entry) return { error: 'Model not found. Refresh the library.' }
     const current = runtime.status()
-    if ((action === 'remove' || action === 'relink' || action === 'update') && current.phase !== 'idle' && current.id === id) {
+    if (!adding && current.phase !== 'idle' && current.id === id) {
       return { error: 'Unload this model before changing its library entry.' }
     }
 
+    if (action === 'copy') return copy(event, models, entry, args[1], signal)
     if (action === 'remove') {
       models.splice(models.indexOf(entry), 1)
     } else if (action === 'update') {
@@ -145,20 +188,27 @@ function registerLocalModelHandlers({
       return unavailable
     }
   })
-  for (const action of ['add', 'update', 'remove', 'relink', 'discover-ollama', 'add-ollama']) {
+  ipcMain.handle('local-model-cancel-copy', (event, requestId) => {
+    if (!trusted(event)) return denied
+    if (copyRequest && copyRequest === requestId) active.abort()
+  })
+  for (const action of ['copy', 'add', 'update', 'remove', 'relink', 'discover-ollama', 'add-ollama']) {
     ipcMain.handle('local-model-' + action, (event, ...args) => {
       if (!trusted(event)) return denied
       if (pending) return { error: 'Wait for the current library change to finish.' }
       active = new AbortController()
+      if (action === 'copy') copyRequest = args[1]
       pending = change(event, action, args, active.signal)
         .catch(() => active.signal.aborted ? { cancelled: true } : unavailable)
-        .finally(() => { active = pending = undefined })
+        .finally(() => { active = pending = copyRequest = undefined })
       return pending
     })
   }
-  return () => {
+  return async () => {
     quitting = true
-    return cancel()
+    const stopped = cancel()
+    if (copying) await pending
+    return stopped
   }
 }
 

@@ -23,6 +23,9 @@ function library(models: LocalModel[] = []) {
     unload: vi.fn<LocalModelLibrary['unload']>(),
     discoverOllama: vi.fn<LocalModelLibrary['discoverOllama']>(),
     addOllama: vi.fn<LocalModelLibrary['addOllama']>(),
+    copyToRedstein: vi.fn<LocalModelLibrary['copyToRedstein']>(),
+    cancelCopy: vi.fn<LocalModelLibrary['cancelCopy']>().mockResolvedValue(undefined),
+    onCopyProgress: vi.fn<LocalModelLibrary['onCopyProgress']>(() => vi.fn()),
     add: vi.fn<LocalModelLibrary['add']>(),
     update: vi.fn<LocalModelLibrary['update']>(),
     remove: vi.fn<LocalModelLibrary['remove']>(),
@@ -127,6 +130,98 @@ test('handles empty discovery, cancellation and stale Ollama files without losin
   expect(screen.queryByRole('alert')).toBeNull()
   expect(discover).toBeEnabled()
   expect(screen.getByText('Llama')).toBeVisible()
+})
+
+const linked: LocalModel = { ...model, fileName: 'Ollama model file', storage: 'ollama' }
+const button = (name: string | RegExp) => screen.getByRole('button', { name })
+
+test('only available Ollama links offer a copy and a verified copy replaces the link in place', async () => {
+  const user = userEvent.setup()
+  const api = library([linked, { ...model, id: 'external', name: 'External' },
+    { ...linked, id: 'missing', name: 'Missing', status: 'missing' },
+    { ...linked, id: 'changed', name: 'Changed', status: 'changed' }])
+  const unsubscribe = vi.fn()
+  api.onCopyProgress.mockReturnValue(unsubscribe)
+  let finish!: (result: LibraryResult) => void
+  api.copyToRedstein.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  render(<LocalModelLibraryCard library={api} />)
+  await user.click(await screen.findByRole('button', { name: 'Copy to Redstein' }))
+  expect(screen.getByText(/separate GGUF file/)).toHaveTextContent('4.6 GiB')
+  expect(screen.getByText(/Ollama keeps its original file/)).toHaveTextContent('leaves both files on disk')
+  await user.click(button('Cancel'))
+  expect(api.copyToRedstein).not.toHaveBeenCalled()
+  expect(api.cancelCopy).not.toHaveBeenCalled()
+  await user.click(button('Copy to Redstein'))
+  await user.click(button(/Choose folder/))
+  const [id, requestId] = api.copyToRedstein.mock.calls[0]
+  expect(id).toBe(linked.id)
+  expect(requestId).toMatch(/^[a-f0-9-]{36}$/)
+  const notify = api.onCopyProgress.mock.calls.at(-1)![0]
+  act(() => notify({ requestId: 'stale', percent: 99 }))
+  expect(screen.getByRole('progressbar')).not.toHaveAttribute('value')
+  act(() => notify({ requestId, percent: 64 }))
+  expect(screen.getByRole('progressbar')).toHaveAttribute('value', '64')
+  expect(screen.getByRole('status')).toHaveTextContent('64%')
+  expect(screen.getByText(/Leaving Local settings cancels/)).toBeVisible()
+  for (const item of screen.getAllByRole('button')) {
+    if (item.textContent !== 'Cancel copy') expect(item).toBeDisabled()
+  }
+  act(() => notify({ requestId, percent: 100 }))
+  expect(button('Cancel copy')).toBeDisabled()
+  await act(async () => finish({ models: [model] }))
+  expect(screen.getByRole('status')).toHaveTextContent('Copy verified')
+  expect(screen.queryByRole('button', { name: 'Copy to Redstein' })).toBeNull()
+  expect(screen.getByText(/llama-8b.gguf/)).toBeVisible()
+  expect(button('Load model')).toBeEnabled()
+  expect(unsubscribe).toHaveBeenCalledTimes(2)
+  expect(api.cancelCopy).not.toHaveBeenCalled()
+  expect(api.load).not.toHaveBeenCalled()
+})
+
+test('copy cancellation waits for cleanup and an unmount cancels only the active request', async () => {
+  const user = userEvent.setup()
+  const api = library([linked])
+  let finish!: (result: LibraryResult) => void
+  api.copyToRedstein.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+  const view = render(<LocalModelLibraryCard library={api} />)
+  await user.click(await screen.findByRole('button', { name: 'Copy to Redstein' }))
+  await user.click(button(/Choose folder/))
+  const first = api.copyToRedstein.mock.calls[0][1]
+  await user.click(button('Cancel copy'))
+  expect(api.cancelCopy.mock.calls).toEqual([[first]])
+  expect(screen.getByRole('status')).toHaveTextContent('Cancelling')
+  expect(button('Cancel copy')).toBeDisabled()
+  expect(button('Add GGUF')).toBeDisabled()
+  await act(async () => finish({ cancelled: true }))
+  expect(screen.getByRole('status')).toHaveTextContent('Copy cancelled')
+  expect(screen.getByText(/Ollama model file/)).toBeVisible()
+  await user.click(button('Copy to Redstein'))
+  await user.click(button(/Choose folder/))
+  const second = api.copyToRedstein.mock.calls[1][1]
+  expect(second).not.toBe(first)
+  view.unmount()
+  expect(api.cancelCopy.mock.calls).toEqual([[first], [second]])
+  await act(async () => finish({ cancelled: true }))
+})
+
+test('loaded models disable copying and a failed copy leaves the original link available', async () => {
+  const user = userEvent.setup()
+  const api = library([linked])
+  api.runtimeStatus.mockResolvedValue({ phase: 'ready', backend: 'cuda', id: linked.id })
+  api.unload.mockResolvedValue({ phase: 'idle' })
+  api.copyToRedstein.mockResolvedValueOnce({ error: 'Not enough disk space.' })
+    .mockRejectedValueOnce(new Error('private file location'))
+  render(<LocalModelLibraryCard library={api} />)
+  expect(await screen.findByRole('button', { name: 'Copy to Redstein' })).toBeDisabled()
+  await user.click(button('Unload'))
+  await user.click(button('Copy to Redstein'))
+  await user.click(button(/Choose folder/))
+  expect(screen.getByRole('alert')).toHaveTextContent('Not enough disk space.')
+  await user.click(button(/Choose folder/))
+  expect(screen.getByRole('alert')).not.toHaveTextContent('private')
+  await user.click(button('Cancel'))
+  expect(button('Copy to Redstein')).toBeEnabled()
+  expect(screen.getByText(/Ollama model file/)).toBeVisible()
 })
 
 test('editing preserves the draft after a failed save and removal needs confirmation', async () => {

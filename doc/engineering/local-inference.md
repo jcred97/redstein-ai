@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**L2.7 implemented on Windows.** [Continue an Ollama chat](../setup.md#continue-an-ollama-chat-in-llamacpp) in a separate llama.cpp conversation. [Chat with llama.cpp](../setup.md#chat-with-llamacpp) in Ask Redstein and Coding using a loaded library entry. Existing [Ollama](../setup.md#installed-ollama-models) chats keep their connection. The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
+**L2.8 implemented on Windows.** [Copy an Ollama model](../setup.md#copy-an-ollama-model-to-redstein) to keep a verified GGUF independently of the Ollama store. [Continue an Ollama chat](../setup.md#continue-an-ollama-chat-in-llamacpp) in a separate llama.cpp conversation. [Chat with llama.cpp](../setup.md#chat-with-llamacpp) in Ask Redstein and Coding using a loaded library entry. Existing [Ollama](../setup.md#installed-ollama-models) chats keep their connection. The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading.
 
 ## What could be reused
 
@@ -146,6 +146,14 @@ The picker shows the loaded library entry in its assigned category for new chats
 
 **Verification.** An isolated Electron and FastAPI check used temporary profiles and SQLite storage, synthetic saved Ollama exchanges, and a verified SmolLM2 135M model on the bundled CPU engine. In Ask Redstein and Coding, the copies recalled separate test codes, streamed and saved replies, then recalled the codes again after restarting both processes. The originals stayed unchanged. A separate packaged UI check used a simulated model match and verified the confirmation, new chat and copied labels in both workspaces. Automated tests cover aliases, missing and substituted weights, model and project changes, cancellation, drafts, reviewed files, malformed history and local-only locks.
 
+## L2.8 Independent local model storage
+
+**Copy to Redstein** works on available Ollama links. Electron takes a library ID and request ID, then asks for a destination folder through the native picker. The renderer receives progress and the resulting filename. Source and destination paths stay in Electron.
+
+After checking free space, Electron creates a new file exclusively. Progress covers copying and hashing the source in the first half, then reading and hashing the destination in the second half. Both SHA-256 values must match the registered digest. Electron checks the file stamps and library again before saving the new path and stamp under the original ID. Cancellation and failures before the save leave the registration intact. A hard interruption can leave an incomplete file. A retry will refuse to overwrite it.
+
+An isolated Windows test used verified SmolLM2 135M weights, temporary profiles and SQLite, a simulated folder selection and the bundled CPU engine. The original and copied files had distinct file IDs and identical hashes. After taking the temporary Ollama store offline and restarting Electron and FastAPI, the same library ID loaded the GGUF. Ask Redstein and Coding each recalled their own test word from separate continuations. Streamed, final and saved replies matched. A separate test drove the packaged Settings UI with a synthetic GGUF and confirmed the success message and updated filename. The native folder picker still needs a manual check.
+
 ## Evaluation and proposed rollout
 
 | Step | Scope | Evidence before proceeding |
@@ -159,6 +167,7 @@ The picker shows the loaded library entry in its assigned category for new chats
 | L2.5 · Complete | [Model management](#l25-model-management) | Verified CPU and CUDA chat checks, cancellation, unloading and memory safeguards. |
 | L2.6 · Complete | [Ask Redstein and Coding](#l26-ask-redstein-and-coding) | Verified live local replies, follow-ups, streaming, Stop and persistence in isolated desktop checks. |
 | L2.7 · Complete | [Existing conversations](#l27-existing-conversations) | Verified independent copies, local-only locks, model matching and live follow-ups across restarts. |
+| L2.8 · Complete | [Independent local model storage](#l28-independent-local-model-storage) | Verified copying and live follow-ups in both workspaces after restarting without the source store. |
 
 FastAPI must continue enforcing workspace ownership and local-only restrictions independently of the UI. Imported filenames alone cannot reliably identify Uncensored variants. Preserve the lock even after cancellation, a failed send or a later switch to Standard. If a model is missing, preserve the draft and ask the user to resolve it. Never fall back to a cloud provider or resend automatically.
 

@@ -4,6 +4,7 @@ import type {
   OllamaCandidate, RuntimeStatus,
 } from '../../bridge/localModels'
 import { useLocalModelRuntime } from './useLocalModelRuntime'
+import { CopyOllamaModel } from './CopyOllamaModel'
 import './LocalModelLibraryCard.css'
 
 const categories = { standard: 'Standard', uncensored: 'Uncensored' }
@@ -11,7 +12,7 @@ const fileStatus = { available: 'File available', missing: 'File missing', chang
 const verifying = 'Checking the file and verifying its SHA-256 hash. Large models can take a while.'
 
 type Panel = { action: 'add' } | { action: 'discover'; candidates: OllamaCandidate[] }
-  | { action: 'edit' | 'remove' | 'relink' | 'load'; id: string }
+  | { action: 'edit' | 'remove' | 'relink' | 'load' | 'copy'; id: string }
 
 function gib(bytes: number) {
   return (bytes / 2 ** 30).toFixed(1) + ' GiB'
@@ -101,7 +102,8 @@ function OllamaReview({ candidates, busy, cancel, add }: {
     <>
       {candidates.length ? (
         <>
-          <p>If Ollama deletes the linked file, Redstein will show “File missing” in the library.</p>
+          <p>If Ollama deletes the linked file, Redstein will show “File missing” in the library.
+            After adding a model, choose Copy to Redstein to keep a separate file.</p>
           <label>Ollama model
             <select autoFocus disabled={busy} value={selected} onChange={event => setSelected(event.target.value)}>
               <option value="" disabled>Choose a model</option>
@@ -128,16 +130,19 @@ function OllamaReview({ candidates, busy, cancel, add }: {
 export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary }) {
   const [models, setModels] = useState<LocalModel[]>()
   const [panel, setPanel] = useState<Panel>()
+  const [copyNotice, setCopyNotice] = useState<{ id: string; message: string }>()
   const [pending, setPending] = useState('Checking files…')
   const [error, setError] = useState('')
   const { status, load, unload } = useLocalModelRuntime(library)
 
   function show(next?: Panel) {
+    setCopyNotice(undefined)
     setPanel(next)
     setError('')
   }
 
   async function run(message: string, operation: () => Promise<LibraryResult | DiscoveryResult>) {
+    setCopyNotice(undefined)
     setPending(message)
     setError('')
     try {
@@ -214,6 +219,11 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
                     onClick={() => show({ action: 'load', id: model.id })}>
                     {current && status.error ? 'Retry load' : 'Load model'}
                   </button>}
+                  {model.status === 'available' && model.storage === 'ollama' && (
+                    <button type="button" disabled={locked} onClick={() => show({ action: 'copy', id: model.id })}>
+                      Copy to Redstein
+                    </button>
+                  )}
                   {model.status !== 'available' && <button type="button" disabled={locked}
                     onClick={() => show({ action: 'relink', id: model.id })}>Relink</button>}
                   <button type="button" disabled={locked} onClick={() => show({ action: 'edit', id: model.id })}>Edit</button>
@@ -222,6 +232,16 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
               )}
             </div>
             {current && runtime}
+            {copyNotice?.id === model.id && <p role="status">{copyNotice.message}</p>}
+            {action === 'copy' && (
+              <CopyOllamaModel library={library} model={model} close={() => show()} finish={updated => {
+                if (updated) setModels(updated)
+                show()
+                setCopyNotice({ id: model.id, message: updated
+                  ? 'Copy verified. Redstein now uses the separate GGUF file.'
+                  : 'Copy cancelled. Redstein still links to the Ollama file.' })
+              }} />
+            )}
             {action === 'load' && (
               <>
                 <p>Redstein checks memory and runs a short local chat test with a sample prompt.

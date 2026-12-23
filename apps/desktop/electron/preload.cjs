@@ -9,6 +9,13 @@ contextBridge.exposeInMainWorld('localModelLibrary', {
   discoverOllama: () => ipcRenderer.invoke('local-model-discover-ollama'),
   addOllama: (id, category) => ipcRenderer.invoke('local-model-add-ollama', id, category),
   update: (id, name, category) => ipcRenderer.invoke('local-model-update', id, name, category),
+  copyToRedstein: (id, requestId) => ipcRenderer.invoke('local-model-copy', id, requestId),
+  cancelCopy: requestId => ipcRenderer.invoke('local-model-cancel-copy', requestId),
+  onCopyProgress: callback => {
+    const listener = (_event, progress) => callback(progress)
+    ipcRenderer.on('local-model-copy-progress', listener)
+    return () => ipcRenderer.removeListener('local-model-copy-progress', listener)
+  },
   relink: id => ipcRenderer.invoke('local-model-relink', id),
   remove: id => ipcRenderer.invoke('local-model-remove', id),
 })

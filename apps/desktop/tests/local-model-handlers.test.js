@@ -22,12 +22,17 @@ function fixture() {
   function open(dependencies) {
     const handlers = new Map()
     const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
-    const webContents = Object.assign(new EventEmitter(), { mainFrame: {} })
+    const webContents = Object.assign(new EventEmitter(), {
+      mainFrame: {},
+      send: (channel, data) => ipcRenderer.emit(channel, {}, data),
+    })
     const event = { sender: webContents, senderFrame: webContents.mainFrame }
     const window = { webContents, isDestroyed: () => false }
     const runtime = createModelRuntime({ directory, resources: 'resources', ...dependencies })
     const stop = registerLocalModelHandlers({ ipcMain, window, dialog, directory, ollamaRoot, runtime })
-    const ipcRenderer = { invoke: async (channel, ...args) => handlers.get(channel)(event, ...args) }
+    const ipcRenderer = Object.assign(new EventEmitter(), {
+      invoke: async (channel, ...args) => handlers.get(channel)(event, ...args),
+    })
     const bridge = {}
     const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
     runInNewContext(readFileSync('electron/preload.cjs', 'utf8'), { require: () => ({ ipcRenderer, contextBridge }) })
@@ -89,7 +94,7 @@ test('previews Ollama metadata and registers selected weights by reference acros
   expect(existsSync(index)).toBe(false)
   const { models } = await library.addOllama(candidates[0].id, 'uncensored')
   expect(models).toEqual([{
-    ...candidates[0], id: expect.any(String), category: 'uncensored', status: 'available', fileName: 'Ollama model file',
+    ...candidates[0], id: expect.any(String), category: 'uncensored', status: 'available', fileName: 'Ollama model file', storage: 'ollama',
   }])
   expect(JSON.stringify(models)).not.toContain(directory)
   expect(dialog.showOpenDialog).not.toHaveBeenCalled()
@@ -100,6 +105,63 @@ test('previews Ollama metadata and registers selected weights by reference acros
   expect(await restarted.remove(models[0].id)).toEqual({ models: [] })
   expect(readFileSync(blob)).toEqual(ggufFixture())
   expect(await library.addOllama(candidates[0].id, 'standard')).toHaveProperty('error')
+})
+
+test('copies Ollama weights through the folder picker and reopens the same entry without Ollama', async () => {
+  const { library, select, directory, dialog, blob, open } = ollamaFixture()
+  const { candidates } = await library.discoverOllama()
+  const { models: [{ id }] } = await library.addOllama(candidates[0].id, 'uncensored')
+  await library.update(id, 'Keep this name', 'uncensored')
+  const requestId = crypto.randomUUID()
+  const progress = []
+  const unsubscribe = library.onCopyProgress(update => {
+    progress.push(update)
+    void library.cancelCopy(crypto.randomUUID())
+  })
+  select(directory)
+  const result = await library.copyToRedstein(id, requestId)
+  unsubscribe()
+  expect(dialog.showOpenDialog.mock.calls[0][1].properties).toContain('openDirectory')
+  expect(progress[0]).toEqual({ requestId, percent: 0 })
+  expect(progress.at(-1)).toEqual({ requestId, percent: 100 })
+  expect(JSON.stringify(result)).not.toContain(directory)
+  expect(result.models).toHaveLength(1)
+  const [model] = result.models
+  expect(model).toMatchObject({ id, name: 'Keep this name', category: 'uncensored', status: 'available' })
+  expect(model.storage).toBeUndefined()
+  expect(readFileSync(join(directory, model.fileName))).toEqual(readFileSync(blob))
+  expect(await library.discoverOllama()).toEqual({ candidates: [] })
+  rmSync(blob)
+  expect(await open().library.list()).toEqual(result)
+  expect(await library.copyToRedstein(id, requestId)).toHaveProperty('error')
+  expect(dialog.showOpenDialog).toHaveBeenCalledOnce()
+  await library.remove(id)
+  expect(readFileSync(join(directory, model.fileName))).toEqual(ggufFixture())
+})
+
+test('rejects supplied paths and cancels only the active copy without changing the library', async () => {
+  const { library, directory, select, index, dialog, webContents, stop } = ollamaFixture()
+  const { candidates } = await library.discoverOllama()
+  const { models: [{ id }] } = await library.addOllama(candidates[0].id, 'standard')
+  const saved = readFileSync(index, 'utf8')
+  const requestId = crypto.randomUUID()
+  expect(await library.copyToRedstein(id, directory)).toHaveProperty('error')
+  expect(dialog.showOpenDialog).not.toHaveBeenCalled()
+  dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true })
+  expect(await library.copyToRedstein(id, requestId)).toEqual({ cancelled: true })
+  for (const cancel of [() => library.cancelCopy(requestId), () => webContents.emit('render-process-gone'), stop]) {
+    select(directory)
+    let stopped
+    const unsubscribe = library.onCopyProgress(({ percent }) => {
+      if (percent === 50) stopped = cancel()
+    })
+    const copying = library.copyToRedstein(id, requestId)
+    expect(await library.remove(id)).toHaveProperty('error')
+    expect(await copying).toEqual({ cancelled: true })
+    await stopped
+    unsubscribe()
+    expect(readFileSync(index, 'utf8')).toBe(saved)
+  }
 })
 
 test('rejects unreviewed, stale and changed Ollama selections without writing the library', async () => {
@@ -129,7 +191,7 @@ test('excludes manual duplicates and lets a missing Ollama file relink to identi
   const { models } = await library.addOllama(fresh.candidates[0].id, 'standard')
   rmSync(blob)
   expect((await library.list()).models[0].status).toBe('missing')
-  const relinked = { ...models[0], fileName: 'tiny.gguf' }
+  const relinked = { ...models[0], fileName: 'tiny.gguf', storage: undefined }
   expect(await library.relink(models[0].id)).toEqual({ models: [relinked] })
   expect(await library.list()).toEqual({ models: [relinked] })
 })
@@ -258,6 +320,7 @@ test('loads reviewed Ollama weights by ID and keeps device IDs and file paths in
   })
   expect(await library.remove(id)).toHaveProperty('error')
   expect(await library.relink(id)).toHaveProperty('error')
+  expect(await library.copyToRedstein(id, crypto.randomUUID())).toHaveProperty('error', expect.stringMatching(/unload/i))
   expect(await library.load(id, 'cpu')).toHaveProperty('error')
   expect(await library.runtimeStatus()).toEqual(ready)
   expect(await library.unload()).toEqual({ phase: 'idle' })
