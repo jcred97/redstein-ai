@@ -1,10 +1,10 @@
-import { createHash } from 'node:crypto'
-import { createReadStream, createWriteStream } from 'node:fs'
-import { access, mkdir, readFile, rename, rm } from 'node:fs/promises'
+import { access, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { pipeline } from 'node:stream/promises'
 import { detectCodexCli } from '../electron/codex/detection.cjs'
 import { matchesPinnedCli } from '../electron/codex/executable.cjs'
+import { verify } from './release-files.mjs'
+
+export { verifiedFile } from './release-files.mjs'
 
 export const version = '0.179.0'
 const target = 'x86_64-pc-windows-msvc'
@@ -24,33 +24,6 @@ export const notices = [
   { name: 'ratatui-LICENSE-0.30', url: 'https://raw.githubusercontent.com/ratatui/ratatui/ratatui-v0.30.0/LICENSE',
     sha256: '50eb43e8d742c9c61a9391e42b2184fce54dbd1893a1bb1c85b8c9ee217ab1f5' },
 ]
-
-async function verify(file, expected) {
-  const hash = createHash('sha256')
-  for await (const chunk of createReadStream(file)) hash.update(chunk)
-  if (hash.digest('hex') !== expected) throw new Error(`SHA-256 mismatch for ${file}`)
-}
-
-export async function verifiedFile(cache, { name, url, sha256 }) {
-  await mkdir(cache, { recursive: true })
-  const file = join(cache, name)
-  try {
-    await verify(file, sha256)
-  } catch (error) {
-    if (error.code !== 'ENOENT') throw error
-    const temporary = file + '.' + process.pid
-    try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(600000) })
-      if (!response.ok) throw new Error(`Download failed for ${name}: HTTP ${response.status}`)
-      await pipeline(response.body, createWriteStream(temporary, { flags: 'wx' }))
-      await verify(temporary, sha256)
-      await rename(temporary, file)
-    } finally {
-      await rm(temporary, { force: true })
-    }
-  }
-  return file
-}
 
 export async function checkBundle(resourcesPath) {
   const directory = join(resourcesPath, 'codex')

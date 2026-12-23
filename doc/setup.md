@@ -65,7 +65,7 @@ Set-Location apps\desktop
 npm.cmd run package:win
 ```
 
-This [packaging step](../apps/desktop/scripts/package-windows.mjs) runs the renderer build and CLI staging, then writes a new `build/Redstein-win-x64-*` folder. Keep the entire folder together. The unsigned preview includes Electron, the desktop app, the verified CLI, shared identity and Python backend source. It excludes your local database, environment files and virtual environment. For backend features, repeat the [Python setup](#setup) from inside the generated folder before launching `Redstein.exe`. The package has its own SQLite data folder. It uses the existing Windows Redstein profile for sign-in. Close other Redstein instances first.
+This [packaging step](../apps/desktop/scripts/package-windows.mjs) builds the renderer, stages Codex and [llama.cpp](#windows-local-inference-bundle), then writes a new `build/Redstein-win-x64-*` folder. Keep the entire folder together. The unsigned preview includes Electron, the desktop app, both engines, shared instructions and Python backend source. It excludes model weights, your local database, environment files and virtual environment. For backend features, repeat the [Python setup](#setup) from inside the generated folder before launching `Redstein.exe`. The package has its own SQLite data folder. It uses the existing Windows Redstein profile for sign-in. Close other Redstein instances first.
 
 Use the usual `npm.cmd start` preview to keep working with your existing development database. Both previews should show **Installed** and **Version 0.179.0**. Detection and the local App Server test need no account or Python setup.
 
@@ -74,6 +74,31 @@ For each Windows release with Codex, follow these checks.
 1. Update the release sources and checksums in [codex-release.mjs](../apps/desktop/scripts/codex-release.mjs) and the shared [executable SHA-256 pin](../apps/desktop/electron/codex/executable.cjs) against the official release. Review the companion files and third-party licenses before changing the pin.
 2. Package the executable and required supporting files outside Electron's `app.asar`. Include the release's `LICENSE`, `NOTICE` and applicable third-party notices. See the [Codex repository](https://github.com/openai/codex) and [Apache 2.0 redistribution terms](https://www.apache.org/licenses/LICENSE-2.0).
 3. Verify the pinned version on Windows with and without another CLI on `PATH`. In a test copy missing `resources/codex/bin/codex.exe`, expect **Not found** even with that other CLI installed.
+
+### Windows local inference bundle
+
+The Windows x64 preview stages [llama.cpp b13638](https://github.com/ggml-org/llama.cpp/releases/tag/b13638) under `resources/llama/cpu` and `resources/llama/cuda`. Both require the [Microsoft Visual C++ v14 x64 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist?view=msvc-170). The CUDA build includes its CUDA 13.5 runtime libraries and needs a compatible NVIDIA GPU and driver. The CPU build runs separately without CUDA. Neither server starts when the app opens.
+
+To stage only the local engine, run the following from the repository root on Windows x64.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd run bundle:llama
+```
+
+The [staging script](../apps/desktop/scripts/bundle-llama.mjs) uses Windows `tar.exe`. The first run downloads about 663 MiB of archives plus notices into `build/downloads/llama-b13638`. Subsequent builds recheck cached files and can reuse them offline. An integrity failure stops staging. Inspect and remove only the named damaged cache file before retrying. A failed verification leaves the previous staged bundle in place.
+
+To test on a PC without Ollama, use a local copy of a trusted Llama 3.1 8B Instruct GGUF. From the repository root with Node installed, replace the placeholders with the generated preview directory and absolute model path. Run the second check only on a compatible NVIDIA machine.
+
+```powershell
+Set-Location apps\desktop
+$resources = 'C:\path\to\Redstein-win-x64-example\resources'
+$model = 'D:\models\llama-3.1-8b-instruct-q4_k_m.gguf'
+npm.cmd run check:llama -- "$resources" cpu "$model"
+npm.cmd run check:llama -- "$resources" cuda "$model"
+```
+
+The [explicit check](../apps/desktop/scripts/check-llama.mjs) verifies the package, starts just the selected backend on authenticated loopback with offline mode enabled, checks for an unauthorized request rejection and an exact streamed `READY` response, then waits for exit and verifies port release. CUDA must report actual layer offload. It uses no saved chat, cloud account or Ollama service. Test with external networking disabled on a fresh Windows installation before marking [L2.4 verification](engineering/local-inference.md#l24-windows-bundle) complete.
 
 ### Test the local Codex App Server
 
@@ -199,7 +224,7 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 ### Installed Ollama models
 
-Both desktop workspaces currently require Ollama for **Local** and **Uncensored**. The Windows package bundles Codex separately for OpenAI-powered Coding and legacy Codex chats. The [llama.cpp investigation](engineering/local-inference.md) describes a proposed alternative for local chat. Keep Ollama and its model files installed for now.
+Both desktop workspaces currently require Ollama for **Local** and **Uncensored**. The [bundled llama.cpp servers](#windows-local-inference-bundle) are available for isolated checks only. Keep Ollama and its model files installed for now.
 
 With Ollama running on this PC, open **JR → Settings → AI connections → Local**. Compare the installed model names with `ollama list`. Electron reads Ollama’s local `GET /api/tags` endpoint without downloading a model or sending a prompt.
 

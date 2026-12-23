@@ -15,7 +15,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Reply length.** Ask Redstein defaults to brief answers across connections. Ask for a walkthrough when you want more detail. The [live comparisons](doc/engineering/ask-verbosity.md) show how much reply length varies by model.
 
-**Windows requirements.** The Windows package includes Codex for OpenAI-powered Coding and legacy Codex chats. Ordinary Ask Redstein chats run without Codex. Local and Uncensored still require [Ollama](doc/setup.md#installed-ollama-models). A [bundled local engine](doc/engineering/local-inference.md) is under consideration.
+**Windows requirements.** The Windows package includes Codex for OpenAI-powered Coding and legacy Codex chats. Ordinary Ask Redstein chats run without Codex. The preview now bundles [llama.cpp for CPU and NVIDIA CUDA](doc/setup.md#windows-local-inference-bundle) for isolated testing. Local and Uncensored chats still require [Ollama](doc/setup.md#installed-ollama-models). See the [local inference trials](doc/engineering/local-inference.md) for performance and memory results.
 
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown. In [Canvas](doc/design/ask-redstein.md#step-81132--canvas-export), choose **Export document** to download a copy with unsaved edits. Use **Ctrl+S** to save those edits in the project.
 

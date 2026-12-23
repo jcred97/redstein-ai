@@ -3,6 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import electron from 'electron'
 import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit'
 import { checkBundle } from './codex-release.mjs'
+import { checkLlamaBundle, checkLlamaVersion } from './llama-release.mjs'
 
 const desktop = JSON.parse(await readFile('package.json', 'utf8'))
 const output = await mkdtemp(resolve('build/Redstein-win-x64-'))
@@ -43,4 +44,7 @@ await cp('../../services/api/app', join(output, 'services/api/app'), {
 
 await cp('build/resources/codex', join(resources, 'codex'), { recursive: true })
 await checkBundle(resources)
+await cp('build/resources/llama', join(resources, 'llama'), { recursive: true })
+await checkLlamaBundle(resources)
+checkLlamaVersion(resources)
 console.log(`Windows preview ready in ${output}`)

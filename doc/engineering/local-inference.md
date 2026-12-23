@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**L2.1 and L2.2 complete on Windows x64.** Llama 3.1 ran directly with llama.cpp on CPU and GPU. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). L2.3–L2.7 remain proposals and leave the [current build order](../plan.md#build-order) unchanged.
+**L2.4 packaged on Windows x64.** The packaged CPU and CUDA servers passed isolated Llama 3.1 tests on the development PC. A clean Windows check remains open. Qwen ran across CPU and GPU in L2.3 with very little RAM to spare during loading. Desktop Local and Uncensored chats still require [Ollama](../setup.md#installed-ollama-models). L2.5–L2.7 remain proposals and leave the [current build order](../plan.md#build-order) unchanged.
 
 ## What could be reused
 
@@ -11,7 +11,7 @@ Model weights need an inference engine to generate replies. Redstein could ship 
 | Llama 3.1 8B · `llama3.1:latest` | GGUF v3, 4.58 GiB | Separate chat template, parameters and license. Check the rendered conversation and stop tokens. |
 | [HauhauCS Qwen3.6 35B A3B Uncensored Aggressive](https://huggingface.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive) · Q4_K_M | GGUF v3, 19.71 GiB | Separate projector. Limit the first comparison to text. |
 
-These sizes cover only the weights. Llama loaded directly. Qwen remains untested with llama.cpp. Leave Ollama’s files untouched. A reference to its cache can break if the model is removed, so offer a verified copy into Redstein’s model library before users uninstall Ollama.
+These sizes cover only the weights. Both GGUFs loaded directly for text chat. Leave Ollama’s files untouched. A reference to its cache can break if the model is removed, so offer a verified copy into Redstein’s model library before users uninstall Ollama.
 
 ## L2.1 isolated trial
 
@@ -67,11 +67,36 @@ All eight cold answers correctly distinguished volatile RAM from persistent stor
 
 All eight interrupted streams were followed by an exact `READY` reply. llama.cpp logged cancellation. For Ollama the client verified recovery only. The tests exercised HTTP disconnection outside the desktop UI. Each llama.cpp process exited with its port closed. The existing Ollama service returned to its original unloaded state. The model files were unchanged.
 
-For a future desktop trial, prioritize CUDA on this hardware and test keeping the selected model loaded between turns. Investigate startup and memory costs before switching engines. Qwen needs its own L2.3 evaluation.
+For a future desktop trial, prioritize CUDA on this hardware and test keeping the selected model loaded between turns. Investigate startup and memory costs before switching engines.
 
-## Proposed engine
+## L2.3 Qwen hybrid inference
 
-Follow the [Windows packaging pattern](../../apps/desktop/scripts/package-windows.mjs) for the bundled Codex CLI. Pin and verify a [llama.cpp Windows release](https://github.com/ggml-org/llama.cpp/releases) and its required DLLs. Keep model weights out of the installer.
+**Text compatibility passed with 12 GPU layers.** The existing Qwen3.6 35B A3B Uncensored Aggressive Q4_K_M file matched its manifest SHA-256. An isolated client loaded the 21,166,758,016-byte GGUF directly without the projector or Ollama service. The same verified b13638 CUDA build and PC as L2.2 ran one slot on authenticated loopback with network downloads and the web UI disabled.
+
+The trial followed the [existing Windows settings](../setup.md#installed-ollama-models) with memory mapping, 12 GPU layers, eight CPU threads, batch and microbatch 128, and 4,096 tokens of context. It used the embedded Jinja template, `--reasoning off`, `enable_thinking=false`, temperature zero and seed 42. The rendered prompt included a closed empty thinking block. No reasoning deltas or raw template markers appeared in the replies.
+
+| Check | Single-run observation |
+|---|---|
+| Failed load and recovery | A deliberately missing GGUF caused exit code 1 and left the port closed. The valid file loaded on the same port. An unauthenticated request returned HTTP 401. |
+| Hybrid placement | The loader reported 12 of 41 layers on GPU. Model buffers were 14,314.51 MiB CPU-mapped and 5,861.21 MiB on CUDA. Both devices held cache buffers. |
+| First answer | Server ready in 15.73 s. First text 12.00 s after requesting a RAM and storage comparison, about 27.72 s from launch. The 48-token answer streamed at 13.86 tokens/s. It correctly explained persistence but also repeated the code word unasked. |
+| Follow-up | With the first exchange supplied as history, the reply started with `ORCHID-729` and explained how yeast makes bread rise. First text in 0.88 s, 42 tokens at 12.97 tokens/s. |
+| Cancellation | Closed a long stream after eight text chunks while the slot was busy. The server logged cancellation and the slot was idle after 0.159 s. A fresh request returned exactly `READY`. |
+| Memory and shutdown | Peak process working set 18,651 MiB. Device VRAM rose from 2,303 to 8,637 MiB and returned to 2,298 MiB after shutdown. The process exited and the port closed. |
+
+**Startup risk on a 32 GB PC.** Windows available RAM fell from 20,194 to 312 MiB at its lowest sample. A second trial requested 16 GPU layers with weight repacking disabled. A test guard stopped the process during memory-mapped loading after three consecutive low-memory samples about 150 ms apart. Available RAM reached 258 MiB before placement finished. The port closed and available RAM recovered above 20,000 MiB.
+
+The second trial did not establish whether 16 layers would fit or run faster. The measured low point includes system-wide activity and mapped pages. Test startup headroom and safe cancellation before choosing defaults. The missing-file check did not simulate an allocation failure. No desktop settings changed.
+
+## L2.4 Windows bundle
+
+The [Windows packager](../../apps/desktop/scripts/package-windows.mjs) includes the CPU and CUDA 13.5 servers from b13638. [Release metadata](../../apps/desktop/scripts/llama-release.mjs) pins the source archives and license files. The [file list](../../apps/desktop/scripts/llama-files.json) pins each extracted file. Codex and llama.cpp share [download verification and staging](../../apps/desktop/scripts/release-files.mjs). The build checks both backend directories before replacement and after copying, and runs the CPU executable’s version check. No GPU, model or inference request is needed to package the app.
+
+The preview included 53 llama.cpp files totaling 888,189,472 bytes (about 847 MiB), including LLVM OpenMP, llama.cpp, JSON and NVIDIA notices. Model files, Ollama, the CUDA driver and unrelated tools are excluded. Review the [NVIDIA CUDA terms](https://docs.nvidia.com/cuda/archive/13.5.0/eula/index.html) and bundled third-party notices before public distribution. When upgrading, verify the archive hashes against the official release, inspect the new file inventory, update the file pins and rerun both [packaged checks](../setup.md#windows-local-inference-bundle).
+
+**Verified locally.** Both packaged servers loaded the Llama 3.1 weights directly with a minimal environment and no inherited PATH. Both rejected unauthenticated chat requests, streamed the expected reply, exited and released their ports. CUDA logs confirmed GPU offload on the RTX 4070 SUPER. Testing used the existing PC with Ollama installed and the Microsoft Visual C++ x64 runtime available. A fresh Windows machine without Ollama and with external networking disabled remains unverified.
+
+## Proposed chat integration
 
 Electron would launch [llama-server](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md) on demand for a selected local file. Bind only to loopback, require a fresh per-run credential, enable offline mode and disable the web UI and tools. Keep credentials and engine access in Electron. Stream replies through validated IPC and wait for cleanup on quit. A separate process isolates native engine failures. [node-llama-cpp](https://node-llama-cpp.withcat.ai/guide/electron) could avoid a local HTTP listener but would require native module packaging and a separate isolation strategy.
 
@@ -81,8 +106,8 @@ Electron would launch [llama-server](https://github.com/ggml-org/llama.cpp/blob/
 |---|---|---|
 | L2.1 · Complete | [Isolated Llama 3.1 trial](#l21-isolated-trial) | Verified direct loading, streaming, follow-up recall, cancellation, reuse and process exit. |
 | L2.2 · Complete | [Compare with Ollama](#l22-cpu-and-gpu-comparison) | Repeated cold and warm CPU and GPU trials with the same weights, prompts and history. Measured latency, generation, memory and recovery after cancellation. |
-| L2.3 | Qwen compatibility | Check the template and thinking controls. Start from the [existing Windows workaround](../setup.md#installed-ollama-models) with memory mapping, 12 GPU layers, batch size 128, 4,096 tokens and thinking off. Verify actual memory use and recovery after load failure. |
-| L2.4 | Windows package | Check the binary and DLLs on a clean machine without Ollama. Test CPU and supported GPU configurations, offline operation and shutdown. |
+| L2.3 · Complete | [Qwen hybrid inference](#l23-qwen-hybrid-inference) | Verified 12-layer hybrid text chat, memory use, thinking controls, missing-file recovery and cancellation. Startup memory pressure remains a risk. |
+| L2.4 · Packaged | [Windows bundle](#l24-windows-bundle) | CPU and CUDA passed local checks. Repeat on a clean PC without Ollama or external networking. |
 | L2.5 | Model library | Import selected GGUF files or compatible Ollama weights. Verify identity and chat support, record Standard or Uncensored explicitly and test load, unload and removal without deleting source files. |
 | L2.6 | Ask Redstein and Coding | Preserve workspace instructions, streaming, reply statistics, Stop behavior and Coding project checks. Keep repository permissions in Electron. |
 | L2.7 | Existing conversations | Preserve saved provider tags and model choices. Verify mappings to local files before reuse. Reopen after restart and test missing models, substitutions and local-only locks. Keep Ollama available during migration. |
