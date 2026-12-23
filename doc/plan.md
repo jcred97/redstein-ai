@@ -2,7 +2,7 @@
 
 **Current focus** · [Ask Redstein local chat](#proposed-ask-redstein-tasks). Both [local defaults](engineering/local-chat-rollout.md) are implemented. L3.1 loads the selected default automatically when the user sends a message.
 
-**Already working** · ChatGPT and [local llama.cpp chat](setup.md#chat-with-llamacpp) with Standard and Uncensored models. The four [chat reliability checks](#chat-reliability) are complete.
+**Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
 **Coding paused** · When work resumes, [live Codex exploration through ChatGPT](setup.md#p442362-live-codex-exploration) still needs an import-chain and exact-answer check before API work.
 
@@ -12,11 +12,11 @@ Focus new feature work on the Windows app in `apps/desktop`. Development of the 
 
 ## Proposed Ask Redstein tasks
 
-L3.1 is implemented for the two [tested local defaults](engineering/local-chat-rollout.md), Standard and Uncensored. Later steps await review. Keep Coding on hold.
+L3.1 is implemented for both [tested local defaults](engineering/local-chat-rollout.md#l31-automatic-loading-on-send), Standard and Uncensored. L3.2–L3.6 are proposals awaiting review. Keep Coding on hold.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
-| L3.1 | On **Send**, load the selected local default if needed, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
+| L3.1 · Implemented | On **Send**, load the selected local default if needed. Show **Loading model…** in reply activity, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
 | L3.2 | Release memory after an idle period. | Verify idle unload and recovery without interrupting generation or losing the draft. |
 | L3.3 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
 | L3.4 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |
@@ -25,14 +25,14 @@ L3.1 is implemented for the two [tested local defaults](engineering/local-chat-r
 
 ## Chat reliability
 
-These checks record the behavior verified at the time. The Ollama save path has since been retired.
+All four checks passed at the time. The Ollama save path and Ask Redstein project controls have since been retired.
 
 | Order | Issue | Regression check |
 |---|---|---|
 | 1 · Fixed | [BUG-022 · Unreadable API responses](bugs/README.md#bug-022) | Simulate truncated JSON and an interrupted response body. Keep the current history and unsaved reply warning until a valid save acknowledgement arrives. |
 | 2 · Fixed | [BUG-026 · Ollama history validation](bugs/README.md#bug-026) | Reject both a direct Ollama save and an explicit local-only lock when history includes attachments or unanswered turns. Verify the original connection, history and local-only flag are unchanged. |
 | 3 · Verified | [BUG-020 · Retry and separate drafts](bugs/README.md#bug-020) | With and without Retry, switch chats and return. Verify the draft displays and sends its original model and intelligence level. |
-| 4 · Fixed | [BUG-021 · Project creation during startup](bugs/README.md#bug-021) | Delay the initial project list, create a project and release the list. Verify both projects and the existing chat’s Canvas controls. |
+| 4 · Fixed | [BUG-021 · Project creation during startup](bugs/README.md#bug-021) | The original check covered a project created while the list was loading. Today, reopen an older project chat from history and verify that Canvas opens independently. |
 
 Canvas export includes regression coverage for [Markdown fences](bugs/README.md#bug-023), [link destinations](bugs/README.md#bug-024) and [footnote numbering](bugs/README.md#bug-025). Track the [Finance key warning](bugs/README.md#bug-027) separately.
 
@@ -43,10 +43,12 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | Step | Delivered |
 |---|---|
 | 8.1.1–8.1.9 | Streaming chat, model controls, history, message actions, attachments and web search |
-| 8.1.10–8.1.12 | Projects, reusable instructions and files, and workspace and project selectors |
-| 8.1.13 | Editable Markdown documents in [project Canvas](design/ask-redstein.md#step-8113--project-canvas) |
+| 8.1.10–8.1.12 · Retired in Ask | Removed project folders, project context and the selectors above the composer. Use the navigation rail to switch workspaces. Older conversations remain in history. |
+| [Chat sidebar](design/ask-redstein.md#step-818--conversation-management) | **Active chats** lists non-archived chats by last update without date groups. The header combines the filter, **New chat** and **Search chats**. The compact picker uses the same search and filters. |
+| 8.1.13 · Standalone [Canvas](design/ask-redstein.md#step-8113--canvas) | “Open a canvas” opens a local Markdown editor without a model call. Each chat keeps its own unsaved edits. **Open reply in canvas** edits a copy. |
 | 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
 | 8.1.13.2 | [Canvas export](design/ask-redstein.md#step-81132--canvas-export) includes the current title and unsaved edits in Word, PDF and Markdown. |
+| 8.1.13.3 | [Ask for a draft in Canvas](design/ask-redstein.md#step-81133--ai-generated-documents) through the selected model. Substantial structured documents and code can open automatically after the reply is saved. This adds no second request and preserves existing edits. |
 | Provider selector | OpenAI, Local and Uncensored offer live chat. |
 | Ask Redstein reply length | All Ask connections request brief answers by default. [Two live comparisons](engineering/ask-verbosity.md) found mixed results. The additional Ollama example remains experimental. |
 | L1.1 | The original [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) added **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
@@ -69,7 +71,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | P2.7 | Completed ChatGPT exchanges share [local history](engineering/architecture.md#conversation-metadata) with API chats and remain readable, even offline. |
 | P2.7.1 | ChatGPT, OpenAI API and llama.cpp use one [Redstein identity](engineering/architecture.md#shared-assistant-identity). |
 | P2.8 | [ChatGPT follow-ups](setup.md#verify-chatgpt-follow-ups) use completed exchanges from the active chat and check the linked account before sending. |
-| P2.9 | [Local ChatGPT titles](setup.md#verify-local-chatgpt-titles) appear in the heading and Recents while the reply streams. |
+| P2.9 | [Local ChatGPT titles](setup.md#verify-local-chatgpt-titles) appear in the heading and **Active chats** while the reply streams. |
 | P2.10 | [ChatGPT conversation limits](setup.md#chatgpt-conversation-limits) protect drafts and saved history when a request is too large. |
 | P2.11 | [ChatGPT availability and usage](setup.md#chatgpt-model-availability-and-usage) offers model refresh and **Manage usage** while preserving drafts. |
 | P2.12 | [New chats default to ChatGPT](setup.md#default-chatgpt-selection) with plan access and no previous connection choice or saved API model. |
@@ -87,11 +89,11 @@ Review each step before starting the next. P1–P4 identify provider work within
 | [P1 · ChatGPT connection](#p1--chatgpt-connection) · Complete | Sign in, check plan permission, refresh expired sessions and disconnect locally. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
 | [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · Complete | Chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
 | **L1.5.1 · Local chat switching** · Complete | Keep history across model changes and enforce the local-only restriction on send. | Stop an Uncensored reply, reopen the chat and check that only local models are available. |
-| [Chat reliability](#chat-reliability) · Complete | Protect saved replies, conversation routing, drafts and project access. | Run the regression checks above. |
+| [Chat reliability](#chat-reliability) · Complete | Protect saved replies, conversation routing and drafts. | Reopen older chats and verify that retries preserve current drafts. |
 | [P3 · Codex chat](#p3--codex-chat) · Complete | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
-| [P3.11 · Workspace separation](#p311--workspace-separation) | Give Ask Redstein and Coding independent conversations and projects using shared chat components. | Switch during a reply and reopen the app. Verify each workspace shows only its own saved chats. |
+| [P3.11 · Workspace separation](#p311--workspace-separation) · Complete | Keep Ask Redstein and Coding conversations separate. Only Coding requires a project. | Switch during a reply and reopen the app. Verify each workspace shows only its own saved chats. |
 | [P3.11.8 · Fast and Ultrafast](setup.md#p3118-speed-verification) · Complete | Verify speed availability in both workspaces. | GPT-6.2 Sol accepted both Fast requests. Direct ChatGPT reported Standard. Codex did not report a tier. |
-| [P3.11.9 · Reply statistics](#response-speed-and-statistics) · Complete | Show token counts, tokens per second, timing and requested versus reported speed. | Check simultaneous replies and missing provider data. |
+| [P3.11.9 · Reply statistics](#response-speed-and-statistics) · Complete | Show available output tokens and tokens per second beside reply actions. Keep timing and speed tier details in memory. | Check simultaneous replies and missing provider data. |
 | [P3.11.10 · Standard Local in Coding](#standard-local-in-coding) · Complete | Add the loaded Standard library model to the Coding picker under **Local**. | Verify project ownership, local processing, reply statistics and reopening with the original model. |
 | **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Ask Redstein to write a draft in Canvas or open an existing reply in the editor. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
@@ -176,14 +178,14 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 |---|---|---|
 | P3.11.1 · Complete | Document the workspace design, architecture and build order. | Check links and distinguish current features from planned behavior. |
 | P3.11.2 · Complete | Persist workspace IDs for desktop conversations, projects and deletion markers in SQLite. Enforce [ownership in FastAPI](engineering/backend.md#desktop-workspace-ownership). | Run the [regression checks](setup.md#useful-checks). Upgrades keep desktop records in Ask Redstein and preserve browser data. Reject cross-workspace reads and writes, including history loads for exports and AI requests. |
-| P3.11.3 · Complete | Add Coding to the navigation rail and workspace selector. | Reach the same screen from either control. Return with the project, draft and unsaved Canvas edits intact. Verify a background reply saves once. |
+| P3.11.3 · Complete | Switch between Ask Redstein and Coding using the navigation rail. | Return to the same chat with its draft and unsaved Canvas edits intact. Verify a background reply saves once. |
 | P3.11.4.1 · Complete | Show the Coding sidebar and **What should we build?** | Toggle each workspace’s sidebar independently. Opening Coding starts no model request. |
-| P3.11.4.2 · Complete | List and create Coding projects through Electron. | Use **+** beside **Projects**, then switch workspaces and return. Verify only Coding projects appear and Ask Redstein keeps its own list. |
+| P3.11.4.2 · Complete | List and create Coding projects through Electron. | Use **+** beside **Projects**, then switch workspaces and return. Verify Coding keeps its project list and Ask Redstein opens chat history without loading projects. |
 | P3.11.4.3 · Complete | Add the project picker and [New chat shortcut](design/coding.md#starting-a-coding-conversation). | Search and create projects in the sidebar and picker. Verify the checkmark follows the selection and the **New chat** icon on the project row preselects the project. |
 | P3.11.4.4 · Complete | Reuse the composer and transcript for [Coding drafts](design/coding.md#starting-a-coding-conversation). Open [local project settings](design/coding.md#local-project-settings) from the **…** menu. | Selecting or renaming an existing project keeps the draft. Creating a project opens a blank chat and preserves the previous draft. [Check background replies and navigation](setup.md#desktop-workspace-checks). |
 | P3.11.4.5 · Complete | Verify the Coding screen and project workflow. | Check both entry points, independent sidebars, draft retention and project isolation without inference. Rename a different project and verify the selection stays put. Check duplicate names, cancellation and persistence after reopening Coding. |
 | P3.11.5 · Complete | Start new Codex conversations in Coding. Verify the selected Coding project before sending and enforce membership in FastAPI. Simplify the Ask Redstein picker. | With no project, preserve the draft and send nothing. Reject missing or foreign project assignments. Send a text-only message with a valid project. Never fall back to another provider. Reopen legacy Codex chats in Ask Redstein. |
-| P3.11.6 · Complete | Group chats under Coding projects. Separate Recents, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
+| P3.11.6 · Complete | Group chats under Coding projects. Separate chat history, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
 | P3.11.6.1 · Complete | Preload configured Codex and API catalogs once at startup. Restore the saved Codex model when available. Offer plan, API and local-only Uncensored choices in Coding. | [Check model selection](setup.md#choose-a-codex-connection) across drafts, restarts, refreshes and account changes. Verify both API lists use Codex order for shared models and keep each saved chat on its original connection. |
 | [P3.11.7 · Complete](setup.md#p3117-workspace-verification) | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
 
@@ -345,7 +347,7 @@ These questions can wait. They do not change the [build order](#build-order).
 
 ## Product phases
 
-Steps 8 and 9 prepare the Phase 4 Finance assistant. Project folders organize chats inside Ask Redstein. They grant no access to Finance records.
+Steps 8 and 9 prepare the Phase 4 Finance assistant. Ask Redstein chats and Canvas documents grant no access to Finance records.
 
 | Phase | Deliverable | Review check |
 |---|---|---|
@@ -362,6 +364,7 @@ Steps 8 and 9 prepare the Phase 4 Finance assistant. Project folders organize ch
 
 Desktop conversations share one SQLite database. [FastAPI checks workspace ownership](engineering/backend.md#desktop-workspace-ownership) independently of the provider, mode or model. Ask Redstein uses the default `chat` workspace. Coding uses `coding` and requires a project. Earlier Codex chats stay in Ask Redstein until explicitly moved.
 
+- **Canvas** · Saved documents share a local Ask Redstein library across chats. Deleting a chat keeps its saved documents. Older project documents remain separate. Save unsaved edits before restarting.
 - **Today** · See [local data and backups](setup.md#local-data) for what survives a restart and [FastAPI storage](engineering/backend.md) for schema ownership. Preserve existing records during migrations.
 - **Phase 5** · Store real Finance records separately from samples in Redstein’s SQLite database. Keep RedTally independent.
 - **Phase 6** · Use the same authorized reporting query for both assistants and the Finance screen. Show the period, currency and source records. Distinguish a failed lookup from zero spending.

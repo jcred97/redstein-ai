@@ -25,11 +25,11 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
-For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens **Ask Redstein**. Choose **Finance** in the main rail to explore the sample workspace. **My desk** is a placeholder.
+For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens **Ask Redstein**. Choose **Finance** in the main rail to explore the sample workspace. Use **My desk** to [view local files and save edited copies](#file-viewer-verification).
 
 Electron checks `127.0.0.1:8000` and starts FastAPI from the root `.venv` if needed. To use backend auto-reload, start the [manual API command](#manual-api-startup) before opening Electron. On Windows, closing the desktop app stops this project's API, including a verified instance started manually. Restart the API if you are still using the browser app.
 
-Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing [dev.mjs](../apps/desktop/dev.mjs) or any file in [electron/](../apps/desktop/electron/), including the IPC handlers and ChatGPT sign-in modules. Close the development window before testing the built preview.
+Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing [dev.mjs](../apps/desktop/dev.mjs) or any file in [electron/](../apps/desktop/electron/), including the IPC handlers and ChatGPT sign-in modules. Close the development window before testing the built preview. If the preview still shows **Recents** or an older Canvas menu, close it and run both commands below. `npm.cmd start` alone opens the last compiled interface.
 
 ```powershell
 Set-Location apps\desktop
@@ -37,7 +37,7 @@ npm.cmd run build
 npm.cmd start
 ```
 
-The build checks TypeScript and bundles the renderer into `apps/desktop/out`. The built preview uses the same local API launcher. If the preview still shows an older interface, close it and repeat both commands. `npm.cmd start` loads the last build. For a standalone `Redstein.exe`, [create a new Windows package](#windows-codex-cli-bundle) and launch it from the new folder.
+The build checks TypeScript and bundles the renderer into `apps/desktop/out`. The built preview uses the same local API launcher. For a standalone `Redstein.exe`, [create a new Windows package](#windows-codex-cli-bundle) and launch it from the new folder.
 
 ### Verify Codex CLI detection
 
@@ -178,9 +178,9 @@ This live check uses ChatGPT plan allowance. Use a test profile without an OpenA
 Restart Redstein and any separately running FastAPI server to load the SQLite changes. The following live checks use ChatGPT plan allowance.
 
 1. In **Coding**, ask Codex to remember the word “blue”. After the reply saves, switch to Ask Redstein and back. Ask “What word did I give you?” in the same Coding chat.
-2. In **Ask Redstein**, reopen an existing Codex conversation from **Recents**. Verify its original model and saved history. Repeat after restarting Redstein.
+2. In **Ask Redstein**, reopen an existing Codex conversation from **Active chats**. Verify its original model and saved history. Repeat after restarting Redstein.
 3. Restart Redstein and open **Coding**. Reopen the chat under its project, check the original model and history, then archive it. Select the search icon beside **Projects**, choose **Archived**, reopen the chat and select **Unarchive chat**. Verify it returns to its project and stays out of Ask Redstein.
-4. With a test Codex chat in Ask Redstein, [select a destination](design/coding.md#moving-an-existing-codex-chat) and cancel. Verify the chat stays in place. Confirm the move and check its saved replies in Coding. The source project and its files should stay in Ask Redstein.
+4. With a test Codex chat in Ask Redstein, [select a destination](design/coding.md#moving-an-existing-codex-chat) and cancel. Verify the chat stays in place. Confirm the move and check its saved replies in Coding. Only the chat and its saved messages move. The move excludes project files, instructions, documents and permissions.
 
 Completed messages are stored in the shared local SQLite database. Sending a follow-up shares the saved exchanges from that chat with Codex. Stopped partial replies stay in memory and are excluded from future requests. If a save fails, retry saving without resending the question. A different signed-in account cannot continue the chat. If the conversation exceeds the 64,000-character limit, the draft stays intact and you can start a new chat.
 
@@ -312,11 +312,11 @@ If FastAPI was already running, restart it to load the new setting. In the deskt
 
 ### Ask Redstein
 
-Check the connection shown beside the model. Press **Enter** to send a question or **Shift+Enter** for a new line. Completed replies save quietly. Reopen the chat from **Recents** to check the saved exchange.
+Open **Select model** to check the connection before sending. Press **Enter** to send a question or **Shift+Enter** for a new line. Completed replies save quietly. Reopen the chat from **Active chats** to check the saved exchange.
 
 To check reply length, ask a simple question, then request a detailed explanation. The first reply should be brief and the follow-up should cover the requested detail. The [reply length comparison](engineering/ask-verbosity.md) records the exact test questions, results across five connections and separate Ollama experiments. Live cloud checks use plan allowance or API credit.
 
-To check [warning placement](design/ask-redstein.md#warnings-and-recovery) without using plan allowance or an API key, run `npm.cmd test -- tests/chatgpt-stream.test.tsx tests/model-providers.test.tsx tests/replies.test.tsx` from `apps/desktop`. The tests simulate failures and check that warnings and recovery actions appear below the message box and before the workspace and project controls.
+To check [warning placement](design/ask-redstein.md#warnings-and-recovery) without using plan allowance or an API key, run `npm.cmd test -- tests/chatgpt-stream.test.tsx tests/model-providers.test.tsx tests/replies.test.tsx` from `apps/desktop`. The tests simulate failures and check that warnings and recovery actions appear below the message box.
 
 To check **ChatGPT** streaming, use an account with plan access. Each prompt consumes plan allowance.
 
@@ -324,11 +324,11 @@ To check **ChatGPT** streaming, use an account with plan access. Each prompt con
 2. Enter a text prompt such as “Describe thirty common trees, one paragraph each.” Send it and watch the reply appear incrementally.
 3. While text is streaming, select **Stop response**. Switch chats and return. Confirm the visible text stays unchanged and the status reads **Stopped**. To check draft recovery in a new chat, stop before the first text appears.
 4. Choose **New chat**, send a short question and let the reply finish saving. If saving fails, use **Retry saving reply** to retry the local write without resending the prompt.
-5. Restart Redstein. Reopen the completed exchange in **Recents** and verify the ChatGPT connection, model and reply. The stopped partial reply should be gone. Saved ChatGPT exchanges remain available offline. Older API chats keep their **OpenAI API** connection.
+5. Restart Redstein. Reopen the completed exchange in **Active chats** and verify the ChatGPT connection, model and reply. The stopped partial reply should be gone. Saved ChatGPT exchanges remain available offline. Older API chats keep their **OpenAI API** connection.
 
 **What leaves the device.** When you send a ChatGPT follow-up, Redstein sends OpenAI the new prompt, model settings and all completed exchanges saved in the active chat. Stopped or failed attempts and other chats stay out of the request. It never falls back to your API key. OpenAI API chats send your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
 
-Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, projects, Canvas and exports.
+Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, Canvas and exports. See the [sidebar and Canvas checks](#ask-redstein-sidebar-and-canvas-checks) for local verification without sending a prompt.
 
 ### Default ChatGPT selection
 
@@ -354,14 +354,14 @@ From `apps/desktop`, run `npm.cmd test -- tests/ipc.test.js tests/chatgpt-respon
 
 From `apps/desktop`, run `npm.cmd test -- tests/chatgpt-stream.test.tsx` to check titles with simulated replies. This uses no plan allowance.
 
-For a manual check, send a multiline question longer than 60 characters in a new ChatGPT chat. Each message uses plan allowance. Compare the heading and **Recents** while the reply streams and after it saves. Reopen the conversation after restarting Redstein. Check that the title is unchanged, rename the chat and send a follow-up. The new name should remain in both places.
+For a manual check, send a multiline question longer than 60 characters in a new ChatGPT chat. Each message uses plan allowance. Compare the heading and the title in **Active chats** while the reply streams and after it saves. Reopen the conversation after restarting Redstein. Check that the title is unchanged, rename the chat and send a follow-up. The new name should remain in both places.
 
 ### Verify ChatGPT follow-ups
 
 This optional check sends three real prompts using ChatGPT plan allowance. Use a made-up test code and avoid personal details.
 
 1. Start a new **ChatGPT** chat. Choose a unique test code and send “Our test code is [your code]. Please acknowledge.” Wait for saving to finish.
-2. Restart Redstein and reopen the chat in **Recents**. Type “What is our test code? If I haven't given one, say unknown.” If another ChatGPT model is available, select it and verify the draft stays in place. Send the question. Check that the reply contains your code and that a model switch adds a notice above your question.
+2. Restart Redstein and reopen the chat in **Active chats**. Type “What is our test code? If I haven't given one, say unknown.” If another ChatGPT model is available, select it and verify the draft stays in place. Send the question. Check that the reply contains your code and that a model switch adds a notice above your question.
 3. Choose **New chat** with the same ChatGPT model. Repeat the question from step 2 without including the code. Verify this chat cannot recall it. Reopen the first chat and check that both completed exchanges are still there.
 
 To check account protection with a second test account, reopen the first chat while signed in to that account. The transcript should remain readable and sending should be blocked. Switch back to the original account and reopen the chat to continue. If testing an older unlinked chat, verify that sending stays blocked until you confirm the account. Only link a chat whose history you intend to share on the next send.
@@ -579,13 +579,38 @@ The [tool tests](../apps/desktop/tests/repository-tools.test.js) check literal s
 
 The [simulated provider](../apps/desktop/tests/ipc.test.js) uses all three tools during an approved request. A changed API identity blocks the result. A manually reviewed request receives no tools. Live model calls are planned for P4.4.2.3.
 
+## Ask Redstein sidebar and Canvas checks
+
+Use disposable chats and a sample text file. These checks require no model replies. Ask Redstein opens chats directly, including older chats that belonged to projects. Use the main rail to switch workspaces. **Coding** still requires a project before sending.
+
+1. Open **Active chats**. Check that dated chats run from most recently updated to oldest in one list without date headings. Hover over a saved chat or focus it with the keyboard. Its **…** menu should show **Rename**, **Pin chat** or **Unpin chat**, and **Archive chat**.
+2. Pin an older chat and check that it keeps its chronological position. Select **Pinned chats** to find it. Archive it and verify it appears in **Archived chats** and **All chats**. Choose **Restore chat** to return it to **Active chats**.
+3. Select **Search chats** (magnifying glass) and enter part of a title. Check that the results respect the selected filter, including in the compact chat picker at narrow widths. Press **Esc** to close search. Check the filter with the keyboard and confirm the selected label fits beside both icons at the minimum sidebar width. **New chat** (pencil) clears search and returns to **Active chats**, the default after restart.
+4. Start a new chat. If using **OpenAI API**, select **+** to open the file picker directly and choose the sample file. Type `Open a canvas` and press **Enter**. This works without a model. The editor should open blank and the message box should clear. Any attachment should remain in the draft. Remove it before continuing.
+5. Enter a title and some text. Choose **Hide canvas** on a wide screen or **Back to chat** in a narrow window. Type `Use canvas` and press **Enter** to reopen your edits. On a wide screen, repeat with Canvas open and verify the edits stay visible. Switch chats and return. Each chat keeps its own unsaved editor. A blank chat with only Canvas edits appears as **Draft · Canvas**.
+6. With the editor focused, press **Ctrl+S** to save the document locally. Restart Redstein, open a blank Canvas and choose the saved title under **Documents**. Verify the saved text appears only after selection. On a saved reply, try **Open reply in canvas** and export an edited copy. Check the original reply stays intact.
+
+The [desktop tests](#useful-checks) simulate the Electron bridge, file selection and model responses. [Canvas storage tests](../services/api/tests/test_desktop_canvas.py) use FastAPI and an in-memory SQLite database. Verify native keyboard interaction, picker appearance, resizing and persistence across an actual restart in the [built preview](#windows-desktop-preview). The earlier export results below describe a separate check.
+
+### Recent verification results
+
+These results describe the checks run during the [Ask Redstein changes](design/ask-redstein.md#recent-desktop-changes). The targeted suites overlap.
+
+| Change | Evidence |
+|---|---|
+| Standalone Canvas, `2d88cbc` | 415 targeted desktop tests across 19 suites, 153 backend tests and 16 architecture checks passed. The production build succeeded. Simulated providers covered automatic opening, edits during generation, cancellation and save retries. |
+| Sidebar header and filter, `444d763` | 31 focused tests passed for the header and filters. After styling the picker, 13 sidebar tests and 16 architecture checks passed. An isolated Electron preview checked the 190 px sidebar and a 360 px window. Space, arrows, Enter and Escape worked in the filter. |
+| [Three-dot menu](bugs/README.md#bug-028) | 18 targeted tests passed. After rebuilding, the JavaScript entry contained U+2026. A separate offscreen Electron check loaded the compiled app with synthetic chats and confirmed the hovered row displayed the ellipsis. |
+
+The renderer checks used temporary profiles or simulated bridges. They did not verify a separately installed Windows package or send live Canvas requests.
+
 ## Desktop workspace checks
 
 Use sample projects and disposable chats for these checks. The desktop regression tests simulate provider replies and storage. The isolated Electron preview also checked the dividers and narrow layouts with sample data.
 
-1. **Create a project from a saved chat.** Type a follow-up and choose **+** beside **Projects**. Cancel once and check that the text remains. Create a second project. Its chat should be blank. Reopen the first chat and check the follow-up. For an unsaved conversation, use **Search projects → Drafts** before closing Redstein.
+1. **Create a Coding project from a saved chat.** In **Coding**, type a follow-up and choose **+** beside **Projects**. Cancel once and check that the text remains. Create a second project. Its chat should be blank. Reopen the first chat and check the follow-up. For an unsaved conversation, use **Search projects → Drafts** before closing Redstein.
 2. **Check a reply in progress.** In the simulated Coding send tests, type a follow-up during streaming. Verify that Send and Enter wait for cleanup and saving without a **Finishing…** label below the composer. Creating another project during a reply should leave the reply and follow-up in the original chat.
-3. **Manage a saved chat.** Give a sample chat a long title. Verify that the title shortens when Pin and Archive appear and that both icons hide while the menu is open. Check Copy title, Move to project, Archive and Unarchive. Cancel Delete before confirming it on a disposable chat.
+3. **Manage a saved Coding chat.** Give a sample chat a long title. Verify that the title shortens when Pin and Archive appear and that both icons hide while the menu is open. Check Copy title, Move to project, Archive and Unarchive. Cancel Delete before confirming it on a disposable chat.
 4. **Resize both workspaces.** Drag the dashed grips beside Projects and Files in Coding, then chat history and Canvas in Ask Redstein. Check that each width survives a workspace switch. Focus a divider and try the arrow keys, Home and End. Double-click to reset only that panel.
 5. **Check narrow windows.** Files should overlay Coding at 850 px. An open Canvas should fill Ask Redstein at that width. Widen the window and check that the previous widths return. Both conversation areas should have a rounded upper-left corner against the charcoal panel background.
 
@@ -601,11 +626,13 @@ For a manual check, open a Markdown file, edit it, switch to chat and return. Pr
 
 The [AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) tests use simulated OpenAI API and llama.cpp connections. They check that a chat produces an unsaved Canvas draft, that its revised Markdown exports with one title and that saving the copy leaves prior messages intact. They also cover a late reply after Stop, a failed chat save and edits made during generation.
 
-To check manually, open a conversation in Ask Redstein and send “Write a project brief from our discussion in Canvas.” This sends the request to the selected model. Compare the draft with the chat, edit a section, export it and verify the original reply is unchanged.
+For an optional live check, send “Use canvas to write a project brief from our discussion” in Ask Redstein. This sends a request to the selected model and can use plan allowance or API credit. The completed reply should open as an editable draft even when short. Edit a section, export a copy and verify the original reply is unchanged. Save or discard your edits before requesting another draft.
+
+For automatic opening, try “Write a detailed progress report with headings and several sections.” A sufficiently long, structured report or a substantial block of code can open in Canvas automatically. Ordinary conversational replies stay in chat. The [automatic opening tests](../apps/desktop/tests/automaticCanvas.test.tsx) use fixed replies so their results do not depend on the selected model.
 
 ## Canvas export verification
 
-**[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) is complete.** An automated Electron check opened a sample reply in Canvas, changed the title to **Weekend in Cebu**, struck out Friday, added Saturday and a footnote, then exported from Preview. All three downloads completed offline. The edits remained unsaved. No document save or AI request occurred.
+**[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) is complete.** An earlier automated Electron check opened a sample reply in Canvas, changed the title to **Weekend in Cebu**, struck out Friday, added Saturday and a footnote, then exported from Preview. All three downloads completed offline. The edits remained unsaved. No document save or AI request occurred.
 
 | File | Verified in the downloaded copy |
 |---|---|
@@ -654,7 +681,7 @@ Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides
 
 - FastAPI creates `data/sqlite/redstein.db` on startup. It holds browser conversations and memories, completed ChatGPT exchanges, API chats and summaries, attachment contents, projects, reusable instructions and files, Canvas documents and the encrypted provider key when configured. See [backend storage](engineering/backend.md).
 - Keep the database and root `.env` private and out of Git. Preserve the encryption key separately when backing up the database. Treat exported files as independent copies. Deleting a chat leaves its exported files on disk.
-- Save Canvas edits with **Ctrl+S** before closing. Unsent drafts and unsaved changes live in memory. The desktop keeps the last API model used to send a message, per-model API intelligence levels and animation preferences in local storage.
+- **Documents** lists the shared local Canvas library. Older project documents remain separate in SQLite. Save Canvas edits with **Ctrl+S** before closing. Unsent drafts and unsaved changes live in memory. The desktop keeps the last API model used to send a message, per-model API intelligence levels and animation preferences in local storage.
 - Finance uses sample data. Expense and group changes, imported purchases, categories, payment providers, recurring schedules, paid status and budgets for new or copied groups last for the window session. Export any sample purchases you want to keep before closing the window.
 - Budget overrides for **Personal**, **Household** and **Travel**, the scanning method and the last successful OpenAI receipt model use local storage and can survive restarts.
 

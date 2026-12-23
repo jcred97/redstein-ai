@@ -44,7 +44,7 @@ Click the logo beside the name to search **Icons** and choose a color, or switch
 
 **Save** applies the logo, name and folders together. The saved logo appears in the Coding sidebar and project chooser. If another Coding project already uses the name, the dialog keeps your edits so you can correct it. **Cancel**, the top-right **×** and **Escape** with the picker closed dismiss the editor without saving.
 
-Editing another project preserves the current selection and chat draft. **Remove local project** asks for confirmation before removing the project and settings from Redstein. It leaves folders and files on disk. Projects with saved or archived chats, retained drafts or active replies are protected. Ask Redstein projects remain unchanged.
+Editing another project preserves the current selection and chat draft. **Remove local project** asks for confirmation before removing the project and settings from Redstein. It leaves folders and files on disk. Projects with saved or archived chats, retained drafts or active replies are protected. Removing a Coding project leaves Ask Redstein chats and saved Canvas documents untouched.
 
 ### Where project settings are saved
 
@@ -115,9 +115,9 @@ Select the magnifying glass beside **Projects**. The **Search in** dropdown defa
 
 In Ask Redstein, open **… → Move to Coding** on a saved Codex conversation. Choose a Coding project or select **+ New project…** and create one. Creating the destination saves the project immediately. The chat stays in Ask Redstein until you select **Move chat**.
 
-Wait for replies to finish saving and finish or clear any unsent draft first. A stopped partial reply stays in memory and blocks the move until restart.
+Wait for replies to finish saving, finish or clear any unsent message, and save or discard [Canvas edits](ask-redstein.md#step-8113--canvas) first. A stopped partial reply stays in memory and blocks the move until restart.
 
-After confirmation, the conversation opens in Coding with its original chat and turn IDs, Codex thread references, saved messages, account, model and archive state. Its former project, instructions, library files, Canvas documents and permissions stay in Ask Redstein. Text already included in saved messages remains part of the conversation. Moving a chat grants no repository access.
+After confirmation, the conversation opens in Coding with its original chat and turn IDs, Codex thread references, saved messages, account, model and archive state. Saved Canvas documents remain in the Ask Redstein library. Legacy project instructions, library files, documents and permissions do not transfer. Text already included in saved messages remains part of the conversation. Moving a chat grants no repository access.
 
 FastAPI blocks deletion of a Coding project while it contains chats, including archived chats. See [workspace ownership](../engineering/backend.md#desktop-workspace-ownership).
 

@@ -56,7 +56,7 @@ flowchart LR
 |---|---|
 | React renderer | [App](../../apps/desktop/src/app/App.tsx) keeps [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) mounted while the user visits Finance or Settings. Finance and Settings mount only while selected. This lets [chat sessions](#how-a-message-travels) continue working in the background. |
 | Electron | The [preload bridge](../../apps/desktop/electron/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/electron/main.cjs) registers [chat and project handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/electron/ipc/api-client.cjs). The [local launcher](../../apps/desktop/electron/local-api.cjs) manages FastAPI startup and shutdown. |
-| FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation and project repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
+| FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation, project and Canvas repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
 | AI connections | Electron streams ChatGPT replies using plan access. FastAPI saves completed ChatGPT turns alongside OpenAI API chats. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. Manual Finance uses sample data and works without a provider key. |
 | Local inference | [Desktop](../../apps/desktop/electron/local-models/runtime.cjs) and [browser](../guides/web.md) chat use separate authenticated loopback llama.cpp instances. The [browser API launcher](../../apps/desktop/scripts/web-api.mjs) uses the verified Standard model and passes the private port and temporary key to FastAPI. |
 
@@ -99,7 +99,7 @@ Returning to a ChatGPT draft revalidates the account and available models. If th
 
 ### Conversation metadata
 
-P2.7 uses the existing [SQLite database](backend.md#sqlite-ownership-and-migrations) and shared `conversations` and `messages` tables for every desktop provider and model. FastAPI owns persistence. Projects, Recents and search continue to use the same conversation IDs.
+P2.7 uses the existing [SQLite database](backend.md#sqlite-ownership-and-migrations) and shared `conversations` and `messages` tables for every desktop provider and model. FastAPI owns persistence. History filters and title search use the same conversation IDs.
 
 | Scope | Field | Purpose |
 |---|---|---|
@@ -160,7 +160,7 @@ After validating the saved turns, Electron checks a [local conversation budget](
 
 Electron translates HTTP and stream failures into safe messages. Only an explicit usage-limit code triggers **Manage usage** in chat. A generic HTTP 429 prompts a later retry. The main frame can request that Electron open a fixed ChatGPT usage URL without passing a destination or credentials. Model refresh updates the catalog without resending a prompt.
 
-[ChatComposer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) renders the message form, notice area and workspace controls in that order. Keep warnings and recovery buttons together outside the form so they follow the send controls in keyboard order. Successful saves leave the notice area empty unless another issue needs attention.
+[ChatComposer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) renders the message form followed by the notice area. The navigation rail switches workspaces. Keep warnings and recovery buttons together outside the form so they follow the send controls in keyboard order. Successful saves leave the notice area empty unless another issue needs attention.
 
 The session displays text updates for its own request ID. A failed stream restores the draft and removes only the provisional exchange. A stopped partial stays visible in memory and is excluded from subsequent requests. Only completed exchanges go to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.
 
@@ -168,14 +168,20 @@ The session displays text updates for its own request ID. A failed stream restor
 
 **OpenAI API** uses the saved conversation flow below.
 
-1. The [composer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) displays and edits the draft. [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts) owns the draft text and conversation turns. The [ChatSession component](../../apps/desktop/src/chat/session/ChatSession.tsx) tracks attachments, message edits and the draft's model and reasoning effort. Previewing an attachment stays local. Choosing project context copies the selected text or files into the draft for review.
+1. The [composer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) displays and edits the draft. [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts) owns the draft text and conversation turns. The [ChatSession component](../../apps/desktop/src/chat/session/ChatSession.tsx) tracks attachments, message edits and the draft's model and reasoning effort. Previewing an attachment stays local. The **+** button opens the attachment picker for eligible OpenAI API chats.
 2. On send, the desktop saves the question, model and attachments locally. Electron passes the chat and turn IDs to [FastAPI](backend.md#what-happens-when-you-send-a-desktop-message) to request a reply.
 3. Sending, retrying or regenerating can share that turn’s text and attachments with OpenAI. Web search remains available. The provider instructions ask for public search terms and omission of sensitive details.
 4. Electron forwards streamed updates to the matching request. `useChatSession` handles streaming, retries, cancellation and partial saves. `ChatScreen` coordinates turn saves, history and titles. It keeps sessions with active work mounted and keyed by chat ID so background replies and drafts stay with their chat. The [conversation tests](../../apps/desktop/tests/conversations.test.tsx) verify that a reply finishing in Finance or Settings saves once and appears in the correct chat on return.
 
 ## Projects, Canvas and downloads
 
-Ask Redstein uses a single chat history. The renderer preserves existing project metadata for chat verification. Canvas uses a separate [local library](../../apps/desktop/src/canvas/CanvasPanel.tsx). Each [open editor](../../apps/desktop/src/canvas/useChatCanvas.ts) belongs to one chat ID, including blank chats. The [storage layer](backend.md#projects-and-canvas) retains existing records. Coding manages its own projects.
+**Ask Redstein history.** [ChatHistory](../../apps/desktop/src/chat/history/ChatHistory.tsx) builds one list for the sidebar and compact picker. Both start on **Active chats** and sort by last update, newest first, with undated entries last. **Pinned chats** includes active pins. **Archived chats** includes archived pins. **All chats** includes both active and archived chats. Every search term must occur in the title, in any order. **New chat** clears search and restores **Active chats**. The [history tests](../../apps/desktop/tests/chat-management.test.tsx) also cover reopening older project chats without loading project controls or context.
+
+**Canvas entry points.** [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) uses [Canvas intent](../../apps/desktop/src/chat/session/canvasIntent.ts) to distinguish a local command such as “Open canvas” from a request such as “Use Canvas to write a plan”. The first opens the editor without sending a message. The second asks the selected model to draft Markdown. A completed, saved reply to a creation request can also open automatically when it contains a substantial structured document or fenced code block. **Open reply in canvas** copies a reply into the editor.
+
+**Editor lifetime.** [useChatCanvas](../../apps/desktop/src/canvas/useChatCanvas.ts) keeps the editor and unsaved changes in memory by chat ID, including blank chats. A Canvas-only draft appears in history as **Draft · Canvas**. Switching chats preserves edits. A new reply cannot overwrite unsaved edits, and the user must save or discard them before deleting or moving that chat. [CanvasPanel](../../apps/desktop/src/canvas/CanvasPanel.tsx) saves documents to the [local Ask Redstein library](backend.md#projects-and-canvas). Any Ask Redstein chat can reopen a saved document. Exporting current edits leaves the source chat and saved document unchanged.
+
+Check [local commands and automatic opening](../../apps/desktop/tests/automaticCanvas.test.tsx), [generated drafts](../../apps/desktop/tests/generatedDocuments.test.tsx) and [editor isolation and exports](../../apps/desktop/tests/canvas.test.tsx) with the [desktop tests](../setup.md#useful-checks).
 
 **Chat exports** run in the renderer. [Export chat](../../apps/desktop/src/chat/history/exportChat.ts) reads the saved conversation through the bridge and includes attachment names only. Export reply uses just the selected reply. Both create a local download without calling a provider or including Canvas edits.
 
@@ -193,7 +199,7 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 | `screens/` | Top-level Chat, Coding, Finance and Settings screens. Each screen assembles features and connects them through props and callbacks. |
 | `chat/` | Group the conversation UI and logic under `session/`, `composer/`, `transcript/`, `history/`, `models/` and `attachments/`. Keep draft choices separate from the last model used to send a message. |
 | `coding/` | The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx), [project picker](../../apps/desktop/src/coding/CodingProjectPicker.tsx), [project state](../../apps/desktop/src/coding/useCodingProjects.ts), repository tree, attachment review and workspace styles. Coding reuses the shared [activity row](../../apps/desktop/src/chat/transcript/ReplyActivity.tsx) for replies and failed requests. |
-| `projects/` | Project lists, membership controls, instructions and reusable files. The user chooses which context to copy into a chat. |
+| `projects/` | Legacy project controls and reusable context components. Ask Redstein no longer mounts these controls. Coding owns its project UI in `coding/`. |
 | `canvas/` | Local documents, editing, preview, version checks and unsaved changes. Key each open panel by chat ID. |
 | `documents/` | Reusable Markdown rendering and parsing, document blocks and local Word, PDF and Markdown writers. The caller selects the content to export. |
 | `finance/` | Group workflows by overview, groups, expenses, categories, budgets, billing, recurring expenses, payments, receipts, imports, exports and reporting. Keep Finance controls in `ui/` and sample records and their storage in `sample/`. |
@@ -220,7 +226,7 @@ Electron keeps validated display rows in session memory and checks model availab
 
 **Storage and API.** SQLite stores a workspace ID (`chat` or `coding`) independently of provider, connection and mode. The [migration](../../services/api/app/db/session.py) keeps existing desktop projects and conversations in `chat`, including earlier Codex chats. Browser conversations have no desktop workspace.
 
-FastAPI validates the `workspace` query parameter on [chat](../../services/api/app/api/desktop_chats.py) and [project](../../services/api/app/api/desktop_projects.py) routes. The repositories check ownership for history, project membership, context and Canvas documents. Coding accepts Codex, standard Local and local-only Uncensored turns. Direct OpenAI API chat stays in `chat`. The Coding API connection uses a [one-use authorization](backend.md#desktop-workspace-ownership) for the verified Codex App Server. Ask Redstein requests default to `chat`. [Export chat](#projects-canvas-and-downloads) uses the same scoped history read. Export reply uses text already in the renderer.
+FastAPI validates the `workspace` query parameter on [chat](../../services/api/app/api/desktop_chats.py) and [project](../../services/api/app/api/desktop_projects.py) routes. The repositories check ownership for history, project membership, context and legacy project documents. The standalone [Canvas library](backend.md#projects-and-canvas) accepts only Ask Redstein requests. Coding accepts Codex, standard Local and local-only Uncensored turns. Direct OpenAI API chat stays in `chat`. The Coding API connection uses a [one-use authorization](backend.md#desktop-workspace-ownership) for the verified Codex App Server. Ask Redstein requests default to `chat`. [Export chat](#projects-canvas-and-downloads) uses the same scoped history read. Export reply uses text already in the renderer.
 
 **[P3.11.4.3 Coding projects](../plan.md#p311--workspace-separation).** Each time [Coding](../design/coding.md) opens, it loads its own projects. Electron sends `workspace=coding` for listing, creation and renaming. The sidebar and bottom picker filter the list and use the [Coding project editor](../../apps/desktop/src/coding/useCodingProjectEditor.ts). Creating a project selects it in both controls. **Local project settings** renames a project by ID, preserving the draft and current selection.
 
@@ -230,17 +236,17 @@ FastAPI validates the `workspace` query parameter on [chat](../../services/api/a
 
 The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) groups conversations under **Projects**. The search button reveals the project, recent chat, archive and draft filters. The **New chat** icon on a project row preselects that project for a new chat and asks before discarding a nonempty draft.
 
-Both screens use the [shared composer styles](../../apps/desktop/src/chat/composer/ChatComposer.css) for column width, input height and send controls. The Coding project picker sits above the form. Coding reuses the disabled attachment button without mounting a file input.
+Both screens use the [shared composer styles](../../apps/desktop/src/chat/composer/ChatComposer.css) for column width, input height and send controls. The Coding project picker sits above the form. Coding uses the attachment button to open its project file explorer. Ask Redstein uses a local file picker.
 
 App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` mounted and inactive while away to preserve drafts and background replies. Opening Coding starts no inference or repository operation.
 
 **[P3.11.5 Coding sessions](../plan.md#p311--workspace-separation).** [useCodingSession](../../apps/desktop/src/coding/useCodingSession.ts) uses the shared chat session keyed by chat ID. The picker offers Codex, Local and Uncensored. Saved Codex chats can change models within their original connection. Each turn retains its model. Electron verifies the latest saved model against the last exchange and checks the previous turn ID. Local chats retain their original library model and category. Before the first Uncensored request, Electron locks the chat to local use in the Coding workspace. That lock survives interrupted replies. Electron checks the project through FastAPI before a new turn and compares the project on saved history before follow-ups. It binds a completed reply to the verified workspace and project for saving and retries. Ask Redstein can continue a saved Codex conversation with its previous turn ID.
 
-**Project membership.** FastAPI requires a matching Coding project for each save, rejects unassignment and blocks deletion of nonempty Coding projects, including those with only archived chats. New Ask Redstein chats have no project.
+**Project membership.** FastAPI requires a matching Coding project for each save, rejects unassignment and blocks deletion of nonempty Coding projects, including those with only archived chats. New Ask Redstein chats start without a project. The renderer retains legacy project IDs so [llama.cpp history verification](../../apps/desktop/src/chat/history/verifyLlamaChat.ts) can compare each summary with its loaded conversation.
 
 **Coding history.** [useCodingHistory](../../apps/desktop/src/coding/useCodingHistory.ts) loads only Coding summaries and ignores late chat loads after navigation. [CodingScreen](../../apps/desktop/src/screens/CodingScreen.tsx) keeps drafts, active replies, save retries and stopped partials mounted by chat ID. Selecting a saved chat loads its scoped history. The account and model stay bound to that conversation. Leaving a workspace clears the export target and aborts any pending download.
 
-**Explicit moves.** The [move dialog](../../apps/desktop/src/chat/history/MoveToCodingDialog.tsx) requires a Coding project and confirmation. Electron blocks moves during inference or an unsaved reply. FastAPI changes the workspace and project in a [single transaction](backend.md#desktop-workspace-ownership). The source project retains its instructions, files, Canvas documents and permissions.
+**Explicit moves.** The [move dialog](../../apps/desktop/src/chat/history/MoveToCodingDialog.tsx) requires a Coding project and confirmation. Electron blocks moves during inference or an unsaved reply. FastAPI changes the workspace and project in a [single transaction](backend.md#desktop-workspace-ownership). Any legacy source project retains its instructions, files, documents and permissions. Saved Canvas documents stay in the Ask Redstein library.
 
 #### Codex engine
 
@@ -369,7 +375,7 @@ A future llama.cpp tool loop would need the same turn executor, cancellation sig
 
 The [navigation rail](../../apps/desktop/src/app/NavigationRail.tsx) reports workspace changes to App. App owns the current screen, sidebar visibility and [motion preference](../../apps/desktop/src/shared/hooks/useMotionPreference.ts). Chat and the Appearance previews use the same [timing and transition helpers](../../apps/desktop/src/shared/motion.ts), [animation styles](../../apps/desktop/src/shared/motion.css) and [working indicator](../../apps/desktop/src/shared/ui/WorkingDots.tsx).
 
-The shared [Dialog](../../apps/desktop/src/shared/ui/Dialog.tsx) opens and closes a native modal, sets initial focus and handles Escape. Each feature supplies its labels, form, validation and actions. Pass `busy` to block dismissal during a save or export. The project context picker stays cancelable while files load and checks that its dialog is still open before inserting them.
+The shared [Dialog](../../apps/desktop/src/shared/ui/Dialog.tsx) opens and closes a native modal, sets initial focus and handles Escape. Each feature supplies its labels, form, validation and actions. Pass `busy` to block dismissal during a save or export.
 
 ### Electron and the renderer
 
@@ -461,7 +467,7 @@ Steps 1–7 are complete. Use the table to find the relevant regression checks a
 | 5 | Move desktop SQL into a conversation repository and coordinate replies in a chat service. Keep FastAPI request validation in the routes and OpenAI communication in the provider client. | Run the existing API tests plus the Step 1 cases. Check streamed and standard replies against the same history. |
 | 6 | Register the [chat](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider](../../apps/desktop/electron/ipc/provider-handlers.cjs) handlers from [main.cjs](../../apps/desktop/electron/main.cjs). | Check sender validation, model caching, provider changes and cancellation through the existing preload bridge. |
 | 7 | Replicate the [Phase 3 Finance workflows](../guides/finance.md) with labeled sample data. | Verify the [Step 7 milestones](finance-review.md#step-7-milestones) with AI off. |
-| 8.1 | Expand [Ask Redstein](../design/ask-redstein.md) with attachments, projects, Canvas and chat exports. | Verify [bridge calls](../../apps/desktop/tests/ipc.test.js), [legacy chat access](../../apps/desktop/tests/chat-management.test.tsx), [export scope](../../apps/desktop/tests/export-chat.test.ts) and generated [Word](../../apps/desktop/tests/export-word.test.ts) and [PDF](../../apps/desktop/tests/export-pdf.test.ts) files. |
+| 8.1 | Support [Ask Redstein](../design/ask-redstein.md) attachments, chat history, Canvas and exports. | Verify [bridge calls](../../apps/desktop/tests/ipc.test.js), [legacy chat access](../../apps/desktop/tests/chat-management.test.tsx), [export scope](../../apps/desktop/tests/export-chat.test.ts) and generated [Word](../../apps/desktop/tests/export-word.test.ts) and [PDF](../../apps/desktop/tests/export-pdf.test.ts) files. |
 
 ## Reuse across workspaces
 

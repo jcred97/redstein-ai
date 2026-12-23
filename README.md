@@ -1,6 +1,6 @@
 # Redstein AI
 
-Redstein is a local-first personal assistant. The Windows desktop app is the focus of active development. Its preview combines chat, project documents, read-only repository exploration in Coding and a sample Finance workspace.
+Redstein is a local-first personal assistant. The Windows desktop app is the focus of active development. Its preview combines chat, a local Canvas document library, read-only repository exploration in Coding and a sample Finance workspace.
 
 ## Start here
 
@@ -9,11 +9,13 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Goal | Start | What to expect |
 |---|---|---|
 | Chat with an API key and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for multi-turn conversations. Chats stay in local SQLite. |
-| Chat with your ChatGPT plan | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | Reopen a chat from **Recents** to read it offline or continue with the linked account and plan access. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
+| Chat with your ChatGPT plan | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | Reopen a chat from **Active chats** to read it offline or continue with the linked account and plan access. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
 | Organize GGUF files | Open [Settings → AI connections → Local](doc/setup.md#local-model-library) and select **Add GGUF**. | Register files in place, rename, categorize or relink them. Removing an entry keeps the file on disk. |
 | Chat with llama.cpp | Select [Load model](doc/setup.md#chat-with-llamacpp) beside an available model. | Choose CPU or NVIDIA CUDA, then select the model labeled **llama.cpp** in a new Ask Redstein or Coding chat. |
 | Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **New chat** beside an existing project or **+** beside **Projects** to create one. | Creating a project opens a blank chat. Return to unsent text through [Search projects → Drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
+
+**[Ask Redstein sidebar](doc/design/ask-redstein.md#step-818--conversation-management)** opens on **Active chats**, newest first. Use the pencil to start a chat, the magnifying glass to search titles and **…** for chat actions. The dropdown also shows all, archived or pinned chats. Ask Redstein works without a project. Coding still requires one.
 
 **Ask Redstein local defaults.** Use Llama 3.1 8B Instruct under **Local** or Qwen 3.5 9B Uncensored under **Uncensored**. [Register the files](doc/setup.md#chat-with-llamacpp) separately. Ask loads the selected default on **Send**. See the [model comparison and rollout](doc/engineering/local-chat-rollout.md) and [proposed Ask tasks](doc/plan.md#proposed-ask-redstein-tasks).
 
@@ -21,9 +23,13 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Windows requirements.** The Windows package includes Codex for OpenAI-powered Coding and legacy Codex chats. Ordinary Ask Redstein chats run without Codex. The preview now bundles [llama.cpp for CPU and NVIDIA CUDA](doc/setup.md#windows-local-inference-bundle) for desktop chat. [Older local chats](doc/setup.md#legacy-local-chats) remain readable. See the [local inference trials](doc/engineering/local-inference.md) for performance and memory results.
 
-**[Canvas](doc/design/ask-redstein.md#step-8113--project-canvas)** opens when you type “Open a canvas” in Ask Redstein or choose **Open reply in canvas** on an answer. Ask “Use Canvas to write a plan” for an editable draft. Long structured documents and code can also open automatically. Save documents locally and reopen them from any Ask Redstein chat.
+**[Canvas](doc/design/ask-redstein.md#step-8113--canvas)** opens when you type “Open a canvas” in Ask Redstein or choose **Open reply in canvas** on an answer. Ask “Use Canvas to write a plan” for an editable draft. Long structured documents and code can also open automatically. Save documents locally and reopen them from any Ask Redstein chat.
 
-**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) as Word, PDF or Markdown.
+**Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) or [download your current Canvas edits](doc/design/ask-redstein.md#step-81132--canvas-export) as Word, PDF or Markdown.
+
+**[Recent desktop changes](doc/design/ask-redstein.md#recent-desktop-changes)** · [Sidebar and Canvas verification](doc/setup.md#recent-verification-results)
+
+**Updating the preview.** If the interface still looks old after pulling changes, [rebuild and reopen the desktop preview](doc/setup.md#windows-desktop-preview). The [three-dot menu fix](doc/bugs/README.md#bug-028) shows how to check the compiled version.
 
 ## Legacy browser app
 

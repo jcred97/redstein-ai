@@ -36,6 +36,18 @@ If web development resumes, allow the page to scroll and Memory to expand on sta
 
 ## Fixed
 
+The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-021](#bug-021) describe earlier versions. Ask Redstein now uses [standalone Canvas](../design/ask-redstein.md#step-8113--canvas) and a single chat history.
+
+### BUG-028
+
+**The three-dot chat menu showed garbled characters, even after the source fix.** Hovering over a saved conversation exposed a corrupted ellipsis. The shared [chat actions button](../../apps/desktop/src/chat/history/ChatActions.tsx) also appears in the chat header and compact picker.
+
+[Fix 444d763](https://github.com/jcred97/redstein-ai/commit/444d7635b99a8d8c27a6f989d68118d91513f1d9) uses the HTML entity `&hellip;`. The [regression test](../../apps/desktop/tests/chat-management.test.tsx) checks the rendered character and opens the menu to verify **Rename** is available.
+
+**Why it persisted.** The source preview showed the correct icon, but the JavaScript bundle referenced by `apps/desktop/out/index.html` still contained the corrupted text. Rebuilding the Windows preview replaced that bundle. The new entry contained U+2026, and an isolated Electron check with synthetic chats confirmed the three dots on hover. The rebuild required no second source change.
+
+**If it recurs**, follow the [Windows preview instructions](../setup.md#windows-desktop-preview). Close the preview, run `npm.cmd run build` in `apps/desktop`, then run `npm.cmd start`. A separately packaged executable uses its own bundled files.
+
 ### BUG-014
 
 **Retrying a failed browser question duplicated the prompt.** The [chat endpoint](../../services/api/app/api/chat.py) now saves the question and reply together after a successful local response. A failed request leaves the database history unchanged.
@@ -122,7 +134,7 @@ Verified on 2026-12-16 in the built Electron app with a simulated stream and in-
 
 **New chat cycled between unsent drafts.** In Travel, we typed `A` and attached `sample.txt`, chose **New chat**, typed `B` and chose **New chat** again. The second click restored `A` with its attachment. Another click restored `B`.
 
-[Fix 77ed438](https://github.com/jcred97/redstein-ai/commit/77ed43823e767e4691515db00106522e57d5e499) makes [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) open a blank composer in the selected project for every **New chat** click. Existing drafts stay in the sidebar. Switching projects and deleting the active conversation still resume an available project draft.
+[Fix 77ed438](https://github.com/jcred97/redstein-ai/commit/77ed43823e767e4691515db00106522e57d5e499) opened a blank composer in the selected project for every **New chat** click. Existing drafts stayed in the sidebar. Switching projects and deleting the active conversation still resumed an available project draft.
 
 Verified on 2026-12-16 in the desktop React test harness. The original project regression test failed before the fix and passed afterward. With drafts named `Flights` and `Hotels`, the third composer opened empty. Both drafts reopened from the sidebar with `sample.txt` only on `Flights`. No message was sent or saved.
 
@@ -178,9 +190,9 @@ Verified on 2026-12-17 with [model picker tests](../../apps/desktop/tests/models
 
 **Clearing a restored draft removed its project.** After reopening a Travel draft from **All projects**, erasing the last character changed the composer to **No project**. The first save omitted the project ID because clearing the text also discarded the draft’s assignment.
 
-[Fix 9d49ff8](https://github.com/jcred97/redstein-ai/commit/9d49ff86efd510ba14b71f1066b3231e673969c5) makes the [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) keep the current draft’s project when it differs from the sidebar filter, even while the composer is empty. Opening another chat releases the empty draft so it cannot hide a different draft in the same project.
+[Fix 9d49ff8](https://github.com/jcred97/redstein-ai/commit/9d49ff86efd510ba14b71f1066b3231e673969c5) preserved a restored draft’s project when the sidebar showed a different filter, even after clearing the composer. Opening another chat released the empty draft.
 
-Verified on 2026-12-17 with [composer selector regression tests](../../apps/desktop/tests/composer-selectors.test.tsx) in jsdom and a simulated Electron bridge. Replacing `Flights` with `Hotels` kept Travel selected, left the sidebar on **All projects** and sent the Travel ID with the first save. Explicitly choosing Work or **No project** changed the save destination. Visiting **My desk** and returning preserved the assignment, and **New chat** opened an unassigned composer without losing a second Travel draft.
+Verified on 2026-12-17 with the original composer selector regression tests in jsdom and a simulated Electron bridge. Replacing `Flights` with `Hotels` kept Travel selected, left the sidebar on **All projects** and sent the Travel ID with the first save. Explicitly choosing Work or **No project** changed the save destination. Visiting **My desk** and returning preserved the assignment, and **New chat** opened an unassigned composer without losing a second Travel draft.
 
 ### BUG-017
 
@@ -218,9 +230,9 @@ The [model tests](../../apps/desktop/tests/models.test.tsx) open an unanswered S
 
 **Creating a project during startup hid existing projects and their Canvas controls.** Creating `New` before the initial project list arrived caused the desktop to discard the entire list. The saved chat `Itinerary` still opened, but its project `Old` disappeared from the sidebar along with access to **Open canvas** and **Project context** until restart.
 
-The [chat screen](../../apps/desktop/src/screens/ChatScreen.tsx) tracks which project IDs change during each load. It keeps local creations, renames and deletions while accepting the remaining projects from the response. It ignores responses from earlier visits to Ask Redstein.
+The original fix tracked project IDs that changed during each load. It kept local creations, renames and deletions while accepting the remaining projects from the response. It ignored responses from earlier visits to Ask Redstein.
 
-Five original project regression cases cover lists captured before and after creation, a list that arrives before creation is confirmed, and lists that predate a rename or deletion. Each verifies the sidebar and both project controls in the saved chat. A separate check confirmed that a delayed response arriving after a round trip through Finance could not replace the newer list.
+Five original project regression cases covered lists captured before and after creation, a list that arrives before creation is confirmed, and lists that predate a rename or deletion. Each verified the sidebar and both project controls in the saved chat. A separate check confirmed that a delayed response arriving after a round trip through Finance could not replace the newer list.
 
 ### BUG-022
 

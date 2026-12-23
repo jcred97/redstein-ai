@@ -114,7 +114,8 @@ Use this file as the operating guide for coding sessions. Follow
   also run with the desktop tests and before the production build.
 - Keep renderer bridge types separate from UI components. Preserve the
   preload API, Electron caller checks and FastAPI storage responsibilities.
-- Keep chat sessions keyed by chat ID and Canvas panels keyed by project ID.
+- Key chat sessions and open [Canvas panels](doc/design/ask-redstein.md#step-8113--canvas) by chat ID.
+  Saved Canvas documents belong to the standalone local Ask Redstein library.
   Preserve drafts, background replies and unsaved edits across navigation.
 - Keep the [Codex engine](doc/engineering/architecture.md#codex-engine)
   in `apps/desktop/electron/codex/`. Reuse executable selection for version
@@ -126,7 +127,7 @@ Use this file as the operating guide for coding sessions. Follow
   In [Coding](doc/design/coding.md), allow an initial blank draft and
   preselect the project with its New chat icon. Use **… → Local project settings** to edit its name
   and ordered source folders together. Require a Coding project before
-  sending or moving a chat into Coding. Keep Ask Redstein projects optional.
+  sending or moving a chat into Coding. Ask Redstein has no project picker or project requirement.
   Keep Codex text-only through P3.11. In P4, place development tools in
   `apps/desktop/src/coding/` and enforce repository permissions outside React.
 - For code moves, verify the affected behavior before and after, update links,
@@ -193,7 +194,8 @@ npm.cmd test -- --maxWorkers=4
 npm.cmd run build
 ```
 
-Run `npm.cmd start` from `apps/desktop` to open the built preview.
+Run `npm.cmd run build` before `npm.cmd start` in `apps/desktop` to verify renderer changes
+using the [built preview](doc/setup.md#windows-desktop-preview). Starting alone reuses the last build.
 Use `npm.cmd run bundle:codex` to stage the verified CLI for local previews.
 Use `npm.cmd run package:win` for the [Windows x64 package](doc/setup.md#windows-codex-cli-bundle).
 Keep generated bundles, downloaded archives and packaged builds out of Git.

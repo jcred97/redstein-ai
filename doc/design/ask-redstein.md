@@ -8,7 +8,8 @@ For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt
 |---|---|
 | Start a conversation | [New chat](#step-812--new-chat-layout-and-branding) · [Choose a model](#step-814--model-and-intelligence-dropdowns) · [Attach files](#step-819--chat-attachments) |
 | Review an answer | [Reply activity](#step-816--reply-activity) · [Edit, regenerate or retry](#step-817--message-actions) · [Animation settings](#step-8161--animation-preferences) |
-| Organize my work | [Chat history](#step-818--conversation-management) |
+| Find a chat | [Filter and search history](#step-818--conversation-management) · [Resize the sidebar](#step-8110--sidebar-width-and-older-chats) |
+| Work on a document | [Open Canvas](#step-8113--canvas) · [Generate a draft](#step-81133--ai-generated-documents) · [Export edits](#step-81132--canvas-export) |
 | Keep a copy | [Save or export](#which-action-saves-my-work) · [Word, PDF and Markdown](#step-81131--chat-and-reply-export) |
 
 ## ChatGPT sign-in and chat access
@@ -29,7 +30,7 @@ Use the navigation rail to open **Ask Redstein**. The sidebar highlights the sel
 
 ## Step 8.1.2 · New chat layout and branding
 
-Choose **New chat** and type in the multiline message box, called the composer. The heading shows **Ask Redstein**. The prompt reads “What would you like to work on?”
+Select the pencil icon (**New chat**) and type in the multiline message box, called the composer. The heading shows **Ask Redstein**. The prompt reads “What would you like to work on?”
 
 Ask Redstein uses the same compact composer as [Coding](coding.md). In new and ongoing conversations, the box grows to 864 px wide. The message and model name use 14 px text, and the send and stop buttons are 34 px across. The input grows as you type and scrolls when it reaches the available height.
 
@@ -89,7 +90,7 @@ Older Codex chats remain in Ask Redstein. Reopen one from **Active chats** to co
 
 Press **Enter** to send. The conversation title replaces the heading and the composer moves below the conversation, keeping keyboard focus. The brief transition plays only on the first send when motion is enabled.
 
-Your messages appear on the right and replies stream on the left. You can [switch to Finance](#step-8112--workspace-and-project-selectors) while Redstein replies and return to the same chat.
+Your messages appear on the right and replies stream on the left. You can [switch to Finance](#step-8112--switching-workspaces) while Redstein replies and return to the same chat.
 
 ### Warnings and recovery
 
@@ -146,9 +147,18 @@ For ChatGPT, the heading and **Active chats** preview the first question on one 
 
 Once the reply finishes saving, open **More** (…) beside the chat heading or in **Active chats** to rename, pin, archive or delete the conversation. A name you choose takes priority over an automatic title. Deletion requires confirmation.
 
-The dropdown at the top of the sidebar defaults to **Active chats**, with the most recently updated chats first. It includes pinned chats and excludes archived ones. Choose **All chats**, **Archived chats** or **Pinned chats** to change the view. Renaming, pinning and archiving leave the update date unchanged.
+The sidebar starts on **Active chats**. Open the dropdown at the top left to change the filter. A checkmark and a burgundy highlight show the selection. With the dropdown focused, press **Space** to open it, use the arrow keys to move, then press **Enter** to select or **Escape** to cancel.
 
-Choose the pencil icon for **New chat**. This clears the search and restores **Active chats**. The magnifying glass opens **Search chats**, which matches every word in the title in any order, ignoring case.
+| Filter | Chats shown |
+|---|---|
+| All chats | Every chat, including archived conversations |
+| Active chats | All unarchived chats, including pinned ones |
+| Archived chats | Only archived conversations |
+| Pinned chats | Only unarchived chats you pinned |
+
+Each view shows one list ordered by last update, newest first, without date headings. Pinning gives you a filter while preserving date order. Chats without an update time appear last.
+
+Choose the pencil icon for **New chat**. This clears the search and restores **Active chats**. The magnifying glass opens **Search chats**. Each word you enter must appear in the title, in any order and regardless of case. Search runs locally within the current filter. Press **Escape** to close it and return focus to the search icon.
 
 Archiving keeps the conversation available in **Archived chats**. The open chat and draft stay in place. Choose **Restore chat** to return it to **Active chats** with its pin preserved. In narrow windows, the conversation picker follows the same filter and search.
 
@@ -166,15 +176,19 @@ The model can automatically search the web when answering a question with attach
 
 Retrying, regenerating or sending an edit of that question shares the original files again. Follow-up questions include conversation text, which may quote earlier files, without automatically sending the earlier files themselves. Editing or regenerating copies files into the new chat. Deleting one chat leaves copies in other chats intact.
 
-## Step 8.1.10 · Projects and sidebar
+<a id="step-8110--projects-and-sidebar"></a>
+
+## Step 8.1.10 · Sidebar width and older chats
 
 Drag the right edge of chat history to resize it. Double-click to reset its width. With the divider focused, use **Left** or **Right** to adjust it and **Home** or **End** for the narrowest or widest setting.
 
 Ask Redstein no longer uses projects. Find older project conversations in chat history. Saved project data stays in local storage. [Coding](coding.md) still requires a project.
 
-## Step 8.1.12 · Workspace and project selectors
+<a id="step-8112--workspace-and-project-selectors"></a>
 
-Use the navigation rail to switch workspaces. Ask Redstein and Coding remember their sidebar visibility independently. Drafts, attachments and background replies stay in place during the session.
+## Step 8.1.12 · Switching workspaces
+
+Use the navigation rail to switch workspaces. The composer has no workspace or project dropdown. The **+** button opens the file picker directly when attachments are available. Ask Redstein and Coding remember their sidebar visibility independently. Drafts, attachments and background replies stay in place during the session.
 
 <a id="step-8113--project-canvas"></a>
 
@@ -186,11 +200,11 @@ Open Canvas in any writable Ask Redstein chat, including a blank one.
 - **Edit a reply.** Choose **Open reply in canvas** on an answer to edit a copy. The original answer stays in chat.
 - **Ask for a document or code.** After a creation request, Redstein checks the saved reply locally. It opens structured Markdown with a title, another section and at least 600 characters, or a fenced code block with at least 12 nonblank lines. Add “without Canvas” to keep the result in chat. Automatic opening makes no extra model request and preserves unsaved edits.
 
-Start writing or select a saved document from the local library.
+A fresh Canvas opens blank. Use **Documents** to choose an existing file from the local library. Select **New document** to start another draft.
 
 Use **Preview** to check Markdown formatting. Give the document a title and choose **Save document** or press **Ctrl+S** inside Canvas. Saved documents are available across Ask Redstein chats on this device. Deleting a chat leaves saved documents intact. Older project documents remain separate.
 
-Each chat keeps its own open document and unsaved changes while the app is running. Choose **Hide canvas** in the editor header to keep editing later. Type “Open a canvas” to return to those edits. If the chat has no messages, find the unsaved document under **Draft · Canvas** in history. Save before restarting. Save or discard edits before replacing a draft or deleting its chat.
+Each chat keeps its own open document and unsaved changes while the app is running. Choose **Hide canvas** in the editor header to keep editing later. Type “Open a canvas” to return to those edits. If the chat has no messages, find the unsaved document under **Draft · Canvas** in history. Save before restarting. Save or discard edits before replacing a draft, deleting its chat or moving a Codex chat to Coding. If another editor saves a newer version, Canvas keeps your edits and blocks a stale save or deletion. Export a copy before reopening the latest version.
 
 **Insert into message** copies the document body into your message for review. Only sending the message shares that text with the selected model. Drag the divider to resize Canvas. In narrow windows, choose **Back to chat** to return to the conversation.
 
@@ -222,6 +236,15 @@ Include “in Canvas” in your request, for example “Write a project brief in
 | Download current edits | Choose **Export document**. | A Word, PDF or Markdown file. |
 | Keep the full discussion as a file | Choose **Export chat**. | A transcript of saved messages in order. |
 | Keep just the answer | Choose **Export reply**. | One reply without the question or chat title. |
+
+## Recent desktop changes
+
+| Commit | What changed |
+|---|---|
+| [f5d99fc](https://github.com/jcred97/redstein-ai/commit/f5d99fc9f5579a921e12c0265b5c905efe1c3ca0) | Chat history switched to one newest-first list in both layouts. |
+| [5d77931](https://github.com/jcred97/redstein-ai/commit/5d77931e5996344d3246f0b47fa4cb6114a2570b) | Ask Redstein retired its project controls, composer selectors and project-bound editor. Existing conversations remained accessible. |
+| [2d88cbc](https://github.com/jcred97/redstein-ai/commit/2d88cbcb4ebb802e81c0928abc3a70a5321e456b) | Standalone Canvas added a local library, per-chat drafts, typed commands, automatic opening and editable reply copies. |
+| [444d763](https://github.com/jcred97/redstein-ai/commit/444d7635b99a8d8c27a6f989d68118d91513f1d9) | The sidebar gained a dark filter dropdown, icon controls and a corrected [three-dot actions button](../bugs/README.md#bug-028). |
 
 ## Proposed specialist delegation
 

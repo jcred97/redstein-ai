@@ -12,7 +12,7 @@ FastAPI serves both apps from one local SQLite database. See [desktop architectu
 | [`/api/desktop/chats`](../../services/api/app/api/desktop_chats.py) | List and manage chats, save turns, fetch attached images, branch a conversation and request a title. |
 | [`/api/ask`](../../services/api/app/api/ask.py) | Validate a desktop question, model and reasoning effort. Return a complete reply or a stream of newline-delimited JSON events. |
 | [`/api/desktop/canvas/documents`](../../services/api/app/api/desktop_canvas.py) | Save, reopen and delete standalone Ask Redstein documents. |
-| [`/api/desktop/projects`](../../services/api/app/api/desktop_projects.py) | Manage project names, reusable context and Canvas documents. |
+| [`/api/desktop/projects`](../../services/api/app/api/desktop_projects.py) | Manage Coding projects and retain access to legacy project context and documents. |
 | [`/api/providers/openai`](../../services/api/app/api/providers.py) | Connect or disconnect a key, report connection status, list models and handle optional OpenAI receipt scans. |
 | [`/api/chat`](../../services/api/app/api/chat.py) and [`/api/memory`](../../services/api/app/api/memory.py) | Run browser chat through an authenticated loopback llama.cpp server and manage local memories. Browser chat uses a default conversation with a null `desktop_id`. |
 
@@ -28,7 +28,9 @@ The Coding project menu uses `PATCH /api/desktop/projects/{project_id}/organizat
 
 The repository settings use `GET` and `PUT /api/desktop/projects/{project_id}/repository?workspace=coding`. Both require explicit Coding scope and verify ownership inside the transaction. PUT saves the project name, ordered `paths` array and optional [logo](#coding-project-storage) together. An empty array unlinks all folders. Position zero is primary. Startup migrates a previously selected single path to position zero. Paths stay out of project lists, context and chat history. Deleting a project removes the settings. No route opens the folders.
 
-Ask Redstein keeps projects optional and still supports existing Codex chats. Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding verifies project ownership on local sends. Uncensored chat requires a local-only lock. Legacy Ollama bindings remain readable but cannot accept new turns.
+The Ask Redstein desktop UI starts new chats without a project and loads existing chats in one history, including older Codex chats. Legacy project assignments remain in SQLite. The [sidebar](architecture.md#projects-canvas-and-downloads) filters chat summaries locally without fetching the projects or their context.
+
+Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding verifies project ownership on local sends. Uncensored chat requires a local-only lock. Legacy Ollama bindings remain readable but cannot accept new turns.
 
 Coding follow-ups keep the original connection. Users can [switch models](../design/coding.md#model-switching-in-coding) within that connection. Each saved turn retains its model, and reopening a chat restores the model from the latest saved turn.
 
@@ -73,7 +75,7 @@ Deleting a chat removes its messages, Codex thread references, attachment copies
 | 13 | Adds `deleted_desktop_chats.workspace`. Existing deletion markers belong to `chat`. |
 | 14 | Adds `desktop_local_only.workspace`. Existing locks belong to `chat`. |
 
-Startup also ensures `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries`, `desktop_repositories`, `coding_project_organization`, `coding_repository_trust` and `desktop_codex_threads` exist. These tables are created independently of the numbered migrations.
+Startup also ensures `desktop_canvas_documents`, `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries`, `desktop_repositories`, `coding_project_organization`, `coding_repository_trust` and `desktop_codex_threads` exist. These tables are created independently of the numbered migrations.
 
 The provider key is encrypted with Fernet using `PROVIDER_ENCRYPTION_KEY`. Connection status exposes only the stored suffix. Chat text, documents and file bytes are ordinary SQLite data. Keep the database, local environment file and exported personal documents out of Git.
 
@@ -96,12 +98,20 @@ Omitting `logo` from a settings PUT preserves the saved choice. **Clear** follow
 
 ## Projects and Canvas
 
-Ask Redstein uses the [Canvas repository](../../services/api/app/db/canvas_repository.py) and a separate `desktop_canvas_documents` table. The library has no chat or project foreign key. Use `GET` and `POST` at `/api/desktop/canvas/documents`, then `GET`, `PATCH` or `DELETE` at `/{document_id}` under that route. The same title, content and version checks below apply. The library rejects Coding requests and leaves legacy project documents untouched.
+**Ask Redstein library.** The [Canvas routes](../../services/api/app/api/desktop_canvas.py) accept the default `chat` workspace and reject `workspace=coding` with HTTP 422. The [Canvas repository](../../services/api/app/db/canvas_repository.py) stores documents in `desktop_canvas_documents` without a chat or project foreign key. A user can save a document before sending a message and reopen it from another Ask Redstein chat. Deleting or moving the original conversation leaves the document in this library.
 
-The [project repository](../../services/api/app/db/project_repository.py) checks that each requested file or document belongs to the specified project. A document is available across that project’s chats. Removing a project deletes its instructions, reusable files and documents. Its conversations survive without a project assignment, including copies of files already sent.
+| Request under `/api/desktop/canvas/documents` | Result |
+|---|---|
+| `GET` | List IDs, titles, update times and versions, most recently updated first. |
+| `POST` | Create a document from a trimmed title of 1–100 characters and content of up to 200,000 characters. The initial version is 1. |
+| `GET /{document_id}` | Return the document including its content. |
+| `PATCH /{document_id}` | Submit the title, content and current version in the body. A successful update increments the version. |
+| `DELETE /{document_id}?version={version}` | Delete the document only if the supplied version is current. |
 
-Under `/api/desktop/projects/{project_id}/documents`, use `GET` to list and `POST` to create. Append `/{document_id}` to read, edit or delete a document. A title accepts 1–100 characters and the body up to 200,000 characters.
+Updates and deletions check the version inside the write transaction. A stale version returns HTTP 409. A missing document returns HTTP 404. The [editor](architecture.md#projects-canvas-and-downloads) keeps unsaved changes local to each chat, so two editors can hold different versions of the same saved document.
 
-Send the current version in the `PATCH` body or the `DELETE` query string. The repository checks the version inside the write transaction. Each successful edit increments it. A stale version returns HTTP 409. A missing document or incorrect project returns HTTP 404.
+**Legacy project documents.** Startup leaves existing `desktop_documents` rows in place. The [project repository](../../services/api/app/db/project_repository.py) still serves them under `/api/desktop/projects/{project_id}/documents` and checks project ownership. The two libraries have separate IDs and lookups. Deleting a legacy Ask Redstein project removes its instructions, reusable files and project documents. Its conversations and copies of files already sent survive without a project assignment.
+
+The [Canvas API tests](../../services/api/tests/test_desktop_canvas.py) check startup with existing documents, separation between libraries, rejected Coding requests, version conflicts and saving without creating a chat or project.
 
 Before adding the Finance assistant, extend workspace checks to assistant IDs. See the [migration](../../services/api/tests/test_workspace_migration.py), [conversation ownership](../../services/api/tests/test_conversation_workspaces.py) and [project ownership](../../services/api/tests/test_desktop_projects.py) tests and [verification commands](../setup.md#useful-checks).
