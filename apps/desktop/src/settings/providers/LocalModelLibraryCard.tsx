@@ -3,6 +3,7 @@ import type {
   LibraryResult, LocalBackend, LocalModel, LocalModelCategory, LocalModelLibrary,
   RuntimeStatus,
 } from '../../bridge/localModels'
+import { localModelName } from '../../shared/modelName'
 import { useLocalModelRuntime } from './useLocalModelRuntime'
 import './LocalModelLibraryCard.css'
 
@@ -153,11 +154,12 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
       {models?.map(model => {
         const action = panel && 'id' in panel && panel.id === model.id ? panel.action : undefined
         const current = status?.id === model.id
+        const displayName = localModelName(model)
         return (
-          <section key={model.id} className="provider-row" aria-label={model.name}>
+          <section key={model.id} className="provider-row" aria-label={displayName}>
             <div className="library-line">
               <div className="provider-details">
-                <h3>{model.name}</h3>
+                <h3>{displayName}</h3>
                 <p>{categories[model.category]} · {details(model)}</p>
                 <small><span data-status={model.status}>{fileStatus[model.status]}</span> · {model.fileName}</small>
               </div>

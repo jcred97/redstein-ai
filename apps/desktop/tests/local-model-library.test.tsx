@@ -48,10 +48,28 @@ test('registers a GGUF by category and waits for verification', async () => {
   expect(card.getByRole('status')).toHaveTextContent('SHA-256')
   for (const button of card.getAllByRole('button')) expect(button).toBeDisabled()
   await act(async () => finish({ models: [{ ...model, category: 'uncensored' }] }))
-  expect(card.getByText('Llama')).toBeVisible()
+  expect(card.getByText('Llama Uncensored')).toBeVisible()
   expect(card.getByText('Uncensored · llama · Q4_K_M · 4.9 GB · Chat template')).toBeVisible()
   expect(card.getByText(/llama-8b.gguf/)).toBeVisible()
   expect(api.load).not.toHaveBeenCalled()
+})
+
+test('library headings match the chat picker while Edit keeps the saved name', async () => {
+  const user = userEvent.setup()
+  const api = library([
+    { ...model, name: 'Redstein Standard', redsteinStandard: true },
+    { ...model, id: 'qwen', name: 'Redstein Uncensored', category: 'uncensored', redsteinUncensored: true },
+    { ...model, id: 'nova', name: 'Nova', category: 'uncensored', fileName: 'Nova-Abliterated-Q4.gguf' },
+  ])
+  render(<LocalModelLibraryCard library={api} />)
+  for (const name of ['Llama 3.1 8B', 'Qwen 3.5 9B Uncensored', 'Nova Abliterated']) {
+    const row = within(await screen.findByRole('region', { name }))
+    expect(row.getByRole('heading', { name })).toBeVisible()
+  }
+  const qwen = within(screen.getByRole('region', { name: 'Qwen 3.5 9B Uncensored' }))
+  await user.click(qwen.getByRole('button', { name: 'Edit' }))
+  expect(qwen.getByLabelText('Display name')).toHaveValue('Redstein Uncensored')
+  expect(api.update).not.toHaveBeenCalled()
 })
 
 test('editing preserves the draft after a failed save and removal needs confirmation', async () => {
@@ -74,7 +92,7 @@ test('editing preserves the draft after a failed save and removal needs confirma
   expect(name).toHaveValue(' Home ')
   await user.click(save)
   expect(api.update).toHaveBeenLastCalledWith(model.id, 'Home', 'uncensored')
-  expect(screen.getByText('Home')).toBeVisible()
+  expect(screen.getByText('Home Uncensored')).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Remove' }))
   expect(screen.getByText(/file will stay on disk/)).toBeVisible()
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
@@ -82,7 +100,7 @@ test('editing preserves the draft after a failed save and removal needs confirma
   await user.click(screen.getByRole('button', { name: 'Remove' }))
   await user.click(screen.getByRole('button', { name: 'Remove from library' }))
   expect(api.remove.mock.calls).toEqual([[model.id]])
-  expect(screen.queryByText('Home')).toBeNull()
+  expect(screen.queryByText('Home Uncensored')).toBeNull()
 })
 
 test('refresh detects file changes and relinking preserves the entry on cancellation or mismatch', async () => {

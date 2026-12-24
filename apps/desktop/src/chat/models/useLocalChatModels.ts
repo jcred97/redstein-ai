@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { LocalModel, LocalModelCategory } from '../../bridge/localModels'
+import { localModelName } from '../../shared/modelName'
 import type { LocalChoice } from './localConnections'
 import { isUncensored } from './localConnections'
 
@@ -15,19 +16,6 @@ export function isAskDefault(model: LocalModel, category: LocalModelCategory) {
 
 export function findAskDefault(models: LocalModel[], category: LocalModelCategory) {
   return models.find(model => isAskDefault(model, category))
-}
-
-function localModelName(model: LocalModel) {
-  const name = model.name.trim()
-  if (model.redsteinStandard && /^(Redstein Standard$|(?:Meta[- ])?Llama[- ]3\.1[- ]8B\b)/i.test(name)) {
-    return 'Llama 3.1 8B'
-  }
-  if (model.redsteinUncensored && /^(Redstein Uncensored$|Qwen[- ]?3\.5[- ]9B\b)/i.test(name)) {
-    return 'Qwen 3.5 9B Uncensored'
-  }
-  if (model.category !== 'uncensored' || /(?:^|[\W_])(?:uncensored|abliterated)(?:$|[\W_])/i.test(name)) return name
-  const variant = /(?:^|[\W_])abliterated(?:$|[\W_])/i.test(model.fileName) ? 'Abliterated' : 'Uncensored'
-  return name + ' ' + variant
 }
 
 function useLibrary(active: boolean, selected?: string, revision = 0, includeDefaults = false) {
