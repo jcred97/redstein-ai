@@ -133,14 +133,6 @@
   color: white;
 }
 
-.reply-activity[data-done="true"] {
-  background: var(--surface);
-}
-
-.reply-activity[data-done="true"] button:hover {
-  background: #ffffff08;
-}
-
 .activity-chevron { margin-left: auto; }
 .reply-activity [aria-expanded="true"] .activity-chevron { transform: rotate(180deg); }
 
