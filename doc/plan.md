@@ -12,6 +12,8 @@
 
 Focus new feature work on the Windows app in `apps/desktop`. Development of the legacy browser app in `apps/web` is paused. Preserve its local chat, history and saved memories when changing the shared backend. Revisit [BUG-004](bugs/README.md#bug-004) if browser development resumes.
 
+The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#why-redstein-keeps-python). The [Windows x64 preview](setup.md#windows-python-bundle) now includes its own runtime. The packaged API passed startup, persistence and shutdown checks on the development PC. Clean Windows verification remains part of L3.6. macOS and Linux packages and migration between preview data folders remain future work.
+
 ## Proposed Ask Redstein tasks
 
 L3.1 is implemented for both [tested local defaults](engineering/local-chat-rollout.md#l31-automatic-loading-on-send), Standard and Uncensored. L3.2–L3.6 are proposals awaiting review. Keep Coding on hold.
@@ -23,7 +25,7 @@ L3.1 is implemented for both [tested local defaults](engineering/local-chat-roll
 | L3.3 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
 | L3.4 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |
 | L3.5 | Attach local files in Ask. | Verify which content reaches the model and keep it local to the intended turn. |
-| L3.6 | Verify the Windows package offline. | On a clean PC without Ollama, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
+| L3.6 | Verify the Windows package offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
 
 ## Chat reliability
 

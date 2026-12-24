@@ -3,8 +3,11 @@ const { existsSync } = require('node:fs')
 const path = require('node:path')
 const { setTimeout: delay } = require('node:timers/promises')
 const { promisify } = require('node:util')
+const { pythonExecutable } = require('./python-runtime.cjs')
 
-function createLocalApi({ root = path.resolve(__dirname, '../../..'), port = 8000 } = {}) {
+function createLocalApi({
+  root = path.resolve(__dirname, '../../..'), port = 8000, isPackaged = false, resourcesPath,
+} = {}) {
   const healthUrl = `http://127.0.0.1:${port}/api/health`
   let owned
   let starting
@@ -23,13 +26,15 @@ function createLocalApi({ root = path.resolve(__dirname, '../../..'), port = 800
   }
 
   function launch(module) {
-    const python = path.join(root, '.venv', ...(process.platform === 'win32'
-      ? ['Scripts', 'python.exe'] : ['bin', 'python']))
+    const python = pythonExecutable({ root, isPackaged, resourcesPath })
     if (!existsSync(python)) {
+      if (isPackaged) throw new Error('Bundled Python is missing. Restore the complete Redstein folder.')
       throw new Error('Set up the Python virtual environment and backend requirements, then reopen Redstein.')
     }
 
-    const child = spawn(python, ['-m', module, String(port)], {
+    const args = ['-m', module, String(port)]
+    if (isPackaged) args.unshift('-B')
+    const child = spawn(python, args, {
       cwd: path.join(root, 'services', 'api'), windowsHide: true,
       stdio: ['pipe', module === 'app.desktop_api_watch' ? 'pipe' : 'ignore', 'inherit']
     })
@@ -82,6 +87,7 @@ function createLocalApi({ root = path.resolve(__dirname, '../../..'), port = 800
         if (stopping) throw new Error('Redstein is closing.')
         if (await isHealthy()) return
         if (owned !== server) {
+          if (isPackaged) throw new Error('The bundled backend could not start. Check the Redstein folder and write access.')
           throw new Error('FastAPI exited during startup. Check that the backend requirements are installed.')
         }
       } while (Date.now() < deadline)

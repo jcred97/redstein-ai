@@ -1,6 +1,6 @@
 # Redstein AI setup
 
-Start each PowerShell block at the repository root. Install the shared backend once, then follow the [Windows desktop](#windows-desktop-preview) or [browser](#run-locally) instructions.
+If you have the [Windows x64 package](#windows-python-bundle), open `Redstein.exe` directly. For development, start each PowerShell block at the repository root unless indicated. Install the shared backend once, then follow the [Windows desktop](#windows-desktop-preview) or [browser](#run-locally) instructions.
 
 ## Setup
 
@@ -65,7 +65,7 @@ Set-Location apps\desktop
 npm.cmd run package:win
 ```
 
-This [packaging step](../apps/desktop/scripts/package-windows.mjs) builds the renderer, stages Codex and [llama.cpp](#windows-local-inference-bundle), then writes a new `build/Redstein-win-x64-*` folder. Keep the entire folder together. The unsigned preview includes Electron, the desktop app, both engines, shared instructions and Python backend source. It excludes model weights, your local database, environment files and virtual environment. For backend features, repeat the [Python setup](#setup) from inside the generated folder before launching `Redstein.exe`. The package has its own SQLite data folder. It uses the existing Windows Redstein profile for sign-in. Close other Redstein instances first.
+This [packaging step](../apps/desktop/scripts/package-windows.mjs) builds the renderer and stages Codex, [llama.cpp](#windows-local-inference-bundle) and [Python](#windows-python-bundle) in a new `build/Redstein-win-x64-*` folder. The unsigned preview excludes model weights, local databases, environment files and the development virtual environment.
 
 Use the usual `npm.cmd start` preview to keep working with your existing development database. Both previews should show **Installed** and **Version 0.179.0**. Detection and the local App Server test need no account or Python setup.
 
@@ -74,6 +74,27 @@ For each Windows release with Codex, follow these checks.
 1. Update the release sources and checksums in [codex-release.mjs](../apps/desktop/scripts/codex-release.mjs) and the shared [executable SHA-256 pin](../apps/desktop/electron/codex/executable.cjs) against the official release. Review the companion files and third-party licenses before changing the pin.
 2. Package the executable and required supporting files outside Electron's `app.asar`. Include the release's `LICENSE`, `NOTICE` and applicable third-party notices. See the [Codex repository](https://github.com/openai/codex) and [Apache 2.0 redistribution terms](https://www.apache.org/licenses/LICENSE-2.0).
 3. Verify the pinned version on Windows with and without another CLI on `PATH`. In a test copy missing `resources/codex/bin/codex.exe`, expect **Not found** even with that other CLI installed.
+
+### Windows Python bundle
+
+**Running the package.** Close other Redstein instances. Put the entire folder somewhere you can write, then open `Redstein.exe`. The API starts with `resources\python\python.exe`. No separate Python installation, pip command or first-run dependency download is needed. If the runtime is missing, restore the complete package. The app keeps its SQLite database in this folder under `data\sqlite` and uses the existing [Windows profile](#windows-profile) for sign-in. Keep the old folder and [back up its data](#local-data) when changing previews. A new folder starts with a separate database.
+
+**Building from source.** The [Windows packaging command](#windows-codex-cli-bundle) uses the developer's [Python 3.14 x64 environment](#setup) to stage dependencies. Run `npm.cmd run bundle:python` in `apps\desktop` to stage just Python. Development and `npm.cmd start` keep using the repository's `.venv`.
+
+The [bundler](../apps/desktop/scripts/bundle-python.mjs) verifies the [official Python 3.14.11 embedded archive](https://www.python.org/downloads/release/python-31411/) and [Windows x64 wheel hashes](../apps/desktop/scripts/python-win32-x64.txt). It caches downloads under `build/downloads/python-3.14.11`. If the cache is incomplete, remove that cache folder and rebuild. Update the wheel pins when [backend requirements](../services/api/requirements.txt) change. The [release check](../apps/desktop/scripts/python-release.mjs) verifies the runtime, import paths and dependency versions before staging and again after copying. Each future [platform and CPU target](../apps/desktop/electron/python-runtime.cjs) needs its own runtime, installation layout, wheel pins and verification. Only Windows x64 is supported today.
+
+**Verifying a build.** Substitute the folder name printed by `package:win` below.
+
+```powershell
+Set-Location apps\desktop
+npm.cmd run check:python -- build\Redstein-win-x64-XXXXXX
+```
+
+The [isolated check](../apps/desktop/scripts/check-python.mjs) copies the packaged launcher, runtime, backend and shared instructions into a temporary directory. With an empty `PATH`, it starts FastAPI on a temporary loopback port, verifies the watcher, saves a Canvas document, restarts, reopens the document and checks port release. It uses no existing database, account or model.
+
+**Verified on the development PC.** The isolated check passed. A separate hidden copy of `Redstein.exe` with a temporary profile and empty `PATH` started the bundled API and released port 8000 on quit. The bundled encryption helper created and reopened a temporary configuration. A [clean Windows offline test](plan.md#proposed-ask-redstein-tasks) is still pending.
+
+**Release checks.** The combined Python and local image build passed 1,265 desktop tests across 98 files, 155 backend tests and the Windows production build. The private runtime and its 26 dependencies added about 48 MiB unpacked. The generated package contained no development virtual environment, environment file, SQLite database or GGUF weights. Keep downloaded archives, staged dependencies and generated packages out of Git.
 
 ### Windows local inference bundle
 
@@ -311,7 +332,11 @@ To switch accounts, select **Sign in** after disconnecting and choose the other 
 
 ### Configure OpenAI
 
-Use the **API key** row for saved OpenAI API conversations and **Scan with OpenAI**. After installing the backend, run this once to generate or validate the encryption key. The helper reads the repository's root `.env` and creates `PROVIDER_ENCRYPTION_KEY` there if no key is configured.
+Use the **API key** row for saved OpenAI API conversations and **Scan with OpenAI**. To generate or validate the encryption key, run the helper once. It creates `PROVIDER_ENCRYPTION_KEY` in the corresponding root `.env` if no key is configured.
+
+**Windows package.** From the folder containing `Redstein.exe`, run `.\resources\python\python.exe -B -m app.core.setup_encryption`.
+
+**Development from source.** Start at the repository root.
 
 ```powershell
 Push-Location services\api

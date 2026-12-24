@@ -13,7 +13,7 @@ const { createCodexServerCheck } = require('./codex/app-server.cjs')
 const { checkChatGPT } = require('./auth/chatgpt-check.cjs')
 const { supportsRepositoryTools } = require('./agents/codex-agent.cjs')
 
-const localApi = createLocalApi()
+const localApi = createLocalApi({ isPackaged: app.isPackaged, resourcesPath: process.resourcesPath })
 const codexOptions = {
   isPackaged: app.isPackaged,
   resourcesPath: app.isPackaged ? process.resourcesPath : path.join(__dirname, '../build/resources'),

@@ -69,6 +69,14 @@ flowchart LR
 
 [Image Canvas](../../apps/desktop/src/canvas/ImageCanvas.tsx) loads the saved image by chat and turn ID or renders [square emoji art](../../apps/desktop/src/shared/pixelArt.ts) directly from reply text. Edits and PNG export stay in the renderer.
 
+### Bundled Python
+
+[Electron main](../../apps/desktop/electron/main.cjs) supplies the packaged flag and resources directory. The [runtime selector](../../apps/desktop/electron/python-runtime.cjs) resolves the development interpreter in `.venv` or the executable for a supported package target. An unknown target or missing packaged interpreter stops startup. The launcher never searches the user's `PATH` for Python.
+
+The [Windows recipe](../../apps/desktop/scripts/python-release.mjs) owns the archive, checksums and `python314._pth` paths for the runtime, dependencies and API. The [shared build step](../../apps/desktop/scripts/bundle-python.mjs) installs pinned binary wheels into a staging folder and verifies it before replacing the previous bundle. Adding another operating system requires a target, a matching native runtime recipe, wheel hashes and platform tests. The FastAPI routes stay shared.
+
+The [launcher](../../apps/desktop/electron/local-api.cjs) runs both `app.desktop_server` and `app.desktop_api_watch` with the same interpreter. Packaged launches use `-B` to skip bytecode writes. The [watcher](../../services/api/app/desktop_api_watch.py) recognizes that flag and still verifies the process owner, command and project directory. See [Windows verification](../setup.md#windows-python-bundle).
+
 ## ChatGPT sign-in and storage
 
 [SettingsScreen](../../apps/desktop/src/screens/SettingsScreen.tsx) manages section navigation and heading focus. It mounts only the selected section. Leaving the OpenAI tab in **AI connections** cancels a pending browser sign-in and clears unsaved key input. The [API key row](../../apps/desktop/src/settings/providers/OpenAIAPICard.tsx) manages key changes independently of ChatGPT sign-in.

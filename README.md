@@ -4,7 +4,7 @@ Redstein is a local-first personal assistant. The Windows desktop app is the foc
 
 ## Start here
 
-If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.md#windows-profile) before launching Redstein. For a new installation, start with [backend setup](doc/setup.md#setup) and the [Windows preview](doc/setup.md#windows-desktop-preview).
+If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.md#windows-profile) before launching Redstein. The [Windows x64 package](doc/setup.md#windows-python-bundle) includes Python and the backend dependencies. Keep the whole folder together in a writable location and open `Redstein.exe`. For development from source, follow [backend setup](doc/setup.md#setup) and the [Windows preview](doc/setup.md#windows-desktop-preview).
 
 | Goal | Start | What to expect |
 |---|---|---|

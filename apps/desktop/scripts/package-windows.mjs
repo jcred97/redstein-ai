@@ -4,6 +4,7 @@ import electron from 'electron'
 import { Data, NtExecutable, NtExecutableResource, Resource } from 'resedit'
 import { checkBundle } from './codex-release.mjs'
 import { checkLlamaBundle, checkLlamaVersion } from './llama-release.mjs'
+import { checkPythonBundle } from './python-release.mjs'
 
 const desktop = JSON.parse(await readFile('package.json', 'utf8'))
 const output = await mkdtemp(resolve('build/Redstein-win-x64-'))
@@ -36,12 +37,13 @@ for (const folder of ['electron', 'out', 'node_modules/jose']) {
 
 await cp('../../shared/redstein-identity.txt', join(output, 'shared/redstein-identity.txt'))
 await cp('../../shared/ask-instructions.txt', join(output, 'shared/ask-instructions.txt'))
-await cp('../../services/api/requirements.txt', join(output, 'services/api/requirements.txt'))
 await cp('../../services/api/app', join(output, 'services/api/app'), {
   recursive: true,
   filter: async file => (await lstat(file)).isDirectory() ? basename(file) !== '__pycache__' : file.endsWith('.py'),
 })
 
+await cp('build/resources/python', join(resources, 'python'), { recursive: true })
+await checkPythonBundle(resources, { packaged: true })
 await cp('build/resources/codex', join(resources, 'codex'), { recursive: true })
 await checkBundle(resources)
 await cp('build/resources/llama', join(resources, 'llama'), { recursive: true })

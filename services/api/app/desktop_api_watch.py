@@ -16,7 +16,9 @@ def serves_this_project(process: psutil.Process) -> bool:
     executable = Path(process.exe()).stem.lower()
     if not executable.startswith("python") and executable != "uvicorn":
         return False
-    if args[1:2] == ["-m"]:
+    if args[1:3] == ["-B", "-m"]:
+        command = args[3:]
+    elif args[1:2] == ["-m"]:
         command = args[2:]
     elif Path(args[0]).stem.lower() == "uvicorn":
         command = ["uvicorn", *args[1:]]

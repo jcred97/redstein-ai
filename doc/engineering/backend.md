@@ -1,6 +1,16 @@
 # FastAPI and local storage
 
-FastAPI serves both apps from one local SQLite database. See [desktop architecture](architecture.md) for the Electron integration and [setup](../setup.md#manual-api-startup) to start the API manually.
+The desktop and browser apps share FastAPI and one SQLite database when run from the same source tree. Each [Windows preview package](../setup.md#windows-python-bundle) has its own database. See [desktop architecture](architecture.md) for the Electron integration and [setup](../setup.md#manual-api-startup) to start the development API manually.
+
+## Why Redstein keeps Python
+
+The backend review kept Python, FastAPI and SQLite for both clients. Electron already calls llama.cpp directly for desktop text generation. Bundling Python addresses Windows setup while preserving workspace ownership, local-only locks, account checks, browser memories and the existing migration history.
+
+Three findings informed the decision.
+
+- **Storage latency.** A FastAPI TestClient run used 30 synthetic ten-turn conversations after two warm-ups. Median times were 1.26 ms across 300 saves and 1.25 ms across 30 reopens. The test used in-memory SQLite and excluded disk access, network transport and inference. It did not compare end-to-end performance with TypeScript.
+- **Upgrade compatibility.** The existing Python configuration upgraded a synthetic version 11 database with a project-linked chat to version 14. Replaying the same SQL with Electron's Node 24.19.0 SQLite defaults hit a foreign key constraint when [migration 12](../../services/api/app/db/session.py) rebuilt the project table. [Node enables foreign key enforcement by default](https://nodejs.org/download/release/v24.19.0/docs/api/sqlite.html). Matching the original setting reproduced the successful upgrade. Any future port must test upgrades with linked records.
+- **Shared types.** The reviewed OpenAPI schema had 58 operations across 39 paths and no explicit success response shapes. A possible first improvement is to declare [response models](https://fastapi.tiangolo.com/tutorial/response-model/) for Canvas and [generate TypeScript types](https://fastapi.tiangolo.com/advanced/generate-clients/) for the HTTP boundary. Keep Electron caller validation and streamed reply parsing separate.
 
 ## Request boundaries
 
@@ -65,7 +75,7 @@ History returns the flag `replyImage: true`. The desktop fetches the PNG separat
 
 ## SQLite ownership and migrations
 
-[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **14**.
+[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the source or package root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **14**.
 
 | Version | Changes |
 |---|---|
