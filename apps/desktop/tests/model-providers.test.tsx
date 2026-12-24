@@ -725,7 +725,7 @@ test('Local retries a library error without changing the current model or draft'
   await user.click(menu.getByRole('button', { name: 'Local' }))
   await menu.findByText(/Could not check the llama.cpp model/)
   await user.click(menu.getByRole('button', { name: 'Retry' }))
-  await menu.findByRole('button', { name: 'Home · llama.cpp' })
+  await menu.findByRole('button', { name: 'Home' })
   expect(trigger).toHaveAccessibleName('Select model, current model GPT-6.2 Sol')
   expect(screen.getByRole('textbox', { name: 'Message Redstein' })).toHaveValue('Keep this')
   expect(bridge.askLlama).not.toHaveBeenCalled()

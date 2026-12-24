@@ -4,7 +4,7 @@ import type { RuntimeStatus } from '../src/bridge/localModels'
 import { setupDesktop } from './desktop'
 
 const id = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
-const label = 'Home model · llama.cpp'
+const homeLabel = (uncensored: boolean) => uncensored ? 'Home model Uncensored' : 'Home model'
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const trigger = () => screen.findByRole('button', { name: /Select model/ })
 
@@ -20,7 +20,8 @@ test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
       runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [entry] }),
     })
     const { user, bridge } = setupDesktop()
-    await screen.findByRole('button', { name: 'Select model, current model ' + entry.name + ' · llama.cpp' })
+    const expectedName = uncensored ? 'Qwen 3.5 9B Uncensored' : 'Llama 3.1 8B'
+    await screen.findByRole('button', { name: 'Select model, current model ' + expectedName })
     expect(bridge.askLlama).not.toHaveBeenCalled()
     expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
     await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Hi{Enter}')
@@ -57,7 +58,7 @@ test('a saved local choice takes priority over the Ask default even if the other
     ] }),
   })
   const { bridge } = setupDesktop()
-  await screen.findByRole('button', { name: 'Select model, current model Another model · llama.cpp' })
+  await screen.findByRole('button', { name: 'Select model, current model Another model' })
   expect(button('Send message')).toBeDisabled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
 })
@@ -84,7 +85,7 @@ async function prepareColdSend(uncensored = false) {
   const switchModel = vi.fn()
   vi.stubGlobal('localModelLibrary', { runtimeStatus, list: async () => ({ models: [entry] }), load, cancelLoad, switchModel })
   const { user, bridge } = setupDesktop()
-  await screen.findByRole('button', { name: 'Select model, current model ' + label })
+  await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(uncensored) })
   const input = screen.getByRole('textbox', { name: 'Message Redstein' })
   await user.type(input, 'Private draft')
   await waitFor(() => expect(button('Send message')).toBeEnabled())
@@ -193,10 +194,10 @@ async function selectLoaded(coding: boolean, uncensored: boolean) {
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   await app.user.click(menu.getByRole('button', { name: uncensored ? 'Local' : 'Uncensored' }))
   await menu.findByText(uncensored ? /Load a standard model in Settings/ : /Load an uncensored model in Settings/)
-  expect(menu.queryByRole('button', { name: label })).toBeNull()
+  expect(menu.queryByRole('button', { name: homeLabel(uncensored) })).toBeNull()
   await app.user.click(menu.getByRole('button', { name: uncensored ? 'Uncensored' : 'Local' }))
-  await app.user.click(await menu.findByRole('button', { name: label }))
-  await screen.findByRole('button', { name: 'Select model, current model ' + label })
+  await app.user.click(await menu.findByRole('button', { name: homeLabel(uncensored) }))
+  await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(uncensored) })
   expect(document.body).not.toHaveTextContent(id)
   return { ...app, runtimeStatus, entry, switchModel }
 }
@@ -219,7 +220,7 @@ test.each([false, true])('Ask streams and restores the bound model only after co
   expect(await trigger()).toBeDisabled()
   remount()
   await user.click(await screen.findByRole('button', { name: 'Remember red' }))
-  expect(await screen.findByRole('button', { name: 'Select model, current model ' + label })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(uncensored) })).toBeDisabled()
   await user.type(input(), 'Which color?{Enter}')
   expect(bridge.askLlama.mock.calls[1][1]).toMatchObject({ chatId, connection, model: id, previousTurnId: first.id })
   await user.click(button('Stop response'))
@@ -232,7 +233,7 @@ test.each([false, true])('Ask streams and restores the bound model only after co
   runtimeStatus.mockResolvedValue({ phase: 'ready', id: 'different-model', backend: 'cuda' })
   remount()
   await user.click(await screen.findByRole('button', { name: 'Remember red' }))
-  expect(await screen.findByRole('button', { name: 'Select model, current model ' + label })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(uncensored) })).toBeDisabled()
   expect(confirm).not.toHaveBeenCalled()
   await user.type(input(), 'Another question{Enter}')
   await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
@@ -281,7 +282,7 @@ test('a failed Uncensored Ask draft can use Standard and reopens with its local 
   await user.click(await trigger())
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   await user.click(menu.getByRole('button', { name: 'Local' }))
-  await user.click(await menu.findByRole('button', { name: label }))
+  await user.click(await menu.findByRole('button', { name: homeLabel(false) }))
   await waitFor(() => expect(button('Send message')).toBeEnabled())
   await user.click(button('Send message'))
   await screen.findByText('Private reply')
@@ -315,7 +316,7 @@ test('Coding verifies the project, keeps the local lock after failure and sends 
   await user.click(button('Close files'))
   await user.click(button('Send message'))
   await screen.findByText('sample source')
-  expect(screen.getByRole('dialog')).toHaveTextContent('Local llama.cpp · Home model')
+  expect(screen.getByRole('dialog')).toHaveTextContent('Local · Home model Uncensored')
   expect(bridge.askLlama).not.toHaveBeenCalled()
   await user.click(button('Send with files'))
   await screen.findByText('File changed. Review again.')
@@ -334,7 +335,7 @@ test('Coding verifies the project, keeps the local lock after failure and sends 
   remount()
   await user.click(button('Coding'))
   await user.click(await screen.findByRole('button', { name: 'Local task' }))
-  expect(await screen.findByRole('button', { name: 'Select model, current model ' + label })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(true) })).toBeDisabled()
   await user.type(input(), 'Continue{Enter}')
   expect(bridge.askLlama.mock.calls[2][1]).toEqual({ ...scope, chatId, model: id, prompt: 'Continue', previousTurnId: first[0] })
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()

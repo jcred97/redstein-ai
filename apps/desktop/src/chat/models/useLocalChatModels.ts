@@ -17,6 +17,19 @@ export function findAskDefault(models: LocalModel[], category: LocalModelCategor
   return models.find(model => isAskDefault(model, category))
 }
 
+function localModelName(model: LocalModel) {
+  const name = model.name.trim()
+  if (model.redsteinStandard && /^(Redstein Standard$|(?:Meta[- ])?Llama[- ]3\.1[- ]8B\b)/i.test(name)) {
+    return 'Llama 3.1 8B'
+  }
+  if (model.redsteinUncensored && /^(Redstein Uncensored$|Qwen[- ]?3\.5[- ]9B\b)/i.test(name)) {
+    return 'Qwen 3.5 9B Uncensored'
+  }
+  if (model.category !== 'uncensored' || /(?:^|[\W_])(?:uncensored|abliterated)(?:$|[\W_])/i.test(name)) return name
+  const variant = /(?:^|[\W_])abliterated(?:$|[\W_])/i.test(model.fileName) ? 'Abliterated' : 'Uncensored'
+  return name + ' ' + variant
+}
+
 function useLibrary(active: boolean, selected?: string, revision = 0, includeDefaults = false) {
   const [snapshot, setSnapshot] = useState<LibrarySnapshot>()
   useEffect(() => {
@@ -70,11 +83,11 @@ export function useLocalChoice(active: boolean, choice?: LocalChoice, includeDef
   if (snapshot && !notice && !eligible && !ready) {
     notice = 'Load the original model in Settings → Local with the same category to continue.'
   }
-  return { ...choice, displayName: model?.name ?? 'Library model', notice, autoLoad, checking }
+  return { ...choice, displayName: model ? localModelName(model) : 'Library model', notice, autoLoad, checking }
 }
 
 export function localLabel(choice: LocalChoice) {
-  return (choice.displayName ?? 'Library model') + ' · llama.cpp'
+  return choice.displayName ?? 'Library model'
 }
 
 export function useLocalPicker(active: boolean, category: LocalModelCategory, allowLlama: boolean, includeDefaults = false) {
@@ -84,13 +97,13 @@ export function useLocalPicker(active: boolean, category: LocalModelCategory, al
   const loaded = enabled && snapshot?.ready && snapshot.model?.category === category ? snapshot.model : undefined
   const preferred = enabled && includeDefaults && snapshot?.models ? findAskDefault(snapshot.models, category) : undefined
   const defaultOption = preferred && {
-    slug: defaultSlug, displayName: preferred.name + ' · llama.cpp',
+    slug: defaultSlug, displayName: localModelName(preferred),
     detail: ['Default', loaded?.id !== preferred.id && 'Not loaded', preferred.quantization].filter(Boolean).join(' · '),
   }
   const entries = []
   if (defaultOption) entries.push(defaultOption)
   if (loaded && loaded.id !== preferred?.id) {
-    entries.push({ slug: loadedSlug, displayName: loaded.name + ' · llama.cpp', detail: loaded.quantization })
+    entries.push({ slug: loadedSlug, displayName: localModelName(loaded), detail: loaded.quantization })
   }
   return {
     models: enabled && !snapshot ? undefined : entries,

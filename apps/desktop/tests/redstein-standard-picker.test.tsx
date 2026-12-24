@@ -11,8 +11,8 @@ const uncensored = {
   id: '98705c55-8b6b-4579-8f0e-5054ef5760ba', name: 'Redstein Uncensored', redsteinUncensored: true,
   category: 'uncensored', status: 'available', quantization: 'Q5_K_M',
 }
-const label = 'Redstein Standard · llama.cpp'
-const uncensoredLabel = 'Redstein Uncensored · llama.cpp'
+const label = 'Llama 3.1 8B'
+const uncensoredLabel = 'Qwen 3.5 9B Uncensored'
 
 async function openLocal(loaded?: string, coding = false, entry = standard) {
   const library = {
@@ -94,25 +94,58 @@ test('the loaded Uncensored default appears once and locks only on a send', asyn
 test('another loaded Local model remains selectable and empty Enter preserves it', async () => {
   const { user, menu } = await openLocal(other.id)
   expect(await menu.findByRole('button', { name: label })).toHaveTextContent('Not loaded')
-  await user.click(menu.getByRole('button', { name: 'Home · llama.cpp' }))
-  await user.click(await screen.findByRole('button', { name: /current model Home · llama.cpp/ }))
+  await user.click(menu.getByRole('button', { name: 'Home' }))
+  await user.click(await screen.findByRole('button', { name: 'Select model, current model Home' }))
   const reopened = within(screen.getByRole('group', { name: 'Select model' }))
   await reopened.findByRole('button', { name: label })
   await user.type(reopened.getByRole('searchbox'), '{Enter}')
   expect(localStorage.getItem('llama-cpp.chatModel')).toBe(other.id)
-  expect(reopened.getByRole('button', { name: 'Home · llama.cpp' })).toHaveAttribute('aria-pressed', 'true')
+  expect(reopened.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('Coding still lists only the loaded library model', async () => {
   const { user, menu } = await openLocal(other.id, true)
-  await menu.findByRole('button', { name: 'Home · llama.cpp' })
+  await menu.findByRole('button', { name: 'Home' })
   expect(menu.queryByRole('button', { name: label })).toBeNull()
   await user.click(menu.getByRole('button', { name: 'Uncensored' }))
   expect(menu.queryByRole('button', { name: uncensoredLabel })).toBeNull()
 })
 
+test.each([
+  { category: 'Local', entry: standard, expected: label },
+  { category: 'Uncensored', entry: uncensored, expected: uncensoredLabel },
+])('Coding shows the loaded $category model name in the list and composer', async ({ category, entry, expected }) => {
+  const { user, menu } = await openLocal(entry.id, true)
+  if (category === 'Uncensored') await user.click(menu.getByRole('button', { name: category }))
+  const row = await menu.findByRole('button', { name: expected })
+  expect(row).not.toHaveTextContent('llama.cpp')
+  await user.click(row)
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + expected })).toBeVisible()
+})
+
+test.each(['Nova', 'Nova Abliterated'])('labels %s from its GGUF variant only once', async name => {
+  const entry = { ...standard, redsteinStandard: false, category: 'uncensored', name, fileName: 'Nova-Abliterated-Q4.gguf' }
+  const { user, menu } = await openLocal(entry.id, false, entry)
+  await user.click(menu.getByRole('button', { name: 'Uncensored' }))
+  await user.click(await menu.findByRole('button', { name: 'Nova Abliterated' }))
+  expect(await screen.findByRole('button', { name: 'Select model, current model Nova Abliterated' })).toBeVisible()
+})
+
+test('the registered GGUF filename uses the short model name', async () => {
+  const entry = { ...standard, name: 'Meta-Llama-3.1-8B-Instruct-Q4_K_M' }
+  const { menu } = await openLocal(entry.id, false, entry)
+  expect(await menu.findByRole('button', { name: label })).toBeVisible()
+})
+
+test('a library name alone does not identify the registered default', async () => {
+  const entry = { ...standard, redsteinStandard: false }
+  const { menu } = await openLocal(entry.id, false, entry)
+  expect(await menu.findByRole('button', { name: entry.name })).toBeVisible()
+  expect(menu.queryByRole('button', { name: label })).toBeNull()
+})
+
 test('an unavailable registration does not appear as a default', async () => {
   const { menu } = await openLocal(other.id, false, { ...standard, status: 'missing' })
-  await menu.findByRole('button', { name: 'Home · llama.cpp' })
+  await menu.findByRole('button', { name: 'Home' })
   expect(menu.queryByRole('button', { name: label })).toBeNull()
 })

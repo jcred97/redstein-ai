@@ -46,7 +46,7 @@ test.each([false, true])('legacy chats are read-only and existing copies remain 
   expect(screen.queryByRole('button', { name: trigger })).toBeNull()
   expect(screen.queryByRole('button', { name: /Select model/ })).toBeNull()
   await user.click(button('llama.cpp · Original thread'))
-  expect(await screen.findByRole('button', { name: 'Select model, current model Home · llama.cpp' })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model Home' })).toBeDisabled()
   expect(screen.getByRole('log')).toHaveTextContent('Copied from Ollama · older:7b')
   expect(screen.getByRole('log')).toHaveTextContent('Copied from Ollama · other:latest')
   expect(screen.queryByRole('button', { name: trigger })).toBeNull()

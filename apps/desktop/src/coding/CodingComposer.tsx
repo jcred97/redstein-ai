@@ -25,7 +25,7 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
   const { question, changeQuestion, busy, pending, historyBusy, error, retrySave, canSend, model } = session
   const [review, setReview] = useState<'explore' | 'manual' | Exploration>()
   const llama = isLlama(session.localChoice?.connection)
-  const destination = llama ? 'Local llama.cpp · ' + session.localChoice?.displayName
+  const destination = llama ? 'Local · ' + session.localChoice?.displayName
     : session.apiModel ? 'OpenAI API · ' + session.apiModel
     : 'OpenAI via ChatGPT · ' + model?.displayName
   const notice = files.length > 10 ? 'Attach up to 10 files per message.'
