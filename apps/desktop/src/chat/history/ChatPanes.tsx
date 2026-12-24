@@ -5,10 +5,11 @@ type ChatPanesProps = {
   active: boolean
   sidebarOpen: boolean
   canvasOpen: boolean
+  imageOpen?: boolean
   children: ReactNode
 }
 
-export function ChatPanes({ active, sidebarOpen, canvasOpen, children }: ChatPanesProps) {
+export function ChatPanes({ active, sidebarOpen, canvasOpen, imageOpen, children }: ChatPanesProps) {
   const { pane, viewport, layout } = usePaneSize(active)
   const docked = canvasOpen && viewport >= 980
   const showHistory = sidebarOpen && viewport > 720 && (!canvasOpen || docked)
@@ -17,15 +18,18 @@ export function ChatPanes({ active, sidebarOpen, canvasOpen, children }: ChatPan
   const available = layout - 400
   const canvas = usePaneWidth('redstein.chat.canvasWidth', Math.round(canvasDefault), 390,
     available - (showHistory ? 190 : 0), 680)
+  const image = usePaneWidth('redstein.chat.imageWidth', Math.round(layout * .62), 390,
+    available - (showHistory ? 190 : 0), 2400)
+  const right = imageOpen ? image : canvas
   const history = usePaneWidth('redstein.chat.sidebarWidth', Math.round(historyDefault), 190,
-    available - (docked ? canvas.width : 0))
+    available - (docked ? right.width : 0))
 
   return (
     <div ref={pane} className="chat-layout" hidden={!active}
-      style={{ '--history-width': history.width + 'px', '--canvas-width': canvas.width + 'px' } as CSSProperties}>
+      style={{ '--history-width': history.width + 'px', '--canvas-width': right.width + 'px' } as CSSProperties}>
       {active && showHistory && <PaneDivider pane={history} label="Resize chat sidebar" controls="chat-history" />}
       {children}
-      {active && docked && <PaneDivider pane={canvas} right label="Resize Canvas" controls="chat-canvas" />}
+      {active && docked && <PaneDivider pane={right} right label="Resize Canvas" controls="chat-canvas" />}
     </div>
   )
 }

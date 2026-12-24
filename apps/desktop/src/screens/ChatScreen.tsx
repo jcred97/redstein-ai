@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { Attachment } from '../bridge/attachments'
 import type { ChatChanges, ChatMetadata, ChatSummary, Exchange } from '../bridge/chat'
+import { ImageCanvas } from '../canvas/ImageCanvas'
 import { CanvasPanel } from '../canvas/CanvasPanel'
 import { useChatCanvas } from '../canvas/useChatCanvas'
 import { useChatModel } from '../chat/models/useChatModel'
@@ -298,7 +299,8 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
   }
   const currentSession = retained[current.id]
   return (
-    <ChatPanes active={active} sidebarOpen={sidebarOpen} canvasOpen={!!canvas.panels[current.id]?.visible}>
+    <ChatPanes active={active} sidebarOpen={sidebarOpen} canvasOpen={!!canvas.panels[current.id]?.visible}
+      imageOpen={!!canvas.panels[current.id]?.seed?.pixels || !!canvas.panels[current.id]?.seed?.imageTurn}>
       {active && <ChatHistory
         chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
@@ -345,11 +347,15 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
         const visible = active && current.id === id && panel.visible
         return (
           <div key={id} id={visible ? 'chat-canvas' : undefined} className="canvas-dock" hidden={!visible}>
-            <CanvasPanel visible={visible} seed={panel.seed}
+            {panel.seed?.pixels || panel.seed?.imageTurn ? (
+              <ImageCanvas key={panel.seed.key} chatId={id} imageTurn={panel.seed.imageTurn}
+                pixels={panel.seed.pixels} title={panel.seed.title}
+                onClose={() => canvas.close(id)} onDirtyChange={panel.onDirtyChange} />
+            ) : <CanvasPanel visible={visible} seed={panel.seed}
               onHide={() => canvas.open(id)} onClose={() => canvas.close(id)}
               onDirtyChange={panel.onDirtyChange}
               canInsert={visible && !currentSession?.replying && !currentSession?.saving && !updating && !deleting}
-              onInsert={text => canvas.insertText(id, text)} />
+              onInsert={text => canvas.insertText(id, text)} />}
           </div>
         )
       })}

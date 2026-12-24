@@ -1,0 +1,76 @@
+import { act, screen, waitFor } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import { setupDesktop } from './desktop'
+
+const model = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
+const checkpoint = 'art.safetensors'
+const prompt = 'Can you generate a random image?'
+const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+
+async function localAsk(uncensored: boolean, ready = false) {
+  const connection = uncensored ? 'llama-cpp-uncensored' : 'llama-cpp'
+  localStorage.setItem('chat.connection', connection)
+  localStorage.setItem('redstein.localImageCheckpoint', checkpoint)
+  const entry = {
+    id: model, name: 'Home', category: uncensored ? 'uncensored' : 'standard', status: 'available',
+    redsteinStandard: !uncensored, redsteinUncensored: uncensored,
+  }
+  const load = vi.fn()
+  const read = vi.fn().mockResolvedValue({ image })
+  vi.stubGlobal('localImages', { listCheckpoints: vi.fn(), read })
+  vi.stubGlobal('localModelLibrary', {
+    list: async () => ({ models: [entry] }), load,
+    runtimeStatus: async () => ready ? { phase: 'ready', id: model } : { phase: 'idle' },
+  })
+  const app = setupDesktop()
+  await screen.findByRole('button', { name: 'Select model, current model Home' + (uncensored ? ' Uncensored' : '') })
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  return { ...app, input, connection, load, read }
+}
+
+test.each([false, true])('local image requests bypass text model loading and open Canvas, uncensored=%s', async uncensored => {
+  const { user, input, bridge, connection, load, read, planRequests } = await localAsk(uncensored)
+  await user.type(input, prompt + '{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  const [turnId, request] = bridge.askLlama.mock.calls[0]
+  expect(request).toMatchObject({ chatId: expect.any(String), connection, model, prompt, imageCheckpoint: checkpoint })
+  expect(load).not.toHaveBeenCalled()
+  if (uncensored) expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
+  expect(screen.getByRole('log')).toHaveTextContent('Creating image')
+  expect(read).not.toHaveBeenCalled()
+  await act(async () => planRequests[0].resolve({ reply: 'Created an image locally.', replyImage: true }))
+  await waitFor(() => expect(read).toHaveBeenCalledWith(request.chatId, turnId))
+  expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
+  vi.stubGlobal('ClipboardItem', class {
+    constructor(readonly data: Record<string, Blob>) {}
+    async getType(type: string) { return this.data[type] }
+  })
+  const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue(undefined)
+  await user.click(screen.getByRole('button', { name: 'Copy original image' }))
+  await waitFor(() => expect(write).toHaveBeenCalledOnce())
+  expect(await write.mock.calls[0][0][0].getType('image/png')).toMatchObject({ type: 'image/png', size: atob(image).length })
+  write.mockRestore()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+})
+
+test('a failed image request restores the draft without sending it to another provider', async () => {
+  const { user, input, bridge, load, read } = await localAsk(true)
+  bridge.askLlama.mockResolvedValueOnce({ error: 'ComfyUI is unavailable.' })
+  await user.type(input, prompt + '{Enter}')
+  await screen.findByText(/ComfyUI is unavailable/)
+  expect(input).toHaveValue(prompt)
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(load).not.toHaveBeenCalled()
+  expect(read).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+})
+
+test('ordinary text stays on the local language model with image generation enabled', async () => {
+  const { user, input, bridge, read } = await localAsk(false, true)
+  await user.type(input, 'Tell me a story{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  expect(bridge.askLlama.mock.calls[0][1].imageCheckpoint).toBeUndefined()
+  expect(read).not.toHaveBeenCalled()
+})

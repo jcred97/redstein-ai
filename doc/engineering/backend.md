@@ -57,6 +57,12 @@ Older chats can contain questions saved before the budget check failed. Redstein
 
 Deleting a chat removes its messages, Codex thread references, attachment copies and summaries. SQLite retains the ID and workspace in `deleted_desktop_chats`. In that workspace, repeated deletion succeeds and delayed turn saves return HTTP 410. The other workspace receives HTTP 404. A late summary cannot recreate the deleted history.
 
+### Generated image replies
+
+The [local save route](../../services/api/app/api/desktop_chats.py) accepts an optional base64 `replyImage` on `PUT /api/desktop/chats/{chat_id}/turns/{turn_id}/llama-cpp` in Ask Redstein. FastAPI checks the 2 MiB decoded limit and validates a 512 × 512 RGB or RGBA PNG. The [repository](../../services/api/app/db/conversation_repository.py) stores the bytes in `desktop_attachments` at position zero on the assistant message in the same transaction as the exchange. No schema migration is required. A repeat save must match the original bytes. A changed or omitted image on an existing image turn returns HTTP 409.
+
+History returns the flag `replyImage: true`. The desktop fetches the PNG separately through `GET /api/desktop/chats/{chat_id}/turns/{turn_id}/image`. Coding and missing images return HTTP 404. The plural `images/{position}` route still serves question attachments. Deletion removes the assistant attachment with its chat. [Workspace tests](../../services/api/tests/test_conversation_workspaces.py) cover validation, isolation and retries.
+
 ## SQLite ownership and migrations
 
 [Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the repository root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **14**.

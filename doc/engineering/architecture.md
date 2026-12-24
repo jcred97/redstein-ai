@@ -48,6 +48,7 @@ flowchart LR
     API -->|API key requests| OpenAI
     Main -->|ChatGPT plan requests| OpenAI
     Main -->|Desktop local chat| DesktopEngine[Private llama.cpp server]
+    Main -->|Optional Ask image request| ComfyUI[Local ComfyUI]
     API -->|Browser chat| BrowserEngine[Browser llama.cpp server]
     UI -->|Local export| Files[Word, PDF, Markdown]
 ```
@@ -59,6 +60,14 @@ flowchart LR
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation, project and Canvas repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
 | AI connections | Electron streams ChatGPT replies using plan access. FastAPI saves completed ChatGPT turns alongside OpenAI API chats. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. Manual Finance uses sample data and works without a provider key. |
 | Local inference | [Desktop](../../apps/desktop/electron/local-models/runtime.cjs) and [browser](../guides/web.md) chat use separate authenticated loopback llama.cpp instances. The [browser API launcher](../../apps/desktop/scripts/web-api.mjs) uses the verified Standard model and passes the private port and temporary key to FastAPI. |
+
+### Local image requests
+
+[Settings](../../apps/desktop/src/settings/providers/LocalImagesCard.tsx) remembers a selected checkpoint locally. The user initiates discovery with **Check connection**. [Ask Redstein](../../apps/desktop/src/chat/session/imageIntent.ts) recognizes explicit `/image` requests and common creation phrases. Ordinary messages stay on the selected text model.
+
+[Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) checks the sender, chat, connection and local-only lock. Only Local and Uncensored in Ask can submit an image request. The [ComfyUI client](../../apps/desktop/electron/local-models/image-generation.cjs) rechecks the checkpoint, sends a fixed workflow to `127.0.0.1:8188` and polls its own job for up to ten minutes. It accepts one matching output, validates the PNG and removes ancillary metadata before the [turn save](backend.md#generated-image-replies). Stop cancels the wait without interrupting other jobs on the server.
+
+[Image Canvas](../../apps/desktop/src/canvas/ImageCanvas.tsx) loads the saved image by chat and turn ID or renders [square emoji art](../../apps/desktop/src/shared/pixelArt.ts) directly from reply text. Edits and PNG export stay in the renderer.
 
 ## ChatGPT sign-in and storage
 

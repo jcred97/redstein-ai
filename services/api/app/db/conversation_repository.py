@@ -139,16 +139,32 @@ def turn_image(chat_id: UUID, turn_id: UUID, position: int, *, workspace: Worksp
     return {"mime": row["mime"], "data": base64.b64encode(row["data"]).decode("ascii")}
 
 
+def reply_image(chat_id: UUID, turn_id: UUID) -> bytes | None:
+    with get_connection() as connection:
+        row = connection.execute(
+            """SELECT a.data FROM desktop_attachments a
+               JOIN messages m ON m.id = a.message_id
+               JOIN conversations c ON c.id = m.conversation_id
+               WHERE c.desktop_id = ? AND c.desktop_workspace = 'chat' AND c.desktop_provider = 'llama.cpp'
+                 AND m.desktop_turn_id = ? AND m.role = 'assistant' AND a.position = 0 AND a.mime = 'image/png'""",
+            (str(chat_id), str(turn_id)),
+        ).fetchone()
+    return row["data"] if row else None
+
+
 def _add_metadata(connection, conversation_id, by_turn, turn_id=None):
-    query = """SELECT m.desktop_turn_id, a.name, a.mime, length(a.data)
+    query = """SELECT m.desktop_turn_id, m.role, a.name, a.mime, length(a.data)
                FROM messages m JOIN desktop_attachments a ON a.message_id = m.id
-               WHERE m.conversation_id = ? AND m.role = 'user'"""
+               WHERE m.conversation_id = ?"""
     params = [conversation_id]
     if turn_id is not None:
         query += " AND m.desktop_turn_id = ?"
         params.append(turn_id)
-    for turn, name, mime, size in connection.execute(query + " ORDER BY m.id, a.position", params):
-        by_turn[turn].setdefault("attachments", []).append({"name": name, "mime": mime, "size": size})
+    for turn, role, name, mime, size in connection.execute(query + " ORDER BY m.id, a.position", params):
+        if role == "assistant" and mime == "image/png":
+            by_turn[turn]["replyImage"] = True
+        elif role == "user":
+            by_turn[turn].setdefault("attachments", []).append({"name": name, "mime": mime, "size": size})
 
 
 def _exchanges(connection, conversation_id: int):
@@ -552,6 +568,7 @@ def _check_codex_turn(connection, conversation_id, message_id, thread_id, previo
 
 def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: str | None,
               attachments: list[dict] | None = None, project_id: UUID | None = None, *,
+              reply_image: bytes | None = None,
               provider="openai", chat_connection="openai-api", mode="chat", effort: str | None = None,
               account_key: UUID | None = None, previous_turn_id: UUID | None = None,
               codex_thread_id: UUID | None = None, previous_codex_thread_id: UUID | None = None,
@@ -567,6 +584,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
     elif codex_thread_id or previous_codex_thread_id:
         raise TurnConflict("Only Codex chats can include a thread ID.")
     llama = chat_connection in ("llama-cpp", "llama-cpp-uncensored")
+    if reply_image is not None and (not llama or workspace != "chat"):
+        raise TurnConflict("Reply images require a local Ask Redstein chat.")
     openai = provider == "openai" and chat_connection in ("chatgpt", "openai-api")
     if not (openai or (llama and provider == "llama.cpp")):
         raise TurnConflict("Choose a supported connection.")
@@ -656,6 +675,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if user and completed_only:
             if old_reply != reply or user["desktop_model"] != model or user["desktop_effort"] != effort:
                 raise TurnConflict("This turn is already complete.")
+            if llama:
+                image = connection.execute(
+                    "SELECT data FROM desktop_attachments WHERE message_id = ? AND position = 0",
+                    (saved["assistant"]["id"],),
+                ).fetchone()
+                if (image["data"] if image else None) != reply_image:
+                    raise TurnConflict("This turn already has a different reply image.")
         if user and effort and effort != user["desktop_effort"] and reply and reply.startswith(old_reply):
             connection.execute(
                 "UPDATE messages SET desktop_effort = ? WHERE conversation_id = ? AND desktop_turn_id = ? AND role = 'user'",
@@ -689,10 +715,16 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                     (reply, *identifiers),
                 )
             else:
-                connection.execute(
+                assistant_id = connection.execute(
                     "INSERT INTO messages(conversation_id, desktop_turn_id, role, content) VALUES (?, ?, 'assistant', ?)",
                     (*identifiers, reply),
-                )
+                ).lastrowid
+                if reply_image is not None:
+                    connection.execute(
+                        """INSERT INTO desktop_attachments(message_id, position, name, mime, data)
+                           VALUES (?, 0, 'reply.png', 'image/png', ?)""",
+                        (assistant_id, reply_image),
+                    )
         connection.execute(
             "UPDATE conversations SET updated_at = ? WHERE id = ?",
             (datetime.now(timezone.utc).isoformat(), chat["id"]),

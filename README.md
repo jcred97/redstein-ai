@@ -11,7 +11,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 | Chat with an API key and work on documents | [Configure an OpenAI API key](doc/setup.md#configure-openai). | [Ask Redstein](doc/design/ask-redstein.md) uses the API key for multi-turn conversations. Chats stay in local SQLite. |
 | Chat with your ChatGPT plan | [Sign in with ChatGPT](doc/setup.md#sign-in-with-chatgpt) or [disconnect this PC](doc/setup.md#disconnect-chatgpt) in **Settings → AI connections → OpenAI**. | Reopen a chat from **Active chats** to read it offline or continue with the linked account and plan access. Disconnecting ChatGPT keeps your chats and OpenAI API key. |
 | Organize GGUF files | Open [Settings → AI connections → Local](doc/setup.md#local-model-library) and select **Add GGUF**. | Register files in place, rename, categorize or relink them. Removing an entry keeps the file on disk. |
-| Chat with llama.cpp | Select [Load model](doc/setup.md#chat-with-llamacpp) beside an available model. | Choose CPU or NVIDIA CUDA, then select the model labeled **llama.cpp** in a new Ask Redstein or Coding chat. |
+| Generate images locally | [Connect ComfyUI](doc/setup.md#local-image-generation) in Settings > Local. | Ask Redstein opens generated images in Canvas for editing and PNG export. |
+| Chat with llama.cpp | Select [Load model](doc/setup.md#chat-with-llamacpp) beside an available model. | Choose CPU or NVIDIA CUDA, then select the model by name under **Local** or **Uncensored** in a new Ask Redstein or Coding chat. |
 | Start a Coding chat | In [Coding](doc/design/coding.md#starting-a-coding-conversation), choose **New chat** beside an existing project or **+** beside **Projects** to create one. | Creating a project opens a blank chat. Return to unsent text through [Search projects → Drafts](doc/design/coding.md#finding-a-conversation). |
 | Try Finance | Select **Finance**. | [Manual entry and local receipt scanning](doc/guides/finance.md) work without an API key. Most sample changes disappear when you close the window. Use **Export Expenses** to keep a copy. |
 
@@ -24,6 +25,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 **Windows requirements.** The Windows package includes Codex for OpenAI-powered Coding and legacy Codex chats. Ordinary Ask Redstein chats run without Codex. The preview now bundles [llama.cpp for CPU and NVIDIA CUDA](doc/setup.md#windows-local-inference-bundle) for desktop chat. [Older local chats](doc/setup.md#legacy-local-chats) remain readable. See the [local inference trials](doc/engineering/local-inference.md) for performance and memory results.
 
 **[Canvas](doc/design/ask-redstein.md#step-8113--canvas)** opens when you type “Open a canvas” in Ask Redstein or choose **Open reply in canvas** on an answer. Ask “Use Canvas to write a plan” for an editable draft. Long structured documents and code can also open automatically. Save documents locally and reopen them from any Ask Redstein chat.
+
+**[Image Canvas](doc/design/ask-redstein.md#image-canvas).** Open a generated image or a rectangular grid of colored square emoji. Draw, erase and resize, then copy the result or download a PNG. The original reply stays in the chat.
 
 **Document exports.** [Export a chat or reply](doc/design/ask-redstein.md#step-81131--chat-and-reply-export) or [download your current Canvas edits](doc/design/ask-redstein.md#step-81132--canvas-export) as Word, PDF or Markdown.
 

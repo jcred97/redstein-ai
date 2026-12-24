@@ -10,11 +10,11 @@ const questionAt = '2026-12-15T15:59:00Z'
 const replyAt = '2026-12-15T16:01:00Z'
 const localTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
 
-async function openSavedChat() {
+async function openSavedChat(savedReply = reply) {
   const desktop = setupDesktop()
   desktop.chats.set('original', {
     id: 'original', title: 'Cebu trip',
-    exchanges: [{ id: 'original-turn', question, reply, model: 'gpt-6.2-sol', questionAt, replyAt }],
+    exchanges: [{ id: 'original-turn', question, reply: savedReply, model: 'gpt-6.2-sol', questionAt, replyAt }],
   })
   desktop.remount()
   await desktop.user.click(await screen.findByRole('button', { name: 'Cebu trip' }))
@@ -61,6 +61,18 @@ test('copy preserves question text and raw reply Markdown, and reports clipboard
   } finally {
     write.mockRestore()
   }
+})
+
+test('reopened pixel art has visible actions and copies every emoji and line break', async () => {
+  const art = 'Pixel art 👾\n\n' + Array(8).fill('⬛⬛🟩⬛⬛⬛⬛⬛🟩⬛⬛').join('\n')
+  const { user, requests } = await openSavedChat(art)
+  expect(screen.getByRole('group', { name: 'Reply actions' })).toHaveAttribute('data-visible', 'true')
+  expect(button('Open image in Canvas')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Open reply in canvas' })).toBeNull()
+  await user.click(button('Copy reply'))
+  expect(await screen.findByText('Copied')).toBeVisible()
+  expect(await navigator.clipboard.readText()).toBe(art)
+  expect(requests).toHaveLength(0)
 })
 
 test('editing a saved question fills the composer and Cancel edit restores its draft', async () => {

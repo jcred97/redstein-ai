@@ -228,11 +228,24 @@ Choose **Export document** for Word, PDF or Markdown. The download includes your
 
 Include “in Canvas” in your request, for example “Write a project brief in Canvas.” This sends the request with Markdown formatting instructions through your selected model. After the reply is saved, Canvas opens an editable copy. If you start editing another draft while waiting, your edits take priority. The generated answer stays in the chat.
 
+## Image Canvas
+
+After [connecting ComfyUI](../setup.md#local-image-generation), select **Local** or **Uncensored** in Ask Redstein and send `/image a lighthouse at dusk`. The image request uses the selected checkpoint and skips loading the text model. A saved image opens beside its chat when there are no unsaved Canvas edits. Select its thumbnail or **Open image in Canvas** to return later without generating it again.
+
+You can also edit pixel art from a text reply without setting up ComfyUI. Redstein recognizes one continuous rectangle of colored square emoji, from 3 to 128 rows and 3 to 128 columns. Each row must have the same number of squares. **Copy reply** keeps the emoji text.
+
+- Choose **Fit** or zoom from 50% to 200% to change the view. **Resize** changes the exported dimensions by 1×, 2× or 3×.
+- Pick a color and click a cell to draw. **Erase** clears a cell to transparency. Generated photos use a 64 × 64 editing grid. **Undo** removes the last change to a cell. **Reset** restores the original image and size.
+- **Copy original image** in the transcript copies the saved PNG. **Copy image** and **Download PNG** in Canvas include your current edits. Closing an edited image prompts you to keep editing or discard the changes.
+
+The original PNG belongs to the chat. Deleting the chat removes Redstein's copy. Downloaded files and ComfyUI's own outputs are separate. Image edits stay in memory and do not create entries in the Documents library.
+
 ## Which action saves my work?
 
 | Goal | Action | Result |
 |---|---|---|
 | Edit a document later | Choose **Save document** in Canvas. | A local document accessible from any Ask Redstein chat. |
+| Keep an edited image | Choose **Download PNG** in Image Canvas. | A local PNG with the current edits and dimensions. |
 | Download current edits | Choose **Export document**. | A Word, PDF or Markdown file. |
 | Keep the full discussion as a file | Choose **Export chat**. | A transcript of saved messages in order. |
 | Keep just the answer | Choose **Export reply**. | One reply without the question or chat title. |

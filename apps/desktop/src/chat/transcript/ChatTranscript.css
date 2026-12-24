@@ -18,6 +18,7 @@
 }
 
 .transcript article {
+  user-select: text;
   margin: 0 0 clamp(18px, 3cqw, 32px);
   line-height: 1.5;
   white-space: pre-wrap;
@@ -154,3 +155,24 @@
   gap: 20px;
   padding-block: 2px;
 }
+
+.reply-image, .image-progress {
+  display: block;
+  width: min(100%, 480px);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.reply-image:enabled { cursor: zoom-in; }
+.reply-image img { display: block; width: 100%; }
+.image-progress {
+  aspect-ratio: 1;
+  background: radial-gradient(#919299 1px, transparent 1.5px) 0 0 / 14px 14px;
+  mask-image: radial-gradient(ellipse, black, transparent 76%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .image-progress { animation: image-pulse 1.8s ease-in-out infinite alternate; }
+}
+@keyframes image-pulse { from { opacity: .22; } to { opacity: .75; } }

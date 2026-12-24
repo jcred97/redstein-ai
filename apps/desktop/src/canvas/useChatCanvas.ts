@@ -1,3 +1,4 @@
+import { pixelArt } from '../shared/pixelArt'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CanvasSeed } from './canvasTypes'
 import type { Exchange } from '../bridge/chat'
@@ -37,7 +38,7 @@ export function useChatCanvas() {
       }
       return {
         ...previous,
-        [id]: seed ? { ...next, visible: true, dirty: true, seed } : { ...next, visible: !next.visible },
+        [id]: seed ? { ...next, visible: true, dirty: !seed.pixels && !seed.imageTurn, seed } : { ...next, visible: !next.visible },
       }
     })
   }
@@ -47,6 +48,8 @@ export function useChatCanvas() {
       key: crypto.randomUUID(),
       title: Array.from(reply.question.split('\n')[0].trim()).slice(0, 100).join('') || 'Untitled',
       content: reply.reply,
+      pixels: pixelArt(reply.reply),
+      imageTurn: reply.replyImage ? reply.id : undefined,
     } : undefined)
   }
 
@@ -58,7 +61,7 @@ export function useChatCanvas() {
       seed.title = Array.from(heading[1].trim()).slice(0, 100).join('')
       seed.content = markdown.slice(heading[0].length)
     }
-    show(id, seed)
+    show(id, { ...seed, pixels: pixelArt(markdown) })
   }
 
   function close(id: string) {

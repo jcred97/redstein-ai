@@ -1,5 +1,8 @@
+import base64
 import sqlite3
+import struct
 import unittest
+import zlib
 from contextlib import closing
 from unittest.mock import patch
 from uuid import uuid4
@@ -11,6 +14,16 @@ from app.api import ask, desktop_chats, desktop_projects
 from app.db import conversation_repository, project_repository, session
 from app.services import chat_service
 from migration_fixture import seed_history
+
+
+def png_reply(width=512, rgba=False):
+    def chunk(kind, payload):
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload))
+
+    header = struct.pack(">IIBBBBB", width, 512, 8, 6 if rgba else 2, 0, 0, 0)
+    pixels = bytes(512 * (1 + width * (4 if rgba else 3)))
+    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+    return base64.b64encode(png).decode("ascii")
 
 
 class ConversationWorkspaceTests(unittest.TestCase):
@@ -115,6 +128,54 @@ class ConversationWorkspaceTests(unittest.TestCase):
                                        FROM messages WHERE desktop_turn_id = ? AND role = 'user'""", (turn,))
             self.assertEqual(self.client.get(f"{self.chats}/{chat_id}").status_code, 404)
         self.assertEqual(len(self.client.get(self.chats).json()["chats"]), 4)
+
+    def test_local_image_is_saved_once_and_excluded_from_user_files_and_text_history(self):
+        chat, turn = f"{self.chats}/{uuid4()}", str(uuid4())
+        path = f"{chat}/turns/{turn}"
+        body = {**self.body, "model": str(uuid4()), "connection": "llama-cpp-uncensored"}
+        image = png_reply()
+        request = {**body, "replyImage": image}
+        self.assertEqual(self.client.put(path + "/llama-cpp", json=request).status_code, 409)
+        self.client.put(chat + "/local-only", json={}).raise_for_status()
+        for _ in range(2):
+            self.client.put(path + "/llama-cpp", json=request).raise_for_status()
+        for changed in (body, {**body, "replyImage": png_reply(rgba=True)}):
+            self.assertEqual(self.client.put(path + "/llama-cpp", json=changed).status_code, 409)
+        followup = {**body, "question": "Next", "previousTurnId": turn}
+        self.client.put(f"{chat}/turns/{uuid4()}/llama-cpp", json=followup).raise_for_status()
+        session.init_db()
+        loaded = self.client.get(chat).json()
+        self.assertTrue(loaded["localOnly"])
+        first, second = loaded["exchanges"]
+        self.assertIs(first["replyImage"], True)
+        self.assertEqual(first["reply"], body["reply"])
+        self.assertNotIn("attachments", first)
+        self.assertNotIn("replyImage", second)
+        self.assertNotIn(image, str(loaded))
+        result = self.client.get(path + "/image")
+        self.assertEqual(result.json(), {"image": image})
+        self.assertEqual(result.headers["Cache-Control"], "no-store")
+        self.assertEqual(self.client.get(path + "/images/0").status_code, 404)
+        self.assertEqual(self.client.get(path + "/image", params=self.coding).status_code, 404)
+        self.client.delete(chat).raise_for_status()
+        self.assertEqual(self.client.get(path + "/image").status_code, 404)
+        self.assertEqual(self.db.execute("SELECT COUNT(*) FROM desktop_attachments").fetchone()[0], 0)
+
+    def test_local_image_requires_a_valid_png_and_ask_local_connection(self):
+        chat = f"{self.chats}/{uuid4()}"
+        path = f"{chat}/turns/{uuid4()}"
+        body = {**self.body, "model": str(uuid4()), "connection": "llama-cpp"}
+        for bad in ("invalid", "a" * 2800000, png_reply(511), png_reply()[:-8]):
+            result = self.client.put(path + "/llama-cpp", json={**body, "replyImage": bad})
+            self.assertEqual(result.status_code, 400)
+        image = png_reply(rgba=True)
+        self.assertEqual(self.client.put(path, json={**self.body, "replyImage": image}).status_code, 422)
+        request = {**body, "replyImage": image}
+        coding = {**request, "projectId": self.coding_project("Private")}
+        self.assertEqual(self.client.put(path + "/llama-cpp", params=self.coding, json=coding).status_code, 409)
+        self.assertEqual(self.client.get(chat).status_code, 404)
+        self.client.put(path + "/llama-cpp", json=request).raise_for_status()
+        self.assertEqual(self.client.get(path + "/image").json()["image"], image)
 
     def test_llama_cpp_binds_completed_text_to_one_library_model_and_blocks_cloud_routes(self):
         chat_id, turn, model = str(uuid4()), str(uuid4()), str(uuid4())

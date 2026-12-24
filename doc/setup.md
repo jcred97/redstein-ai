@@ -243,6 +243,20 @@ Open **JR → Settings → AI connections → Local**. Registration links files 
 
 If the check fails, read the message and choose **Retry load** after correcting the problem. CUDA requires a compatible NVIDIA driver and a working `nvidia-smi.exe` in the Windows System32 directory. If memory is low, close other apps or choose a smaller model. You can choose CPU explicitly when GPU memory is insufficient. Redstein also unloads the test model if available RAM stays critically low. See [memory estimates and limits](engineering/local-inference.md#l25-model-management).
 
+### Local image generation
+
+Ask Redstein can generate an image with a separate local [ComfyUI text-to-image workflow](https://docs.comfy.org/tutorials/basic/text-to-image). This option starts off. Redstein does not install or launch ComfyUI.
+
+1. Start ComfyUI on this PC at `http://127.0.0.1:8188`. Put a compatible Stable Diffusion 1.5 `.safetensors` checkpoint directly in `ComfyUI/models/checkpoints`. The list shows filenames and cannot verify model compatibility.
+2. In **Settings > Local**, choose **Check connection** under **Local image generation**, then select the checkpoint. Choose **Off** to disable it.
+3. In **Ask Redstein**, choose a Local or Uncensored chat model. Try **Generate an image of a lighthouse at dusk** or **/image a lighthouse at dusk**. A random image request picks a subject from a short scene list. Only the current request goes to the image generator. Coding and cloud chats do not use this tool.
+4. While the job runs, the chat shows **Creating image**. Stop ends the local wait and restores the draft. ComfyUI may still finish a queued job. On failure, check the checkpoint, available GPU memory and server. Redstein never retries in the cloud.
+5. A successful request stores a 512 by 512 PNG with the local chat and opens the image in Canvas if there are no unsaved edits. Select the thumbnail to reopen it. Use **Copy image** or **Download PNG** to keep edits before closing. The original image stays unchanged. Deleting the chat removes its stored copy. ComfyUI keeps its own outputs and may retain prompt metadata separately.
+
+Rectangular colored-square emoji art can also open in Canvas without ComfyUI. **Copy reply** preserves the text. See [Image Canvas](design/ask-redstein.md#image-canvas) for drawing, resizing and exporting.
+
+**Verification.** The desktop tests use simulated ComfyUI responses and renderer input. They cover checkpoint selection, prompt routing, metadata removal, invalid outputs, cancellation, copying and protection of unsaved Canvas edits. The backend tests use synthetic PNGs. A real checkpoint run and native clipboard and download checks remain unverified in this pass.
+
 ### Chat with llama.cpp
 
 Ask Redstein [loads either registered default automatically](engineering/local-chat-rollout.md#l31-automatic-loading-on-send) when you press **Send**. Confirm before replacing a loaded model. While **Loading model…** appears below your message, press **Stop loading model** in the chatbox to cancel and restore your draft. Selecting a model or reopening a chat won’t trigger loading.

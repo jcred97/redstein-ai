@@ -1,3 +1,5 @@
+import { localImageCheckpoint } from './imageIntent'
+import { pixelArt } from '../../shared/pixelArt'
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { ChatMetadata, Exchange, MessageTimes } from '../../bridge/chat'
@@ -67,7 +69,8 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   } = useChatSession({
     chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey,
     onCompletedReply: turn => {
-      if (onDocument && shouldOpenCanvas(turn.question, turn.reply)) onDocument(turn.reply)
+      if (onReplyCanvas && (turn.replyImage || pixelArt(turn.reply))) onReplyCanvas(turn)
+      else if (onDocument && shouldOpenCanvas(turn.question, turn.reply)) onDocument(turn.reply)
     },
   })
   const intent = edit ? null : canvasIntent(question)
@@ -148,6 +151,11 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
     const openDraft = wantsDocument ? onDocument : undefined
     if (planRequest && !exchange && !attachments.length) {
       followLatest.current = true
+      const checkpoint = isLlama(planRequest.connection) && !openDraft ? localImageCheckpoint(question) : undefined
+      if (checkpoint) {
+        void sendPlan(planRequest, onPlanFailure, undefined, checkpoint)
+        return
+      }
       const sendMessage = () => void sendPlan(planRequest, onPlanFailure, openDraft)
       if (planRequest.connection !== 'chatgpt' && planRequest.autoLoad) {
         void preparation.prepare(planRequest, sendMessage, refreshLocalChoice)

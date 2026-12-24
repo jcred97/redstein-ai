@@ -4,6 +4,8 @@
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
+**Local images** · Ask Redstein can send image requests to [ComfyUI on this PC](setup.md#local-image-generation) and reopen the result in [Image Canvas](design/ask-redstein.md#image-canvas). The integration is optional and off by default. Pixel art from square emoji works independently.
+
 **Coding paused** · When work resumes, [live Codex exploration through ChatGPT](setup.md#p442362-live-codex-exploration) still needs an import-chain and exact-answer check before API work.
 
 ## Development focus

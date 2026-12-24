@@ -1,3 +1,5 @@
+import base64
+import zlib
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -40,6 +42,7 @@ class TurnData(FileRequest):
 
 
 class DesktopTurn(TurnData):
+    reply_image: None = Field(default=None, alias="replyImage")
     mode: Literal["chat", "codex"] = "chat"
     provider: Literal["openai"] = "openai"
     connection: Literal["openai-api", "chatgpt"] = "openai-api"
@@ -59,6 +62,45 @@ class LlamaCppTurn(TurnData):
     account_key: None = Field(default=None, alias="accountKey")
     effort: None = None
     attachments: None = None
+    reply_image: str | None = Field(default=None, alias="replyImage")
+
+
+def decode_reply_image(encoded: str) -> bytes:
+    limit = 2 * 1024 * 1024
+    if len(encoded) > 4 * ((limit + 2) // 3):
+        raise HTTPException(400, "Reply images must be at most 2 MB.")
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        raise HTTPException(400, "Invalid reply image encoding.") from None
+    invalid = HTTPException(400, "Expected a 512 × 512 RGB or RGBA PNG reply image.")
+    header = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (512).to_bytes(4, "big") * 2 + b"\x08"
+    if (len(data) > limit or len(data) < 45 or not data.startswith(header)
+            or data[25] not in (2, 6) or data[26:29] != bytes(3)
+            or not data.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")):
+        raise invalid
+    compressed = bytearray()
+    offset = 8
+    while offset < len(data) - 12:
+        size = int.from_bytes(data[offset:offset + 4], "big")
+        kind = data[offset + 4:offset + 8]
+        end = offset + 8 + size
+        if end + 4 > len(data) - 12 or zlib.crc32(data[offset + 4:end]) != int.from_bytes(data[end:end + 4], "big"):
+            raise invalid
+        if kind == b"IDAT":
+            compressed.extend(data[offset + 8:end])
+        elif kind == b"IEND" or (kind == b"IHDR" and offset != 8):
+            raise invalid
+        offset = end + 4
+    stride = 1 + 512 * (3 if data[25] == 2 else 4)
+    decoder = zlib.decompressobj()
+    try:
+        pixels = decoder.decompress(compressed, stride * 512 + 1)
+    except zlib.error:
+        raise invalid from None
+    if not decoder.eof or decoder.unused_data or len(pixels) != stride * 512 or max(pixels[::stride]) > 4:
+        raise invalid
+    return data
 
 
 class ChatGPTBinding(BaseModel):
@@ -141,6 +183,15 @@ def lock_local(chat_id: UUID, request: LocalOnlyRequest, workspace: Workspace = 
         raise HTTPException(410, str(error)) from None
     except conversations.TurnConflict as error:
         raise HTTPException(409, str(error)) from None
+
+
+@router.get("/{chat_id}/turns/{turn_id}/image")
+def reply_image(chat_id: UUID, turn_id: UUID, response: Response, workspace: Workspace = "chat"):
+    image = conversations.reply_image(chat_id, turn_id) if workspace == "chat" else None
+    if image is None:
+        raise HTTPException(404, "This reply image could not be found.")
+    response.headers["Cache-Control"] = "no-store"
+    return {"image": base64.b64encode(image).decode("ascii")}
 
 
 @router.get("/{chat_id}/turns/{turn_id}/images/{position}")
@@ -249,10 +300,11 @@ def _save_turn(
     workspace: Workspace = "chat",
 ):
     question = question_to_save(turn.question, turn.reply)
+    image = decode_reply_image(turn.reply_image) if turn.reply_image is not None else None
     try:
         return conversations.save_turn(
             chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id,
-            workspace=workspace,
+            workspace=workspace, reply_image=image,
             provider=turn.provider, chat_connection=turn.connection, mode=turn.mode, effort=turn.effort,
             account_key=turn.account_key, previous_turn_id=turn.previous_turn_id,
             codex_thread_id=turn.codex_thread_id, previous_codex_thread_id=turn.previous_codex_thread_id,

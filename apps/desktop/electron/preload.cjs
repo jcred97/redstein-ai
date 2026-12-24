@@ -1,5 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+contextBridge.exposeInMainWorld('localImages', {
+  listCheckpoints: () => ipcRenderer.invoke('local-image-checkpoints'),
+  read: (chatId, turnId) => ipcRenderer.invoke('local-reply-image', chatId, turnId),
+})
+
 contextBridge.exposeInMainWorld('localModelLibrary', {
   list: () => ipcRenderer.invoke('local-model-list'),
   runtimeStatus: () => ipcRenderer.invoke('local-model-runtime-status'),

@@ -1,3 +1,4 @@
+import { readReplyImage, useReplyImage } from '../../shared/hooks/useReplyImage'
 import { AttachmentList } from '../attachments/Attachments'
 import { isLlama, isOllama, isUncensored } from '../models/localConnections'
 import { useState, type Ref, type UIEventHandler } from 'react'
@@ -25,6 +26,16 @@ type ChatTranscriptProps = {
   onRetry?: (exchange: Exchange) => void
   onRegenerate?: (exchange: Exchange) => void
   assistantName?: string
+}
+
+function ReplyImage({ chatId, turnId, open }: { chatId: string; turnId: string; open?: () => void }) {
+  const { url, error } = useReplyImage(chatId, turnId)
+  if (!url) return <span role="status">{error || 'Loading image...'}</span>
+  return (
+    <button type="button" className="reply-image" aria-label="View generated image" disabled={!open} onClick={open}>
+      <img src={url} alt="Generated locally" />
+    </button>
+  )
 }
 
 function LoadingTurn({ question }: { question: string }) {
@@ -74,14 +85,20 @@ export function ChatTranscript({
                 onRetry={apiTurn && !hasReply && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />
             </div>
             {exchange.activity && <ReplyActivity events={exchange.activity} />}
+            {pending === exchange.id && exchange.activity?.at(-1)?.stage === 'creatingImage' &&
+              <div className="image-progress" aria-hidden="true" />}
             {hasReply && (
               <div className="message-block">
-                <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />
+                {exchange.replyImage && isLlama(exchange.connection)
+                  ? <ReplyImage chatId={chatId} turnId={exchange.id} open={onCanvas && (() => onCanvas(exchange))} />
+                  : <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />}
                 {pending !== exchange.id && (
                   <MessageActions kind="reply" text={exchange.reply} timestamp={exchange.replyAt}
                     statistics={exchange.statistics}
+                    getImage={exchange.replyImage && isLlama(exchange.connection)
+                      ? () => readReplyImage(chatId, exchange.id) : undefined}
                     onCanvas={onCanvas && (() => onCanvas(exchange))}
-                    onExport={onExport && (() => onExport(exchange))}
+                    onExport={!exchange.replyImage && onExport ? () => onExport(exchange) : undefined}
                     hasFiles={!!exchange.attachments?.length}
                     onRegenerate={apiTurn && onRegenerate ? () => onRegenerate(exchange) : undefined} />
                 )}

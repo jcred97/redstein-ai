@@ -3,6 +3,7 @@ import type { ActivityEvent } from '../../bridge/chat'
 import { WorkingDots } from '../../shared/ui/WorkingDots'
 
 const labels = {
+  creatingImage: 'Creating image',
   loadingModel: 'Loading model',
   started: 'Request started',
   verifying: 'Checking project and chat',

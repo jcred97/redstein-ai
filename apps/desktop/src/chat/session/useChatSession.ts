@@ -28,7 +28,7 @@ const CHECKPOINT_INTERVAL_MS = 1500
 
 type SessionRequest = (PlanRequest | (ApiChoice & { mode: 'codex'; projectId: string; accountKey?: never })) & RepositoryContext
 
-type CompletedReply = { reply: string } & ReplyUsage & LocalUsage
+type CompletedReply = { reply: string; replyImage?: boolean } & ReplyUsage & LocalUsage
 type DocumentHandler = (markdown: string) => void
 
 function composePrompt(question: string, document: boolean) {
@@ -42,7 +42,7 @@ function composePrompt(question: string, document: boolean) {
 }
 
 async function askPlan(id: string, request: SessionRequest, input: {
-  chatId: string; prompt: string; model: string; previousTurnId?: string
+  chatId: string; prompt: string; model: string; previousTurnId?: string; imageCheckpoint?: string
 }): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
   const context: RepositoryContext = !request.projectId ? {}
     : request.accessId ? { accessId: request.accessId }
@@ -154,8 +154,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       setConnection(turn.connection)
       if (turn.accountKey) setAccountKey(turn.accountKey)
       hasUnsavedReply.current = false
-      if (questionAt || replyAt) setExchanges(previous => previous.map(item =>
-        item.id === turn.id ? { ...item, questionAt: questionAt ?? item.questionAt, replyAt: replyAt ?? item.replyAt } : item
+      if (questionAt || replyAt || turn.replyImage) setExchanges(previous => previous.map(item =>
+        item.id === turn.id ? { ...item, ...(turn.replyImage && { replyImage: true }), questionAt: questionAt ?? item.questionAt, replyAt: replyAt ?? item.replyAt } : item
       ))
       setUnsavedTurn(null)
       recordSave('saved')
@@ -284,7 +284,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
   }
 
   async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void,
-    onDocument?: DocumentHandler) {
+    onDocument?: DocumentHandler, imageCheckpoint?: string) {
     if (isOllama(connection)) return
     const prompt = composePrompt(question, !!onDocument)
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
@@ -317,7 +317,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       }
       setLocalOnly(true)
     }
-    const input = { model: request.model, prompt, chatId, previousTurnId }
+    if (imageCheckpoint) updateActivity(reply, 'creatingImage')
+    const input = { model: request.model, prompt, chatId, previousTurnId, ...(imageCheckpoint && { imageCheckpoint }) }
     const result = await askPlan(reply.id, request, input)
     if (incoming.current !== reply) return
     if ('error' in result) {
@@ -335,7 +336,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     void saveReply({
       ...(request.projectId && { workspace: 'coding' as const }),
       ...('mode' in request && request.mode === 'codex' && { mode: request.mode }),
-      chatId, id: reply.id, question: prompt, reply: result.reply, completed: true, statistics,
+      chatId, id: reply.id, question: prompt, reply: result.reply, completed: true, statistics, ...(result.replyImage && { replyImage: true }),
       connection: target, accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
     }, onDocument)
   }

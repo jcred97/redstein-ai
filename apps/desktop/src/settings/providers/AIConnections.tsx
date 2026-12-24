@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import { ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import { ChatGPTConnectionCard } from './ChatGPTConnectionCard'
 import { CodexCliRow } from './CodexCliRow'
+import { LocalImagesCard } from './LocalImagesCard'
 import { LocalModelLibraryCard } from './LocalModelLibraryCard'
 import { OpenAIAPICard } from './OpenAIAPICard'
 import './AIConnections.css'
@@ -15,7 +16,10 @@ export function AIConnections() {
     <div className="ai-connections">
       <ProviderStrip variant="connections" selected={provider} onSelect={setProvider} />
       {provider === 'Local' ? (
-        window.localModelLibrary && <LocalModelLibraryCard library={window.localModelLibrary} />
+        <>
+          {window.localModelLibrary && <LocalModelLibraryCard library={window.localModelLibrary} />}
+          {window.localImages && <LocalImagesCard images={window.localImages} />}
+        </>
       ) : (
         <>
           <div className="provider-card connection-rows">

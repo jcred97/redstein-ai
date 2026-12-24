@@ -5,7 +5,7 @@ import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace, RepositoryC
 
 export type ReplyStatus = 'thinking' | 'compacting' | 'searching' | 'finishing' | 'verifying' | 'reading' | 'requesting'
 export type ActivityEvent = {
-  stage: ReplyStatus | 'started' | 'writing' | 'received' | 'stopped' | 'saving' | 'saved' | 'save-failed' | 'failed'
+  stage: ReplyStatus | 'creatingImage' | 'started' | 'writing' | 'received' | 'stopped' | 'saving' | 'saved' | 'save-failed' | 'failed'
   at: number
 }
 export type ReplyUsage = {
@@ -25,6 +25,7 @@ export type ReplyStatistics = {
 
 export type MessageTimes = { questionAt?: string; replyAt?: string }
 export type Exchange = MessageTimes & {
+  replyImage?: boolean
   id: string
   question: string
   reply: string
@@ -86,6 +87,7 @@ type TurnSaveResult = MessageTimes & ChatMetadata & {
 export type ChatGPTFailureReason = 'model-unavailable' | 'catalog-unavailable' | 'effort-unavailable' | 'speed-unavailable' | 'usage-limit'
 
 type LocalRequest = {
+  imageCheckpoint?: string
   chatId: string
   previousTurnId?: string
   connection: LlamaConnection
@@ -94,7 +96,7 @@ type LocalRequest = {
 } & ((CodingScope & RepositoryContext) | { workspace?: never; projectId?: never })
 
 export interface ChatBridge {
-  askLlama(requestId: string, input: LocalRequest): Result<{ reply: string } & LocalUsage>
+  askLlama(requestId: string, input: LocalRequest): Result<{ reply: string; replyImage?: boolean } & LocalUsage>
   askChatGPT(requestId: string, input: {
     chatId: string
     previousTurnId?: string

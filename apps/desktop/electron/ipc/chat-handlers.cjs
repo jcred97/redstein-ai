@@ -79,6 +79,7 @@ function isLlamaConnection(connection) {
 function registerChatHandlers({
   ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime,
 }) {
+  const images = require('../local-models/image-generation.cjs')
   const completedLlama = new Map()
   const completedCodex = new Map()
   ipcMain.handle('open-chat-source', async (event, href) => {
@@ -233,6 +234,25 @@ function registerChatHandlers({
     const { codexThreadId, ...chat } = result
     return chat
   })
+  ipcMain.handle('local-image-checkpoints', async event => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid image request.' }
+    try {
+      return { checkpoints: await images.listCheckpoints() }
+    } catch {
+      return { error: 'Start ComfyUI on 127.0.0.1:8188 and check the connection again.' }
+    }
+  })
+  ipcMain.handle('local-reply-image', async (event, chatId, turnId) => {
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)) {
+      return { error: 'Invalid image request.' }
+    }
+    const result = await historyRequest(`/${chatId}/turns/${turnId}/image`)
+    const image = result?.image
+    if (typeof image !== 'string' || !image.startsWith('iVBORw0KGgo') || Buffer.byteLength(image, 'base64') > 2097152) {
+      return { error: 'Could not read the saved image.' }
+    }
+    return { image }
+  })
   ipcMain.handle('desktop-chat-image', async (event, chatId, turnId, position) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)
         || !Number.isInteger(position) || position < 0 || position >= 4) {
@@ -355,7 +375,8 @@ function registerChatHandlers({
       const scope = coding ? '?workspace=coding' : ''
       const result = await historyRequest(`/${chatId}/turns/${turnId}/llama-cpp${scope}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question, reply, model, projectId, connection: llama.connection, previousTurnId: llama.previousTurnId }),
+        body: JSON.stringify({ question, reply, model, projectId, connection: llama.connection, previousTurnId: llama.previousTurnId,
+          replyImage: llama.replyImage }),
       })
       if (result && !result.error && completedLlama.get(chatId) === llama) completedLlama.delete(chatId)
       return result
@@ -559,6 +580,7 @@ function registerChatHandlers({
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
+        || (input?.imageCheckpoint !== undefined && (!llama || coding || typeof input.imageCheckpoint !== 'string'))
         || (!coding && (input?.contextFiles !== undefined || input?.accessId !== undefined))
         || (coding ? !llama || !isChatId(projectId) : workspace !== undefined || projectId !== undefined)
         || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
@@ -613,6 +635,24 @@ function registerChatHandlers({
         if (result.error) return result
         if (result.allowed && !await result.allowed()) return { error: 'Repository access changed. Check permissions again.' }
         message = result.prompt
+      }
+      if (llama && input.imageCheckpoint !== undefined) {
+        if (message.length > 4000) return { error: 'Use an image prompt of up to 4,000 characters.' }
+        let png
+        try {
+          png = await turn.trackCleanup(images.generateImage({
+            prompt: message, checkpoint: input.imageCheckpoint, signal,
+          }))
+        } catch {
+          return { error: 'Could not create the image locally. Check ComfyUI and the checkpoint in Settings > Local.' }
+        }
+        if (!current()) return interrupted
+        const reply = 'Created an image locally with ' + input.imageCheckpoint + '.'
+        completedLlama.set(chatId, {
+          turnId: requestId, connection, model, previousTurnId, question: prompt.trim(), reply,
+          replyImage: png.toString('base64'),
+        })
+        return { reply, replyImage: true }
       }
       const contextError = chatGPTContextError(message, history)
       if (contextError) return { error: contextError }

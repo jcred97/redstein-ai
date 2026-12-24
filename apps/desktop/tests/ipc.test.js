@@ -1,6 +1,8 @@
 import { EventEmitter } from 'node:events'
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import fsPromises from 'node:fs/promises'
+import http from 'node:http'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -1489,6 +1491,116 @@ test.each([false, true])('validates the copied prefix before first and subsequen
   expect(await bridge.askLlama(projectId, follow)).toEqual({ reply: 'Done' })
   expect(runtime.chat.mock.lastCall[0].history).toHaveLength(4)
   expect(runtime.chat).toHaveBeenCalledTimes(2)
+})
+
+function imageBridge() {
+  const localImages = createRequire(import.meta.url)('../electron/local-models/image-generation.cjs')
+  const network = vi.spyOn(http, 'request').mockImplementation(() => { throw new Error('Unexpected network request') })
+  const imageCheckpoint = 'studio.safetensors'
+  const input = { chatId: chat, model: fileId, connection: 'llama-cpp', prompt: 'A sunset', imageCheckpoint }
+  const image = 'iVBORw0KGgo='
+  const generate = vi.spyOn(localImages, 'generateImage').mockResolvedValue(Buffer.from(image, 'base64'))
+  const list = vi.spyOn(localImages, 'listCheckpoints').mockResolvedValue([imageCheckpoint])
+  onTestFinished(() => {
+    generate.mockRestore()
+    list.mockRestore()
+    const requests = network.mock.calls.length
+    network.mockRestore()
+    expect(requests).toBe(0)
+  })
+  return { ...setupBridge(), list, generate, input, image }
+}
+
+test('local image IPC only accepts the main frame and lists checkpoints on request', async () => {
+  const { bridge, event, webContents, input, list, generate, apiRequest, routeRequest } = imageBridge()
+  expect(list).not.toHaveBeenCalled()
+  event.senderFrame = {}
+  expect(await bridge.localImages.listCheckpoints()).toHaveProperty('error')
+  expect(await bridge.localImages.read(chat, turn)).toHaveProperty('error')
+  expect(await bridge.askLlama(turn, input)).toHaveProperty('error')
+  expect(list).not.toHaveBeenCalled()
+  expect(generate).not.toHaveBeenCalled()
+  expect(routeRequest).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+  event.senderFrame = webContents.mainFrame
+  expect(await bridge.localImages.listCheckpoints()).toEqual({ checkpoints: [input.imageCheckpoint] })
+  list.mockRejectedValueOnce(new Error('private server details'))
+  expect(await bridge.localImages.listCheckpoints()).toEqual({ error: expect.stringMatching(/ComfyUI/) })
+})
+
+test('image requests reject Coding, cloud, invalid input and unlocked Uncensored chats', async () => {
+  const { bridge, input, generate, runtime, chatGPTSignIn, routeRequest } = imageBridge()
+  expect(await bridge.askLlama(turn, { ...input, workspace: 'coding', projectId })).toHaveProperty('error')
+  expect(await bridge.askLlama(turn, { ...input, imageCheckpoint: {} })).toHaveProperty('error')
+  expect(await bridge.askChatGPT(turn, { ...input, accountKey: projectId, model })).toHaveProperty('error')
+  expect(routeRequest).not.toHaveBeenCalled()
+  expect(await bridge.askLlama(turn, { ...input, prompt: 'a'.repeat(4001) })).toHaveProperty('error')
+  expect(await bridge.askLlama(turn, { ...input, connection: 'llama-cpp-uncensored' }))
+    .toEqual({ error: expect.stringMatching(/local only/) })
+  expect(generate).not.toHaveBeenCalled()
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test.each(['llama-cpp', 'llama-cpp-uncensored'])('%s saves only the main process image for its verified turn', async connection => {
+  const { bridge, input, image, generate, runtime, chatGPTSignIn, routeRequest, apiRequest } = imageBridge()
+  if (connection === 'llama-cpp-uncensored') {
+    apiRequest.mockResolvedValueOnce({ data: { localOnly: true } })
+    expect(await bridge.desktopChats.lockLocal(chat)).toEqual({ localOnly: true })
+    routeRequest.mockResolvedValueOnce({ data: { exists: false, localOnly: true } })
+    apiRequest.mockClear()
+  }
+  const answer = await bridge.askLlama(turn, { ...input, connection })
+  expect(answer).toEqual({ reply: expect.stringContaining(input.imageCheckpoint), replyImage: true })
+  expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    prompt: input.prompt, checkpoint: input.imageCheckpoint, signal: expect.any(AbortSignal),
+  }))
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  const save = (id, reply) => bridge.desktopChats.save(chat, id, input.prompt, reply, fileId,
+    undefined, undefined, { connection, replyImage: 'forged' })
+  expect(await save(documentId, answer.reply)).toHaveProperty('error')
+  expect(await save(turn, 'forged reply')).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Sunset' } })
+  expect(await save(turn, answer.reply)).toEqual({ title: 'Sunset' })
+  const [route, request] = apiRequest.mock.lastCall
+  expect(route).toBe(`desktop/chats/${chat}/turns/${turn}/llama-cpp`)
+  expect(JSON.parse(request.body)).toEqual({ connection, question: input.prompt, model: fileId, reply: answer.reply, replyImage: image })
+  expect(await save(turn, answer.reply)).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledOnce()
+})
+
+test('saved image reads validate both IDs and reject malformed or oversized image responses', async () => {
+  const { bridge, image, apiRequest } = imageBridge()
+  expect(await bridge.localImages.read('../', turn)).toHaveProperty('error')
+  expect(await bridge.localImages.read(chat, 'invalid')).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { image, private: 'ignored' } })
+  expect(await bridge.localImages.read(chat, turn)).toEqual({ image })
+  expect(apiRequest.mock.lastCall[0]).toBe(`desktop/chats/${chat}/turns/${turn}/image`)
+  for (const value of ['invalid', image + 'A'.repeat(3000000)]) {
+    apiRequest.mockResolvedValueOnce({ data: { image: value } })
+    expect(await bridge.localImages.read(chat, turn)).toHaveProperty('error')
+  }
+})
+
+test('Stop discards late image results without falling back to text or allowing a save', async () => {
+  const { bridge, input, image, generate, runtime, chatGPTSignIn, apiRequest } = imageBridge()
+  const pending = Promise.withResolvers()
+  generate.mockReturnValueOnce(pending.promise)
+  const answer = bridge.askLlama(turn, input)
+  await vi.waitFor(() => expect(generate).toHaveBeenCalledOnce())
+  const stopping = bridge.stopRedstein(turn)
+  expect(generate.mock.lastCall[0].signal.aborted).toBe(true)
+  pending.resolve(Buffer.from(image, 'base64'))
+  await stopping
+  expect(await answer).toHaveProperty('error')
+  expect(await bridge.desktopChats.save(chat, turn, input.prompt, 'Created an image locally with ' + input.imageCheckpoint + '.',
+    fileId, undefined, undefined, { connection: input.connection })).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
 })
 
 test('llama.cpp validates the provider, model and history and isolates its local request channel', async () => {
