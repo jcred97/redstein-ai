@@ -120,6 +120,7 @@ function openDesktop() {
     sendCodexTurn: codexServer.sendTurn
   })
   registerChatHandlers({
+    directory, safeStorage, discardPreview: comfy.discardPreview,
     ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime, comfyReady,
   })
 

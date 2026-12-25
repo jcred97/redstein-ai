@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import http from 'node:http'
 import { Readable } from 'node:stream'
-import { crc32, deflateSync } from 'node:zlib'
+import { png } from './image-fixture.js'
 import { afterEach, expect, test, vi } from 'vitest'
 import { generateImage, listCheckpoints } from '../electron/local-models/image-generation.cjs'
 
@@ -9,25 +9,6 @@ const checkpoint = 'studio v1.5.safetensors'
 const id = 'c901d01d-b31a-42a4-b6a5-9fad14f9055a'
 const input = { prompt: 'A cat sleeping at sunset', checkpoint }
 const catalog = names => ({ CheckpointLoaderSimple: { input: { required: { ckpt_name: [names] } } } })
-
-function chunk(type, bytes) {
-  const data = Buffer.alloc(bytes.length + 12)
-  data.writeUInt32BE(bytes.length)
-  data.write(type, 4)
-  bytes.copy(data, 8)
-  data.writeUInt32BE(crc32(data.subarray(4, -4)), data.length - 4)
-  return data
-}
-
-function png(metadata = false) {
-  return Buffer.concat([
-    Buffer.from('89504e470d0a1a0a', 'hex'),
-    chunk('IHDR', Buffer.from('00000200000002000802000000', 'hex')),
-    ...(metadata ? [chunk('tEXt', Buffer.from('prompt\0private workflow'))] : []),
-    chunk('IDAT', deflateSync(Buffer.alloc((512 * 3 + 1) * 512))),
-    chunk('IEND', Buffer.alloc(0)),
-  ])
-}
 
 function mockServer({ names = [checkpoint], promptId = id, statusCode = 200, image, override = {}, history } = {}) {
   const state = { requests: [] }
@@ -41,16 +22,17 @@ function mockServer({ names = [checkpoint], promptId = id, statusCode = 200, ima
         if (options.path === '/object_info/CheckpointLoaderSimple') return send(catalog(names))
         if (options.path === '/prompt') {
           state.graph = JSON.parse(body).prompt
-          state.filename = state.graph['7'].inputs.filename_prefix + '_00001_.png'
+          state.type = state.graph['7'].class_type === 'PreviewImage' ? 'temp' : 'output'
+          state.filename = state.type === 'temp' ? 'ComfyUI_temp_abcde_00001_.png' : state.graph['7'].inputs.filename_prefix + '_00001_.png'
           return send({ prompt_id: promptId })
         }
         if (options.path === '/history/' + id) {
-          const file = { type: 'output', subfolder: '', filename: state.filename, ...override }
+          const file = { type: state.type, subfolder: '', filename: state.filename, ...override }
           return send(history ?? { [id]: {
             outputs: { 7: { images: [file] } }, status: { status_str: 'success', completed: true },
           } })
         }
-        if (options.path === '/view?type=output&filename=' + state.filename) return send(image ?? png(true))
+        if (options.path === '/view?type=' + state.type + '&filename=' + state.filename) return send(image ?? png(true))
         throw new Error('Unexpected request')
       },
     })
@@ -132,4 +114,17 @@ test('cancelling while waiting on our own job never interrupts other jobs', asyn
   controller.abort()
   await expect(pending).rejects.toMatchObject({ name: 'AbortError' })
   expect(state.requests.at(-1).path).toBe('/history/' + id)
+})
+
+test('temporary previews are discarded only after validating the filename and PNG', async () => {
+  const state = mockServer()
+  const discardPreview = vi.fn().mockResolvedValue(undefined)
+  expect(await generateImage({ ...input, preview: true, discardPreview })).toEqual(png())
+  expect(state.graph['7']).toEqual({ class_type: 'PreviewImage', inputs: { images: ['6', 0] } })
+  expect(discardPreview).toHaveBeenCalledWith(state.filename, png(true))
+  mockServer({ override: { filename: '../bad.png' } })
+  await expect(generateImage({ ...input, preview: true, discardPreview })).rejects.toThrow(/unexpected/)
+  mockServer({ image: Buffer.from('not a PNG') })
+  await expect(generateImage({ ...input, preview: true, discardPreview })).rejects.toThrow(/unexpected/)
+  expect(discardPreview).toHaveBeenCalledOnce()
 })

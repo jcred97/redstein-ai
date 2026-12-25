@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { expect, test, vi } from 'vitest'
+import { expect, onTestFinished, test, vi } from 'vitest'
 import { createComfyRuntime } from '../electron/local-models/comfy-runtime.cjs'
 
 const root = resolve('private directory', 'ComfyUI_windows_portable')
 
-function fixture({ installed = true, available = true, ready = true } = {}) {
+function fixture({ installed = true, available = true, ready = true, directory = root } = {}) {
   const child = Object.assign(new EventEmitter(), { pid: 12345, exitCode: null, signalCode: null })
   child.kill = vi.fn(() => {
     child.signalCode = 'SIGTERM'
@@ -19,7 +21,7 @@ function fixture({ installed = true, available = true, ready = true } = {}) {
   const existsSync = vi.fn(() => installed)
   const portAvailable = vi.fn(async () => available)
   const waitForReady = vi.fn(async () => ready)
-  const runtime = createComfyRuntime({ root, spawn, existsSync, portAvailable, waitForReady })
+  const runtime = createComfyRuntime({ root: directory, spawn, existsSync, portAvailable, waitForReady })
   return { runtime, child, spawn, portAvailable, waitForReady }
 }
 
@@ -78,4 +80,25 @@ test('a failed readiness check releases the owned server', async () => {
   expect(child.kill).toHaveBeenCalledOnce()
   await runtime.stop()
   expect(child.kill).toHaveBeenCalledOnce()
+})
+
+test('only an owned server can discard a matching temporary image', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'redstein-preview-'))
+  onTestFinished(() => rmSync(directory, { recursive: true, force: true }))
+  const temp = join(directory, 'ComfyUI', 'temp')
+  mkdirSync(temp, { recursive: true })
+  const name = 'ComfyUI_temp_abcde_00001_.png'
+  const file = join(temp, name)
+  const data = Buffer.from('preview')
+  writeFileSync(file, data)
+  const { runtime } = fixture({ directory })
+  await runtime.discardPreview(name, data)
+  expect(existsSync(file)).toBe(true)
+  await runtime.start()
+  await runtime.discardPreview(name, Buffer.from('changed'))
+  await runtime.discardPreview('../temp/' + name, data)
+  expect(existsSync(file)).toBe(true)
+  await runtime.discardPreview(name, data)
+  expect(existsSync(file)).toBe(false)
+  await runtime.stop()
 })

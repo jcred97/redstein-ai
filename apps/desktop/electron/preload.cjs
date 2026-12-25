@@ -1,6 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('localImages', {
+  getOutputFolder: () => ipcRenderer.invoke('local-image-folder', 'get'),
+  setStorageMode: mode => ipcRenderer.invoke('local-image-folder', 'mode', mode),
+  chooseOutputFolder: () => ipcRenderer.invoke('local-image-folder', 'choose'),
+  resetOutputFolder: () => ipcRenderer.invoke('local-image-folder', 'reset'),
   listCheckpoints: () => ipcRenderer.invoke('local-image-checkpoints'),
   read: (chatId, turnId) => ipcRenderer.invoke('local-reply-image', chatId, turnId),
 })

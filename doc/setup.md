@@ -283,11 +283,23 @@ For automatic startup on Windows, install ComfyUI portable and save `%APPDATA%\R
 2. In **Settings > Local**, choose **Check connection** under **Local image generation**, then select the checkpoint. Choose **Off** to disable it.
 3. In **Ask Redstein**, choose a Local or Uncensored chat model. Try **Generate an image of a lighthouse at dusk** or **/image a lighthouse at dusk**. A random image request picks a subject from a short scene list. Only the current request goes to the image generator. Coding and cloud chats do not use this tool.
 4. While the job runs, the chat shows **Creating image**. Stop ends the local wait and restores the draft. ComfyUI may still finish a queued job. On failure, check the checkpoint, available GPU memory and server. Redstein never retries in the cloud.
-5. A successful request stores a 512 by 512 PNG with the local chat and opens the image in Canvas if there are no unsaved edits. Select the thumbnail to reopen it. Use **Copy image** or **Download PNG** to keep edits before closing. The original image stays unchanged. Deleting the chat removes its stored copy. ComfyUI keeps its own outputs and may retain prompt metadata separately.
+5. A successful request creates a 512 by 512 PNG and opens it in Canvas if there are no unsaved edits. Select the thumbnail to reopen it. Use **Copy image** or **Download PNG** to keep edits before closing. The original image stays unchanged.
+
+**Settings > Local > Image storage** applies to future Local and Uncensored images. Redstein remembers your choice across restarts. Existing images, OpenAI API images and manual downloads stay where they are.
+
+| Storage option | What Redstein keeps |
+|---|---|
+| **Database only** (default) | The PNG in the local chat database. Use **Download PNG** in Canvas for a separate file. |
+| **Database and folder** | The PNG in the database and a separate file. If the folder is unavailable, the chat copy still opens. |
+| **Folder only** | A PNG in the selected folder and an encrypted reference in the chat. Keep the original PNG at the same path so chat and Canvas can reopen it. |
+
+For either folder option, select **Change folder** to use another location. **Reset to default** restores the configured ComfyUI output folder. If Redstein cannot determine that folder, **Folder only** prompts you to choose one. Deleting a chat removes its database copy or reference and leaves separate files intact.
+
+ComfyUI may create temporary previews during generation. Redstein removes matching previews after a successful transfer from its own server. Separately started servers manage their own temporary files.
 
 Rectangular colored-square emoji art can also open in Canvas without ComfyUI. **Copy reply** preserves the text. See [Image Canvas](design/ask-redstein.md#image-canvas) for drawing, resizing and exporting.
 
-**Verification.** The desktop tests use simulated ComfyUI responses and renderer input. They cover checkpoint selection, prompt routing, metadata removal, invalid outputs, cancellation, copying and protection of unsaved Canvas edits. The backend tests use synthetic PNGs. An isolated Windows desktop run verified automatic startup, checkpoint discovery, real SD 1.5 generation and shutdown. Native clipboard and download checks remain unverified.
+**Verification.** The desktop tests use simulated ComfyUI responses and renderer input. They cover checkpoint selection, prompt routing, metadata removal, invalid outputs, cancellation, copying and protection of unsaved Canvas edits. The backend tests use synthetic PNGs. An isolated Windows desktop run verified real SD 1.5 generation in all three modes, SQLite contents, folder copies, preview cleanup, reopening after restart and chat deletion. Native clipboard and download checks remain unverified.
 
 ### Chat with llama.cpp
 

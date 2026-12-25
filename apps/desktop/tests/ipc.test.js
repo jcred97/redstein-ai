@@ -1,3 +1,4 @@
+import { png } from './image-fixture.js'
 import { EventEmitter } from 'node:events'
 import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import fsPromises from 'node:fs/promises'
@@ -29,7 +30,7 @@ const receipt = 'data:image/png;base64,iVBORw0KGgo='
 function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   start: vi.fn(), cancel: vi.fn(), account: vi.fn(), disconnect: vi.fn(), listModels: vi.fn(),
   modelPreference: vi.fn(), requestText: vi.fn(),
-}, supportsRepositoryTools) {
+}, supportsRepositoryTools, directory, safeStorage) {
   const handlers = new Map()
   const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
   const ipcRenderer = new EventEmitter()
@@ -56,7 +57,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
 
   const dialog = { showOpenDialog: vi.fn() }
   const runtime = { chat: vi.fn() }
-  registerChatHandlers({ ipcMain, window, dialog, shell, runtime, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
+  registerChatHandlers({ ipcMain, window, dialog, shell, runtime, directory, safeStorage, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
     supportsRepositoryTools })
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
@@ -1493,7 +1494,7 @@ test.each([false, true])('validates the copied prefix before first and subsequen
   expect(runtime.chat).toHaveBeenCalledTimes(2)
 })
 
-function imageBridge() {
+function imageBridge(directory, safeStorage) {
   const localImages = createRequire(import.meta.url)('../electron/local-models/image-generation.cjs')
   const network = vi.spyOn(http, 'request').mockImplementation(() => { throw new Error('Unexpected network request') })
   const imageCheckpoint = 'studio.safetensors'
@@ -1508,7 +1509,7 @@ function imageBridge() {
     network.mockRestore()
     expect(requests).toBe(0)
   })
-  return { ...setupBridge(), list, generate, input, image }
+  return { ...setupBridge(undefined, undefined, undefined, directory, safeStorage), list, generate, input, image }
 }
 
 test('local image IPC only accepts the main frame and lists checkpoints on request', async () => {
@@ -1553,7 +1554,7 @@ test.each(['llama-cpp', 'llama-cpp-uncensored'])('%s saves only the main process
   const answer = await bridge.askLlama(turn, { ...input, connection })
   expect(answer).toEqual({ reply: expect.stringContaining(input.imageCheckpoint), replyImage: true })
   expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
-    prompt: input.prompt, checkpoint: input.imageCheckpoint, signal: expect.any(AbortSignal),
+    prompt: input.prompt, checkpoint: input.imageCheckpoint, signal: expect.any(AbortSignal), preview: true,
   }))
   expect(runtime.chat).not.toHaveBeenCalled()
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
@@ -3086,4 +3087,139 @@ test('API images reject other frames and unexpected inputs, and Stop discards la
   expect(await bridge.desktopChats.save(chat, turn, input.prompt, output.reply, model,
     undefined, undefined, { connection: 'openai-api', replyImage: true })).toHaveProperty('error')
   expect(apiRequest).toHaveBeenCalledOnce()
+})
+
+test('database and folder stores both copies at a native pick and remembers it across launches', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'redstein-images-'))
+  onTestFinished(() => rmSync(profile, { recursive: true, force: true }))
+  const folder = join(profile, 'My pictures')
+  mkdirSync(folder)
+  const { bridge, event, webContents, dialog, input, generate, image, apiRequest } = imageBridge(profile)
+  const settings = bridge.localImages
+  event.senderFrame = {}
+  expect(await settings.chooseOutputFolder()).toHaveProperty('error')
+  expect(await settings.setStorageMode('both')).toHaveProperty('error')
+  expect(dialog.showOpenDialog).not.toHaveBeenCalled()
+  event.senderFrame = webContents.mainFrame
+  expect(await settings.setStorageMode('elsewhere')).toHaveProperty('error')
+  expect(await settings.getOutputFolder()).toEqual({ mode: 'database', folder: '', custom: false })
+  expect(await settings.setStorageMode('both')).toEqual({ mode: 'both', folder: '', custom: false })
+  dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
+  const picked = { mode: 'both', folder: await fsPromises.realpath(folder), custom: true }
+  expect(await settings.chooseOutputFolder('../ignored')).toEqual(picked)
+  const reopened = setupBridge(undefined, undefined, undefined, profile).bridge.localImages
+  expect(await reopened.getOutputFolder()).toEqual(picked)
+  dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true })
+  expect(await settings.chooseOutputFolder()).toEqual(picked)
+  const answer = await bridge.askLlama(turn, input)
+  expect(answer).toMatchObject({ replyImage: true })
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Sunset' } })
+  await bridge.desktopChats.save(chat, turn, input.prompt, answer.reply, fileId, undefined, undefined, {
+    connection: input.connection,
+  })
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body).replyImage).toBe(image)
+  expect(generate).toHaveBeenCalledWith(expect.objectContaining({ preview: true }))
+  const files = await fsPromises.readdir(folder)
+  expect(files).toEqual([expect.stringMatching(/^Redstein_[a-f0-9-]{36}\.png$/)])
+  expect(readFileSync(join(folder, files[0])).toString('base64')).toBe(image)
+  expect(await reopened.resetOutputFolder()).toEqual({ mode: 'both', folder: '', custom: false })
+  expect(await fsPromises.readdir(folder)).toEqual(files)
+})
+
+test('a missing custom folder warns without losing the generated chat image', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'redstein-missing-'))
+  onTestFinished(() => rmSync(profile, { recursive: true, force: true }))
+  const { dialog, bridge, input } = imageBridge(profile)
+  dialog.showMessageBox = vi.fn()
+  writeFileSync(join(profile, 'image-folder.json'), JSON.stringify({ mode: 'both', folder: join(profile, 'unavailable') }))
+  expect(await bridge.askLlama(turn, input)).toMatchObject({ replyImage: true })
+  expect(dialog.showMessageBox).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+    type: 'warning', detail: expect.stringContaining('Canvas'),
+  }))
+})
+
+test('database only remembers the previous path but never writes to it or asks ComfyUI for permanent output', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'redstein-database-'))
+  onTestFinished(() => rmSync(profile, { recursive: true, force: true }))
+  const folder = join(profile, 'Output')
+  mkdirSync(folder)
+  writeFileSync(join(profile, 'image-folder.json'), JSON.stringify(folder))
+  const { bridge, generate, input } = imageBridge(profile)
+  expect(await bridge.localImages.getOutputFolder()).toEqual({ mode: 'database', folder, custom: true })
+  expect(await bridge.askLlama(turn, input)).toMatchObject({ replyImage: true })
+  expect(generate).toHaveBeenCalledWith(expect.objectContaining({ preview: true }))
+  expect(await fsPromises.readdir(folder)).toEqual([])
+})
+
+test('folder only sends a sealed reference, handles retries, and verifies the original file after a mode change', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'redstein-folder-'))
+  onTestFinished(() => rmSync(profile, { recursive: true, force: true }))
+  const folder = join(profile, 'Output')
+  mkdirSync(folder)
+  const sealed = Buffer.alloc(64, 17)
+  const safeStorage = {
+    isAsyncEncryptionAvailable: async () => true,
+    encryptStringAsync: vi.fn(async () => sealed),
+    decryptStringAsync: async bytes => {
+      expect(bytes).toEqual(sealed)
+      return { result: safeStorage.encryptStringAsync.mock.calls[0][0] }
+    },
+  }
+  const { bridge, dialog, generate, input, apiRequest } = imageBridge(profile, safeStorage)
+  dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true }).mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
+  expect(await bridge.localImages.setStorageMode('folder')).toMatchObject({ mode: 'database' })
+  expect(await bridge.localImages.setStorageMode('folder')).toMatchObject({ mode: 'folder', custom: true, canReset: false })
+  generate.mockResolvedValueOnce(png())
+  const answer = await bridge.askLlama(turn, input)
+  expect(answer).toMatchObject({ replyImage: true })
+  expect(generate).toHaveBeenCalledWith(expect.objectContaining({ preview: true }))
+  const [name] = await fsPromises.readdir(folder)
+  const file = join(folder, name)
+  expect(readFileSync(file)).toEqual(png())
+  await bridge.localImages.setStorageMode('database')
+  const save = () => bridge.desktopChats.save(chat, turn, input.prompt, answer.reply, fileId, undefined, undefined,
+    { connection: input.connection, replyImageRef: 'forged' })
+  apiRequest.mockResolvedValueOnce({ error: 'busy' }).mockResolvedValueOnce({ data: { replyImage: true } })
+  expect(await save()).toEqual({ error: 'busy' })
+  expect(await save()).toEqual({ replyImage: true })
+  expect(apiRequest.mock.calls[0][1].body).toBe(apiRequest.mock.calls[1][1].body)
+  const { replyImageRef, replyImage } = JSON.parse(apiRequest.mock.lastCall[1].body)
+  expect(replyImageRef).toBe(sealed.toString('base64'))
+  expect(replyImage).toBeUndefined()
+  const read = setupBridge(vi.fn().mockResolvedValue({ data: { imageRef: replyImageRef } }),
+    undefined, undefined, profile, safeStorage).bridge.localImages.read
+  expect(await read(chat, turn)).toEqual({ image: png().toString('base64') })
+  expect(await read(projectId, turn)).toHaveProperty('error')
+  expect(await read(chat, fileId)).toHaveProperty('error')
+  writeFileSync(file, png(true))
+  expect(await read(chat, turn)).toHaveProperty('error')
+  await fsPromises.unlink(file)
+  expect(await read(chat, turn)).toEqual({ error: expect.stringMatching(/original PNG/) })
+})
+
+test('folder only stops before generation when the destination disappears', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'redstein-gone-'))
+  onTestFinished(() => rmSync(profile, { recursive: true, force: true }))
+  const { bridge, input, generate } = imageBridge(profile, { isAsyncEncryptionAvailable: async () => true })
+  writeFileSync(join(profile, 'image-folder.json'), JSON.stringify({ mode: 'folder', folder: join(profile, 'missing') }))
+  expect(await bridge.askLlama(turn, input)).toEqual({ error: expect.stringMatching(/Settings/) })
+  expect(generate).not.toHaveBeenCalled()
+})
+
+test('folder only never falls back to saving PNG bytes when secure storage fails', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'redstein-secure-'))
+  onTestFinished(() => rmSync(profile, { recursive: true, force: true }))
+  const safeStorage = {
+    isAsyncEncryptionAvailable: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true),
+    encryptStringAsync: vi.fn().mockRejectedValue(new Error('private details')),
+  }
+  const { bridge, input, dialog, apiRequest } = imageBridge(profile, safeStorage)
+  expect(await bridge.localImages.setStorageMode('folder')).toMatchObject({ mode: 'database', error: expect.any(String) })
+  dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [profile] })
+  expect(await bridge.localImages.setStorageMode('folder')).toMatchObject({ mode: 'folder' })
+  expect(await bridge.askLlama(turn, input)).toEqual({ error: expect.stringMatching(/Could not save the PNG/) })
+  expect(await fsPromises.readdir(profile)).toEqual(['image-folder.json'])
+  expect(await bridge.desktopChats.save(chat, turn, input.prompt, 'Created an image locally with ' + input.imageCheckpoint + '.',
+    fileId, undefined, undefined, { connection: input.connection })).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
 })

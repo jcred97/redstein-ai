@@ -161,6 +161,61 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.get(path + "/image").status_code, 404)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM desktop_attachments").fetchone()[0], 0)
 
+    def test_folder_only_images_keep_only_an_opaque_reference_across_retries_and_reopen(self):
+        for connection, size in (("llama-cpp", 32), ("llama-cpp-uncensored", 32768)):
+            chat = f"{self.chats}/{uuid4()}"
+            turn = str(uuid4())
+            path = f"{chat}/turns/{turn}"
+            body = {**self.body, "model": str(uuid4()), "connection": connection}
+            reference = base64.b64encode(bytes(size)).decode("ascii")
+            request = {**body, "replyImageRef": reference}
+            if connection == "llama-cpp-uncensored":
+                self.assertEqual(self.client.put(path + "/llama-cpp", json=request).status_code, 409)
+                self.client.put(chat + "/local-only", json={}).raise_for_status()
+            for _ in range(2):
+                saved = self.client.put(path + "/llama-cpp", json=request).json()
+                self.assertIs(saved["replyImage"], True)
+                self.assertNotIn(reference, str(saved))
+            row, = self.db.execute("SELECT mime, data FROM desktop_attachments")
+            self.assertEqual(tuple(row), (conversation_repository.IMAGE_REFERENCE_MIME, bytes(size)))
+            changed = {**body, "replyImageRef": base64.b64encode(bytes(48)).decode("ascii")}
+            for conflict in (body, changed, {**body, "replyImage": png_reply()}):
+                self.assertEqual(self.client.put(path + "/llama-cpp", json=conflict).status_code, 409)
+            followup = {**body, "previousTurnId": turn, "question": "Next"}
+            self.client.put(f"{chat}/turns/{uuid4()}/llama-cpp", json=followup).raise_for_status()
+            session.init_db()
+            reopened = self.client.get(chat).json()
+            first, second = reopened["exchanges"]
+            self.assertIs(first["replyImage"], True)
+            self.assertNotIn("attachments", first)
+            self.assertNotIn("replyImage", second)
+            self.assertNotIn(reference, str(reopened))
+            result = self.client.get(path + "/image")
+            self.assertEqual(result.json(), {"imageRef": reference})
+            self.assertEqual(result.headers["Cache-Control"], "no-store")
+            self.assertEqual(self.client.get(path + "/images/0").status_code, 404)
+            self.assertEqual(self.client.get(path + "/image", params=self.coding).status_code, 404)
+            self.client.delete(chat).raise_for_status()
+            self.assertEqual(self.client.get(path + "/image").status_code, 404)
+            self.assertEqual(self.db.execute("SELECT COUNT(*) FROM desktop_attachments").fetchone()[0], 0)
+
+    def test_folder_only_images_require_one_bounded_reference_in_local_ask(self):
+        chat = f"{self.chats}/{uuid4()}"
+        path = f"{chat}/turns/{uuid4()}"
+        body = {**self.body, "model": str(uuid4()), "connection": "llama-cpp"}
+        for invalid in ("not base64", png_reply(), base64.b64encode(bytes(31)).decode("ascii"),
+                        base64.b64encode(bytes(32769)).decode("ascii")):
+            result = self.client.put(path + "/llama-cpp", json={**body, "replyImageRef": invalid})
+            self.assertEqual(result.status_code, 400)
+        reference = {"replyImageRef": base64.b64encode(bytes(64)).decode("ascii")}
+        mixed = {**body, **reference, "replyImage": png_reply()}
+        self.assertEqual(self.client.put(path + "/llama-cpp", json=mixed).status_code, 409)
+        coding = {**body, **reference, "projectId": self.coding_project("Private")}
+        self.assertEqual(self.client.put(path + "/llama-cpp", params=self.coding, json=coding).status_code, 409)
+        for suffix, other in (("", self.body), ("/chatgpt", self.plan), ("/chatgpt", self.codex)):
+            self.assertEqual(self.client.put(path + suffix, json={**other, **reference}).status_code, 409)
+        self.assertEqual(self.client.get(chat).status_code, 404)
+
     def test_local_image_requires_a_valid_png_and_ask_local_connection(self):
         chat = f"{self.chats}/{uuid4()}"
         path = f"{chat}/turns/{uuid4()}"

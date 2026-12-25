@@ -67,6 +67,17 @@ test('a failed image request restores the draft without sending it to another pr
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
 })
 
+test('a missing folder-only file explains how to restore the original in the transcript and Canvas', async () => {
+  const { user, input, bridge, read, planRequests } = await localAsk(false)
+  const error = 'Restore the original PNG in its saved folder and reopen the chat.'
+  read.mockResolvedValue({ error })
+  await user.type(input, prompt + '{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  await act(async () => planRequests[0].resolve({ reply: 'Created an image locally.', replyImage: true }))
+  await waitFor(() => expect(screen.getAllByText(error)).toHaveLength(2))
+  expect(screen.getByRole('button', { name: 'Download PNG' })).toBeDisabled()
+})
+
 test('ordinary text stays on the local language model with image generation enabled', async () => {
   const { user, input, bridge, read } = await localAsk(false, true)
   await user.type(input, 'Tell me a story{Enter}')

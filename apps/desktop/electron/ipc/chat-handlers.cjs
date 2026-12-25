@@ -2,6 +2,7 @@ const { isLegacyConnection, validLegacyTurn, inheritedCount } = require('./legac
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
 const { createTurnCoordinator } = require('../agent-harness/turn-coordinator.cjs')
+const imageReference = require('../local-models/image-reference.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
 const MESSAGE_OVERHEAD = 16
@@ -77,9 +78,13 @@ function isLlamaConnection(connection) {
 }
 
 function registerChatHandlers({
+  directory, safeStorage, discardPreview,
   ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime, comfyReady,
 }) {
   const images = require('../local-models/image-generation.cjs')
+  const imageFolder = require('../local-models/image-folder.cjs').registerImageFolder({
+    ipcMain, window, dialog, directory, safeStorage,
+  })
   const completedImages = new Map()
   const completedLlama = new Map()
   const completedCodex = new Map()
@@ -255,6 +260,10 @@ function registerChatHandlers({
       return { error: 'Invalid image request.' }
     }
     const result = await historyRequest(`/${chatId}/turns/${turnId}/image`)
+    if (result?.imageRef !== undefined) {
+      const image = await imageReference.load(safeStorage, chatId, turnId, result.imageRef).catch(() => undefined)
+      return image ? { image } : { error: 'Restore the original PNG in its saved folder and reopen the chat.' }
+    }
     const image = result?.image
     if (typeof image !== 'string' || !image.startsWith('iVBORw0KGgo') || (Buffer.byteLength(image, 'base64') > 2097152 && !validAPIImage(image))) {
       return { error: 'Could not read the saved image.' }
@@ -401,7 +410,7 @@ function registerChatHandlers({
       const result = await historyRequest(`/${chatId}/turns/${turnId}/llama-cpp${scope}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question, reply, model, projectId, connection: llama.connection, previousTurnId: llama.previousTurnId,
-          replyImage: llama.replyImage }),
+          replyImage: llama.replyImage, replyImageRef: llama.replyImageRef }),
       })
       if (result && !result.error && completedLlama.get(chatId) === llama) completedLlama.delete(chatId)
       return result
@@ -665,20 +674,42 @@ function registerChatHandlers({
       if (llama && input.imageCheckpoint !== undefined) {
         if (message.length > 4000) return { error: 'Use an image prompt of up to 4,000 characters.' }
         let png
+        let storage
+        try {
+          storage = await imageFolder.prepare()
+        } catch {
+          return { error: 'Check image storage and the generated images folder in Settings > Local.' }
+        }
         try {
           await comfyReady
           if (!current()) return interrupted
           png = await turn.trackCleanup(images.generateImage({
             prompt: message, checkpoint: input.imageCheckpoint, signal,
+            preview: storage.mode !== 'both' || !!storage.folder, discardPreview,
           }))
         } catch {
           return { error: 'Could not create the image locally. Check ComfyUI and the checkpoint in Settings > Local.' }
         }
         if (!current()) return interrupted
         const reply = 'Created an image locally with ' + input.imageCheckpoint + '.'
+        let replyImageRef
+        if (storage.mode !== 'database' && storage.folder) {
+          try {
+            replyImageRef = await turn.trackCleanup(imageFolder.save(storage, png, chatId, requestId, signal))
+          } catch {
+            if (storage.mode === 'folder') {
+              return { error: 'Could not save the PNG. Check the generated images folder in Settings > Local.' }
+            }
+            if (current()) void dialog.showMessageBox(window, {
+              type: 'warning', message: 'Could not save the PNG to your folder.',
+              detail: 'Download the image from Canvas and check the generated images folder in Settings > Local.',
+            })
+          }
+          if (!current()) return interrupted
+        }
         completedLlama.set(chatId, {
           turnId: requestId, connection, model, previousTurnId, question: prompt.trim(), reply,
-          replyImage: png.toString('base64'),
+          ...(storage.mode === 'folder' ? { replyImageRef } : { replyImage: png.toString('base64') }),
         })
         return { reply, replyImage: true }
       }

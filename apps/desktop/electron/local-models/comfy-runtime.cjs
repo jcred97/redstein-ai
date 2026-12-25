@@ -87,6 +87,15 @@ function createComfyRuntime({
   }
 
   return {
+    async discardPreview(filename, data) {
+      if (!owned || !/^ComfyUI_temp_[a-z]{5}_\d{5,10}_\.png$/.test(filename)) return
+      const file = path.join(await fs.promises.realpath(root), 'ComfyUI', 'temp', filename)
+      if (await fs.promises.realpath(file) !== file) return
+      const info = await fs.promises.lstat(file)
+      if (info.isFile() && info.size === data.length && (await fs.promises.readFile(file)).equals(data)) {
+        await fs.promises.unlink(file)
+      }
+    },
     start() {
       if (stopping) return Promise.resolve(false)
       starting ??= launch().catch(() => false)
@@ -99,4 +108,4 @@ function createComfyRuntime({
   }
 }
 
-module.exports = { createComfyRuntime }
+module.exports = { createComfyRuntime, configuredRoot }

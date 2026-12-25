@@ -31,6 +31,7 @@ class FileRequest(BaseModel):
 
 class TurnData(FileRequest):
     reply_image: str | None = Field(default=None, alias="replyImage")
+    reply_image_ref: str | None = Field(default=None, alias="replyImageRef")
     codex_thread_id: UUID | None = Field(default=None, alias="codexThreadId")
     previous_codex_thread_id: UUID | None = Field(default=None, alias="previousCodexThreadId")
     account_key: UUID | None = Field(default=None, alias="accountKey")
@@ -62,6 +63,20 @@ class LlamaCppTurn(TurnData):
     account_key: None = Field(default=None, alias="accountKey")
     effort: None = None
     attachments: None = None
+
+
+def decode_reply_image_ref(encoded: str) -> bytes:
+    limit = 32 * 1024
+    invalid = HTTPException(400, "Invalid local image reference.")
+    if len(encoded) > 4 * ((limit + 2) // 3):
+        raise invalid
+    try:
+        data = base64.b64decode(encoded, validate=True)
+    except ValueError:
+        raise invalid from None
+    if not 32 <= len(data) <= limit or data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise invalid
+    return data
 
 
 def decode_reply_image(encoded: str, *, openai: bool = False) -> bytes:
@@ -193,7 +208,7 @@ def reply_image(chat_id: UUID, turn_id: UUID, response: Response, workspace: Wor
     if image is None:
         raise HTTPException(404, "This reply image could not be found.")
     response.headers["Cache-Control"] = "no-store"
-    return {"image": base64.b64encode(image).decode("ascii")}
+    return image
 
 
 @router.get("/{chat_id}/turns/{turn_id}/images/{position}")
@@ -303,14 +318,19 @@ def _save_turn(
 ):
     question = question_to_save(turn.question, turn.reply)
     image = None
-    if turn.reply_image is not None:
+    image_ref = None
+    if turn.reply_image_ref is not None:
+        if workspace != "chat" or not isinstance(turn, LlamaCppTurn) or turn.reply_image is not None:
+            raise HTTPException(409, "Image references require a local Ask Redstein reply without an embedded image.")
+        image_ref = decode_reply_image_ref(turn.reply_image_ref)
+    elif turn.reply_image is not None:
         if workspace != "chat" or turn.mode != "chat" or turn.connection == "chatgpt":
             raise HTTPException(409, "Reply images require an Ask Redstein API or local chat.")
         image = decode_reply_image(turn.reply_image, openai=turn.connection == "openai-api")
     try:
         return conversations.save_turn(
             chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id,
-            workspace=workspace, reply_image=image,
+            workspace=workspace, reply_image=image, reply_image_ref=image_ref,
             provider=turn.provider, chat_connection=turn.connection, mode=turn.mode, effort=turn.effort,
             account_key=turn.account_key, previous_turn_id=turn.previous_turn_id,
             codex_thread_id=turn.codex_thread_id, previous_codex_thread_id=turn.previous_codex_thread_id,

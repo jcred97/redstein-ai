@@ -27,6 +27,7 @@
 
 .provider-details { display: grid; gap: 4px; }
 .provider-details p { color: var(--muted); }
+.image-output-path { overflow-wrap: anywhere; }
 .key-suffix { font-family: Consolas, monospace; }
 .provider-row [role="alert"] { color: #ffaaaa; }
 .provider-row .provider-summary dt { flex: 0 0 144px; }

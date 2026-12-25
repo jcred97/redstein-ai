@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
 
+class ReplyImageError extends Error {}
+
 export async function readReplyImage(chatId: string, turnId: string) {
   const result = await window.localImages?.read(chatId, turnId)
-  if (!result || 'error' in result) throw new Error()
+  if (!result) throw new Error()
+  if ('error' in result) throw new ReplyImageError(result.error)
   const bytes = Uint8Array.from(atob(result.image), character => character.charCodeAt(0))
   return new Blob([bytes], { type: 'image/png' })
 }
@@ -19,8 +22,8 @@ export function useReplyImage(chatId: string, turnId?: string) {
         if (!active) return
         url = URL.createObjectURL(blob)
         setSource({ url })
-      } catch {
-        if (active) setSource({ error: 'Could not load the saved image.' })
+      } catch (error) {
+        if (active) setSource({ error: error instanceof ReplyImageError ? error.message : 'Could not load the saved image.' })
       }
     }
     void load(turnId)

@@ -73,7 +73,8 @@ function workflow(prompt, checkpoint, prefix) {
       denoise: 1, model: ['1', 0], positive: ['2', 0], negative: ['3', 0], latent_image: ['4', 0],
     } },
     6: { class_type: 'VAEDecode', inputs: { samples: ['5', 0], vae: ['1', 2] } },
-    7: { class_type: 'SaveImage', inputs: { images: ['6', 0], filename_prefix: prefix } },
+    7: prefix ? { class_type: 'SaveImage', inputs: { images: ['6', 0], filename_prefix: prefix } }
+      : { class_type: 'PreviewImage', inputs: { images: ['6', 0] } },
   }
 }
 
@@ -115,14 +116,16 @@ function checkedPng(data) {
   throw new Error(invalid)
 }
 
-async function generateImage({ prompt, checkpoint, signal, onProgress }) {
+async function generateImage({ prompt, checkpoint, signal, onProgress, preview = false, discardPreview }) {
   if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > 4000 || !safeCheckpoint(checkpoint)) {
     throw new Error('Choose a local checkpoint and enter a prompt of up to 4,000 characters.')
   }
   const deadline = AbortSignal.timeout(600000)
   const active = signal ? AbortSignal.any([signal, deadline]) : deadline
   if (!(await listCheckpoints(active)).includes(checkpoint)) throw new Error('The selected checkpoint is unavailable.')
-  const prefix = 'Redstein_' + randomUUID()
+  const prefix = preview ? undefined : 'Redstein_' + randomUUID()
+  const type = preview ? 'temp' : 'output'
+  const filename = preview ? /^ComfyUI_temp_[a-z]{5}_\d{5,10}_\.png$/ : new RegExp('^' + prefix + '_[0-9]{5,10}_\\.png$')
   const queued = await request('/prompt', active, { prompt: workflow(prompt.trim(), checkpoint, prefix) })
   const id = queued?.prompt_id
   if (typeof id !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) throw new Error(invalid)
@@ -137,16 +140,17 @@ async function generateImage({ prompt, checkpoint, signal, onProgress }) {
     if (job.status?.status_str !== 'success' || job.status.completed !== true) throw new Error(failed)
     const images = job.outputs?.['7']?.images
     const file = images?.[0]
-    if (!Array.isArray(images) || images.length !== 1 || file?.type !== 'output' || file.subfolder !== '' ||
-      typeof file.filename !== 'string' || !new RegExp('^' + prefix + '_[0-9]{5,10}_\\.png$').test(file.filename)) {
+    if (!Array.isArray(images) || images.length !== 1 || file?.type !== type || file.subfolder !== '' ||
+      typeof file.filename !== 'string' || !filename.test(file.filename)) {
       throw new Error(invalid)
     }
-    const data = await request('/view?type=output&filename=' + file.filename, active, undefined, true)
+    const data = await request('/view?type=' + type + '&filename=' + file.filename, active, undefined, true)
     active.throwIfAborted()
     const result = checkedPng(data)
+    if (preview && discardPreview) await discardPreview(file.filename, data).catch(() => {})
     onProgress?.(100)
     return result
   }
 }
 
-module.exports = { listCheckpoints, generateImage }
+module.exports = { listCheckpoints, generateImage, checkedPng }

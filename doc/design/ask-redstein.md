@@ -240,7 +240,7 @@ You can also edit pixel art from a text reply without setting up ComfyUI. Redste
 - Pick a color and click a cell to draw. **Erase** clears a cell to transparency. Generated photos use a 64 × 64 editing grid. **Undo** removes the last change to a cell. **Reset** restores the original image and size.
 - **Copy original image** in the transcript copies the saved PNG. **Copy image** and **Download PNG** in Canvas include your current edits. Closing an edited image prompts you to keep editing or discard the changes.
 
-The original PNG belongs to the chat. Deleting the chat removes Redstein's copy. Downloaded files and ComfyUI's own outputs are separate. Image edits stay in memory and do not create entries in the Documents library.
+Local images default to **Database only**. [Image storage](../setup.md#local-image-generation) also offers **Database and folder** and **Folder only**. In **Folder only**, chat and Canvas reopen the original file. Moving, replacing or deleting it breaks the link. Deleting a chat removes its database copy or file reference and leaves separate PNGs intact. Image edits stay in memory and do not create entries in the Documents library.
 
 ## Which action saves my work?
 
