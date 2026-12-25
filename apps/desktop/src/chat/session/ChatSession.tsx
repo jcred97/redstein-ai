@@ -1,4 +1,4 @@
-import { localImageCheckpoint, subscribeToImageSettings, wantsImage } from './imageIntent'
+import { localImageCheckpoint, localImageSubject, subscribeToImageSettings, wantsImage } from './imageIntent'
 import { pixelArt } from '../../shared/pixelArt'
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
@@ -73,11 +73,13 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       else if (onDocument && shouldOpenCanvas(turn.question, turn.reply)) onDocument(turn.reply)
     },
   })
-  const imageRequest = !edit && wantsImage(question)
-  const intent = edit || imageRequest ? null : canvasIntent(question)
   const { request, planRequest, planTurn, onPlanFailure, refreshLocalChoice, ...binding } = useChatBinding(
     active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )
+  const last = exchanges.at(-1)
+  const imageSubject = localImageSubject(question, last, binding.localChoice)
+  const imageRequest = !edit && (!!imageSubject || wantsImage(question))
+  const intent = edit || imageRequest ? null : canvasIntent(question)
   const localImage = imageRequest && !!binding.localChoice
   const checkpoint = useSyncExternalStore(subscribeToImageSettings, () => localImage ? localImageCheckpoint() : null)
   const apiImage = imageRequest && !localImage && !localOnly
@@ -88,7 +90,6 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       ? "Image generation isn't available through this ChatGPT connection. Start a new OpenAI API chat for separately billed images."
       : attachments.length ? 'Remove attachments to generate an image. Only a text prompt is supported.'
       : undefined
-  const last = exchanges.at(-1)
   const stopped = last?.activity?.at(-1)?.stage === 'stopped'
   const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
@@ -171,7 +172,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       followLatest.current = true
       if (localImage) {
         if (!isLlama(planRequest.connection) || !checkpoint || checkpoint !== localImageCheckpoint()) return
-        void sendPlan(planRequest, onPlanFailure, undefined, checkpoint)
+        void sendPlan(planRequest, onPlanFailure, undefined, { imageCheckpoint: checkpoint, imageSubject })
         return
       }
       const sendMessage = () => void sendPlan(planRequest, onPlanFailure, openDraft)

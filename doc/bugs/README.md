@@ -38,6 +38,14 @@ If web development resumes, allow the page to scroll and Memory to expand on sta
 
 The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-021](#bug-021) describe earlier versions. Ask Redstein now uses [standalone Canvas](../design/ask-redstein.md#step-8113--canvas) and a single chat history.
 
+### BUG-029
+
+**Ask Redstein missed “An image” after “Generate a smiley”.** In a Qwen 3.5 9B Uncensored chat, the assistant replied with a text smiley and asked about style. The follow-up went back to the text model, which returned ASCII art. The [image request check](../../apps/desktop/src/chat/session/imageIntent.ts) evaluated each message independently.
+
+Short image clarifications now use the subject from the immediately preceding completed Local or Uncensored request. [Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) checks the subject against the saved user message before passing it to ComfyUI. The conversation keeps both original messages.
+
+The [renderer tests](../../apps/desktop/tests/local-image-chat.test.tsx) reproduced the missed image request and missing checkpoint notice before the fix. Both now pass, and explicit ASCII and emoji requests stay in text chat. An isolated Windows run used a simulated first text reply and real ComfyUI generation. The chat thumbnail and Canvas displayed the 512 × 512 PNG, and SQLite retained both user messages.
+
 ### BUG-028
 
 **The three-dot chat menu showed garbled characters, even after the source fix.** Hovering over a saved conversation exposed a corrupted ellipsis. The shared [chat actions button](../../apps/desktop/src/chat/history/ChatActions.tsx) also appears in the chat header and compact picker.

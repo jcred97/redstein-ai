@@ -1572,6 +1572,44 @@ test.each(['llama-cpp', 'llama-cpp-uncensored'])('%s saves only the main process
   expect(apiRequest).toHaveBeenCalledOnce()
 })
 
+test('local image clarification uses the previous user subject and saves the literal follow-up', async () => {
+  const { bridge, input, generate, apiRequest, runtime, image } = imageBridge()
+  const { model, connection } = input
+  const previous = { id: fileId, model, connection, question: 'Generate a smiley', reply: ':) Which style?' }
+  const data = { model, connection, provider: 'llama.cpp', mode: 'chat', localOnly: false, exchanges: [previous] }
+  const followUp = { ...input, previousTurnId: previous.id, prompt: 'An image', imageSubject: 'a smiley' }
+  apiRequest.mockResolvedValueOnce({ data })
+  const answer = await bridge.askLlama(turn, followUp)
+  expect(answer.replyImage).toBe(true)
+  expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    prompt: 'a smiley', checkpoint: input.imageCheckpoint,
+  }))
+  expect(runtime.chat).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { replyImage: true } })
+  await bridge.desktopChats.save(chat, turn, followUp.prompt, answer.reply, model, undefined, undefined,
+    { connection, previousTurnId: previous.id })
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({
+    connection, model, previousTurnId: previous.id, question: 'An image', reply: answer.reply, replyImage: image,
+  })
+})
+
+test('an image clarification must match the last verified local request', async () => {
+  const { bridge, input, generate, apiRequest, runtime } = imageBridge()
+  const { model, connection } = input
+  const previous = { id: fileId, model, connection, question: 'Generate a smiley', reply: 'an unrelated subject' }
+  const data = { model, connection, provider: 'llama.cpp', mode: 'chat', localOnly: false, exchanges: [previous] }
+  apiRequest.mockResolvedValue({ data })
+  const followUp = { ...input, previousTurnId: previous.id, prompt: 'An image', imageSubject: 'a smiley' }
+  for (const change of [
+    { previousTurnId: undefined }, { previousTurnId: projectId }, { imageCheckpoint: undefined },
+    { imageSubject: 'an unrelated subject' }, { imageSubject: '' }, { imageSubject: {} },
+  ]) {
+    expect(await bridge.askLlama(turn, { ...followUp, ...change })).toHaveProperty('error')
+  }
+  expect(generate).not.toHaveBeenCalled()
+  expect(runtime.chat).not.toHaveBeenCalled()
+})
+
 test('saved image reads validate both IDs and reject malformed or oversized image responses', async () => {
   const { bridge, image, apiRequest } = imageBridge()
   expect(await bridge.localImages.read('../', turn)).toHaveProperty('error')

@@ -87,8 +87,9 @@ type TurnSaveResult = MessageTimes & ChatMetadata & {
 
 export type ChatGPTFailureReason = 'model-unavailable' | 'catalog-unavailable' | 'effort-unavailable' | 'speed-unavailable' | 'usage-limit'
 
-type LocalRequest = {
-  imageCheckpoint?: string
+export type LocalImageRequest = { imageCheckpoint: string; imageSubject?: string }
+
+type LocalRequest = Partial<LocalImageRequest> & {
   chatId: string
   previousTurnId?: string
   connection: LlamaConnection

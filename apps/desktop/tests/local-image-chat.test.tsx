@@ -86,6 +86,55 @@ test('ordinary text stays on the local language model with image generation enab
   expect(read).not.toHaveBeenCalled()
 })
 
+async function askForSmiley(uncensored: boolean) {
+  const app = await localAsk(uncensored, true)
+  await app.user.type(app.input, 'Generate a smiley{Enter}')
+  await waitFor(() => expect(app.bridge.askLlama).toHaveBeenCalledOnce())
+  const [previousTurnId, request] = app.bridge.askLlama.mock.calls[0]
+  expect(request.imageCheckpoint).toBeUndefined()
+  await act(async () => app.planRequests[0].resolve({ reply: ':) What style would you like?' }))
+  await waitFor(() => expect(app.bridge.desktopChats.save).toHaveBeenCalledOnce())
+  return { ...app, previousTurnId, chatId: request.chatId }
+}
+
+test('an Uncensored image clarification uses the last saved smiley request and opens Canvas', async () => {
+  const { user, input, bridge, connection, previousTurnId, chatId, planRequests, read, chats } = await askForSmiley(true)
+  await user.type(input, 'An image{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
+  const [turnId, request] = bridge.askLlama.mock.calls[1]
+  expect(request).toMatchObject({
+    chatId, previousTurnId, connection, model, prompt: 'An image', imageSubject: 'a smiley', imageCheckpoint: checkpoint,
+  })
+  expect(screen.getByRole('log')).toHaveTextContent('Creating image')
+  await act(async () => planRequests[1].resolve({ reply: 'Created an image locally.', replyImage: true }))
+  await waitFor(() => expect(read).toHaveBeenCalledWith(chatId, turnId))
+  expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
+  expect(chats.get(chatId)?.exchanges.map(turn => turn.question)).toEqual(['Generate a smiley', 'An image'])
+  expect(bridge.generateOpenAIImage).not.toHaveBeenCalled()
+})
+
+test('a local image clarification without a checkpoint stays in the composer', async () => {
+  const { user, input, bridge } = await askForSmiley(false)
+  localStorage.removeItem('redstein.localImageCheckpoint')
+  await user.type(input, 'An image{Enter}')
+  expect(screen.getByText(/choose an image checkpoint/i)).toBeVisible()
+  expect(input).toHaveValue('An image')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(bridge.generateOpenAIImage).not.toHaveBeenCalled()
+})
+
+test.each(['An ASCII image', 'An emoji image'])('the smiley follow-up "%s" remains a text request', async followUp => {
+  const { user, input, bridge, previousTurnId } = await askForSmiley(true)
+  await user.type(input, followUp + '{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
+  const request = bridge.askLlama.mock.calls[1][1]
+  expect(request).toMatchObject({ previousTurnId, prompt: followUp })
+  expect(request.imageCheckpoint).toBeUndefined()
+  expect(request.imageSubject).toBeUndefined()
+})
+
 test.each([false, true])('a missing checkpoint keeps the image prompt until setup, uncensored=%s', async uncensored => {
   const { user, input, bridge, load } = await localAsk(uncensored)
   const text = 'Generate a random image for me'

@@ -616,6 +616,8 @@ function registerChatHandlers({
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
         || (input?.imageCheckpoint !== undefined && (!llama || coding || typeof input.imageCheckpoint !== 'string'))
+        || (input?.imageSubject !== undefined && (!input.imageCheckpoint || !previousTurnId ||
+          typeof input.imageSubject !== 'string' || !input.imageSubject.trim()))
         || (!coding && (input?.contextFiles !== undefined || input?.accessId !== undefined))
         || (coding ? !llama || !isChatId(projectId) : workspace !== undefined || projectId !== undefined)
         || !isChatId(chatId) || (previousTurnId !== undefined && !isChatId(previousTurnId))
@@ -672,7 +674,15 @@ function registerChatHandlers({
         message = result.prompt
       }
       if (llama && input.imageCheckpoint !== undefined) {
-        if (message.length > 4000) return { error: 'Use an image prompt of up to 4,000 characters.' }
+        const imagePrompt = input.imageSubject ?? message
+        if (message.length > 4000 || imagePrompt.length > 4000) return { error: 'Use an image prompt of up to 4,000 characters.' }
+        if (input.imageSubject !== undefined) {
+          const previous = route.exchanges.at(-1)
+          if (previous.replyImage || previous.connection !== connection || previous.model !== model ||
+              !previous.question.replace(/\s+/g, ' ').includes(imagePrompt)) {
+            return { error: 'Could not verify the previous image subject. Reopen the chat and try again.' }
+          }
+        }
         let png
         let storage
         try {
@@ -684,7 +694,7 @@ function registerChatHandlers({
           await comfyReady
           if (!current()) return interrupted
           png = await turn.trackCleanup(images.generateImage({
-            prompt: message, checkpoint: input.imageCheckpoint, signal,
+            prompt: imagePrompt, checkpoint: input.imageCheckpoint, signal,
             preview: storage.mode !== 'both' || !!storage.folder, discardPreview,
           }))
         } catch {

@@ -281,7 +281,7 @@ For automatic startup on Windows, install ComfyUI portable and save `%APPDATA%\R
 
 1. Put a compatible Stable Diffusion 1.5 `.safetensors` checkpoint directly in `ComfyUI/models/checkpoints`. Launch Redstein. If automatic startup is unconfigured, start ComfyUI manually at `http://127.0.0.1:8188`. The list shows filenames and cannot verify model compatibility.
 2. In **Settings > Local**, choose **Check connection** under **Local image generation**, then select the checkpoint. Choose **Off** to disable it.
-3. In **Ask Redstein**, choose a Local or Uncensored chat model. Try **Generate an image of a lighthouse at dusk** or **/image a lighthouse at dusk**. A random image request picks a subject from a short scene list. Only the current request goes to the image generator. Coding and cloud chats do not use this tool.
+3. In **Ask Redstein**, choose a Local or Uncensored chat model. Try **Generate an image of a lighthouse at dusk** or **/image a lighthouse at dusk**. A random image request picks a subject from a short scene list. If **Generate a smiley** gets a text reply, follow up with **An image**. Redstein sends only the subject **a smiley** from your previous request to ComfyUI. Coding and cloud chats do not use this tool.
 4. While the job runs, the chat shows **Creating image**. Stop ends the local wait and restores the draft. ComfyUI may still finish a queued job. On failure, check the checkpoint, available GPU memory and server. Redstein never retries in the cloud.
 5. A successful request creates a 512 by 512 PNG and opens it in Canvas if there are no unsaved edits. Select the thumbnail to reopen it. Use **Copy image** or **Download PNG** to keep edits before closing. The original image stays unchanged.
 

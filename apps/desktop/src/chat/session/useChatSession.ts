@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { RepositoryContext } from '../../bridge/projects'
-import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, MessageTimes, LocalUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
+import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, LocalImageRequest, MessageTimes, LocalUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
 import { isOllama, isUncensored } from '../models/localConnections'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
@@ -41,8 +41,8 @@ function composePrompt(question: string, document: boolean) {
   ].join('\n\n')
 }
 
-async function askPlan(id: string, request: SessionRequest, input: {
-  chatId: string; prompt: string; model: string; previousTurnId?: string; imageCheckpoint?: string
+async function askPlan(id: string, request: SessionRequest, input: Partial<LocalImageRequest> & {
+  chatId: string; prompt: string; model: string; previousTurnId?: string
 }): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
   const context: RepositoryContext = !request.projectId ? {}
     : request.accessId ? { accessId: request.accessId }
@@ -284,7 +284,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
   }
 
   async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void,
-    onDocument?: DocumentHandler, imageCheckpoint?: string) {
+    onDocument?: DocumentHandler, image?: LocalImageRequest) {
     if (isOllama(connection)) return
     const prompt = composePrompt(question, !!onDocument)
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
@@ -317,8 +317,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       }
       setLocalOnly(true)
     }
-    if (imageCheckpoint) updateActivity(reply, 'creatingImage')
-    const input = { model: request.model, prompt, chatId, previousTurnId, ...(imageCheckpoint && { imageCheckpoint }) }
+    if (image) updateActivity(reply, 'creatingImage')
+    const input = { model: request.model, prompt, chatId, previousTurnId, ...image }
     const result = await askPlan(reply.id, request, input)
     if (incoming.current !== reply) return
     if ('error' in result) {
