@@ -1,6 +1,6 @@
 # Redstein AI setup
 
-If you have the [Windows x64 package](#windows-python-bundle), open `Redstein.exe` directly. For development, start each PowerShell block at the repository root unless indicated. Install the shared backend once, then follow the [Windows desktop](#windows-desktop-preview) or [browser](#run-locally) instructions.
+If you have the [Windows x64 package](#windows-python-bundle), open `Redstein.exe` directly. For development, start each PowerShell block at the repository root unless indicated. Install the backend once, then follow the [Windows desktop instructions](#windows-desktop-preview).
 
 ## Setup
 
@@ -27,7 +27,7 @@ npm.cmd run dev
 
 For later sessions, run `npm.cmd run dev` from `apps\desktop`. Electron opens **Ask Redstein**. Choose **Finance** in the main rail to explore the sample workspace. Use **My desk** to [view local files and save edited copies](#file-viewer-verification).
 
-Electron checks `127.0.0.1:8000` and starts FastAPI from the root `.venv` if needed. To use backend auto-reload, start the [manual API command](#manual-api-startup) before opening Electron. On Windows, closing the desktop app stops this project's API, including a verified instance started manually. Restart the API if you are still using the browser app.
+Electron checks `127.0.0.1:8000` and starts FastAPI from the root `.venv` if needed. To use backend auto-reload, start the [manual API command](#manual-api-startup) before opening Electron. On Windows, closing the desktop app stops this project's API, including a verified instance started manually.
 
 Vite updates styles in place and reloads the page for React component edits. Restart dev mode after editing [dev.mjs](../apps/desktop/dev.mjs) or any file in [electron/](../apps/desktop/electron/), including the IPC handlers and ChatGPT sign-in modules. Close the development window before testing the built preview. If the preview still shows **Recents** or an older Canvas menu, close it and run both commands below. `npm.cmd start` alone opens the last compiled interface.
 
@@ -708,40 +708,15 @@ All three files excluded the question and chat speaker labels. The format choice
 
 ## Manual API startup
 
-For backend development, start FastAPI in a separate terminal before opening Electron or the browser app. Skip this command if the API is already running.
+For backend development, start FastAPI in a separate terminal before opening Electron. Skip this command if the API is already running.
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --app-dir services\api --reload --host 127.0.0.1 --port 8000
 ```
 
-## Run locally
-
-For Windows browser chat, [stage llama.cpp](#windows-local-inference-bundle) and [register Redstein Standard](#chat-with-llamacpp) once. Unload the desktop model first to free memory. With port 8000 available, start the browser API from the repository root. Use `cpu` instead of `cuda` for CPU inference.
-
-```powershell
-Set-Location apps\desktop
-npm.cmd run web:api -- cuda
-```
-
-The launcher verifies the engine and GGUF and starts a private llama.cpp instance and FastAPI. Press Ctrl+C to stop them. For memory management alone, [start FastAPI](#manual-api-startup) without a model instead. In a second terminal, install the browser dependencies on first use and whenever the web lockfile changes.
-
-```powershell
-Set-Location apps\web
-npm.cmd ci
-```
-
-From the repository root, start Next.js.
-
-```powershell
-Set-Location apps\web
-npm.cmd run dev
-```
-
-Open [localhost:3000](http://localhost:3000) and [verify chat and memory](guides/web.md#verify-chat-and-memory).
-
 ## Local data
 
-- FastAPI creates `data/sqlite/redstein.db` on startup. It holds browser conversations and memories, completed ChatGPT exchanges, API chats and summaries, attachment contents, projects, reusable instructions and files, Canvas documents and the encrypted provider key when configured. See [backend storage](engineering/backend.md).
+- FastAPI creates `data/sqlite/redstein.db` on startup. It preserves legacy browser conversations and memories alongside completed ChatGPT exchanges, API chats and summaries, attachment contents, projects, reusable instructions and files, Canvas documents and the encrypted provider key when configured. See [backend storage](engineering/backend.md).
 - Keep the database and root `.env` private and out of Git. Preserve the encryption key separately when backing up the database. Treat exported files as independent copies. Deleting a chat leaves its exported files on disk.
 - **Documents** lists the shared local Canvas library. Older project documents remain separate in SQLite. Save Canvas edits with **Ctrl+S** before closing. Unsent drafts and unsaved changes live in memory. The desktop keeps the last API model used to send a message, per-model API intelligence levels and animation preferences in local storage.
 - Finance uses sample data. Expense and group changes, imported purchases, categories, payment providers, recurring schedules, paid status and budgets for new or copied groups last for the window session. Export any sample purchases you want to keep before closing the window.
@@ -794,13 +769,4 @@ Check a running API. Expect `ok` to be true and `service` to be `redstein-api`.
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/api/health
-```
-
-Run the web request tests with Node.js 24, then check the web app. Next.js may need network access to fetch fonts during the build.
-
-```powershell
-Set-Location apps\web
-npm.cmd test
-npm.cmd run lint
-npm.cmd run build
 ```

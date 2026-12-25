@@ -15,7 +15,6 @@
     "bundle:codex": "node scripts/bundle-codex.mjs",
     "bundle:llama": "node scripts/bundle-llama.mjs",
     "bundle:python": "node scripts/bundle-python.mjs",
-    "web:api": "node scripts/web-api.mjs",
     "check:llama": "node scripts/check-llama.mjs",
     "check:python": "node scripts/check-python.mjs",
     "package:win": "npm run build && npm run bundle:codex && npm run bundle:llama && npm run bundle:python && node scripts/package-windows.mjs",

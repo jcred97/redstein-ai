@@ -43,13 +43,11 @@ flowchart LR
     Main -->|ChatGPT sign-in| Auth[OpenAI authorization]
     Main -->|Encrypted session| Profile[Redstein profile]
     Main -->|Local HTTP| API[FastAPI]
-    Web[Browser app] -->|Local HTTP| API
     API --> DB[(SQLite)]
     API -->|API key requests| OpenAI
     Main -->|ChatGPT plan requests| OpenAI
     Main -->|Desktop local chat| DesktopEngine[Private llama.cpp server]
     Main -->|Optional Ask image request| ComfyUI[Local ComfyUI]
-    API -->|Browser chat| BrowserEngine[Browser llama.cpp server]
     UI -->|Local export| Files[Word, PDF, Markdown]
 ```
 
@@ -59,7 +57,7 @@ flowchart LR
 | Electron | The [preload bridge](../../apps/desktop/electron/preload.cjs) exposes specific operations to React. [Main](../../apps/desktop/electron/main.cjs) registers [chat and project handlers](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider handlers](../../apps/desktop/electron/ipc/provider-handlers.cjs). Handlers check the calling frame. FastAPI requests use a shared [API client](../../apps/desktop/electron/ipc/api-client.cjs). The [local launcher](../../apps/desktop/electron/local-api.cjs) manages FastAPI startup and shutdown. |
 | FastAPI and SQLite | [Routes](backend.md#request-boundaries) validate requests. The conversation, project and Canvas repositories manage [local storage](backend.md#sqlite-ownership-and-migrations). |
 | AI connections | Electron streams ChatGPT replies using plan access. FastAPI saves completed ChatGPT turns alongside OpenAI API chats. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. Manual Finance uses sample data and works without a provider key. |
-| Local inference | [Desktop](../../apps/desktop/electron/local-models/runtime.cjs) and [browser](../guides/web.md) chat use separate authenticated loopback llama.cpp instances. The [browser API launcher](../../apps/desktop/scripts/web-api.mjs) uses the verified Standard model and passes the private port and temporary key to FastAPI. |
+| Local inference | The [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) runs llama.cpp on an authenticated loopback connection for Local and Uncensored chat. |
 
 ### Local image requests
 
@@ -159,10 +157,10 @@ The checks used synthetic history and simulated backend responses. The history r
 
 [Redstein’s shared instructions](../../shared/redstein-identity.txt) define the assistant’s name and conversational style. Chat clients add the connection and selected model separately so the assistant can distinguish “Who are you?” from “Which model are you using?”
 
-All Ask Redstein models receive the same [brief reply instructions](../../shared/ask-instructions.txt), including local models and legacy Codex chats. For simple questions, aim for 2–4 sentences and at most one example. Expand on request or when needed for completeness. This default leaves reasoning effort and output limits unchanged. Coding and browser chat keep their own behavior.
+All Ask Redstein models receive the same [brief reply instructions](../../shared/ask-instructions.txt), including local models and legacy Codex chats. For simple questions, aim for 2–4 sentences and at most one example. Expand on request or when needed for completeness. This default leaves reasoning effort and output limits unchanged. Coding uses its own instructions.
 
 - **Direct ChatGPT and OpenAI API.** [Electron](../../apps/desktop/electron/auth/chatgpt-response.cjs) and [FastAPI](../../services/api/app/ai/openai_client.py) send Responses requests directly, bypassing Codex. Both set `text.verbosity` to `low` for GPT-6 Astra, Sol, Luna and Terra, including minor versions and dated variants. Other models receive the guidance alone.
-- **Local and Uncensored.** The [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) uses [workspace instructions](../../apps/desktop/electron/reply-instructions.cjs) before history. The [browser client](../../services/api/app/ai/llama_client.py) uses the shared identity with browser memories and history.
+- **Local and Uncensored.** The [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) uses [workspace instructions](../../apps/desktop/electron/reply-instructions.cjs) before history.
 - **Legacy Codex chats and both OpenAI connections in Coding.** Windows packages include the [pinned Codex engine](#codex-engine), so users need no separate Codex installation. The [adapter](../../apps/desktop/electron/agents/codex-agent.cjs) requests low verbosity for both workspaces. Each [isolated thread](../../apps/desktop/electron/codex/turn.cjs) supplies Redstein’s workspace-specific `baseInstructions`, which [take precedence over the model template](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/session/mod.rs#L1098-L1102). Access restrictions stay in `developerInstructions`.
 
 [Codex 0.179.0](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/core/src/client.rs#L1463-L1478) checks model support before applying `model_verbosity` or the catalog default. [GPT-6.3 Astra](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/models-manager/models.json#L4-L7) and [GPT-6 Luna](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/models-manager/models.json#L1223-L1226) already default to low. Reply length still varies. The [Ollama prompt experiment](ask-verbosity.md) and [bundled llama.cpp checks](local-inference.md#l24-windows-bundle) are separate from the current chat paths.
@@ -241,7 +239,7 @@ At startup, [CodingCodexProvider](../../apps/desktop/src/chat/models/useCodexMod
 
 Electron keeps validated display rows in session memory and checks model availability before saving a choice or starting a turn. It stores `codexModel` in encrypted account preferences independently of the default connection. A new Coding draft uses that preference only when the catalog includes it. Existing drafts retain their own choices and saved Coding chats restore the latest saved model. Switching models in a saved chat leaves the account default unchanged.
 
-**Storage and API.** SQLite stores a workspace ID (`chat` or `coding`) independently of provider, connection and mode. The [migration](../../services/api/app/db/session.py) keeps existing desktop projects and conversations in `chat`, including earlier Codex chats. Browser conversations have no desktop workspace.
+**Storage and API.** SQLite stores a workspace ID (`chat` or `coding`) independently of provider, connection and mode. The [migration](../../services/api/app/db/session.py) keeps existing desktop projects and conversations in `chat`, including earlier Codex chats. Legacy browser conversations have no desktop workspace.
 
 FastAPI validates the `workspace` query parameter on [chat](../../services/api/app/api/desktop_chats.py) and [project](../../services/api/app/api/desktop_projects.py) routes. The repositories check ownership for history, project membership, context and legacy project documents. The standalone [Canvas library](backend.md#projects-and-canvas) accepts only Ask Redstein requests. Coding accepts Codex, standard Local and local-only Uncensored turns. Direct OpenAI API chat stays in `chat`. The Coding API connection uses a [one-use authorization](backend.md#desktop-workspace-ownership) for the verified Codex App Server. Ask Redstein requests default to `chat`. [Export chat](#projects-canvas-and-downloads) uses the same scoped history read. Export reply uses text already in the renderer.
 

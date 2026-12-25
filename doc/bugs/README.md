@@ -1,6 +1,6 @@
 # Bugs and fixes
 
-The [desktop plan](../plan.md) tracks active development. The legacy browser app is paused.
+The [desktop plan](../plan.md) tracks active development. Entries about the retired browser app are historical.
 
 ## Open
 
@@ -8,13 +8,13 @@ No open bugs are currently listed.
 
 ## Deferred
 
+No bugs are currently deferred.
+
+## Retired
+
 ### BUG-004
 
-**Confirmed in the legacy browser app.** Below 1024 px, the [browser layout](../../apps/web/src/app/page.tsx) stacks Memory below Chat and hides overflow. The fix is deferred while [browser development is paused](../plan.md#development-focus).
-
-With 15 sample memories in Chromium, wheel scrolling could not reveal Memory at 390 × 844, 768 × 1024 or 844 × 390. A simulated swipe also failed at 390 × 844. Tab reached the fields, Save Memory and the last Delete button. At 1440 × 900, both panels were visible and the list scrolled normally.
-
-If web development resumes, allow the page to scroll and Memory to expand on stacked layouts. A temporary CSS preview passed these checks. Repeat them against the implementation and verify that wide screens retain independent panel scrolling.
+**The browser app clipped Memory below Chat on narrow screens.** A local layout fix passed wheel, simulated touch and keyboard checks in Chromium. The browser app was removed before the fix shipped.
 
 ## Fixed
 
@@ -106,7 +106,7 @@ The [expense history regression test](../../apps/desktop/tests/expense-history.t
 
 **A failed browser memory save cleared both fields.** Returning HTTP 500 from `POST /api/memory` reproduced the loss of the title and content.
 
-[Fix 61701fc](https://github.com/jcred97/redstein-ai/commit/61701fc8a1ff06e3b043dae5c0a2192742287452) clears the fields only after validating the saved row. One-time simulations checked HTTP errors, network failure and malformed responses. To recheck, submit a sample draft against a mocked failure, confirm both fields survive, then retry successfully and verify the row appears once.
+[Fix 61701fc](https://github.com/jcred97/redstein-ai/commit/61701fc8a1ff06e3b043dae5c0a2192742287452) cleared the fields only after validating the saved row. Simulations covered HTTP errors, network failures and malformed responses.
 
 ### BUG-003
 
@@ -152,7 +152,7 @@ Verified on 2026-12-16 with [backend regression tests](../../services/api/tests/
 
 **Browser chat lost context after refresh.** After sending `Our code is mango` and refreshing, we asked `What is our code?` and then `Repeat it`. Both requests included the page greeting as history. FastAPI skipped the saved exchange even though it was still in SQLite.
 
-[Fix 3f283b4](https://github.com/jcred97/redstein-ai/commit/3f283b415b35a6b6b7acf20205ef67469a8fc892) makes the [chat panel](../../apps/web/src/components/chat-panel.tsx) [send only the new question](../../apps/web/src/lib/api.ts) on every turn. FastAPI loads up to ten recent messages from the saved web conversation. The [web regression test](../../apps/web/tests/chat.test.mjs) caught the original request format. The [API regression test](../../services/api/tests/test_web_chat.py) checks message order and the ten-message limit across seven turns.
+[Fix 3f283b4](https://github.com/jcred97/redstein-ai/commit/3f283b415b35a6b6b7acf20205ef67469a8fc892) changed the browser client to send only the new question. The [API regression test](../../services/api/tests/test_web_chat.py) checks message order and the ten-message history limit across seven turns.
 
 Verified on 2026-12-16 by remounting the panel in jsdom and replaying its requests through FastAPI with in-memory SQLite and a mocked Ollama endpoint. Both follow-ups included the original exchange exactly once. The greeting and a simulated connection error stayed out of the model input.
 
@@ -261,4 +261,4 @@ All four [regression cases](../../services/api/tests/test_chatgpt_history.py) fa
 
 ## Other review findings
 
-SQLite foreign-key enforcement, permanent browser tests and bundle size are maintenance work. Closing the Windows desktop currently stops a matching manually started API by [documented design](../setup.md#windows-desktop-preview). Track a change to that behavior as a product decision.
+SQLite foreign-key enforcement and bundle size are maintenance work. Closing the Windows desktop currently stops a matching manually started API by [documented design](../setup.md#windows-desktop-preview). Track a change to that behavior as a product decision.

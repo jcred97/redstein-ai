@@ -1,6 +1,6 @@
 # Ask Redstein reply length
 
-**Current behavior.** The [Ask instructions](../../shared/ask-instructions.txt) request a direct answer, usually 2–4 sentences and at most one example for a simple question. More detail is appropriate when requested or needed for completeness. [Coding and browser chat](architecture.md#shared-assistant-identity) keep their own instructions. Reasoning effort and output limits are unchanged.
+**Current behavior.** The [Ask instructions](../../shared/ask-instructions.txt) request a direct answer, usually 2–4 sentences and at most one example for a simple question. More detail is appropriate when requested or needed for completeness. [Coding](architecture.md#shared-assistant-identity) uses its own instructions. Reasoning effort and output limits are unchanged.
 
 **Finding.** A more specific instruction with a sample answer produced shorter replies on both tested Ollama models. That variant ran in memory only. The app still uses the shared Ask text on all five paths.
 

@@ -10,7 +10,7 @@
 
 ## Development focus
 
-Focus new feature work on the Windows app in `apps/desktop`. Development of the legacy browser app in `apps/web` is paused. Preserve its local chat, history and saved memories when changing the shared backend. Revisit [BUG-004](bugs/README.md#bug-004) if browser development resumes.
+Focus development on the Windows app in `apps/desktop`. The legacy browser app has been removed. Preserve its existing conversations and saved memories when changing [local storage](engineering/backend.md#sqlite-ownership-and-migrations).
 
 The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#why-redstein-keeps-python). The [Windows x64 preview](setup.md#windows-python-bundle) now includes its own runtime. The packaged API passed startup, persistence and shutdown checks on the development PC. Clean Windows verification remains part of L3.6. macOS and Linux packages and migration between preview data folders remain future work.
 
@@ -61,7 +61,7 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | L2.5.1 | [Local model library](setup.md#local-model-library) registers single-file GGUF models without Ollama. Edit labels and categories, reconnect moved files and remove entries without deleting weights. Chat routing is unchanged. |
 | L2.5–L2.6 | [Manual model management](engineering/local-inference.md#l25-model-management) and local chat in Ask Redstein and Coding. |
 | L2.5.2, L2.7–L2.8 | [Ollama discovery, chat migration and weight copying](engineering/local-chat-rollout.md#how-the-implementation-changed) were implemented and later retired. Existing independent files and copies retain their IDs. |
-| Ask defaults | Added Standard and Uncensored defaults and removed Claude and Gemini previews. Desktop and browser local replies now use llama.cpp. |
+| Ask defaults | Added Standard and Uncensored defaults and removed Claude and Gemini previews. Local replies use llama.cpp. |
 | P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. |
 | P1.7 | Settings checks for expired sessions and automatically tries to renew them. See [refresh and restart verification](engineering/architecture.md#chatgpt-session-refresh-verification). |
 | P1.8 | [Disconnect ChatGPT on this PC](setup.md#disconnect-chatgpt) while keeping saved chats and the OpenAI API key. See [disconnect verification](engineering/architecture.md#local-disconnect-verification). |
@@ -110,7 +110,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 
 Build one row at a time. Add a regression test for each behavior change, run the [relevant checks](setup.md#useful-checks) and review the visible result. Commit each approved change separately so it can be reverted independently.
 
-- Keep API key chat available as an explicit choice. Never switch to the key automatically, including for retries, titles or summaries. Leave Finance, receipt scanning and browser chat unchanged.
+- Keep API key chat available as an explicit choice. Never switch to the key automatically, including for retries, titles or summaries. Leave Finance and receipt scanning unchanged.
 - Share one authorized ChatGPT connection between direct chat and Codex. Keep credentials out of React, logs and chat history. Inference still sends requests to OpenAI and consumes eligible plan allowance.
 - Start with text only. Keep unsupported actions disabled. Verify attachments, web search and citations, regeneration and branching in separate changes before enabling each for a new connection.
 

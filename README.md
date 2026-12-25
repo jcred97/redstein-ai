@@ -35,10 +35,6 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Updating the preview.** If the interface still looks old after pulling changes, [rebuild and reopen the desktop preview](doc/setup.md#windows-desktop-preview). The [three-dot menu fix](doc/bugs/README.md#bug-028) shows how to check the compiled version.
 
-## Legacy browser app
-
-**Development paused.** You can still [run the browser app](doc/setup.md#run-locally) for [local chat with llama.cpp](doc/guides/web.md). It keeps its own chat history and saved memories. You can manage memories with just FastAPI running. On narrow screens, use Tab to reach Memory or widen the window. See [BUG-004](doc/bugs/README.md#bug-004).
-
 ## Project guides
 
 **Complete · [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat).** Redstein retries a stalled shutdown once and lets you retry manually if Codex stays open. If the server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again.

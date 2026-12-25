@@ -95,7 +95,8 @@ Use this file as the operating guide for coding sessions. Follow
    how to verify it. For refactors, explain which behavior must stay the same.
 3. Verify each step and let the user review it before moving to the next.
    Add backend persistence when the user is ready to connect the UI.
-4. Preserve the existing web chat and memory features as the desktop app grows.
+4. Preserve legacy browser conversations and saved memories in SQLite.
+   Keep them separate from desktop workspaces.
 5. Keep project documentation in the top-level `doc/` folder and link to it
    from the root README. Commit only once the user approves.
 
@@ -176,7 +177,7 @@ Use this file as the operating guide for coding sessions. Follow
 ## Local Commands
 
 Start each block at the repository root. Follow [setup](doc/setup.md#setup)
-to install the backend. Run `npm.cmd ci` inside each app on first setup or
+to install the backend. Run `npm.cmd ci` in `apps/desktop` on first setup or
 when its lockfile changes.
 
 Windows desktop development
@@ -213,21 +214,6 @@ Set-Location services\api
 ..\..\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
-Browser app development
-
-```powershell
-Set-Location apps\web
-npm.cmd run dev
-```
-
-Browser app checks
-
-```powershell
-Set-Location apps\web
-npm.cmd run lint
-npm.cmd run build
-```
-
 ## Git Rules
 
 - Keep the root `AGENTS.md` in version control as the repository operating guide.
@@ -243,7 +229,7 @@ npm.cmd run build
 - Frontend: keep UI practical and focused on the working assistant, not a
   marketing page.
 - SQLite is enough for the current MVP.
-- llama.cpp powers desktop Local and Uncensored chat and browser chat.
+- llama.cpp powers desktop Local and Uncensored chat.
   Keep legacy Ollama chats readable without sending new requests. Preserve
   the [local-only rule](doc/setup.md#legacy-local-chats) across restarts.
   Manual Finance and Tesseract receipt scanning work without a provider key.

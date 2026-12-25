@@ -1,6 +1,6 @@
 # Local inference without a separate Ollama installation
 
-**Current behavior.** [Desktop local chat](../setup.md#chat-with-llamacpp) and [browser chat](../guides/web.md) use llama.cpp. Ollama discovery, file copying, messaging and new conversation migration have been retired. [Existing histories](../setup.md#legacy-local-chats) and previously registered weights are preserved. See the [rollout record](local-chat-rollout.md) for verified defaults, performance and the retirement timeline. The trial results below describe the versions tested at the time.
+**Current behavior.** [Desktop local chat](../setup.md#chat-with-llamacpp) uses llama.cpp. Ollama discovery, file copying, messaging and new conversation migration have been retired. [Existing histories](../setup.md#legacy-local-chats) and previously registered weights are preserved. See the [rollout record](local-chat-rollout.md) for verified defaults, performance and the retirement timeline. The trial results below describe the versions tested at the time.
 
 ## What could be reused
 
@@ -179,4 +179,4 @@ Once ready, recheck the pending request, saved chat binding and local-only restr
 
 FastAPI must continue enforcing workspace ownership and local-only restrictions independently of the UI. Imported filenames alone cannot reliably identify Uncensored variants. Preserve the lock even after cancellation, a failed send or a later switch to Standard. If a model is missing, preserve the draft and ask the user to resolve it. Never fall back to a cloud provider or resend automatically.
 
-The [browser app](../guides/web.md) uses a separate local llama.cpp process. The [Codex execution paths](architecture.md#redstein-agent-harness) remain unchanged.
+The [Codex execution paths](architecture.md#redstein-agent-harness) remain unchanged.

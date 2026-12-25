@@ -1,10 +1,10 @@
 # FastAPI and local storage
 
-The desktop and browser apps share FastAPI and one SQLite database when run from the same source tree. Each [Windows preview package](../setup.md#windows-python-bundle) has its own database. See [desktop architecture](architecture.md) for the Electron integration and [setup](../setup.md#manual-api-startup) to start the development API manually.
+The desktop app uses FastAPI to store data in a local SQLite database. Each [Windows preview package](../setup.md#windows-python-bundle) has its own database. See [desktop architecture](architecture.md) for the Electron integration and [setup](../setup.md#manual-api-startup) to start the development API manually.
 
 ## Why Redstein keeps Python
 
-The backend review kept Python, FastAPI and SQLite for both clients. Electron already calls llama.cpp directly for desktop text generation. Bundling Python addresses Windows setup while preserving workspace ownership, local-only locks, account checks, browser memories and the existing migration history.
+The backend review kept Python, FastAPI and SQLite. Electron already calls llama.cpp directly for desktop text generation. Bundling Python addresses Windows setup while preserving workspace ownership, local-only locks, account checks, legacy memories and the existing migration history.
 
 Three findings informed the decision.
 
@@ -14,7 +14,7 @@ Three findings informed the decision.
 
 ## Request boundaries
 
-[FastAPI startup](../../services/api/app/main.py) registers the routes and initializes SQLite. The desktop connects through [Electron’s API client](../../apps/desktop/electron/ipc/api-client.cjs) on the local machine. The browser app calls FastAPI directly.
+[FastAPI startup](../../services/api/app/main.py) registers the routes and initializes SQLite. The desktop connects through [Electron’s API client](../../apps/desktop/electron/ipc/api-client.cjs) on the local machine.
 
 | Route | Responsibility |
 |---|---|
@@ -24,7 +24,7 @@ Three findings informed the decision.
 | [`/api/desktop/canvas/documents`](../../services/api/app/api/desktop_canvas.py) | Save, reopen and delete standalone Ask Redstein documents. |
 | [`/api/desktop/projects`](../../services/api/app/api/desktop_projects.py) | Manage Coding projects and retain access to legacy project context and documents. |
 | [`/api/providers/openai`](../../services/api/app/api/providers.py) | Connect or disconnect a key, report connection status, list models and handle optional OpenAI receipt scans. |
-| [`/api/chat`](../../services/api/app/api/chat.py) and [`/api/memory`](../../services/api/app/api/memory.py) | Run browser chat through an authenticated loopback llama.cpp server and manage local memories. Browser chat uses a default conversation with a null `desktop_id`. |
+| [`/api/chat`](../../services/api/app/api/chat.py) and [`/api/memory`](../../services/api/app/api/memory.py) | Legacy APIs for local chat and saved memories. The browser client and its launcher have been removed. Chat requires a separately configured llama.cpp server. Legacy conversations retain a null `desktop_id` and stay separate from desktop chats. |
 
 ### Desktop workspace ownership
 

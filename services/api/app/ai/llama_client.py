@@ -15,7 +15,7 @@ async def ask_llama(message: str, memories: list[dict], history: list[dict]) -> 
     model = os.getenv("REDSTEIN_LLAMA_MODEL", "").strip() or "redstein-standard"
     if (not port.isascii() or not port.isdecimal() or len(port) > 5 or not 1 <= int(port) <= 65535
             or not key.strip() or not key.isascii() or not key.isprintable()):
-        raise LocalChatUnavailable("Start the local llama.cpp browser service to use chat.")
+        raise LocalChatUnavailable("Configure a local llama.cpp server to use this chat endpoint.")
 
     memory_context = "\n".join(f"- {item['title']}: {item['content']}" for item in memories)
     system = f"""
@@ -44,5 +44,5 @@ Saved memories:
             if choice["finish_reason"] == "stop" and isinstance(reply, str) and reply.strip():
                 return reply
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
-        raise LocalChatUnavailable("Could not get a reply from the local llama.cpp browser service.") from None
+        raise LocalChatUnavailable("Could not get a reply from the local llama.cpp server.") from None
     raise LocalChatUnavailable("The local model did not complete the reply.")

@@ -66,6 +66,6 @@ Both models recalled “Pebble” and calculated $30 correctly. Llama identified
 ## Verification after Ollama removal
 
 - A hidden Electron check used real Standard inference and temporary storage. Ask recalled ORBIT and Coding recalled LANTERN. Both streamed, saved and reopened independently. Separate picker checks covered two launches with simulated input and provider state.
-- The [browser launcher](../setup.md#run-locally) started a separate verified Standard server on authenticated loopback. CUDA and FastAPI TestClient checks recalled Juniper and PEACH-389 and exercised memory creation and deletion. Browser chat saves a complete pair only after success. Neither check used Ollama or cloud inference.
+- The former browser launcher started a separate verified Standard server on authenticated loopback. CUDA and FastAPI TestClient checks recalled Juniper and PEACH-389 and exercised memory creation and deletion. Browser chat saved a complete pair only after success. Neither check used Ollama or cloud inference.
 - The final run passed 1,162 desktop tests across 92 files including architecture checks, 150 backend tests and two browser tests. Browser lint, production builds and the Windows preview build passed. Earlier totals included tests for removed features.
 - Native GGUF file selection and an offline run on clean Windows without Ollama remain unverified.
