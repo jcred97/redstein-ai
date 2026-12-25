@@ -54,11 +54,11 @@ export function GroupWorkspace({ initial, today, budgets, onGroups, onBack }: Pr
       <header>
         <GroupSwitcher groupId={groupId} onChange={switchGroup} />
         <span>Sample data</span>
-        {group && <GroupSettings key={groupId} group={group} onDuplicate={switchGroup} onDelete={onGroups} />}
+        {group && <GroupSettings key={`settings-${groupId}`} group={group} onDuplicate={switchGroup} onDelete={onGroups} />}
         {(tab === 'Categories' || (tab === 'Recurring' && !categories.size)) &&
-          <NewCategoryButton key={groupId} groupId={groupId} />}
+          <NewCategoryButton key={`category-${groupId}`} groupId={groupId} />}
         {tab === 'Recurring' && categories.size > 0 &&
-          <NewRecurringButton key={groupId} groupId={groupId} today={today} />}
+          <NewRecurringButton key={`recurring-${groupId}`} groupId={groupId} today={today} />}
         {(tab === 'Dashboard' || tab === 'Expenses') && (
           <div className="new-expense">
             <button disabled={!categories.size} onClick={() => setEditor({ mode: 'create' })}>+ New Expense</button>

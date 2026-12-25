@@ -4,15 +4,7 @@ The [desktop plan](../plan.md) tracks active development. The legacy browser app
 
 ## Open
 
-### BUG-027
-
-**Low · Finance group controls share a React key on the Categories tab.**
-
-**Reproduce** · From `apps/desktop`, run `npm.cmd test -- tests/expense-history.test.tsx -t "group tabs preserve" --reporter=dot --silent=false`. The [test](../../apps/desktop/tests/expense-history.test.tsx) opens Personal expenses, changes the filters, visits Categories and returns to Expenses.
-
-**Observed** · The test passes, but React reports two children with the key `personal`. In the [group header](../../apps/desktop/src/finance/groups/GroupWorkspace.tsx), GroupSettings and NewCategoryButton both use the group ID as their key. No visible loss of filter state was observed.
-
-**Expected** · Each sibling control has a distinct key. Switching tabs preserves expense filters, and switching groups resets group-specific controls without React warnings.
+No open bugs are currently listed.
 
 ## Deferred
 
@@ -45,6 +37,12 @@ The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-
 Short image clarifications now use the subject from the immediately preceding completed Local or Uncensored request. [Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) checks the subject against the saved user message before passing it to ComfyUI. The conversation keeps both original messages.
 
 The [renderer tests](../../apps/desktop/tests/local-image-chat.test.tsx) reproduced the missed image request and missing checkpoint notice before the fix. Both now pass, and explicit ASCII and emoji requests stay in text chat. An isolated Windows run used a simulated first text reply and real ComfyUI generation. The chat thumbnail and Canvas displayed the 512 × 512 PNG, and SQLite retained both user messages.
+
+### BUG-027
+
+**Finance group controls shared a React key on Categories and Recurring.** Opening either tab in Personal expenses produced a duplicate `personal` key warning. The [group header](../../apps/desktop/src/finance/groups/GroupWorkspace.tsx) now gives settings, category creation and recurring expense creation distinct keys that include the group ID. Switching groups still resets each control.
+
+The [expense history regression test](../../apps/desktop/tests/expense-history.test.tsx) caught both warnings before the fix. It now visits Categories and Recurring, returns to Expenses and verifies that the month, category and grouping survive without duplicate keys. The [filter tests](../../apps/desktop/tests/expense-filters.test.tsx) also verify that changing groups resets the filters.
 
 ### BUG-028
 

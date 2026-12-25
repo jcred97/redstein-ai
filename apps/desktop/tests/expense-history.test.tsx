@@ -15,7 +15,9 @@ function History(props: Omit<ComponentProps<typeof ExpenseHistory>, 'grouped' | 
 
 afterEach(() => { vi.useRealTimers() })
 
-test('group tabs preserve the expense view and use the selected month independently of Overview', () => {
+test('group tabs preserve the expense view and use the selected month independently of Overview', ({ onTestFinished }) => {
+  const errors = vi.spyOn(console, 'error')
+  onTestFinished(() => { errors.mockRestore() })
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date('2026-12-14T04:00:00Z'))
   render(<FinanceScreen />)
@@ -27,7 +29,9 @@ test('group tabs preserve the expense view and use the selected month independen
   fireEvent.change(filters().getByLabelText('Category'), { target: { value: 'transport' } })
   click('Grouped by day')
   click('Categories')
+  click('Recurring')
   click('Expenses')
+  expect(errors.mock.calls.flat()).not.toContainEqual(expect.stringContaining('two children with the same key'))
   expect(screen.getByRole('button', { name: 'Grouped by day' })).toHaveAttribute('aria-pressed', 'true')
   expect(filters().getByLabelText('Month')).toHaveValue('2026-11')
   expect(filters().getByLabelText('Category')).toHaveDisplayValue('Transport')
