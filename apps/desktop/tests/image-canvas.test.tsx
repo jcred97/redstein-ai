@@ -1,5 +1,7 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { ImageCanvas } from '../src/canvas/ImageCanvas'
 import { setupDesktop } from './desktop'
 
 const question = 'Can you draw a pixel alien with square emoji?'
@@ -9,11 +11,35 @@ const button = (name: string) => screen.getByRole('button', { name })
 const picture = () => screen.queryByRole('img', { name: 'Pixel art' })
 
 beforeEach(() => {
-  const context = { fillRect: vi.fn(), clearRect: vi.fn() }
+  const context = { fillRect: vi.fn(), clearRect: vi.fn(), drawImage: vi.fn() }
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D)
 })
 
 afterEach(() => { vi.restoreAllMocks() })
+
+test.each([512, 1024])('a saved %i px image keeps its native dimensions through zoom and download', async size => {
+  const user = userEvent.setup()
+  vi.stubGlobal('localImages', { read: async () => ({ image: btoa('image data') }) })
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn(() => 'blob:test')
+    static revokeObjectURL = vi.fn()
+  })
+  const download = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  render(<ImageCanvas chatId="chat" imageTurn="turn" title="Image" onClose={vi.fn()} onDirtyChange={vi.fn()} />)
+  const photo = await screen.findByAltText('')
+  expect(screen.queryByText(/× .* px · PNG/)).toBeNull()
+  Object.defineProperty(photo, 'naturalWidth', { value: size })
+  fireEvent.load(photo)
+  const canvas = screen.getByRole('img', { name: 'Generated image' }) as HTMLCanvasElement
+  expect(canvas.getContext('2d')?.drawImage).toHaveBeenCalledWith(photo, 0, 0, size, size)
+  expect(screen.getByText(`${size} × ${size} px · PNG`)).toBeVisible()
+  await user.selectOptions(screen.getByLabelText('Image zoom'), '50')
+  expect(canvas).toMatchObject({ width: size, height: size })
+  vi.spyOn(canvas, 'toBlob').mockImplementation(callback => callback(new Blob(['png'], { type: 'image/png' })))
+  await user.click(button('Download PNG'))
+  expect(canvas.toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png')
+  expect(download).toHaveBeenCalledOnce()
+})
 
 test('a completed image reply opens Canvas and can be copied and downloaded as a PNG', async () => {
   const { user, requests, finish, bridge } = setupDesktop()

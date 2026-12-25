@@ -1,11 +1,13 @@
 const path = require('node:path')
-const { app, BrowserWindow, dialog, ipcMain, nativeTheme, safeStorage, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, nativeImage, nativeTheme, safeStorage, shell } = require('electron')
 const { createLocalApi } = require('./local-api.cjs')
 const { createChatGPTSignIn } = require('./auth/chatgpt-sign-in.cjs')
 const { createChatGPTStorage } = require('./auth/chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
-const { createComfyRuntime } = require('./local-models/comfy-runtime.cjs')
+const { createComfyRuntime, configuredRoot } = require('./local-models/comfy-runtime.cjs')
+const { createImageManager, installLocation } = require('./local-models/image-manager.cjs')
+const { registerImageManager } = require('./ipc/image-manager-handlers.cjs')
 const { createModelRuntime } = require('./local-models/runtime.cjs')
 const { registerLocalModelHandlers } = require('./ipc/local-model-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
@@ -33,6 +35,7 @@ const codexServer = createCodexServerCheck(codexOptions, {
 let detection
 let stopLocalModels
 let comfy
+let imageManager
 const { startLocalApi, apiRequest } = createApiClient(localApi)
 const checkingChatGPT = !app.isPackaged && process.argv.includes('--check-chatgpt')
 const checkingExploration = !app.isPackaged && process.argv.includes('--check-codex-exploration')
@@ -103,7 +106,12 @@ function openDesktop() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
   const directory = app.getPath('userData')
-  comfy = createComfyRuntime({ directory })
+  imageManager = createImageManager({
+    directory: installLocation(app.isPackaged, process.execPath, path.resolve(__dirname, '..')),
+    externalRoot: configuredRoot(directory),
+  })
+  registerImageManager(ipcMain, window, imageManager)
+  comfy = createComfyRuntime({ directory, root: imageManager.root })
   const comfyReady = comfy.start()
   const runtime = createModelRuntime({ directory, resources: codexOptions.resourcesPath })
   stopLocalModels = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime })
@@ -120,7 +128,7 @@ function openDesktop() {
     sendCodexTurn: codexServer.sendTurn
   })
   registerChatHandlers({
-    directory, safeStorage, discardPreview: comfy.discardPreview,
+    directory, safeStorage, nativeImage, discardPreview: comfy.discardPreview, comfyRoot: imageManager.root,
     ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime, comfyReady,
   })
 
@@ -150,6 +158,7 @@ function stopBeforeQuit(event) {
     codexServer.stop(),
     stopLocalModels?.(),
     comfy?.stop(),
+    imageManager?.stop(),
     detection
   ]).finally(() => {
     app.off('will-quit', stopBeforeQuit)

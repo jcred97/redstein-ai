@@ -1,8 +1,16 @@
 import { useEffect, useState } from 'react'
+import { ImageModelManager } from './ImageModelManager'
 
 const key = 'redstein.localImageCheckpoint'
 type LocalImages = NonNullable<Window['localImages']>
 type Storage = Awaited<ReturnType<LocalImages['getOutputFolder']>>
+
+function checkpointLabel(name: string) {
+  const workflow = name.toLowerCase() === 'sd_xl_base_1.0.safetensors'
+    ? 'SDXL Base 1.0 · 1024 × 1024'
+    : 'SD 1.5 · 512 × 512'
+  return workflow + ' · ' + name
+}
 
 const descriptions = {
   database: 'Keep images in chat. Download a PNG from Canvas whenever you want a separate file.',
@@ -111,12 +119,12 @@ export function LocalImagesCard({ images }: { images: LocalImages }) {
 
   return (
     <section className="provider-card connection-rows" aria-labelledby="local-images-title">
+      {typeof images.managerStatus === 'function' && <ImageModelManager images={images} />}
       <div className="provider-row">
         <h2 id="local-images-title">Local image generation</h2>
-        <p>Generate 512 by 512 pixel images in Ask Redstein with Local or Uncensored models only.
-          Redstein connects to ComfyUI on this PC at http://127.0.0.1:8188 and uses no cloud service.</p>
-        <p>Check the connection, then choose a Stable Diffusion 1.5 compatible checkpoint.
-          Redstein cannot verify compatibility from the filename.</p>
+        <p>Generate images in Local or Uncensored chats with ComfyUI on this PC at http://127.0.0.1:8188.</p>
+        <p>Choose sd_xl_base_1.0.safetensors for SDXL Base 1.0. All other filenames use the SD 1.5 workflow.
+          Check that your file is compatible before generating.</p>
         <div className="provider-actions">
           <button type="button" disabled={checking} onClick={check}>
             {checking ? 'Checking connection...' : 'Check connection'}
@@ -134,8 +142,8 @@ export function LocalImagesCard({ images }: { images: LocalImages }) {
           <select value={selected} disabled={!selected && !checkpoints?.length}
             onChange={event => choose(event.target.value)}>
             <option value="">Off</option>
-            {selected && !checkpoints?.includes(selected) && <option disabled value={selected}>{selected}</option>}
-            {checkpoints?.map(name => <option key={name} value={name}>{name}</option>)}
+            {selected && !checkpoints?.includes(selected) && <option disabled value={selected}>{checkpointLabel(selected)}</option>}
+            {checkpoints?.map(name => <option key={name} value={name}>{checkpointLabel(name)}</option>)}
           </select>
         </label>
       </div>

@@ -56,7 +56,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   })
 
   const dialog = { showOpenDialog: vi.fn() }
-  const runtime = { chat: vi.fn() }
+  const runtime = { chat: vi.fn(), status: vi.fn(() => ({ phase: 'idle' })) }
   registerChatHandlers({ ipcMain, window, dialog, shell, runtime, directory, safeStorage, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
     supportsRepositoryTools })
   const bridge = {}
@@ -1572,12 +1572,37 @@ test.each(['llama-cpp', 'llama-cpp-uncensored'])('%s saves only the main process
   expect(apiRequest).toHaveBeenCalledOnce()
 })
 
-test('local image clarification uses the previous user subject and saves the literal follow-up', async () => {
+test('a ready local model interprets a direct image request with its requested medium', async () => {
+  const { bridge, input, generate, runtime } = imageBridge()
+  const { model, connection } = input
+  const visual = 'A photograph of a red kite flying in a clear blue sky'
+  runtime.status.mockReturnValue({ phase: 'ready', id: model })
+  runtime.chat.mockResolvedValueOnce({ reply: visual })
+  const answer = await bridge.askLlama(turn, { ...input, prompt: 'Generate a photo of a red kite' })
+  expect(answer.replyImage).toBe(true)
+  expect(runtime.chat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    connection, model, history: [], prompt: expect.stringMatching(/photo.*red kite/i),
+  }))
+  expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    prompt: visual, checkpoint: input.imageCheckpoint,
+  }))
+})
+
+test.each(['/image a red kite', 'Generate a random image'])('"%s" bypasses the ready interpreter', async prompt => {
+  const { bridge, input, generate, runtime } = imageBridge()
+  runtime.status.mockReturnValue({ phase: 'ready', id: input.model })
+  const answer = await bridge.askLlama(turn, { ...input, prompt })
+  expect(answer.replyImage).toBe(true)
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ prompt }))
+})
+
+test.each(['An image', 'An image of it'])('local image clarification uses the previous user subject and saves "%s"', async prompt => {
   const { bridge, input, generate, apiRequest, runtime, image } = imageBridge()
   const { model, connection } = input
   const previous = { id: fileId, model, connection, question: 'Generate a smiley', reply: ':) Which style?' }
   const data = { model, connection, provider: 'llama.cpp', mode: 'chat', localOnly: false, exchanges: [previous] }
-  const followUp = { ...input, previousTurnId: previous.id, prompt: 'An image', imageSubject: 'a smiley' }
+  const followUp = { ...input, previousTurnId: previous.id, prompt, imageSubject: 'a smiley' }
   apiRequest.mockResolvedValueOnce({ data })
   const answer = await bridge.askLlama(turn, followUp)
   expect(answer.replyImage).toBe(true)
@@ -1589,13 +1614,48 @@ test('local image clarification uses the previous user subject and saves the lit
   await bridge.desktopChats.save(chat, turn, followUp.prompt, answer.reply, model, undefined, undefined,
     { connection, previousTurnId: previous.id })
   expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({
-    connection, model, previousTurnId: previous.id, question: 'An image', reply: answer.reply, replyImage: image,
+    connection, model, previousTurnId: previous.id, question: prompt, reply: answer.reply, replyImage: image,
+  })
+})
+
+test('Uncensored interprets only the verified subject and saves the literal follow-up', async () => {
+  const { bridge, input, generate, apiRequest, runtime, image, chatGPTSignIn } = imageBridge()
+  const connection = 'llama-cpp-uncensored'
+  const { model, imageCheckpoint } = input
+  const previous = { id: fileId, model, connection, question: 'Generate a paper crane', reply: 'Private text answer' }
+  const prompt = 'An image of it'
+  const imageSubject = 'a paper crane'
+  const visual = 'A folded origami crane with crisp paper wings on a wooden desk'
+  runtime.status.mockReturnValue({ phase: 'ready', id: model })
+  runtime.chat.mockResolvedValueOnce({ reply: visual })
+  apiRequest.mockResolvedValueOnce({ data: {
+    model, connection, provider: 'llama.cpp', mode: 'chat', localOnly: true, exchanges: [previous],
+  } })
+  const answer = await bridge.askLlama(turn, { ...input, connection, previousTurnId: previous.id, prompt, imageSubject })
+  expect(answer.replyImage).toBe(true)
+  expect(runtime.chat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    connection, model, history: [], prompt: expect.stringContaining(imageSubject),
+  }))
+  const interpretation = runtime.chat.mock.calls[0][0].prompt
+  expect(interpretation).not.toContain(previous.question)
+  expect(interpretation).not.toContain(previous.reply)
+  expect(interpretation).not.toContain(prompt)
+  expect(generate).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    prompt: visual, checkpoint: imageCheckpoint,
+  }))
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { replyImage: true } })
+  await bridge.desktopChats.save(chat, turn, prompt, answer.reply, model, undefined, undefined,
+    { connection, previousTurnId: previous.id })
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual({
+    connection, model, previousTurnId: previous.id, question: prompt, reply: answer.reply, replyImage: image,
   })
 })
 
 test('an image clarification must match the last verified local request', async () => {
   const { bridge, input, generate, apiRequest, runtime } = imageBridge()
   const { model, connection } = input
+  runtime.status.mockReturnValue({ phase: 'ready', id: model })
   const previous = { id: fileId, model, connection, question: 'Generate a smiley', reply: 'an unrelated subject' }
   const data = { model, connection, provider: 'llama.cpp', mode: 'chat', localOnly: false, exchanges: [previous] }
   apiRequest.mockResolvedValue({ data })
@@ -1622,6 +1682,21 @@ test('saved image reads validate both IDs and reject malformed or oversized imag
     apiRequest.mockResolvedValueOnce({ data: { image: value } })
     expect(await bridge.localImages.read(chat, turn)).toHaveProperty('error')
   }
+})
+
+test('Stop during local prompt interpretation prevents the image job', async () => {
+  const { bridge, input, runtime, generate } = imageBridge()
+  runtime.status.mockReturnValue({ phase: 'ready', id: input.model })
+  const pending = Promise.withResolvers()
+  runtime.chat.mockReturnValueOnce(pending.promise)
+  const answer = bridge.askLlama(turn, input)
+  await vi.waitFor(() => expect(runtime.chat).toHaveBeenCalledOnce())
+  const stopping = bridge.stopRedstein(turn)
+  expect(runtime.chat.mock.lastCall[0].signal.aborted).toBe(true)
+  pending.resolve({ reply: 'An orange sunset over a lake' })
+  await stopping
+  expect(await answer).toHaveProperty('error')
+  expect(generate).not.toHaveBeenCalled()
 })
 
 test('Stop discards late image results without falling back to text or allowing a save', async () => {
@@ -3189,7 +3264,7 @@ test('database only remembers the previous path but never writes to it or asks C
   expect(await fsPromises.readdir(folder)).toEqual([])
 })
 
-test('folder only sends a sealed reference, handles retries, and verifies the original file after a mode change', async () => {
+test.each([512, 1024])('folder only verifies the original %dpx PNG after retries and a mode change', async size => {
   const profile = mkdtempSync(join(tmpdir(), 'redstein-folder-'))
   onTestFinished(() => rmSync(profile, { recursive: true, force: true }))
   const folder = join(profile, 'Output')
@@ -3207,13 +3282,18 @@ test('folder only sends a sealed reference, handles retries, and verifies the or
   dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true }).mockResolvedValueOnce({ canceled: false, filePaths: [folder] })
   expect(await bridge.localImages.setStorageMode('folder')).toMatchObject({ mode: 'database' })
   expect(await bridge.localImages.setStorageMode('folder')).toMatchObject({ mode: 'folder', custom: true, canReset: false })
-  generate.mockResolvedValueOnce(png())
+  const original = png(false, size, size === 1024)
+  if (size === 1024) {
+    input.imageCheckpoint = 'sd_xl_base_1.0.safetensors'
+    expect(original.length).toBeGreaterThan(2 * 1024 * 1024)
+  }
+  generate.mockResolvedValueOnce(original)
   const answer = await bridge.askLlama(turn, input)
   expect(answer).toMatchObject({ replyImage: true })
   expect(generate).toHaveBeenCalledWith(expect.objectContaining({ preview: true }))
   const [name] = await fsPromises.readdir(folder)
   const file = join(folder, name)
-  expect(readFileSync(file)).toEqual(png())
+  expect(readFileSync(file).equals(original)).toBe(true)
   await bridge.localImages.setStorageMode('database')
   const save = () => bridge.desktopChats.save(chat, turn, input.prompt, answer.reply, fileId, undefined, undefined,
     { connection: input.connection, replyImageRef: 'forged' })
@@ -3226,7 +3306,7 @@ test('folder only sends a sealed reference, handles retries, and verifies the or
   expect(replyImage).toBeUndefined()
   const read = setupBridge(vi.fn().mockResolvedValue({ data: { imageRef: replyImageRef } }),
     undefined, undefined, profile, safeStorage).bridge.localImages.read
-  expect(await read(chat, turn)).toEqual({ image: png().toString('base64') })
+  expect(await read(chat, turn)).toEqual({ image: original.toString('base64') })
   expect(await read(projectId, turn)).toHaveProperty('error')
   expect(await read(chat, fileId)).toHaveProperty('error')
   writeFileSync(file, png(true))

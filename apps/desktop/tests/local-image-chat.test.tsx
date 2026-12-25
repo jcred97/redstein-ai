@@ -97,19 +97,19 @@ async function askForSmiley(uncensored: boolean) {
   return { ...app, previousTurnId, chatId: request.chatId }
 }
 
-test('an Uncensored image clarification uses the last saved smiley request and opens Canvas', async () => {
+test.each(['An image', 'An image of it'])('Uncensored uses the saved smiley for "%s" and opens Canvas', async followUp => {
   const { user, input, bridge, connection, previousTurnId, chatId, planRequests, read, chats } = await askForSmiley(true)
-  await user.type(input, 'An image{Enter}')
+  await user.type(input, followUp + '{Enter}')
   await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
   const [turnId, request] = bridge.askLlama.mock.calls[1]
   expect(request).toMatchObject({
-    chatId, previousTurnId, connection, model, prompt: 'An image', imageSubject: 'a smiley', imageCheckpoint: checkpoint,
+    chatId, previousTurnId, connection, model, prompt: followUp, imageSubject: 'a smiley', imageCheckpoint: checkpoint,
   })
   expect(screen.getByRole('log')).toHaveTextContent('Creating image')
   await act(async () => planRequests[1].resolve({ reply: 'Created an image locally.', replyImage: true }))
   await waitFor(() => expect(read).toHaveBeenCalledWith(chatId, turnId))
   expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
-  expect(chats.get(chatId)?.exchanges.map(turn => turn.question)).toEqual(['Generate a smiley', 'An image'])
+  expect(chats.get(chatId)?.exchanges.map(turn => turn.question)).toEqual(['Generate a smiley', followUp])
   expect(bridge.generateOpenAIImage).not.toHaveBeenCalled()
 })
 

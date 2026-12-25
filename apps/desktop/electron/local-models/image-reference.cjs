@@ -1,7 +1,7 @@
 const { createHash } = require('node:crypto')
 const fs = require('node:fs/promises')
 const path = require('node:path')
-const { checkedPng } = require('./image-generation.cjs')
+const { checkedPng, maxPngBytes } = require('./image-generation.cjs')
 
 const maxReference = 32 * 1024
 
@@ -38,7 +38,7 @@ async function load(safeStorage, chatId, turnId, reference) {
   const handle = await fs.open(file, 'r')
   try {
     const info = await handle.stat()
-    if (!info.isFile() || info.size > 2 * 1024 * 1024 || info.nlink !== 1) return
+    if (!info.isFile() || info.size > maxPngBytes || info.nlink !== 1) return
     const png = await handle.readFile()
     if (digest(png) !== saved.sha256) return
     return checkedPng(png).toString('base64')

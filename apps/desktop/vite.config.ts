@@ -1,6 +1,10 @@
 import { defineConfig } from 'vite'
 
 export default defineConfig({
+  server: {
+    watch: { ignored: ['**/image-models/**'] },
+    fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/image-models/**'] },
+  },
   build: {
     rollupOptions: {
       output: {

@@ -9,6 +9,7 @@ import { CodingCodexProvider } from '../chat/models/useCodexModels'
 import { ChatScreen } from '../screens/ChatScreen'
 import { FinanceScreen } from '../screens/FinanceScreen'
 import { SettingsScreen } from '../screens/SettingsScreen'
+import { FirstLaunchSetup } from '../settings/providers/FirstLaunchSetup'
 import './App.css'
 
 export function App() {
@@ -37,6 +38,7 @@ export function App() {
         )}
       </header>
       <NavigationRail screen={screen} onNavigate={setScreen} />
+      <FirstLaunchSetup />
       <div className={chatSidebarOpen ? 'workspace' : 'workspace sidebar-collapsed'}>
         <FileViewer active={screen === 'desk'} />
         <CodingCodexProvider>

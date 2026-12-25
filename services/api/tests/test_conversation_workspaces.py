@@ -16,13 +16,15 @@ from app.services import chat_service
 from migration_fixture import seed_history
 
 
-def png_reply(width=512, rgba=False):
+def png_reply(width=512, rgba=False, *, height=512, compression=-1, padding=0):
     def chunk(kind, payload):
         return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload))
 
-    header = struct.pack(">IIBBBBB", width, 512, 8, 6 if rgba else 2, 0, 0, 0)
-    pixels = bytes(512 * (1 + width * (4 if rgba else 3)))
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(pixels)) + chunk(b"IEND", b"")
+    header = struct.pack(">IIBBBBB", width, height, 8, 6 if rgba else 2, 0, 0, 0)
+    pixels = bytes(height * (1 + width * (4 if rgba else 3)))
+    metadata = chunk(b"tEXt", b"Comment\0" + b"x" * padding) if padding else b""
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + metadata
+           + chunk(b"IDAT", zlib.compress(pixels, compression)) + chunk(b"IEND", b""))
     return base64.b64encode(png).decode("ascii")
 
 
@@ -161,6 +163,24 @@ class ConversationWorkspaceTests(unittest.TestCase):
         self.assertEqual(self.client.get(path + "/image").status_code, 404)
         self.assertEqual(self.db.execute("SELECT COUNT(*) FROM desktop_attachments").fetchone()[0], 0)
 
+    def test_local_images_keep_native_resolution_when_switching_checkpoints(self):
+        chat = f"{self.chats}/{uuid4()}"
+        body = {**self.body, "model": str(uuid4()), "connection": "llama-cpp-uncensored"}
+        self.client.put(chat + "/local-only", json={}).raise_for_status()
+        saved = {}
+        for image in (png_reply(), png_reply(1024, rgba=True, height=1024, compression=0), png_reply()):
+            turn = str(uuid4())
+            path = f"{chat}/turns/{turn}"
+            request = {**body, "replyImage": image}
+            self.client.put(path + "/llama-cpp", json=request).raise_for_status()
+            saved[path] = image
+            body["previousTurnId"] = turn
+        session.init_db()
+        for path, image in saved.items():
+            result = self.client.get(path + "/image").raise_for_status()
+            self.assertEqual(result.json()["image"], image)
+            self.assertEqual(self.client.get(path + "/image", params=self.coding).status_code, 404)
+
     def test_folder_only_images_keep_only_an_opaque_reference_across_retries_and_reopen(self):
         for connection, size in (("llama-cpp", 32), ("llama-cpp-uncensored", 32768)):
             chat = f"{self.chats}/{uuid4()}"
@@ -220,7 +240,9 @@ class ConversationWorkspaceTests(unittest.TestCase):
         chat = f"{self.chats}/{uuid4()}"
         path = f"{chat}/turns/{uuid4()}"
         body = {**self.body, "model": str(uuid4()), "connection": "llama-cpp"}
-        for bad in ("invalid", "a" * 2800000, png_reply(511), png_reply()[:-8]):
+        for bad in ("invalid", "a" * 8388612, png_reply(padding=2 * 1024 * 1024),
+                    png_reply(511), png_reply(1024), png_reply(height=1024),
+                    png_reply(768, height=768), png_reply()[:-8], png_reply(1024, height=1024)[:-8]):
             result = self.client.put(path + "/llama-cpp", json={**body, "replyImage": bad})
             self.assertEqual(result.status_code, 400)
         image = png_reply(rgba=True)

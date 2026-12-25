@@ -3,6 +3,7 @@ const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
 const { createTurnCoordinator } = require('../agent-harness/turn-coordinator.cjs')
 const imageReference = require('../local-models/image-reference.cjs')
+const { interpretImagePrompt } = require('../local-models/image-prompt.cjs')
 
 const CONTEXT_CHARACTERS = 64_000
 const MESSAGE_OVERHEAD = 16
@@ -78,12 +79,12 @@ function isLlamaConnection(connection) {
 }
 
 function registerChatHandlers({
-  directory, safeStorage, discardPreview,
+  directory, safeStorage, nativeImage, discardPreview, comfyRoot,
   ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime, comfyReady,
 }) {
   const images = require('../local-models/image-generation.cjs')
   const imageFolder = require('../local-models/image-folder.cjs').registerImageFolder({
-    ipcMain, window, dialog, directory, safeStorage,
+    ipcMain, window, dialog, directory, safeStorage, root: comfyRoot,
   })
   const completedImages = new Map()
   const completedLlama = new Map()
@@ -249,7 +250,7 @@ function registerChatHandlers({
       return { error: 'Could not reach ComfyUI on 127.0.0.1:8188. Check your local installation and try again.' }
     }
   })
-  function validAPIImage(image) {
+  function valid1024Image(image) {
     if (typeof image !== 'string' || image.length > 8 * 1024 * 1024 ||
         !image.startsWith('iVBORw0KGgo') || image.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image)) return false
     const header = Buffer.from(image.slice(0, 32), 'base64')
@@ -265,7 +266,7 @@ function registerChatHandlers({
       return image ? { image } : { error: 'Restore the original PNG in its saved folder and reopen the chat.' }
     }
     const image = result?.image
-    if (typeof image !== 'string' || !image.startsWith('iVBORw0KGgo') || (Buffer.byteLength(image, 'base64') > 2097152 && !validAPIImage(image))) {
+    if (typeof image !== 'string' || !image.startsWith('iVBORw0KGgo') || (Buffer.byteLength(image, 'base64') > 2097152 && !valid1024Image(image))) {
       return { error: 'Could not read the saved image.' }
     }
     return { image }
@@ -693,9 +694,16 @@ function registerChatHandlers({
         try {
           await comfyReady
           if (!current()) return interrupted
+          let visualPrompt = imagePrompt
+          if (!/^\/image\s/i.test(imagePrompt) && !images.isRandomImage(imagePrompt)) {
+            visualPrompt = await turn.trackCleanup(interpretImagePrompt({
+              runtime, connection, model, subject: imagePrompt, signal,
+            }).catch(() => imagePrompt))
+            if (!current()) return interrupted
+          }
           png = await turn.trackCleanup(images.generateImage({
-            prompt: imagePrompt, checkpoint: input.imageCheckpoint, signal,
-            preview: storage.mode !== 'both' || !!storage.folder, discardPreview,
+            prompt: visualPrompt, checkpoint: input.imageCheckpoint, signal,
+            preview: storage.mode !== 'both' || !!storage.folder, discardPreview, nativeImage,
           }))
         } catch {
           return { error: 'Could not create the image locally. Check ComfyUI and the checkpoint in Settings > Local.' }
@@ -772,7 +780,7 @@ function registerChatHandlers({
       }, 240000))
       if (!turn.current()) return { error: 'Image generation stopped.' }
       if (result?.error) return { error: result.error }
-      if (!validAPIImage(result?.image) || typeof result.reply !== 'string' || !result.reply.trim()) {
+      if (!valid1024Image(result?.image) || typeof result.reply !== 'string' || !result.reply.trim()) {
         return { error: 'OpenAI did not return a usable image.' }
       }
       completedImages.set(chatId, {

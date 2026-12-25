@@ -21,6 +21,30 @@ async function openLocal(listCheckpoints: ReturnType<typeof vi.fn>, folders = {}
   return { user, select, check, unmount: view.unmount }
 }
 
+test('the manager waits for user input, shows progress and cancels from Local settings', async () => {
+  const idle = {
+    directory: 'D:/Redstein/image-models',
+    installed: { comfy: false, sdxl: false, sd15: false },
+    downloadBytes: { comfy: 2e9, sdxl: 7e9, sd15: 4e9 },
+  }
+  const running = { ...idle, active: { phase: 'Downloading ComfyUI', received: 1e9, total: 2e9 } }
+  const managerStatus = vi.fn().mockResolvedValue(idle)
+  const install = vi.fn(async () => {
+    managerStatus.mockResolvedValue(running)
+    return running
+  })
+  const cancelInstall = vi.fn(async () => { managerStatus.mockResolvedValue(idle) })
+  const { user } = await openLocal(vi.fn(), { managerStatus, install, cancelInstall })
+  expect(await screen.findByText(idle.directory)).toBeVisible()
+  expect(install).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: /Install all · 13.00 GB/ }))
+  expect(install).toHaveBeenCalledWith('all')
+  expect(await screen.findByRole('progressbar')).toHaveValue(1e9)
+  await user.click(screen.getByRole('button', { name: 'Cancel installation' }))
+  expect(cancelInstall).toHaveBeenCalledOnce()
+  expect(await screen.findByRole('button', { name: /Install all/ })).toBeEnabled()
+})
+
 test('database only hides folder settings and switching storage affects only new local images', async () => {
   const list = vi.fn()
   const setStorageMode = vi.fn(async mode => ({ ...customFolder, mode }))
@@ -119,6 +143,36 @@ test('checking ComfyUI is explicit and only selecting a checkpoint enables image
   } finally {
     window.removeEventListener('local-image-settings', notify)
   }
+})
+
+test('SDXL and SD 1.5 display native resolutions and keep the selected checkpoint filename', async () => {
+  const xl = 'sd_xl_base_1.0.safetensors'
+  const renamed = 'sd_xl_base_1.0-copy.safetensors'
+  localStorage.setItem(key, checkpoint)
+  const list = vi.fn().mockResolvedValue({ checkpoints: [checkpoint, xl, renamed] })
+  const { user, select, check, unmount } = await openLocal(list)
+  await user.click(check)
+  expect(select).toHaveValue(checkpoint)
+  expect(select).toHaveDisplayValue(/SD 1\.5 · 512 × 512/)
+  expect(screen.getByRole('option', { name: /512 × 512.*sd_xl_base_1.0-copy/ })).toHaveValue(renamed)
+  await user.selectOptions(select, xl)
+  expect(select).toHaveDisplayValue(/SDXL Base 1\.0 · 1024 × 1024/)
+  expect(localStorage.getItem(key)).toBe(xl)
+  unmount()
+  const reopened = await openLocal(list)
+  expect(reopened.select).toHaveDisplayValue(/SDXL Base 1\.0 · 1024 × 1024/)
+  await reopened.user.click(reopened.check)
+  await reopened.user.selectOptions(reopened.select, checkpoint)
+  expect(localStorage.getItem(key)).toBe(checkpoint)
+})
+
+test('SDXL detection ignores case and keeps the original casing in storage', async () => {
+  const xl = 'SD_XL_BASE_1.0.safetensors'
+  const { user, select, check } = await openLocal(vi.fn().mockResolvedValue({ checkpoints: [xl] }))
+  await user.click(check)
+  await user.selectOptions(select, xl)
+  expect(select).toHaveDisplayValue(/SDXL Base 1\.0 · 1024 × 1024/)
+  expect(localStorage.getItem(key)).toBe(xl)
 })
 
 test('connection failures and missing checkpoints never silently switch the saved selection', async () => {

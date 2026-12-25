@@ -25,6 +25,7 @@ node_modules/
 next-env.d.ts
 out/
 build/
+/apps/desktop/image-models/
 coverage/
 *.tsbuildinfo
 

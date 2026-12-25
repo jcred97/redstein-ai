@@ -23,7 +23,7 @@ export function localImageSubject(question: string, previous?: Exchange, choice?
   if (!choice || !previous || previous.connection !== choice.connection || previous.model !== choice.model ||
       previous.replyImage || previous.attachments?.length || !previous.reply.trim() ||
       (previous.activity?.length && previous.activity.at(-1)?.stage !== 'received')) return
-  if (!/^(?:as |make it )?(?:an? )?(?:image|picture|photo|illustration)(?: instead)?$/i.test(phrase(question))) return
+  if (!/^(?:as |make it )?(?:an? )?(?:image|picture|photo|illustration)(?: of it)?(?: instead)?$/i.test(phrase(question))) return
 
   const request = phrase(previous.question)
   if (textRequest.test(request) || /\b(?:text|canvas|markdown)\b/i.test(request)) return

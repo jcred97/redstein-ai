@@ -80,17 +80,22 @@ def decode_reply_image_ref(encoded: str) -> bytes:
 
 
 def decode_reply_image(encoded: str, *, openai: bool = False) -> bytes:
-    side = 1024 if openai else 512
-    megabytes = 6 if openai else 2
-    limit = megabytes * 1024 * 1024
+    limit = 6 * 1024 * 1024
     status = 422 if openai else 400
     if len(encoded) > 4 * ((limit + 2) // 3):
-        raise HTTPException(status, f"Reply images must be at most {megabytes} MB.")
+        raise HTTPException(status, "Reply images must be at most 6 MiB.")
     try:
         data = base64.b64decode(encoded, validate=True)
     except ValueError:
         raise HTTPException(status, "Invalid reply image encoding.") from None
-    invalid = HTTPException(status, f"Expected a {side} × {side} RGB or RGBA PNG reply image.")
+    dimensions = "1024 × 1024" if openai else "512 × 512 or 1024 × 1024"
+    invalid = HTTPException(status, f"Expected a {dimensions} RGB or RGBA PNG reply image.")
+    side = int.from_bytes(data[16:20], "big")
+    if side == 512 and not openai:
+        if len(data) > 2 * 1024 * 1024:
+            raise HTTPException(status, "512 × 512 reply images must be at most 2 MiB.")
+    elif side != 1024:
+        raise invalid
     header = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + side.to_bytes(4, "big") * 2 + b"\x08"
     if (len(data) > limit or len(data) < 45 or not data.startswith(header)
             or data[25] not in (2, 6) or data[26:29] != bytes(3)

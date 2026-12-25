@@ -114,7 +114,7 @@ export function ImageCanvas({ pixels, chatId, imageTurn, title, onClose, onDirty
               Math.floor((event.clientY - rect.top) * rows / rect.height))
           }} />
       </div>
-      <div className="image-info" role="status">{notice || (width + ' × ' + height + ' px · PNG')}</div>
+      <div className="image-info" role="status">{notice || (ready && width + ' × ' + height + ' px · PNG')}</div>
       <footer>
         <input type="color" aria-label="Drawing color" value={color}
           onChange={event => { setColor(event.target.value); setTool('Draw') }} />

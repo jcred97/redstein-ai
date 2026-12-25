@@ -34,6 +34,8 @@ Short image clarifications now use the subject from the immediately preceding co
 
 The [renderer tests](../../apps/desktop/tests/local-image-chat.test.tsx) reproduced the missed image request and missing checkpoint notice before the fix. Both now pass, and explicit ASCII and emoji requests stay in text chat. An isolated Windows run used a simulated first text reply and real ComfyUI generation. The chat thumbnail and Canvas displayed the 512 × 512 PNG, and SQLite retained both user messages.
 
+**Reopened and fixed for “of it”.** The original rule accepted “An image” but missed “An image of it” and “A picture of it”. Both now reuse the previous subject under the same local checks. The [matching tests](../../apps/desktop/tests/imageIntent.test.ts) and simulated Uncensored chat reproduced the failure before the change. The [Electron tests](../../apps/desktop/tests/ipc.test.js) verify that “An image of it” preserves the follow-up in history. A ready local model receives only the verified subject for [prompt interpretation](../../apps/desktop/electron/local-models/image-prompt.cjs). Otherwise, ComfyUI receives the subject directly.
+
 ### BUG-027
 
 **Finance group controls shared a React key on Categories and Recurring.** Opening either tab in Personal expenses produced a duplicate `personal` key warning. The [group header](../../apps/desktop/src/finance/groups/GroupWorkspace.tsx) now gives settings, category creation and recurring expense creation distinct keys that include the group ID. Switching groups still resets each control.

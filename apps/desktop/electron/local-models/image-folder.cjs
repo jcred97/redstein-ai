@@ -11,8 +11,7 @@ function localFolder(folder) {
     (process.platform !== 'win32' || (/^[a-z]:[\\/]/i.test(folder) && !folder.slice(2).includes(':')))
 }
 
-function registerImageFolder({ ipcMain, window, dialog, directory, safeStorage }) {
-  const root = configuredRoot(directory)
+function registerImageFolder({ ipcMain, window, dialog, directory, safeStorage, root = configuredRoot(directory) }) {
   const fallback = root ? path.join(root, 'ComfyUI', 'output') : ''
   const preference = directory && path.join(directory, 'image-folder.json')
   function settings(mode, folder) {

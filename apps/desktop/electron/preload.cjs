@@ -1,6 +1,9 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
 contextBridge.exposeInMainWorld('localImages', {
+  managerStatus: () => ipcRenderer.invoke('local-image-manager', 'status'),
+  install: target => ipcRenderer.invoke('local-image-manager', 'install', target),
+  cancelInstall: () => ipcRenderer.invoke('local-image-manager', 'cancel'),
   getOutputFolder: () => ipcRenderer.invoke('local-image-folder', 'get'),
   setStorageMode: mode => ipcRenderer.invoke('local-image-folder', 'mode', mode),
   chooseOutputFolder: () => ipcRenderer.invoke('local-image-folder', 'choose'),

@@ -7,10 +7,17 @@ const previous: Exchange = {
   ...local, id: 'first', question: 'Could you draw me a red fox, please?', reply: 'What style?',
 }
 
-test.each(['An image', ' a  picture, please! ', 'As an image.', 'A photo instead'])(
+test.each(['An image', ' a  picture, please! ', 'As an image.', 'A photo instead', 'An image of it', 'A picture of it'])(
   'a short clarification reuses only the requested subject: %s', clarification => {
     expect(localImageSubject(clarification, previous, local)).toBe('a red fox')
   })
+
+test('a reference needs a previous subject and cannot replace a newly named subject', () => {
+  expect(wantsImage('An image of it')).toBe(false)
+  expect(localImageSubject('An image of it', undefined, local)).toBeUndefined()
+  expect(localImageSubject('A picture of a lighthouse', previous, local)).toBeUndefined()
+  expect(localImageSubject('An image of it in ASCII', previous, local)).toBeUndefined()
+})
 
 test('a clarification needs a completed text reply in the same local chat and model', () => {
   expect(wantsImage('An image')).toBe(false)

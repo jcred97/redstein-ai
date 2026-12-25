@@ -1,4 +1,5 @@
 import { crc32, deflateSync } from 'node:zlib'
+import { randomBytes } from 'node:crypto'
 
 function chunk(type, bytes) {
   const data = Buffer.alloc(bytes.length + 12)
@@ -9,12 +10,18 @@ function chunk(type, bytes) {
   return data
 }
 
-export function png(metadata = false) {
+export function png(metadata = false, size = 512, noisy = false) {
+  const header = Buffer.from('00000000000000000802000000', 'hex')
+  header.writeUInt32BE(size, 0)
+  header.writeUInt32BE(size, 4)
+  const stride = size * 3 + 1
+  const pixels = noisy ? randomBytes(stride * size) : Buffer.alloc(stride * size)
+  for (let row = 0; row < size; row++) pixels[row * stride] = 0
   return Buffer.concat([
     Buffer.from('89504e470d0a1a0a', 'hex'),
-    chunk('IHDR', Buffer.from('00000200000002000802000000', 'hex')),
+    chunk('IHDR', header),
     ...(metadata ? [chunk('tEXt', Buffer.from('prompt\0private workflow'))] : []),
-    chunk('IDAT', deflateSync(Buffer.alloc((512 * 3 + 1) * 512))),
+    chunk('IDAT', deflateSync(pixels)),
     chunk('IEND', Buffer.alloc(0)),
   ])
 }
