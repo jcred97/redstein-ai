@@ -16,19 +16,15 @@ With 15 sample memories in Chromium, wheel scrolling could not reveal Memory at 
 
 If web development resumes, allow the page to scroll and Memory to expand on stacked layouts. A temporary CSS preview passed these checks. Repeat them against the implementation and verify that wide screens retain independent panel scrolling.
 
-### BUG-012
-
-**Medium · Deleting a purchase opened from Billing hides the remaining expenses.** Deferred to prioritize desktop chat and the workspace.
-
-**Reproduce** · Set the sample date to December 14, 2026. Open **Personal → Billing → Breakfast supplies** and delete that expense from its actions menu.
-
-**Observed** · The [expense history](../../apps/desktop/src/finance/expenses/GroupExpenses.tsx) still filtered by the deleted purchase ID. December showed zero matches and ₱0.00. **Clear filters** restored two expenses totaling ₱412.75 for the same month.
-
-**Expected** · The remaining expenses matching the visible filters appear immediately after deletion.
-
 ## Fixed
 
 The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-021](#bug-021) describe earlier versions. Ask Redstein now uses [standalone Canvas](../design/ask-redstein.md#step-8113--canvas) and a single chat history.
+
+### BUG-012
+
+**Deleting a purchase opened from Billing hid the remaining expenses.** The [expense history](../../apps/desktop/src/finance/expenses/GroupExpenses.tsx) kept filtering by the deleted purchase ID. It now applies that filter only while the purchase exists in the selected group. After deletion, the remaining expenses for the selected month appear immediately.
+
+The [Billing regression tests](../../apps/desktop/tests/billing.test.tsx) reproduced the zero total with the sample date set to December 14, 2026. Deleting **Breakfast supplies** now leaves two December expenses totaling ₱412.75. Deleting **Breakfast staples** from the older bill keeps November selected and shows **Ride home** at ₱215.00.
 
 ### BUG-029
 

@@ -66,6 +66,28 @@ test('bill details expand independently and an older installment opens its exact
   expect(region('Expense history')).toHaveTextContent('3 matching expenses · ₱737.25 total')
 })
 
+test.each([
+  ['Breakfast supplies', '2026-12', '₱324.50', '2 matching expenses · ₱412.75 total', ['Ride to work', 'Fruit and vegetables']],
+  ['Breakfast staples', '2026-11', '₱298.00', '1 matching expense · ₱215.00 total', ['Ride home']],
+] as const)('deleting %s opened from Billing immediately shows the other expenses for its month', (title, month, amount, total, remaining) => {
+  openBilling('Personal')
+  if (month === '2026-11') billAction('Nov 15, 2026', 'Show installments (1)')
+  click(title)
+  expect(region('Expense history')).toHaveTextContent('1 matching expense · ' + amount + ' total')
+  click('Actions for ' + title)
+  click('Delete expense: ' + title)
+  click('Delete expense')
+
+  const filters = within(screen.getByRole('form', { name: 'Expense history filters' }))
+  expect(filters.getByLabelText('Month')).toHaveValue(month)
+  expect(filters.getByLabelText('Search expenses')).toHaveValue('')
+  const history = region('Expense history')
+  expect(history).toHaveTextContent(total)
+  for (const name of remaining) expect(history).toHaveTextContent(name)
+  expect(history).not.toHaveTextContent(title)
+  if (month === '2026-12') expect(filters.queryByRole('button', { name: 'Clear filters' })).toBeNull()
+})
+
 test('paid status survives reopening Finance, isolates groups and updates incoming bills only', () => {
   openBilling('Personal')
   billAction('Dec 15, 2026', 'Mark as paid')

@@ -99,7 +99,7 @@ export function GroupExpenses({ view, today, categories, grouped, onGroupedChang
   const query = search.toLowerCase()
   const merchantKey = merchant.trim().toLowerCase()
   const expenses = records.filter(row =>
-    (!linkedId || row.id === linkedId) &&
+    (!purchase || row.id === purchase.id) &&
     row.date.startsWith(day || month) && (!through || row.date <= through) &&
     (!category || row.categoryId === category) &&
     (!merchantKey || row.merchant.trim().toLowerCase() === merchantKey) &&
@@ -108,7 +108,7 @@ export function GroupExpenses({ view, today, categories, grouped, onGroupedChang
     (row.title.toLowerCase().includes(query) || row.merchant.toLowerCase().includes(query))
   ).sort(newestExpenseFirst)
 
-  const filtered = linkedId || month !== currentMonth || day || through || category || merchant || method || provider || search
+  const filtered = !!purchase || month !== currentMonth || day || through || category || merchant || method || provider || search
   const empty = !records.length ? 'No expenses yet' :
     filtered ? 'No expenses match these filters' : 'No expenses this month'
 
