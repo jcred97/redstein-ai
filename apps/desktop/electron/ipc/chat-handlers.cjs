@@ -77,9 +77,10 @@ function isLlamaConnection(connection) {
 }
 
 function registerChatHandlers({
-  ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime,
+  ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime, comfyReady,
 }) {
   const images = require('../local-models/image-generation.cjs')
+  const completedImages = new Map()
   const completedLlama = new Map()
   const completedCodex = new Map()
   ipcMain.handle('open-chat-source', async (event, href) => {
@@ -237,18 +238,25 @@ function registerChatHandlers({
   ipcMain.handle('local-image-checkpoints', async event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Invalid image request.' }
     try {
+      await comfyReady
       return { checkpoints: await images.listCheckpoints() }
     } catch {
-      return { error: 'Start ComfyUI on 127.0.0.1:8188 and check the connection again.' }
+      return { error: 'Could not reach ComfyUI on 127.0.0.1:8188. Check your local installation and try again.' }
     }
   })
+  function validAPIImage(image) {
+    if (typeof image !== 'string' || image.length > 8 * 1024 * 1024 ||
+        !image.startsWith('iVBORw0KGgo') || image.length % 4 !== 0 || !/^[A-Za-z0-9+/]+={0,2}$/.test(image)) return false
+    const header = Buffer.from(image.slice(0, 32), 'base64')
+    return header.length === 24 && header.readUInt32BE(16) === 1024 && header.readUInt32BE(20) === 1024
+  }
   ipcMain.handle('local-reply-image', async (event, chatId, turnId) => {
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId) || !isChatId(turnId)) {
       return { error: 'Invalid image request.' }
     }
     const result = await historyRequest(`/${chatId}/turns/${turnId}/image`)
     const image = result?.image
-    if (typeof image !== 'string' || !image.startsWith('iVBORw0KGgo') || Buffer.byteLength(image, 'base64') > 2097152) {
+    if (typeof image !== 'string' || !image.startsWith('iVBORw0KGgo') || (Buffer.byteLength(image, 'base64') > 2097152 && !validAPIImage(image))) {
       return { error: 'Could not read the saved image.' }
     }
     return { image }
@@ -305,6 +313,7 @@ function registerChatHandlers({
     if (!result?.error) {
       completedCodex.delete(chatId)
       completedLlama.delete(chatId)
+      completedImages.delete(chatId)
     }
     return result
   })
@@ -362,6 +371,22 @@ function registerChatHandlers({
     const attachments = attachmentPayload(files)
     if (attachments === null) return { error: 'Invalid or oversized attachments.' }
     const body = { question, reply, model, attachments, projectId }
+    const image = completedImages.get(chatId)
+    if (image || options?.replyImage === true) {
+      if (!image || image.turnId !== turnId || image.question !== question || image.reply !== reply ||
+          image.model !== model || image.previousTurnId !== options?.previousTurnId || projectId !== undefined ||
+          options?.connection !== 'openai-api' || options.replyImage !== true || options.accountKey !== undefined ||
+          options.workspace !== undefined || options.mode !== undefined || options.effort !== undefined || attachments?.length) {
+        return { error: 'Could not verify the completed OpenAI image.' }
+      }
+      const result = await historyRequest(`/${chatId}/turns/${turnId}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question, reply, model, previousTurnId: image.previousTurnId,
+          provider: 'openai', connection: 'openai-api', mode: 'chat', replyImage: image.png }),
+      })
+      if (result && !result.error && completedImages.get(chatId) === image) completedImages.delete(chatId)
+      return result
+    }
     const llama = completedLlama.get(chatId)
     if (isLlamaConnection(options?.connection) || llama?.turnId === turnId) {
       const coding = options?.workspace === 'coding'
@@ -435,7 +460,7 @@ function registerChatHandlers({
   const turns = createTurnCoordinator()
   const locking = new Set()
   function beginTurn(event, requestId, chatId) {
-    if (locking.has(chatId)) return { error: 'This request is already in progress.' }
+    if (locking.has(chatId) || completedImages.has(chatId)) return { error: 'This request is already in progress.' }
     const sender = event.senderFrame
     return turns.begin(requestId, chatId, (id, update) => {
       if (!window.isDestroyed() && sender === window.webContents.mainFrame) {
@@ -444,7 +469,7 @@ function registerChatHandlers({
     })
   }
   async function changeCodingChat(chatId, change) {
-    if (locking.has(chatId) || completedCodex.has(chatId) || completedLlama.has(chatId) || turns.busy(chatId)) {
+    if (locking.has(chatId) || completedCodex.has(chatId) || completedLlama.has(chatId) || completedImages.has(chatId) || turns.busy(chatId)) {
       return { error: 'Wait for the current reply to finish saving before updating this chat.' }
     }
     locking.add(chatId)
@@ -497,6 +522,7 @@ function registerChatHandlers({
     turns.stopAll()
     completedCodex.clear()
     completedLlama.clear()
+    completedImages.clear()
   }
   window.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) stopAllAsks()
@@ -640,6 +666,8 @@ function registerChatHandlers({
         if (message.length > 4000) return { error: 'Use an image prompt of up to 4,000 characters.' }
         let png
         try {
+          await comfyReady
+          if (!current()) return interrupted
           png = await turn.trackCleanup(images.generateImage({
             prompt: message, checkpoint: input.imageCheckpoint, signal,
           }))
@@ -686,6 +714,34 @@ function registerChatHandlers({
       turn.finish()
     }
   }
+  ipcMain.handle('generate-openai-image', async (event, requestId, input) => {
+    const { chatId, prompt, model, previousTurnId } = input ?? {}
+    if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !isChatId(chatId) ||
+        (previousTurnId !== undefined && !isChatId(previousTurnId)) ||
+        typeof prompt !== 'string' || !prompt.trim() || typeof model !== 'string' || !model.trim() ||
+        Object.keys(input).some(key => !['chatId', 'prompt', 'model', 'previousTurnId'].includes(key))) {
+      return { error: 'Invalid OpenAI image request.' }
+    }
+    const turn = beginTurn(event, requestId, chatId)
+    if (turn.error) return turn
+    try {
+      const result = await turn.trackCleanup(historyRequest(`/${chatId}/generate-image`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: turn.signal,
+        body: JSON.stringify({ prompt: prompt.trim(), model, previousTurnId }),
+      }, 240000))
+      if (!turn.current()) return { error: 'Image generation stopped.' }
+      if (result?.error) return { error: result.error }
+      if (!validAPIImage(result?.image) || typeof result.reply !== 'string' || !result.reply.trim()) {
+        return { error: 'OpenAI did not return a usable image.' }
+      }
+      completedImages.set(chatId, {
+        turnId: requestId, question: prompt.trim(), model, previousTurnId, png: result.image, reply: result.reply,
+      })
+      return { reply: result.reply, replyImage: true }
+    } finally {
+      turn.finish()
+    }
+  })
   ipcMain.handle('ask-redstein', async (event, question, chatId, requestId, model, reasoningEffort, accountKey, speed) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof question !== 'string' || !question.trim()
         || !isChatId(chatId) || !isChatId(requestId)) {

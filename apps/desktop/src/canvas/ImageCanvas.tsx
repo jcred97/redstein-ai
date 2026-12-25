@@ -25,7 +25,7 @@ export function ImageCanvas({ pixels, chatId, imageTurn, title, onClose, onDirty
   const [confirm, setConfirm] = useState(false)
   const columns = pixels?.[0].length ?? 64
   const rows = pixels?.length ?? 64
-  const scale = (pixels ? Math.floor(1024 / Math.max(columns, rows)) : 8) * size
+  const scale = (pixels ? Math.floor(1024 / Math.max(columns, rows)) : (photo?.naturalWidth || 512) / columns) * size
   const width = columns * scale
   const height = rows * scale
   const ready = !!pixels || !!photo

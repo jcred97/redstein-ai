@@ -2,7 +2,7 @@ import { act, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
-const question = 'Can you generate a random image?'
+const question = 'Can you draw a pixel alien with square emoji?'
 const reply = 'A pixel alien 👾\n\n⬛🟩🟩⬛\n🟩⬛⬛🟩\n⬛🟩🟩⬛'
 const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
 const button = (name: string) => screen.getByRole('button', { name })

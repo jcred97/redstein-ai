@@ -51,6 +51,8 @@ type ChatComposerProps = PlanPickerProps & {
   planRecovery?: { label: string; refresh: () => void }
   usageLimit?: boolean
   onBindAccount?: () => void
+  imageNotice?: string
+  apiImage?: boolean
   canvasCommand?: boolean
   canvasDisabled: boolean
   attachments: Attachment[]
@@ -80,7 +82,7 @@ type ChatComposerProps = PlanPickerProps & {
 }
 
 export function ChatComposer({
-  canvasCommand = false, canvasDisabled,
+  canvasCommand = false, canvasDisabled, imageNotice, apiImage,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending: responding, historyBusy, error,
   preparationPhase = 'idle',
@@ -107,7 +109,7 @@ export function ChatComposer({
   const textReady = localChoice ? canSendLocal(localChoice) : !!planModel && !!planAccountKey
   const ready = plan ? textReady && !attachments.length && !editing : !!model
   const canSubmit = hasDraft && !reading && !pending && !historyBusy && !onRetrySave
-  const canSend = canSubmit && (canvasCommand ? !canvasDisabled : ready)
+  const canSend = canSubmit && !imageNotice && (canvasCommand ? !canvasDisabled : ready)
   const generation = useRef(0)
   useEffect(() => {
     setReading(false)
@@ -141,7 +143,8 @@ export function ChatComposer({
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
     : undefined
-  const notice = canvasCommand ? undefined : plan ? planMessage : modelMessage
+  const notice = canvasCommand ? undefined : imageNotice || (plan ? planMessage : modelMessage) ||
+    (apiImage ? 'OpenAI API charges apply separately from ChatGPT. Only this prompt goes to GPT Image.' : undefined)
 
   const form = (
     <form className="chat-composer" data-dragging={dragging || undefined}

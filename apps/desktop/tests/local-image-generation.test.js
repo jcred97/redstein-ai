@@ -85,6 +85,8 @@ test('uses a concrete scene for random images and strips the explicit command', 
   const state = mockServer()
   await generateImage({ checkpoint, prompt: 'Can you generate a random image?' })
   expect(state.graph['2'].inputs.text).not.toMatch(/random image/i)
+  await generateImage({ checkpoint, prompt: 'Generate a random image for me' })
+  expect(state.graph['2'].inputs.text).not.toMatch(/random image/i)
   await generateImage({ checkpoint, prompt: '/image a blue mountain' })
   expect(state.graph['2'].inputs.text).toBe('a blue mountain')
 })

@@ -25,7 +25,9 @@ function startDesktop(detectCodexCli, stopServer, registerModels = registerLocal
     loadFile() {}
   }
   const stopApi = vi.fn().mockResolvedValue(undefined)
+  const comfy = { start: vi.fn().mockResolvedValue(true), stop: vi.fn().mockResolvedValue(undefined) }
   const modules = {
+    './local-models/comfy-runtime.cjs': { createComfyRuntime: () => comfy },
     'node:path': path,
     electron: { app, BrowserWindow, ipcMain, nativeTheme: {} },
     './local-api.cjs': { createLocalApi: () => ({ stop: stopApi }) },
@@ -44,7 +46,7 @@ function startDesktop(detectCodexCli, stopServer, registerModels = registerLocal
   runInNewContext(main, {
     require: name => modules[name], __dirname: 'electron', process: { argv: [], platform: 'win32' },
   })
-  return { app, stopApi, handlers, registerChat: modules['./ipc/chat-handlers.cjs'].registerChatHandlers,
+  return { app, stopApi, handlers, comfy, registerChat: modules['./ipc/chat-handlers.cjs'].registerChatHandlers,
     detect: () => handlers.get('codex-cli-detect')({ senderFrame: mainFrame }) }
 }
 
@@ -111,5 +113,23 @@ test.each(['CLI detection', 'server cleanup'])('repeated quit waits for pending 
   expect(await result).toEqual({ status: 'missing' })
   await setImmediate()
   expect(app.listenerCount('will-quit')).toBe(0)
+  expect(app.quit).toHaveBeenCalledOnce()
+})
+
+test('desktop starts the image server once and waits for its exit on repeated quit', async () => {
+  const { app, comfy, registerChat } = startDesktop(vi.fn(), vi.fn())
+  await setImmediate()
+  expect(comfy.start).toHaveBeenCalledOnce()
+  expect(registerChat.mock.calls[0][0].comfyReady).toBe(comfy.start.mock.results[0].value)
+  const closed = Promise.withResolvers()
+  comfy.stop.mockReturnValue(closed.promise)
+  const preventDefault = vi.fn()
+  app.emit('will-quit', { preventDefault })
+  app.emit('will-quit', { preventDefault })
+  await setImmediate()
+  expect(comfy.stop).toHaveBeenCalledOnce()
+  expect(app.quit).not.toHaveBeenCalled()
+  closed.resolve()
+  await setImmediate()
   expect(app.quit).toHaveBeenCalledOnce()
 })

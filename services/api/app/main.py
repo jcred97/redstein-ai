@@ -6,6 +6,7 @@ from app.api.chat import router as chat_router
 from app.api.codex_api import router as codex_api_router
 from app.api.desktop_canvas import router as desktop_canvas_router
 from app.api.desktop_chats import router as desktop_chats_router
+from app.api.desktop_images import router as desktop_images_router
 from app.api.desktop_projects import router as desktop_projects_router
 from app.api.memory import router as memory_router
 from app.api.providers import router as providers_router
@@ -32,6 +33,7 @@ app.include_router(chat_router)
 app.include_router(codex_api_router)
 app.include_router(desktop_canvas_router)
 app.include_router(desktop_chats_router)
+app.include_router(desktop_images_router)
 app.include_router(desktop_projects_router)
 app.include_router(memory_router)
 app.include_router(providers_router)

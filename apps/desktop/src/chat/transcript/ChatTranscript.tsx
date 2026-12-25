@@ -33,7 +33,7 @@ function ReplyImage({ chatId, turnId, open }: { chatId: string; turnId: string; 
   if (!url) return <span role="status">{error || 'Loading image...'}</span>
   return (
     <button type="button" className="reply-image" aria-label="View generated image" disabled={!open} onClick={open}>
-      <img src={url} alt="Generated locally" />
+      <img src={url} alt="Generated image preview" />
     </button>
   )
 }
@@ -81,7 +81,7 @@ export function ChatTranscript({
               <article className="user-message" aria-label="Your message">{exchange.question}</article>
               <MessageActions kind="question" text={exchange.question} timestamp={exchange.questionAt}
                 hasFiles={!!exchange.attachments?.length}
-                onEdit={apiTurn && onEdit ? () => onEdit(exchange) : undefined}
+                onEdit={apiTurn && !exchange.replyImage && onEdit ? () => onEdit(exchange) : undefined}
                 onRetry={apiTurn && !hasReply && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />
             </div>
             {exchange.activity && <ReplyActivity events={exchange.activity} />}
@@ -89,18 +89,18 @@ export function ChatTranscript({
               <div className="image-progress" aria-hidden="true" />}
             {hasReply && (
               <div className="message-block">
-                {exchange.replyImage && isLlama(exchange.connection)
+                {exchange.replyImage && (apiTurn || isLlama(exchange.connection))
                   ? <ReplyImage chatId={chatId} turnId={exchange.id} open={onCanvas && (() => onCanvas(exchange))} />
                   : <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />}
                 {pending !== exchange.id && (
                   <MessageActions kind="reply" text={exchange.reply} timestamp={exchange.replyAt}
                     statistics={exchange.statistics}
-                    getImage={exchange.replyImage && isLlama(exchange.connection)
+                    getImage={exchange.replyImage && (apiTurn || isLlama(exchange.connection))
                       ? () => readReplyImage(chatId, exchange.id) : undefined}
                     onCanvas={onCanvas && (() => onCanvas(exchange))}
                     onExport={!exchange.replyImage && onExport ? () => onExport(exchange) : undefined}
                     hasFiles={!!exchange.attachments?.length}
-                    onRegenerate={apiTurn && onRegenerate ? () => onRegenerate(exchange) : undefined} />
+                    onRegenerate={apiTurn && !exchange.replyImage && onRegenerate ? () => onRegenerate(exchange) : undefined} />
                 )}
               </div>
             )}

@@ -30,6 +30,7 @@ class FileRequest(BaseModel):
 
 
 class TurnData(FileRequest):
+    reply_image: str | None = Field(default=None, alias="replyImage")
     codex_thread_id: UUID | None = Field(default=None, alias="codexThreadId")
     previous_codex_thread_id: UUID | None = Field(default=None, alias="previousCodexThreadId")
     account_key: UUID | None = Field(default=None, alias="accountKey")
@@ -42,7 +43,6 @@ class TurnData(FileRequest):
 
 
 class DesktopTurn(TurnData):
-    reply_image: None = Field(default=None, alias="replyImage")
     mode: Literal["chat", "codex"] = "chat"
     provider: Literal["openai"] = "openai"
     connection: Literal["openai-api", "chatgpt"] = "openai-api"
@@ -62,19 +62,21 @@ class LlamaCppTurn(TurnData):
     account_key: None = Field(default=None, alias="accountKey")
     effort: None = None
     attachments: None = None
-    reply_image: str | None = Field(default=None, alias="replyImage")
 
 
-def decode_reply_image(encoded: str) -> bytes:
-    limit = 2 * 1024 * 1024
+def decode_reply_image(encoded: str, *, openai: bool = False) -> bytes:
+    side = 1024 if openai else 512
+    megabytes = 6 if openai else 2
+    limit = megabytes * 1024 * 1024
+    status = 422 if openai else 400
     if len(encoded) > 4 * ((limit + 2) // 3):
-        raise HTTPException(400, "Reply images must be at most 2 MB.")
+        raise HTTPException(status, f"Reply images must be at most {megabytes} MB.")
     try:
         data = base64.b64decode(encoded, validate=True)
     except ValueError:
-        raise HTTPException(400, "Invalid reply image encoding.") from None
-    invalid = HTTPException(400, "Expected a 512 × 512 RGB or RGBA PNG reply image.")
-    header = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (512).to_bytes(4, "big") * 2 + b"\x08"
+        raise HTTPException(status, "Invalid reply image encoding.") from None
+    invalid = HTTPException(status, f"Expected a {side} × {side} RGB or RGBA PNG reply image.")
+    header = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + side.to_bytes(4, "big") * 2 + b"\x08"
     if (len(data) > limit or len(data) < 45 or not data.startswith(header)
             or data[25] not in (2, 6) or data[26:29] != bytes(3)
             or not data.endswith(b"\x00\x00\x00\x00IEND\xaeB\x60\x82")):
@@ -92,13 +94,13 @@ def decode_reply_image(encoded: str) -> bytes:
         elif kind == b"IEND" or (kind == b"IHDR" and offset != 8):
             raise invalid
         offset = end + 4
-    stride = 1 + 512 * (3 if data[25] == 2 else 4)
+    stride = 1 + side * (3 if data[25] == 2 else 4)
     decoder = zlib.decompressobj()
     try:
-        pixels = decoder.decompress(compressed, stride * 512 + 1)
+        pixels = decoder.decompress(compressed, stride * side + 1)
     except zlib.error:
         raise invalid from None
-    if not decoder.eof or decoder.unused_data or len(pixels) != stride * 512 or max(pixels[::stride]) > 4:
+    if not decoder.eof or decoder.unused_data or len(pixels) != stride * side or max(pixels[::stride]) > 4:
         raise invalid
     return data
 
@@ -300,7 +302,11 @@ def _save_turn(
     workspace: Workspace = "chat",
 ):
     question = question_to_save(turn.question, turn.reply)
-    image = decode_reply_image(turn.reply_image) if turn.reply_image is not None else None
+    image = None
+    if turn.reply_image is not None:
+        if workspace != "chat" or turn.mode != "chat" or turn.connection == "chatgpt":
+            raise HTTPException(409, "Reply images require an Ask Redstein API or local chat.")
+        image = decode_reply_image(turn.reply_image, openai=turn.connection == "openai-api")
     try:
         return conversations.save_turn(
             chat_id, turn_id, question, turn.reply, turn.model, turn.files(), turn.project_id,

@@ -43,6 +43,7 @@ export type LocalConnection = OllamaConnection | LlamaConnection
 type CodingScope = { workspace: 'coding'; projectId: string }
 
 export type ChatSaveOptions = {
+  replyImage?: boolean
   workspace?: 'coding'
   mode?: 'codex'
   connection: 'openai-api' | 'chatgpt' | LlamaConnection
@@ -96,6 +97,9 @@ type LocalRequest = {
 } & ((CodingScope & RepositoryContext) | { workspace?: never; projectId?: never })
 
 export interface ChatBridge {
+  generateOpenAIImage(requestId: string, input: {
+    chatId: string; prompt: string; model: string; previousTurnId?: string
+  }): Result<{ reply: string; replyImage: true }>
   askLlama(requestId: string, input: LocalRequest): Result<{ reply: string; replyImage?: boolean } & LocalUsage>
   askChatGPT(requestId: string, input: {
     chatId: string

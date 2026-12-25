@@ -264,11 +264,22 @@ Open **JR → Settings → AI connections → Local**. Registration links files 
 
 If the check fails, read the message and choose **Retry load** after correcting the problem. CUDA requires a compatible NVIDIA driver and a working `nvidia-smi.exe` in the Windows System32 directory. If memory is low, close other apps or choose a smaller model. You can choose CPU explicitly when GPU memory is insufficient. Redstein also unloads the test model if available RAM stays critically low. See [memory estimates and limits](engineering/local-inference.md#l25-model-management).
 
+### OpenAI image generation
+
+In **Ask Redstein**, start a new chat and select **OpenAI API** with a [configured API key](#configure-openai). Ask **Generate an image of a lighthouse at dusk** or use `/image a lighthouse at dusk`. Check the API billing notice before sending. Image access depends on the API account.
+
+- Redstein sends only the current prompt to the [OpenAI Images API](https://developers.openai.com/api/docs/guides/image-generation/). It requests one medium-quality 1024 by 1024 PNG from `gpt-image-2.5-flare`. The selected chat model stays available for text. This workflow accepts no reference files or chat history.
+- A successful save opens [Image Canvas](design/ask-redstein.md#image-canvas) unless another edit needs saving. Reopen the thumbnail to copy or download the image. Retrying a failed save does not repeat generation.
+- **Stop** restores the draft. An image request already sent to OpenAI may still be billed. Redstein does not resend it automatically.
+- [Sign in with ChatGPT does not support image generation](https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations). Redstein keeps the prompt in a plan chat or a chat linked to a ChatGPT account. It never switches to the API key or ComfyUI automatically. Coding and local-only chats cannot use this API tool.
+
 ### Local image generation
 
-Ask Redstein can generate an image with a separate local [ComfyUI text-to-image workflow](https://docs.comfy.org/tutorials/basic/text-to-image). This option starts off. Redstein does not install or launch ComfyUI.
+Ask Redstein can generate an image with a separate local [ComfyUI text-to-image workflow](https://docs.comfy.org/tutorials/basic/text-to-image). Until you choose an image checkpoint, local image requests stay in the composer with setup instructions.
 
-1. Start ComfyUI on this PC at `http://127.0.0.1:8188`. Put a compatible Stable Diffusion 1.5 `.safetensors` checkpoint directly in `ComfyUI/models/checkpoints`. The list shows filenames and cannot verify model compatibility.
+For automatic startup on Windows, install ComfyUI portable and save `%APPDATA%\Redstein\comfyui.json` as UTF-8 with a setting like `{"root":"D:/ComfyUI_windows_portable"}`. Use the folder containing both `python_embeded` and `ComfyUI`. Redstein starts the server in the background on the next launch. Image requests wait for it to be ready. Quitting Redstein stops only the server it started, including any unfinished jobs. A separately started server stays running.
+
+1. Put a compatible Stable Diffusion 1.5 `.safetensors` checkpoint directly in `ComfyUI/models/checkpoints`. Launch Redstein. If automatic startup is unconfigured, start ComfyUI manually at `http://127.0.0.1:8188`. The list shows filenames and cannot verify model compatibility.
 2. In **Settings > Local**, choose **Check connection** under **Local image generation**, then select the checkpoint. Choose **Off** to disable it.
 3. In **Ask Redstein**, choose a Local or Uncensored chat model. Try **Generate an image of a lighthouse at dusk** or **/image a lighthouse at dusk**. A random image request picks a subject from a short scene list. Only the current request goes to the image generator. Coding and cloud chats do not use this tool.
 4. While the job runs, the chat shows **Creating image**. Stop ends the local wait and restores the draft. ComfyUI may still finish a queued job. On failure, check the checkpoint, available GPU memory and server. Redstein never retries in the cloud.
@@ -276,7 +287,7 @@ Ask Redstein can generate an image with a separate local [ComfyUI text-to-image 
 
 Rectangular colored-square emoji art can also open in Canvas without ComfyUI. **Copy reply** preserves the text. See [Image Canvas](design/ask-redstein.md#image-canvas) for drawing, resizing and exporting.
 
-**Verification.** The desktop tests use simulated ComfyUI responses and renderer input. They cover checkpoint selection, prompt routing, metadata removal, invalid outputs, cancellation, copying and protection of unsaved Canvas edits. The backend tests use synthetic PNGs. A real checkpoint run and native clipboard and download checks remain unverified in this pass.
+**Verification.** The desktop tests use simulated ComfyUI responses and renderer input. They cover checkpoint selection, prompt routing, metadata removal, invalid outputs, cancellation, copying and protection of unsaved Canvas edits. The backend tests use synthetic PNGs. An isolated Windows desktop run verified automatic startup, checkpoint discovery, real SD 1.5 generation and shutdown. Native clipboard and download checks remain unverified.
 
 ### Chat with llama.cpp
 

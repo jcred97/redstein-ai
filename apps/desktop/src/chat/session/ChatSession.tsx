@@ -1,6 +1,6 @@
-import { localImageCheckpoint } from './imageIntent'
+import { localImageCheckpoint, subscribeToImageSettings, wantsImage } from './imageIntent'
 import { pixelArt } from '../../shared/pixelArt'
-import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import type { ChatMetadata, Exchange, MessageTimes } from '../../bridge/chat'
 import { modelName } from '../../shared/modelName'
@@ -65,7 +65,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   const {
     connection, accountKey, localOnly,
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
-    send, sendPlan, stop, savedRetryForDraft, retrySave,
+    send, sendPlan, sendAPIImage, stop, savedRetryForDraft, retrySave,
   } = useChatSession({
     chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey,
     onCompletedReply: turn => {
@@ -73,10 +73,21 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       else if (onDocument && shouldOpenCanvas(turn.question, turn.reply)) onDocument(turn.reply)
     },
   })
-  const intent = edit ? null : canvasIntent(question)
+  const imageRequest = !edit && wantsImage(question)
+  const intent = edit || imageRequest ? null : canvasIntent(question)
   const { request, planRequest, planTurn, onPlanFailure, refreshLocalChoice, ...binding } = useChatBinding(
     active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )
+  const localImage = imageRequest && !!binding.localChoice
+  const checkpoint = useSyncExternalStore(subscribeToImageSettings, () => localImage ? localImageCheckpoint() : null)
+  const apiImage = imageRequest && !localImage && !localOnly
+  const imageNotice = localImage && !checkpoint
+    ? 'Choose an image checkpoint in Settings > AI connections > Local.'
+    : !apiImage ? undefined
+    : binding.isChatGPT || binding.linkedAccountKey || connection === 'chatgpt'
+      ? "Image generation isn't available through this ChatGPT connection. Start a new OpenAI API chat for separately billed images."
+      : attachments.length ? 'Remove attachments to generate an image. Only a text prompt is supported.'
+      : undefined
   const last = exchanges.at(-1)
   const stopped = last?.activity?.at(-1)?.stage === 'stopped'
   const input = useRef<HTMLTextAreaElement>(null)
@@ -148,11 +159,18 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       setBranchError('Save or discard your Canvas edits before requesting another draft.')
       return
     }
+    if (!exchange && imageNotice) return
+    if (!exchange && apiImage) {
+      if (!request || planRequest) return
+      followLatest.current = true
+      void sendAPIImage(request, () => selection.rememberModel(request.model, request.effort))
+      return
+    }
     const openDraft = wantsDocument ? onDocument : undefined
     if (planRequest && !exchange && !attachments.length) {
       followLatest.current = true
-      const checkpoint = isLlama(planRequest.connection) && !openDraft ? localImageCheckpoint(question) : undefined
-      if (checkpoint) {
+      if (localImage) {
+        if (!isLlama(planRequest.connection) || !checkpoint || checkpoint !== localImageCheckpoint()) return
         void sendPlan(planRequest, onPlanFailure, undefined, checkpoint)
         return
       }
@@ -243,6 +261,8 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       {isOllama(connection) || (localOnly && connection && !isLlama(connection)) ? (
         <p className="composer-notices" role="status">This saved chat is read-only. Start a new chat to send messages.</p>
       ) : <ChatComposer
+        imageNotice={imageNotice}
+        apiImage={!!request && apiImage && !imageNotice}
         canvasCommand={intent === 'open'}
         canvasDisabled={canvasDisabled}
         attachments={edit?.files ?? attachments}

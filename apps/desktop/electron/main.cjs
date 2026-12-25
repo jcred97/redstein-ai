@@ -5,6 +5,7 @@ const { createChatGPTSignIn } = require('./auth/chatgpt-sign-in.cjs')
 const { createChatGPTStorage } = require('./auth/chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
+const { createComfyRuntime } = require('./local-models/comfy-runtime.cjs')
 const { createModelRuntime } = require('./local-models/runtime.cjs')
 const { registerLocalModelHandlers } = require('./ipc/local-model-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
@@ -31,6 +32,7 @@ const codexServer = createCodexServerCheck(codexOptions, {
 })
 let detection
 let stopLocalModels
+let comfy
 const { startLocalApi, apiRequest } = createApiClient(localApi)
 const checkingChatGPT = !app.isPackaged && process.argv.includes('--check-chatgpt')
 const checkingExploration = !app.isPackaged && process.argv.includes('--check-codex-exploration')
@@ -101,6 +103,8 @@ function openDesktop() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
   const directory = app.getPath('userData')
+  comfy = createComfyRuntime({ directory })
+  const comfyReady = comfy.start()
   const runtime = createModelRuntime({ directory, resources: codexOptions.resourcesPath })
   stopLocalModels = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime })
   const runCodexTurn = registerProviderHandlers({
@@ -116,7 +120,7 @@ function openDesktop() {
     sendCodexTurn: codexServer.sendTurn
   })
   registerChatHandlers({
-    ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime,
+    ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime, comfyReady,
   })
 
   window.once('ready-to-show', () => window.show())
@@ -144,6 +148,7 @@ function stopBeforeQuit(event) {
     localApi.stop().catch(error => console.error(error.message)),
     codexServer.stop(),
     stopLocalModels?.(),
+    comfy?.stop(),
     detection
   ]).finally(() => {
     app.off('will-quit', stopBeforeQuit)

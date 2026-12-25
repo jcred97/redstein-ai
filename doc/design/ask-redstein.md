@@ -52,7 +52,7 @@ With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats sta
 
 New chats show the **Select model** heading and provider tabs. Saved cloud chats show only cloud connections. Under **ChatGPT** (OpenAI logo), choose **ChatGPT** for plan access or **API** for your OpenAI API key. The API list follows Codex order for shared models, then shows API-only models. If the Codex catalog is unavailable, the API list keeps its own order.
 
-New chats show the loaded [local library](../setup.md#local-model-library) model in its assigned category with a **llama.cpp** label. In a new chat, [Redstein Standard and Redstein Uncensored](../setup.md#chat-with-llamacpp) appear first under **Local** and **Uncensored** respectively when registered and available. The picker marks each **Default** and shows **Not loaded** until ready. A saved llama.cpp chat stays with that library entry and connection. [Legacy local chats](../setup.md#legacy-local-chats) are read-only. Choose a chat model in a new chat to remember that connection and model. To check the connection, reopen the model picker. Browsing leaves your draft and selection intact. Embedding models cannot answer chat messages.
+New chats show the loaded [local library](../setup.md#local-model-library) model in its assigned category. In a new chat, [Redstein Standard and Redstein Uncensored](../setup.md#chat-with-llamacpp) appear first under **Local** and **Uncensored** respectively when registered and available. Local and Uncensored rows show only the model name and a checkmark for the current selection. Settings still shows the model details. A saved llama.cpp chat stays with that library entry and connection. [Legacy local chats](../setup.md#legacy-local-chats) are read-only. Choose a chat model in a new chat to remember that connection and model. To check the connection, reopen the model picker. Browsing leaves your draft and selection intact. Embedding models cannot answer chat messages.
 
 Start a new chat to change between cloud and local processing or to use a different llama.cpp model.
 
@@ -229,6 +229,8 @@ Choose **Export document** for Word, PDF or Markdown. The download includes your
 Include “in Canvas” in your request, for example “Write a project brief in Canvas.” This sends the request with Markdown formatting instructions through your selected model. After the reply is saved, Canvas opens an editable copy. If you start editing another draft while waiting, your edits take priority. The generated answer stays in the chat.
 
 ## Image Canvas
+
+[OpenAI API image requests](../setup.md#openai-image-generation) use GPT Image and show a separate billing notice. The ChatGPT plan connection cannot generate images. A prompt stays in the composer when that connection is selected.
 
 After [connecting ComfyUI](../setup.md#local-image-generation), select **Local** or **Uncensored** in Ask Redstein and send `/image a lighthouse at dusk`. The image request uses the selected checkpoint and skips loading the text model. A saved image opens beside its chat when there are no unsaved Canvas edits. Select its thumbnail or **Open image in Canvas** to return later without generating it again.
 

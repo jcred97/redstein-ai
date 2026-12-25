@@ -24,7 +24,7 @@ export function LocalImagesCard({ images }: { images: NonNullable<Window['localI
       if ('error' in result) setError(result.error)
       else setCheckpoints(result.checkpoints)
     } catch {
-      setError('Could not reach ComfyUI. Start it on this PC and check again.')
+      setError('Could not reach ComfyUI. Check the installation and try again.')
     } finally {
       setChecking(false)
     }

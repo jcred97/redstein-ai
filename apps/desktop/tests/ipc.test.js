@@ -3032,3 +3032,58 @@ test('only the main frame can stop a reply and renderer shutdown cancels remaini
   webContents.emit('destroyed')
   expect(await second).toEqual({ error: 'Reply stopped.' })
 })
+
+function openAIImageBridge() {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAABAAAAAQA'
+  const prompt = 'Generate an image of a fox'
+  const input = { chatId: chat, prompt, model, previousTurnId: fileId }
+  const output = { image: png, reply: 'Generated with OpenAI.' }
+  return { ...setupBridge(), input, output }
+}
+
+test('API image results stay in Electron until a matching save and can retry storage without regenerating', async () => {
+  const { bridge, apiRequest, input, output, runtime, chatGPTSignIn } = openAIImageBridge()
+  apiRequest.mockResolvedValueOnce({ data: output })
+  const answer = await bridge.generateOpenAIImage(turn, input)
+  expect(answer).toEqual({ reply: output.reply, replyImage: true })
+  const [path, request] = apiRequest.mock.calls[0]
+  expect(path).toBe(`desktop/chats/${chat}/generate-image`)
+  expect(JSON.parse(request.body)).toEqual({ model, prompt: input.prompt, previousTurnId: fileId })
+  const save = (changes = {}) => bridge.desktopChats.save(chat, turn, input.prompt, answer.reply, model,
+    undefined, undefined, { connection: 'openai-api', previousTurnId: fileId, replyImage: true, ...changes })
+  for (const changes of [{ previousTurnId: undefined }, { connection: 'chatgpt' }, { accountKey: projectId },
+    { workspace: 'coding' }, { replyImage: 'spoof' }]) {
+    expect(await save(changes)).toHaveProperty('error')
+  }
+  expect(apiRequest).toHaveBeenCalledOnce()
+  apiRequest.mockResolvedValueOnce({ error: 'Failed save' }).mockResolvedValueOnce({ data: { title: 'Fox' } })
+  expect(await save()).toEqual({ error: 'Failed save' })
+  expect(await bridge.generateOpenAIImage(documentId, input)).toHaveProperty('error')
+  expect(await save()).toEqual({ title: 'Fox' })
+  expect(apiRequest.mock.lastCall[0]).toBe(`desktop/chats/${chat}/turns/${turn}`)
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toMatchObject({ replyImage: output.image, previousTurnId: fileId })
+  expect(await save()).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(3)
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('API images reject other frames and unexpected inputs, and Stop discards late output', async () => {
+  const { bridge, apiRequest, input, output, handlers } = openAIImageBridge()
+  expect(await handlers.get('generate-openai-image')({ senderFrame: {} }, turn, input)).toHaveProperty('error')
+  for (const changes of [{ workspace: 'coding' }, { accountKey: projectId }, { chatId: '../' }, { prompt: '' }]) {
+    expect(await bridge.generateOpenAIImage(turn, { ...input, ...changes })).toHaveProperty('error')
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+  const pending = Promise.withResolvers()
+  apiRequest.mockReturnValueOnce(pending.promise)
+  const result = bridge.generateOpenAIImage(turn, input)
+  const stopped = bridge.stopRedstein(turn)
+  expect(apiRequest.mock.calls[0][1].signal.aborted).toBe(true)
+  pending.resolve({ data: output })
+  await stopped
+  expect(await result).toHaveProperty('error')
+  expect(await bridge.desktopChats.save(chat, turn, input.prompt, output.reply, model,
+    undefined, undefined, { connection: 'openai-api', replyImage: true })).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledOnce()
+})

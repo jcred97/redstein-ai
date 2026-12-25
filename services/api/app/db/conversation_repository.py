@@ -145,7 +145,8 @@ def reply_image(chat_id: UUID, turn_id: UUID) -> bytes | None:
             """SELECT a.data FROM desktop_attachments a
                JOIN messages m ON m.id = a.message_id
                JOIN conversations c ON c.id = m.conversation_id
-               WHERE c.desktop_id = ? AND c.desktop_workspace = 'chat' AND c.desktop_provider = 'llama.cpp'
+               WHERE c.desktop_id = ? AND c.desktop_workspace = 'chat' AND c.desktop_mode = 'chat'
+                 AND c.desktop_provider IN ('llama.cpp', 'openai')
                  AND m.desktop_turn_id = ? AND m.role = 'assistant' AND a.position = 0 AND a.mime = 'image/png'""",
             (str(chat_id), str(turn_id)),
         ).fetchone()
@@ -373,7 +374,7 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str,
                FROM messages copy JOIN messages source ON source.desktop_turn_id = copy.desktop_turn_id
                JOIN desktop_attachments a ON a.message_id = source.id
                WHERE copy.conversation_id = ? AND source.conversation_id = ?
-                 AND copy.role = 'user' AND source.role = 'user'""",
+                 AND copy.role = source.role""",
             (branch, selected["conversation_id"]),
         )
         message_id = connection.execute(
@@ -584,13 +585,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
     elif codex_thread_id or previous_codex_thread_id:
         raise TurnConflict("Only Codex chats can include a thread ID.")
     llama = chat_connection in ("llama-cpp", "llama-cpp-uncensored")
-    if reply_image is not None and (not llama or workspace != "chat"):
-        raise TurnConflict("Reply images require a local Ask Redstein chat.")
+    if reply_image is not None and (workspace != "chat" or mode != "chat" or plan or account_key):
+        raise TurnConflict("Reply images require an Ask Redstein API or local chat.")
     openai = provider == "openai" and chat_connection in ("chatgpt", "openai-api")
     if not (openai or (llama and provider == "llama.cpp")):
         raise TurnConflict("Choose a supported connection.")
     uncensored = chat_connection == "llama-cpp-uncensored"
-    completed_only = plan or llama or codex
+    completed_only = plan or llama or codex or reply_image is not None
     if plan and not account_key:
         raise TurnConflict("ChatGPT conversations require an account key.")
     if completed_only and (not reply.strip() or not model or not model.strip() or attachments):
@@ -613,6 +614,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if not llama and locked:
             raise TurnConflict("This conversation is local only.")
         switching = chat is not None and chat["connection"] != chat_connection
+        if reply_image is not None and switching:
+            raise TurnConflict("Use the original chat connection to save this image.")
         if switching and (llama or chat["provider"] == "llama.cpp"):
             raise TurnConflict("Start a new chat to switch to or from a library model.")
         if llama and chat:
@@ -675,13 +678,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if user and completed_only:
             if old_reply != reply or user["desktop_model"] != model or user["desktop_effort"] != effort:
                 raise TurnConflict("This turn is already complete.")
-            if llama:
-                image = connection.execute(
-                    "SELECT data FROM desktop_attachments WHERE message_id = ? AND position = 0",
-                    (saved["assistant"]["id"],),
-                ).fetchone()
-                if (image["data"] if image else None) != reply_image:
-                    raise TurnConflict("This turn already has a different reply image.")
+        if "assistant" in saved:
+            image = connection.execute(
+                "SELECT data FROM desktop_attachments WHERE message_id = ? AND position = 0",
+                (saved["assistant"]["id"],),
+            ).fetchone()
+            if (image["data"] if image else None) != reply_image:
+                raise TurnConflict("This turn already has a different reply image.")
         if user and effort and effort != user["desktop_effort"] and reply and reply.startswith(old_reply):
             connection.execute(
                 "UPDATE messages SET desktop_effort = ? WHERE conversation_id = ? AND desktop_turn_id = ? AND role = 'user'",
@@ -725,6 +728,8 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
                            VALUES (?, 0, 'reply.png', 'image/png', ?)""",
                         (assistant_id, reply_image),
                     )
+        if reply_image is not None:
+            connection.execute("UPDATE conversations SET title_pending = 0 WHERE id = ?", (chat["id"],))
         connection.execute(
             "UPDATE conversations SET updated_at = ? WHERE id = ?",
             (datetime.now(timezone.utc).isoformat(), chat["id"]),

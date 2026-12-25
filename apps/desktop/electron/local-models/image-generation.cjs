@@ -62,7 +62,7 @@ function workflow(prompt, checkpoint, prefix) {
     'A neon night market in the rain, cinematic reflections, detailed photograph',
     'A red fox walking through a misty pine forest, soft morning light, wildlife photography',
   ]
-  const random = /^(?:please,? )?(?:(?:can|could|would|will) you )?(?:please,? )?(?:generate|create|make|draw|paint|render) (?:me )?(?:a |an )?random (?:image|picture|photo|illustration)[.!?]*$/i.test(prompt)
+  const random = /^(?:please,? )?(?:(?:can|could|would|will) you )?(?:please,? )?(?:generate|create|make|draw|paint|render) (?:me )?(?:a |an )?random (?:image|picture|photo|illustration)(?: for me)?[.!?]*$/i.test(prompt)
   return {
     1: { class_type: 'CheckpointLoaderSimple', inputs: { ckpt_name: checkpoint } },
     2: { class_type: 'CLIPTextEncode', inputs: { text: random ? scenes[randomInt(scenes.length)] : subject, clip: ['1', 1] } },

@@ -90,7 +90,7 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const readOnly = blocked || (local && !onLocalModelChange) ||
     (browsingPlan && (!chatGPT.preference || !onPlanModelChange))
   const apiModels = useOrderedApiModels(apiAllowed ? selection.list?.models : undefined)
-  const models: (ChatGPTModel & { detail?: string })[] | null | undefined = local
+  const models: ChatGPTModel[] | null | undefined = local
     ? localModels.models
     : browsingPlan ? chatGPT.models
     : apiModels
@@ -205,7 +205,7 @@ type ModelSearchProps = {
   search: React.RefObject<HTMLInputElement | null>
   query: string
   setQuery: (value: string) => void
-  models?: (ChatGPTModel & { detail?: string })[] | null
+  models?: ChatGPTModel[] | null
   selected?: string
   saved?: string | null
   blocked?: boolean
@@ -251,7 +251,7 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
         {matches?.map(item => (
           <button key={item.slug} type="button" disabled={unavailable}
             aria-pressed={unavailable ? undefined : selected === item.slug} onClick={() => choose(item)}>
-            <span>{item.displayName}{item.detail && <small aria-hidden="true">{item.detail}</small>}</span>
+            <span>{item.displayName}</span>
             {selected === item.slug ? <span aria-hidden="true">✓</span> :
               saved === item.slug && <small aria-hidden="true">Saved</small>}
           </button>

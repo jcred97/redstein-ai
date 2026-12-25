@@ -1,0 +1,115 @@
+import { act, screen, waitFor } from '@testing-library/react'
+import { expect, test, vi } from 'vitest'
+import { setupDesktop } from './desktop'
+
+const prompt = 'Can you generate a random image?'
+const model = 'gpt-6.2-sol'
+const response = { reply: 'Created an image with OpenAI.', replyImage: true as const }
+const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+const charges = /OpenAI API charges apply/i
+
+async function openAsk(plan = false) {
+  localStorage.setItem('redstein.localImageCheckpoint', 'art.safetensors')
+  const read = vi.fn().mockResolvedValue({ image })
+  const listCheckpoints = vi.fn()
+  vi.stubGlobal('localImages', { read, listCheckpoints })
+  if (plan) {
+    localStorage.setItem('chat.connection', 'chatgpt')
+    vi.stubGlobal('chatGPTModelPreference', { read: async () => ({ accountKey: 'account-a', model }) })
+    vi.stubGlobal('listChatGPTModels', async () => ({
+      models: [{ slug: model, displayName: 'Plan model', reasoningEfforts: ['medium', 'high'] }],
+    }))
+  }
+  const desktop = setupDesktop()
+  let finish!: (result: typeof response) => void
+  const generate = vi.fn<NonNullable<Window['generateOpenAIImage']>>(() =>
+    new Promise(resolve => { finish = resolve }))
+  vi.stubGlobal('generateOpenAIImage', generate)
+  await screen.findByRole('button', { name: plan ? /current model Plan model/ : /current model GPT-6.2 Sol/ })
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  function expectNoFallback() {
+    expect(desktop.bridge.askLlama).not.toHaveBeenCalled()
+    expect(desktop.bridge.askRedstein).not.toHaveBeenCalled()
+    expect(desktop.bridge.askChatGPT).not.toHaveBeenCalled()
+    expect(listCheckpoints).not.toHaveBeenCalled()
+  }
+  return { ...desktop, generate, input, read, expectNoFallback, complete: () => act(async () => finish(response)) }
+}
+
+test('OpenAI API shows the charge notice before sending and opens the saved image in Canvas', async () => {
+  const { user, input, generate, read, complete, bridge, chats, expectNoFallback } = await openAsk()
+  await user.type(input, prompt)
+  expect(await screen.findByText(charges)).toBeVisible()
+  expect(generate).not.toHaveBeenCalled()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(generate).toHaveBeenCalledOnce())
+  const [id, request] = generate.mock.calls[0]
+  expect(request).toEqual({ chatId: expect.any(String), model, prompt })
+  expect(screen.getByRole('log')).toHaveTextContent('Creating image')
+  expect(read).not.toHaveBeenCalled()
+  await complete()
+  await waitFor(() => expect(read).toHaveBeenCalledWith(request.chatId, id))
+  expect(chats.get(request.chatId)?.exchanges).toMatchObject([{ id, question: prompt, model, reply: response.reply }])
+  expect(bridge.desktopChats.generateTitle).not.toHaveBeenCalled()
+  expect(chats.get(request.chatId)?.exchanges[0].replyImage).toBe(true)
+  expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
+  expectNoFallback()
+})
+
+test('a failed API image request restores the draft without retrying or switching providers', async () => {
+  const { user, input, generate, read, expectNoFallback } = await openAsk()
+  generate.mockResolvedValueOnce({ error: 'Image generation unavailable.' })
+  await user.type(input, prompt + '{Enter}')
+  await screen.findByText(/Image generation unavailable/)
+  expect(input).toHaveValue(prompt)
+  expect(generate).toHaveBeenCalledOnce()
+  expect(read).not.toHaveBeenCalled()
+  expectNoFallback()
+})
+
+test('stopping an API image restores the draft and ignores a late completion', async () => {
+  const { user, input, generate, complete, bridge, read, expectNoFallback } = await openAsk()
+  await user.type(input, prompt + '{Enter}')
+  await waitFor(() => expect(generate).toHaveBeenCalledOnce())
+  await user.click(screen.getByRole('button', { name: 'Stop response' }))
+  expect(bridge.stopRedstein).toHaveBeenCalledWith(generate.mock.calls[0][0])
+  await complete()
+  expect(input).toHaveValue(prompt)
+  expect(read).not.toHaveBeenCalled()
+  expect(screen.queryByRole('complementary', { name: 'Image Canvas' })).toBeNull()
+  expectNoFallback()
+})
+
+test('ChatGPT plan image requests keep the prompt without using API billing or local generation', async () => {
+  const { user, input, generate, bridge, expectNoFallback } = await openAsk(true)
+  await user.type(input, prompt + '{Enter}')
+  expect(await screen.findByText(/Image generation isn[’']t available through this ChatGPT connection/i)).toBeVisible()
+  expect(input).toHaveValue(prompt)
+  expect(screen.queryByText(charges)).toBeNull()
+  expect(generate).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expectNoFallback()
+})
+
+test('asking for an image prompt stays a text request', async () => {
+  const { user, input, generate, bridge } = await openAsk()
+  await user.type(input, 'Generate an image prompt for a lighthouse')
+  expect(screen.queryByText(charges)).toBeNull()
+  await user.keyboard('{Enter}')
+  await waitFor(() => expect(bridge.askRedstein).toHaveBeenCalledOnce())
+  expect(generate).not.toHaveBeenCalled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+})
+
+test('retrying a failed image save only repeats storage', async () => {
+  const { user, input, generate, complete, bridge, expectNoFallback } = await openAsk()
+  bridge.desktopChats.save.mockResolvedValueOnce({ error: 'Could not save the image.' })
+  await user.type(input, prompt + '{Enter}')
+  await waitFor(() => expect(generate).toHaveBeenCalledOnce())
+  await complete()
+  await user.click(await screen.findByRole('button', { name: 'Retry saving reply' }))
+  expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
+  expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+  expect(generate).toHaveBeenCalledOnce()
+  expectNoFallback()
+})

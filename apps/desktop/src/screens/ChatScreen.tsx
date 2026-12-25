@@ -83,6 +83,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
     const revision = historyRevision.current
     const options = {
       connection: turn.connection,
+      ...(turn.replyImage && turn.connection === 'openai-api' && { replyImage: true }),
       ...(turn.mode && { mode: turn.mode }),
       ...(turn.effort && { effort: turn.effort }),
       ...(turn.previousTurnId && { previousTurnId: turn.previousTurnId }),
@@ -90,7 +91,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
     }
     const result = await window.desktopChats.save(
       turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, undefined,
-      ...(turn.connection !== 'openai-api' || turn.effort || turn.previousTurnId || turn.accountKey ? [options] : [])
+      ...(turn.connection !== 'openai-api' || turn.replyImage || turn.effort || turn.previousTurnId || turn.accountKey ? [options] : [])
     )
     if ('error' in result) throw new Error(result.error)
     if (turn.files && result.attachments?.length !== turn.files.length) {
@@ -114,7 +115,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
       }
       return [summary, ...current.filter(chat => chat.id !== turn.chatId)]
     })
-    if (turn.connection === 'openai-api' && turn.completed && result.needs_title && !titleRequests.current.has(turn.chatId)) {
+    if (turn.connection === 'openai-api' && turn.completed && !turn.replyImage && result.needs_title && !titleRequests.current.has(turn.chatId)) {
       titleRequests.current.add(turn.chatId)
       void window.desktopChats.generateTitle(turn.chatId, turn.id).then(response => {
         if ('error' in response || !titleRequests.current.has(turn.chatId)) return

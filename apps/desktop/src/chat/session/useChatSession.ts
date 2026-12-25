@@ -341,6 +341,35 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     }, onDocument)
   }
 
+  async function sendAPIImage(request: ApiChoice, onSent: () => void) {
+    const prompt = question.trim()
+    if (!prompt || request.connection !== 'openai-api' || !request.model || incoming.current || historyBusy || unsavedTurn || accountKey ||
+        localOnly || (connection && connection !== 'openai-api')) return
+    const previousTurnId = lastSavedId.current
+    const reply = beginReply(crypto.randomUUID(), prompt, request.model, 'openai-api', true)
+    incoming.current = reply
+    setQuestion('')
+    updateActivity(reply, 'creatingImage')
+    const result = await window.generateOpenAIImage(reply.id, {
+      chatId, prompt, model: request.model, previousTurnId,
+    }).catch(() => ({ error: 'The image request was interrupted. Check your usage before trying again.' }))
+    if (incoming.current !== reply) return
+    if ('error' in result) {
+      incoming.current = null
+      setPending('')
+      setExchanges(previous => previous.filter(item => item.id !== reply.id))
+      restorePrompt(question)
+      setError(result.error)
+      return
+    }
+    onSent()
+    finishReply(reply, request, result)
+    void saveReply({
+      chatId, id: reply.id, question: prompt, model: request.model, previousTurnId,
+      connection: 'openai-api', completed: true, reply: result.reply, replyImage: true,
+    })
+  }
+
   async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[],
     linkedAccount = accountKey ?? undefined, onDocument?: DocumentHandler) {
     if (localOnly || isOllama(connection) || request.connection !== 'openai-api') return
@@ -415,6 +444,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     incoming.current = null
     setPending('')
     if (reply.plan) {
+      if (reply.activity.at(-1)?.stage === 'creatingImage' && reply.model && !reply.documentDraft &&
+          exchanges.some(item => item.id === reply.id && item.connection === 'openai-api')) {
+        setError('Stopped waiting for OpenAI. The image request may still be billed.')
+      }
       const visible = exchanges.find(item => item.id === reply.id)?.reply
       if (visible?.trim()) {
         showReply(reply.id, visible)
@@ -462,6 +495,6 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     connection, accountKey, localOnly,
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
     failedActivity,
-    send, sendPlan, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
+    send, sendPlan, sendAPIImage, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
   }
 }

@@ -200,7 +200,8 @@ export function setupDesktop() {
         const turn = chat.exchanges.find(item => item.id === id)
         const attachments = files?.map(({ name, mime, size }) => ({ name, mime, size })) ?? turn?.attachments
         if (turn) turn.reply = reply
-        else chat.exchanges.push({ id, question, reply, model, connection: chat.connection, attachments, effort: options?.effort })
+        else chat.exchanges.push({ id, question, reply, model, connection: chat.connection, attachments,
+          ...(options?.replyImage && { replyImage: true }), effort: options?.effort })
         history(options?.workspace).set(chatId, chat)
         return {
           title: chat.title, needs_title: false, attachments, projectId: chat.projectId ?? undefined,
@@ -222,6 +223,7 @@ export function setupDesktop() {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    generateOpenAIImage: vi.fn<Window['generateOpenAIImage']>(),
     askLlama: vi.fn<Window['askLlama']>(id =>
       new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
     askChatGPT: vi.fn<Window['askChatGPT']>(id =>
