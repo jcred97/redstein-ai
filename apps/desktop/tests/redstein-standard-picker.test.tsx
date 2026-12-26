@@ -101,6 +101,20 @@ test('another loaded Local model remains selectable and empty Enter preserves it
   expect(reopened.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true')
 })
 
+test('the loaded 35B Qwen has a short label and remains searchable by its full name', async () => {
+  const name = 'Qwen 3.5 35B A3B Uncensored HauhauCS Aggressive'
+  const shortName = 'Qwen 3.5 35B A3B Uncensored'
+  const entry = { ...standard, redsteinStandard: false, category: 'uncensored', name }
+  const { user, menu } = await openLocal(entry.id, false, entry)
+  await user.click(menu.getByRole('button', { name: 'Uncensored' }))
+  expect(await menu.findByRole('button', { name: uncensoredLabel })).toBeVisible()
+  expect(menu.getByRole('button', { name: shortName }).textContent).toBe(shortName)
+  await user.type(menu.getByRole('searchbox'), 'HauhauCS{Enter}')
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + shortName })).toBeVisible()
+  expect(localStorage.getItem('llama-cpp-uncensored.chatModel')).toBe(entry.id)
+  expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
+})
+
 test('Coding still lists only the loaded library model', async () => {
   const { user, menu } = await openLocal(other.id, true)
   await menu.findByRole('button', { name: 'Home' })

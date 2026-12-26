@@ -259,6 +259,8 @@ Staging files and downloads stay in `chat-models` beside `Redstein.exe` (in deve
 4. If you move the file, choose **Refresh library**. For **File missing** or **File changed**, select **Relink** and choose the original or a byte-identical copy. If you replaced the file with a different version at the same path, remove the old entry before registering the replacement.
 5. Choose **Remove → Remove from library** to forget the registration. The source file stays on disk.
 
+The library and chat picker shorten **Qwen 3.5 35B A3B Uncensored HauhauCS Aggressive** to **Qwen 3.5 35B A3B Uncensored**. You can still search for **HauhauCS** in the picker and see the full saved name under **Edit**.
+
 **File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). To start a chat, [load a library model](#test-a-local-model).
 
 #### Test a local model
@@ -475,7 +477,9 @@ If the API picker is missing after an update, restart FastAPI and choose **Refre
 
 The lightning bolt beside the model controls opens **Speed**. **Normal** uses standard processing. **Fast** and **Ultrafast** can use more plan allowance or cost more per API token. Changing speed keeps your intelligence level. Choosing a speed sends no prompt.
 
-Both workspaces always show the speed picker. Unavailable options are disabled. Local models and models without speed information use **Normal**. ChatGPT and Codex enable faster options when the connected model catalog reports them. The API picker uses [supported model IDs](../services/api/app/ai/openai_client.py) for [Fast](https://developers.openai.com/api/docs/guides/fast-mode) and [Ultrafast](https://developers.openai.com/api/docs/guides/ultrafast-mode). Access depends on your account. If a request fails, select Normal and send again manually.
+Both workspaces show **Speed** only when the selected model offers **Fast** or **Ultrafast**. Local models and models without speed information use **Normal** automatically. If only one faster option is available, the other is disabled.
+
+ChatGPT and Codex enable faster options when the connected model catalog reports them. The API picker uses [supported model IDs](../services/api/app/ai/openai_client.py) for [Fast](https://developers.openai.com/api/docs/guides/fast-mode) and [Ultrafast](https://developers.openai.com/api/docs/guides/ultrafast-mode). Access depends on your account. If a request fails, select Normal and send again manually.
 
 New chats remember the selected speed by model and ChatGPT account, separately for direct ChatGPT and Codex. API speed choices are shared by model in the current window and reset when the API connection changes. Existing drafts keep their own selections.
 

@@ -14,7 +14,10 @@ export function localModelName(model: LocalModel) {
   if (model.redsteinUncensored && /^(Redstein Uncensored$|Qwen[- ]?3\.5[- ]9B\b)/i.test(name)) {
     return 'Qwen 3.5 9B Uncensored'
   }
-  if (model.category !== 'uncensored' || /(?:^|[\W_])(?:uncensored|abliterated)(?:$|[\W_])/i.test(name)) return name
+  if (model.category !== 'uncensored') return name
+  const qwen = /^Qwen ?(3\.\d+) 35B A3B Uncensored HauhauCS Aggressive$/i.exec(name.replaceAll('-', ' '))
+  if (qwen) return 'Qwen ' + qwen[1] + ' 35B A3B Uncensored'
+  if (/(?:^|[\W_])(?:uncensored|abliterated)(?:$|[\W_])/i.test(name)) return name
   const variant = /(?:^|[\W_])abliterated(?:$|[\W_])/i.test(model.fileName) ? 'Abliterated' : 'Uncensored'
   return name + ' ' + variant
 }

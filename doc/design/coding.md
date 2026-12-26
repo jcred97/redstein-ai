@@ -62,7 +62,7 @@ Redstein loads the Codex and API model lists once at startup for connected accou
 - **Local** lists the loaded Standard library model in new chats.
 - **Uncensored** (devil icon) lists a loaded Uncensored library model in new chats. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
 
-The composer shows the model, intelligence level when supported, and speed. To check which connection a new chat will use, reopen the model picker before sending.
+The composer shows the model and any supported intelligence levels. [Speed](../setup.md#response-speed-in-ask-redstein-and-coding) appears when the model offers more than one speed. To check which connection a new chat will use, reopen the model picker before sending.
 
 [Reply statistics](ask-redstein.md#reply-statistics) appear beside the timestamp when you hover over a completed reply or focus its actions. Local and Uncensored replies show llama.cpp generation speed and output tokens when available. Codex rates are estimates. The [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification) illustrate how the measurements differ.
 

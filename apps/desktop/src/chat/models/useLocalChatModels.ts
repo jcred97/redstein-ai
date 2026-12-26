@@ -78,17 +78,21 @@ export function localLabel(choice: LocalChoice) {
   return choice.displayName ?? 'Library model'
 }
 
+function localOption(slug: string, model: LocalModel) {
+  return { slug, displayName: localModelName(model), fullName: model.name }
+}
+
 export function useLocalPicker(active: boolean, category: LocalModelCategory, allowLlama: boolean, includeDefaults = false) {
   const [revision, setRevision] = useState(0)
   const enabled = active && allowLlama && !!window.localModelLibrary
   const snapshot = useLibrary(enabled, undefined, revision, includeDefaults)
   const loaded = enabled && snapshot?.ready && snapshot.model?.category === category ? snapshot.model : undefined
   const preferred = enabled && includeDefaults && snapshot?.models ? findAskDefault(snapshot.models, category) : undefined
-  const defaultOption = preferred && { slug: defaultSlug, displayName: localModelName(preferred) }
+  const defaultOption = preferred && localOption(defaultSlug, preferred)
   const entries = []
   if (defaultOption) entries.push(defaultOption)
   if (loaded && loaded.id !== preferred?.id) {
-    entries.push({ slug: loadedSlug, displayName: localModelName(loaded) })
+    entries.push(localOption(loadedSlug, loaded))
   }
   return {
     models: enabled && !snapshot ? undefined : entries,

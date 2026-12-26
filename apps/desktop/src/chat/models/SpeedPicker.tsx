@@ -15,6 +15,7 @@ export function SpeedPicker({ choices, speed, disabled, onChoose }: {
   disabled: boolean
   onChoose: (value: Speed) => void
 }) {
+  if (choices.length < 2) return null
   return <OptionPicker title="Speed" className="speed-picker" choices={speeds} available={choices} value={speed}
     labels={labels} hints={hints} disabled={disabled} onChoose={onChoose} />
 }

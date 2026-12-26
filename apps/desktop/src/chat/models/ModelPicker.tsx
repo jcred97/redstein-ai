@@ -205,7 +205,7 @@ type ModelSearchProps = {
   search: React.RefObject<HTMLInputElement | null>
   query: string
   setQuery: (value: string) => void
-  models?: ChatGPTModel[] | null
+  models?: (ChatGPTModel & { fullName?: string })[] | null
   selected?: string
   saved?: string | null
   blocked?: boolean
@@ -220,8 +220,10 @@ type ModelSearchProps = {
 function ModelSearch({ search, query, setQuery, models, selected, saved, blocked, localCategory, emptyChoice,
   loading, error, unavailable, choose }: ModelSearchProps) {
   const filter = query.trim().toLowerCase()
-  const matches = models?.filter(({ slug, displayName }) =>
-    slug.toLowerCase().includes(filter) || displayName.toLowerCase().includes(filter))
+  const matches = models?.filter(({ slug, displayName, fullName }) =>
+    slug.toLowerCase().includes(filter) ||
+    displayName.toLowerCase().includes(filter) ||
+    fullName?.toLowerCase().includes(filter))
 
   return (
     <>

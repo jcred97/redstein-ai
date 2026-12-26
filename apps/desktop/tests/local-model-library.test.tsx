@@ -56,9 +56,11 @@ test('registers a GGUF by category and waits for verification', async () => {
 
 test('library headings match the chat picker while Edit keeps the saved name', async () => {
   const user = userEvent.setup()
+  const fullName = 'Qwen 3.5 35B A3B Uncensored HauhauCS Aggressive'
   const api = library([
     { ...model, name: 'Redstein Standard', redsteinStandard: true },
     { ...model, id: 'qwen', name: 'Redstein Uncensored', category: 'uncensored', redsteinUncensored: true },
+    { ...model, id: 'qwen35b', name: fullName, category: 'uncensored' },
     { ...model, id: 'nova', name: 'Nova', category: 'uncensored', fileName: 'Nova-Abliterated-Q4.gguf' },
   ])
   render(<LocalModelLibraryCard library={api} />)
@@ -69,6 +71,10 @@ test('library headings match the chat picker while Edit keeps the saved name', a
   const qwen = within(screen.getByRole('region', { name: 'Qwen 3.5 9B Uncensored' }))
   await user.click(qwen.getByRole('button', { name: 'Edit' }))
   expect(qwen.getByLabelText('Display name')).toHaveValue('Redstein Uncensored')
+  await user.click(qwen.getByRole('button', { name: 'Cancel' }))
+  const largeQwen = within(screen.getByRole('region', { name: 'Qwen 3.5 35B A3B Uncensored' }))
+  await user.click(largeQwen.getByRole('button', { name: 'Edit' }))
+  expect(largeQwen.getByLabelText('Display name')).toHaveValue(fullName)
   expect(api.update).not.toHaveBeenCalled()
 })
 

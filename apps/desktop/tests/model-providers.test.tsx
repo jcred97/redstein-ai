@@ -94,16 +94,19 @@ test('ChatGPT search and Enter select the plan without sending or changing API p
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
-test('Ask keeps Normal available and disables faster speeds when the model reports none', async () => {
-  const { user, bridge } = setupDesktop()
-  await screen.findByRole('button', { name: /current model GPT-6.2 Sol/ })
-  await user.click(screen.getByRole('button', { name: 'Speed, Normal' }))
-  const menu = within(screen.getByRole('group', { name: 'Speed' }))
-  expect(menu.getByRole('button', { name: 'Normal', pressed: true })).toBeEnabled()
-  expect(menu.getByRole('button', { name: 'Fast' })).toBeDisabled()
-  expect(menu.getByRole('button', { name: 'Ultrafast' })).toBeDisabled()
-  await user.click(menu.getByRole('button', { name: 'Fast' }))
-  expect(menu.getByRole('button', { name: 'Normal', pressed: true })).toBeVisible()
+test('Ask hides Speed when switching to a model without faster speeds', async () => {
+  const { user, bridge, remount } = setupDesktop()
+  bridge.listOpenAIModels.mockResolvedValue({
+    models: ['gpt-6.2-sol', 'gpt-6.2-astra'], reasoning_efforts: {},
+    speed_tiers: { 'gpt-6.2-sol': ['fast'] },
+  })
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Speed, Normal' }))
+  await user.click(screen.getByRole('button', { name: 'Fast' }))
+  await user.click(screen.getByRole('button', { name: /current model GPT-6.2 Sol/ }))
+  await user.click(screen.getByRole('button', { name: 'GPT-6.2 Astra' }))
+  expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
+  expect(screen.queryByRole('group', { name: 'Speed' })).toBeNull()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
@@ -111,7 +114,7 @@ test('Ask enables only advertised ChatGPT speeds and sends speed separately from
   const { discover } = setupChatGPT()
   discover.mockResolvedValue({ models: [{ ...sharedPlanModel, speeds: ['fast'] }] })
   const { user, bridge, menu } = await openPicker('Keep my level')
-  expect(screen.getByRole('button', { name: 'Speed, Normal' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
   await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
   await user.click(await menu.findByRole('button', { name: 'Shared model' }))
   await user.click(await screen.findByRole('button', { name: 'Speed, Normal' }))
