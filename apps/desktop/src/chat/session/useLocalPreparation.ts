@@ -4,7 +4,7 @@ import type { LocalModelLibrary } from '../../bridge/localModels'
 import { isUncensored, type LocalChoice } from '../models/localConnections'
 import { isAskDefault } from '../models/useLocalChatModels'
 
-const unavailable = 'Check the original model in Local settings before sending.'
+const unavailable = 'Check the selected model in Local settings or choose another local model.'
 const busy = 'The local engine is busy. Wait for it to finish and send again.'
 
 async function checkModel(library: LocalModelLibrary, choice: LocalChoice) {

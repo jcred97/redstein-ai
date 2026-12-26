@@ -63,31 +63,30 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
-  const [provider, setProvider] = useState<Provider>('OpenAI')
+  const [selectedProvider, setProvider] = useState<Provider>('OpenAI')
+  const localProvider = isUncensored(localChoice?.connection) ? 'Uncensored' : 'Local'
+  const provider = localOnly && selectedProvider === 'OpenAI' ? localProvider : selectedProvider
   const [localRequested, setLocalRequested] = useState(false)
   const category = provider === 'Uncensored' ? 'uncensored' : 'standard'
   const localModels = useLocalPicker(localRequested, category, !!allowLlama, true)
 
   const currentConnection = (!apiAllowed && !localOnly) || isChatGPT ? 'ChatGPT' : 'API'
-  const localProvider = isUncensored(localChoice?.connection) ? 'Uncensored' : 'Local'
   const [connection, setConnection] = useState<typeof connections[number]>()
   const local = provider === 'Local' || provider === 'Uncensored'
   const currentLocal = localChoice?.model && provider === localProvider
   const emptyChoice = !local ? undefined
     : localModels.checkingLibrary || (currentLocal && localModels.defaultOption) ? null : localModels.defaultOption
   const browsingPlan = provider === 'OpenAI' && connection === 'ChatGPT'
-  const cloudLocked = provider === 'OpenAI' && !!localOnly
   const blockedApi = provider === 'OpenAI' && connection === 'API' && !apiAllowed
   const blockedPlan = browsingPlan && currentConnection !== 'ChatGPT' && !onPlanModelChange
   const chatGPT = useChatGPTModels(browsingPlan && !localOnly, !!onPlanModelChange, linkedAccountKey)
   const catalog = local ? localModels : browsingPlan ? chatGPT : selection
-  const blocked = blockedApi || cloudLocked
-  const { error, loading } = blocked ? { error: '', loading: false } : catalog
+  const { error, loading } = blockedApi ? { error: '', loading: false } : catalog
   const label = localChoice?.model ? localLabel(localChoice)
     : planModel?.displayName ?? (model ? modelName(model) : 'Select model')
   const linkedApi = !!linkedAccountKey && !localChoice && !isChatGPT && !!model
   const selected = local ? localModels.selected(localChoice) : browsingPlan ? planModel?.slug : model
-  const readOnly = blocked || (local && !onLocalModelChange) ||
+  const readOnly = blockedApi || (local && !onLocalModelChange) ||
     (browsingPlan && (!chatGPT.preference || !onPlanModelChange))
   const apiModels = useOrderedApiModels(apiAllowed ? selection.list?.models : undefined)
   const models: ChatGPTModel[] | null | undefined = local
@@ -159,11 +158,11 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
         }}>
         <div className="model-menu-header">
           <strong>{apiOnly ? 'Select API model' : 'Select model'}</strong>
-          <button type="button" disabled={blocked || loading} onClick={refreshModels}>
+          <button type="button" disabled={blockedApi || loading} onClick={refreshModels}>
             {loading ? 'Loading…' : error ? 'Retry' : 'Refresh'}
           </button>
         </div>
-        {!apiOnly && allowLlama && <ProviderStrip variant="models" selected={provider} onSelect={next => {
+        {!apiOnly && allowLlama && <ProviderStrip variant={localOnly ? 'local' : 'models'} selected={provider} onSelect={next => {
           if (next === provider) return
           if (next === 'Local' || next === 'Uncensored') setLocalRequested(true)
           if (next === 'OpenAI' && localChoice && apiAllowed && !selection.list && !selection.loading) void selection.loadModels()
@@ -180,12 +179,10 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
           </div>
         )}
         <ModelSearch search={search} query={query} setQuery={setQuery} models={models}
-          selected={selected} saved={browsingPlan ? chatGPT.preference?.model : undefined} blocked={blocked}
+          selected={selected} saved={browsingPlan ? chatGPT.preference?.model : undefined} blocked={blockedApi}
           localCategory={local ? category : undefined} loading={loading} error={error} emptyChoice={emptyChoice}
           unavailable={readOnly} choose={choose} />
-        {cloudLocked ? (
-          <p className="plan-chat-note" role="status">This chat is local only because it used an Uncensored or Abliterated model. Start a new chat to use cloud models.</p>
-        ) : (blockedApi || blockedPlan) ? (
+        {(blockedApi || blockedPlan) ? (
           <p className="plan-chat-note" role="status">
             <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" fill="none" aria-hidden="true">
               <circle cx="8" cy="8" r="7" />

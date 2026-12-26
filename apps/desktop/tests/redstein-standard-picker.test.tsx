@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -99,6 +99,92 @@ test('another loaded Local model remains selectable and empty Enter preserves it
   await user.type(reopened.getByRole('searchbox'), '{Enter}')
   expect(localStorage.getItem('llama-cpp.chatModel')).toBe(other.id)
   expect(reopened.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('saved Ask chats switch local models only on Send and restore the last saved choice', async () => {
+  let loaded = standard.id
+  const switchModel = vi.fn(async (_previous: string, next: string) => {
+    loaded = next
+    return { phase: 'ready', id: next }
+  })
+  vi.stubGlobal('confirm', vi.fn(() => true))
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id: loaded }),
+    list: async () => ({ models: [standard, uncensored] }), switchModel,
+  })
+  const { user, chats, bridge, remount } = setupDesktop()
+  chats.set('local', {
+    id: 'local', title: 'Local notes', model: standard.id, provider: 'llama.cpp', mode: 'chat',
+    connection: 'llama-cpp', localOnly: false,
+    exchanges: [{ id: 'first', question: 'Remember red', reply: 'Noted.', model: standard.id, connection: 'llama-cpp' }],
+  })
+  bridge.askLlama.mockResolvedValueOnce({ reply: 'Red.' }).mockResolvedValueOnce({ reply: 'Still red.' })
+  async function reopen(expected: string) {
+    remount()
+    await user.click(await screen.findByRole('button', { name: 'Local notes' }))
+    return screen.findByRole('button', { name: 'Select model, current model ' + expected })
+  }
+  const draft = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+  const initial = await reopen(label)
+  await user.type(draft(), 'Which color?')
+  await user.click(initial)
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(menu.queryByRole('button', { name: /ChatGPT|API/ })).toBeNull()
+  await user.click(menu.getByRole('button', { name: 'Uncensored' }))
+  await user.click(await menu.findByRole('button', { name: uncensoredLabel }))
+  expect(draft()).toHaveValue('Which color?')
+  expect(switchModel).not.toHaveBeenCalled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(localStorage.getItem('chat.connection')).toBeNull()
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(chats.get('local')?.exchanges).toHaveLength(2))
+  expect(bridge.askLlama.mock.calls[0][1]).toMatchObject({
+    chatId: 'local', connection: 'llama-cpp-uncensored', model: uncensored.id, previousTurnId: 'first',
+  })
+  await user.click(await reopen(uncensoredLabel))
+  const reopened = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(reopened.queryByRole('button', { name: /ChatGPT|API/ })).toBeNull()
+  await user.click(reopened.getByRole('button', { name: 'Local' }))
+  await user.click(await reopened.findByRole('button', { name: label }))
+  await user.type(draft(), 'Again?{Enter}')
+  await waitFor(() => expect(chats.get('local')?.exchanges).toHaveLength(3))
+  expect(bridge.askLlama.mock.calls[1][1]).toMatchObject({
+    chatId: 'local', connection: 'llama-cpp', model: standard.id, previousTurnId: bridge.askLlama.mock.calls[0][0],
+  })
+  await reopen(label)
+  const notices = within(screen.getByRole('log')).getAllByRole('note')
+  await waitFor(() => expect(notices[0]).toHaveTextContent(`Model changed from ${label} to ${uncensoredLabel}.`))
+  expect(notices[1]).toHaveTextContent(`Model changed from ${uncensoredLabel} to ${label}.`)
+  expect(chats.get('local')?.exchanges.map(turn => turn.model)).toEqual([standard.id, uncensored.id, standard.id])
+  expect(chats.get('local')?.localOnly).toBe(true)
+  expect(switchModel).toHaveBeenCalledTimes(2)
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('a saved Ask chat can replace a missing Standard model with another loaded Standard model', async () => {
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id: other.id }),
+    list: async () => ({ models: [other] }),
+  })
+  const { user, chats, bridge, remount } = setupDesktop()
+  chats.set('local', {
+    id: 'local', title: 'Old notes', model: standard.id, provider: 'llama.cpp', mode: 'chat',
+    connection: 'llama-cpp', localOnly: true,
+    exchanges: [{ id: 'first', question: 'Remember red', reply: 'Noted.', model: standard.id, connection: 'llama-cpp' }],
+  })
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Old notes' }))
+  await screen.findByText(/Choose another local model/)
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Which color?')
+  expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+  await user.click(screen.getByRole('button', { name: /Select model/ }))
+  await user.click(await screen.findByRole('button', { name: 'Home' }))
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  expect(bridge.askLlama).toHaveBeenCalledWith(expect.any(String), {
+    chatId: 'local', connection: 'llama-cpp', model: other.id, previousTurnId: 'first', prompt: 'Which color?',
+  })
 })
 
 test('the loaded 35B Qwen has a short label and remains searchable by its full name', async () => {

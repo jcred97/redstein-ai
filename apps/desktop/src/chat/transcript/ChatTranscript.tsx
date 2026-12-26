@@ -5,7 +5,9 @@ import { useState, type Ref, type UIEventHandler } from 'react'
 import type { Exchange } from '../../bridge/chat'
 import { ReplyActivity } from './ReplyActivity'
 import { AssistantReply } from './AssistantReply'
-import { ModelChangeNotice } from './ModelChangeNotice'
+import { ModelChangeNotice, useLocalModelLabels } from './ModelChangeNotice'
+import { modelName } from '../../shared/modelName'
+import { ollamaModelName } from '../models/ollamaModelLabels'
 import { MessageActions } from './MessageActions'
 import './ChatTranscript.css'
 
@@ -55,13 +57,16 @@ export function ChatTranscript({
   exchanges, pending, ref, onScroll, onOpenSource, onEdit, onRetry, onRegenerate, assistantName = 'Redstein',
 }: ChatTranscriptProps) {
   let previous: Exchange | undefined
+  const localLabel = useLocalModelLabels(exchanges)
   return (
     <div hidden={!exchanges.length && !loadingQuestion} className="transcript" role="log" aria-label="Conversation"
       aria-busy={!!pending || !!loadingQuestion} ref={ref} onScroll={onScroll} onLoadCapture={onImageLoad}>
       {exchanges.map(exchange => {
         const continued = llamaChat && isOllama(previous?.connection) && isLlama(exchange.connection)
-        const from = isLlama(previous?.connection) ? 'llama.cpp' : previous?.model
-        const to = isLlama(exchange.connection) ? 'llama.cpp' : exchange.model
+        const from = previous?.model
+        const to = exchange.model
+        const localChange = previous && isLlama(previous.connection) && isLlama(exchange.connection) &&
+          (from !== to || previous.connection !== exchange.connection) ? previous : undefined
         const fromLocal = previous?.connection?.startsWith('ollama') ?? local
         const toLocal = exchange.connection?.startsWith('ollama') ?? local
         const apiTurn = !exchange.connection || exchange.connection === 'openai-api'
@@ -74,8 +79,11 @@ export function ChatTranscript({
               <div className="model-change">{llamaChat ? 'Copied from Ollama' : 'Ollama'} · {exchange.model} · {isUncensored(exchange.connection) ? 'Uncensored' : 'Standard'}</div>
             ) : continued ? (
               <div className="model-change">Continued in llama.cpp</div>
+            ) : showChange && localChange ? (
+              <ModelChangeNotice from={localLabel(localChange)} to={localLabel(exchange)} />
             ) : showChange && from && to && from !== to &&
-              <ModelChangeNotice from={from} to={to} fromLocal={fromLocal} toLocal={toLocal} />}
+              <ModelChangeNotice from={fromLocal ? ollamaModelName(from) : modelName(from)}
+                to={toLocal ? ollamaModelName(to) : modelName(to)} />}
             <div className="message-block">
               {exchange.attachments && <AttachmentList chatId={chatId} turnId={exchange.id} files={exchange.attachments} />}
               <article className="user-message" aria-label="Your message">{exchange.question}</article>

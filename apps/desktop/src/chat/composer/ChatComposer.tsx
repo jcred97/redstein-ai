@@ -4,7 +4,7 @@ import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
 import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
-import { canSendLocal, isUncensored } from '../models/localConnections'
+import { canSendLocal } from '../models/localConnections'
 import { SpeedPicker } from '../models/SpeedPicker'
 import type { Speed } from '../../bridge/models'
 import type { ChatModelSelection } from '../models/useChatModel'
@@ -234,8 +234,8 @@ export function ChatComposer({
     <div className="composer-area">
       {form}
       <div className="composer-notices">
-        {!canvasCommand && !localOnly && !pending && isUncensored(localChoice?.connection) && (
-          <span role="status">Sending with an Uncensored or Abliterated model will permanently limit this chat to local models.</span>
+        {!canvasCommand && !localOnly && !pending && localChoice?.model && (
+          <span role="status">Sending with this model will permanently limit this chat to Local and Uncensored models.</span>
         )}
         {onCancelEdit && (
           <div className="editing-message">

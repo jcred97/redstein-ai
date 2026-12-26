@@ -2,6 +2,7 @@ import './ProviderStrip.css'
 
 const providers = ['OpenAI', 'Local'] as const
 const modelProviders = [...providers, 'Uncensored'] as const
+const localProviders = ['Local', 'Uncensored'] as const
 export type Provider = typeof modelProviders[number]
 
 export function ProviderIcon({ provider }: { provider: Provider }) {
@@ -29,13 +30,13 @@ export function ProviderIcon({ provider }: { provider: Provider }) {
 }
 
 type ProviderStripProps = {
-  variant: 'connections' | 'models'
+  variant: 'connections' | 'models' | 'local'
   selected: Provider
   onSelect: (provider: Provider) => void
 }
 
 export function ProviderStrip({ selected, onSelect, variant }: ProviderStripProps) {
-  const tabs = variant === 'models' ? modelProviders : providers
+  const tabs = variant === 'local' ? localProviders : variant === 'models' ? modelProviders : providers
   return (
     <div className="provider-strip" role="group" aria-label="AI providers">
       {tabs.map(provider => {

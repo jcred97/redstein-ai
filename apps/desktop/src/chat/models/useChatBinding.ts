@@ -1,7 +1,7 @@
 import { useEffect, useReducer, useState } from 'react'
 import type { ChatGPTFailureReason, ChatMetadata, Exchange } from '../../bridge/chat'
 import type { LocalChoice } from './localConnections'
-import { canSendLocal, isLlama, isOllama, isUncensored } from './localConnections'
+import { canSendLocal, isLlama, isLocal, isOllama, isUncensored } from './localConnections'
 import { findAskDefault, useLocalChoice } from './useLocalChatModels'
 import type { ChatGPTModel, Speed } from '../../bridge/models'
 import { useSpeed } from './useSpeed'
@@ -182,16 +182,15 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     return () => { cancelled = true }
   }, [active, isNew, connection, branch, hasDraft, choice, localRevision])
 
-  const lockedLlama = isLlama(connection) || isOllama(connection)
-  const allowLlama = !connection && !exchanges.length
+  const allowLlama = isLlama(connection) || (!connection && (localOnly || !exchanges.length))
   const localChoice = useLocalChoice(active, choice.connection !== 'openai-api' && choice.connection !== 'chatgpt' ? choice : undefined,
-    allowLlama || isLlama(connection), localRevision)
+    allowLlama, localRevision)
   const plan = choice.connection === 'chatgpt' ? choice : undefined
   const codex = plan?.mode === 'codex'
   const planModel = plan?.checking || plan?.notice ? undefined : plan?.model
   const lockedCodex = (codex || initialMode === 'codex') && !isNew
   const planReady = !plan || planDraft || (!!linkedAccountKey && !plan.checking && !!(planModel || plan.recovery))
-  const canSwitch = !localOnly && !lockedCodex && !lockedLlama && planReady
+  const canSwitch = !localOnly && !lockedCodex && !isLocal(connection) && planReady
 
   async function choosePlan(model: ChatGPTModel, accountKey: string, effort?: string) {
     if (!canSwitch || (linkedAccountKey && accountKey !== linkedAccountKey)) return

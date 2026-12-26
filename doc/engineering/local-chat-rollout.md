@@ -20,16 +20,22 @@ The [library](../../apps/desktop/electron/local-models/library.cjs) identifies d
 
 A new Ask chat shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Coding still lists loaded models only. Use Settings to load other library models or to choose CPU or NVIDIA CUDA explicitly.
 
-Selecting Uncensored alone leaves the draft unrestricted. Sending locks the chat to local processing permanently, including after Stop or a failed generation.
+Selecting either local category alone leaves a new draft unrestricted. Sending locks the chat to local processing permanently, including after Stop or a failed generation.
 
 ## L3.1 automatic loading on Send
 
 In Ask Redstein, **Send** is the only action that triggers automatic loading. Starting the app, browsing or selecting a model, typing and reopening a chat leave the engine alone. Manual loading in Settings remains available and never submits a draft.
 
-1. Press **Send** with either registered default selected. For a saved chat, use its original model ID and category. If that model is ready, send immediately.
+1. Press **Send** with either registered default selected. For a saved chat, start with the latest saved model and category unless the user selects another. If that model is ready, send immediately.
 2. If another model is loaded, name both models and ask before switching. Never interrupt a local reply in Ask or Coding.
 3. Show **Loading model…** below the pending question in the same activity row as **Working…**. The composer’s Stop button restores the draft. Ignore duplicate sends. Once ready, verify the chat, model and draft still match the request, then submit the message once.
 4. If preparation fails or the user cancels, keep the draft and existing chat restrictions. Explain any problem and wait for another explicit **Send**. Never retry automatically or switch to a cloud provider.
+
+## L3.2 Switching local models in Ask Redstein
+
+Choose a model under **Local** or **Uncensored** between replies. The picker offers the registered defaults and the currently loaded model. Load other library entries in Settings first. An explicit selection applies to the next send. It leaves the new-chat default unchanged.
+
+Before generation, Redstein records the local-only restriction for either category. Older Standard chats gain this lock on their next send. Electron verifies the previous turn and passes completed exchanges to the selected model. FastAPI preserves each turn’s model ID and category and restores the most recently saved choice. The transcript shows changes even after restart. Cloud chats, read-only Ollama chats and Coding keep their existing rules.
 
 ## How the implementation changed
 

@@ -106,6 +106,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
         ...existing,
         id: turn.chatId,
         connection: turn.connection,
+        model: turn.model,
         provider: result.provider,
         localOnly: result.localOnly ?? existing?.localOnly,
         mode: result.mode,

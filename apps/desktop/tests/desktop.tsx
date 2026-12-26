@@ -195,6 +195,7 @@ export function setupDesktop() {
         }
         chat.connection = options?.connection ?? 'openai-api'
         chat.provider = chat.connection.startsWith('llama-cpp') ? 'llama.cpp' : 'openai'
+        if (chat.provider === 'llama.cpp') chat.model = model
         chat.accountKey ??= options?.accountKey
         if (locks.has(chatId)) chat.localOnly = true
         const turn = chat.exchanges.find(item => item.id === id)
@@ -206,6 +207,7 @@ export function setupDesktop() {
         return {
           title: chat.title, needs_title: false, attachments, projectId: chat.projectId ?? undefined,
           connection: chat.connection, provider: chat.provider, mode: chat.mode,
+          localOnly: chat.localOnly,
         }
       }),
       delete: vi.fn<Window['desktopChats']['delete']>(async (id, workspace) => ({ deleted: history(workspace).delete(id) })),

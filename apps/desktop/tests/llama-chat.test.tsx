@@ -27,9 +27,7 @@ test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
     await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Hi{Enter}')
     await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledWith(expect.any(String),
       expect.objectContaining({ connection: uncensored ? 'llama-cpp-uncensored' : 'llama-cpp', model: id, prompt: 'Hi' })))
-    if (uncensored) {
-      expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
-    } else expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+    expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
   })
 
 test('installing a default during first launch refreshes an empty Local chat without sending or loading', async () => {
@@ -226,17 +224,16 @@ test.each([false, true])('Ask streams and restores the bound model only after co
   const first = planRequests[0]
   const { chatId } = bridge.askLlama.mock.calls[0][1]
   expect(bridge.askLlama).toHaveBeenCalledWith(first.id, { chatId, connection, model: id, prompt: 'Remember red' })
-  if (uncensored) expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined)
-  else expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined)
   act(() => emitPlan(0, 'Noted'))
   await waitFor(() => expect(screen.getByRole('log')).toHaveTextContent('Noted'))
   await act(async () => first.resolve({ reply: 'Noted.', outputTokens: 9, generationNs: 500_000_000 }))
   await waitFor(() => expect(chats.get(chatId)).toMatchObject({ provider: 'llama.cpp', connection }))
   expect(screen.getByLabelText('Reply statistics')).toHaveTextContent('18 tok/s · 9 tokens')
-  expect(await trigger()).toBeDisabled()
+  expect(await trigger()).toBeEnabled()
   remount()
   await user.click(await screen.findByRole('button', { name: 'Remember red' }))
-  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(uncensored) })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(uncensored) })).toBeEnabled()
   await user.type(input(), 'Which color?{Enter}')
   expect(bridge.askLlama.mock.calls[1][1]).toMatchObject({ chatId, connection, model: id, previousTurnId: first.id })
   await user.click(button('Stop response'))
@@ -249,7 +246,7 @@ test.each([false, true])('Ask streams and restores the bound model only after co
   runtimeStatus.mockResolvedValue({ phase: 'ready', id: 'different-model', backend: 'cuda' })
   remount()
   await user.click(await screen.findByRole('button', { name: 'Remember red' }))
-  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(uncensored) })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(uncensored) })).toBeEnabled()
   expect(confirm).not.toHaveBeenCalled()
   await user.type(input(), 'Another question{Enter}')
   await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
@@ -263,6 +260,61 @@ test.each([false, true])('Ask streams and restores the bound model only after co
   expect(bridge.askLlama.mock.calls[2][1]).toMatchObject({ chatId, connection, model: id, previousTurnId: first.id, prompt: 'Another question' })
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('an older Ask chat stays local and reopens on its last saved model after a switch exceeds context', async () => {
+  const other = { ...homeModel(true), id: 'ec56e004-48bc-4b18-8830-b150541b40b9' }
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id: other.id }),
+    list: async () => ({ models: [homeModel(false), other] }),
+  })
+  const { user, bridge, chats, remount } = setupDesktop()
+  const first = { id: 'one', model: id, question: 'Remember blue', reply: 'Saved blue', connection: 'llama-cpp' as const }
+  chats.set('previous', {
+    id: 'previous', title: 'Older thread', provider: 'llama.cpp', connection: 'llama-cpp', mode: 'chat',
+    localOnly: false, model: id, exchanges: [first],
+  })
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Older thread' }))
+  await user.click(await screen.findByRole('button', { name: 'Select model, current model Home model' }))
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(menu.queryByRole('button', { name: /ChatGPT|API/ })).toBeNull()
+  await user.click(menu.getByRole('button', { name: 'Uncensored' }))
+  await user.click(await menu.findByRole('button', { name: homeLabel(true) }))
+  bridge.askLlama.mockResolvedValueOnce({ error: 'This conversation is too long for this model.' })
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input, 'Color?{Enter}')
+  await screen.findByText('This conversation is too long for this model.')
+  expect(input).toHaveValue('Color?')
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith('previous', first.id)
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
+  expect(bridge.askLlama).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
+    chatId: 'previous', model: other.id, connection: 'llama-cpp-uncensored', previousTurnId: first.id, prompt: 'Color?',
+  })
+  expect(chats.get('previous')).toMatchObject({ localOnly: true, exchanges: [first] })
+  await user.clear(input)
+  await user.click(button('New chat'))
+  await user.click(button('Older thread'))
+  expect(await screen.findByText('Saved blue')).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'Select model, current model Home model' })).toBeEnabled()
+  expect(bridge.desktopChats.load).toHaveBeenCalledTimes(2)
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('stopping the first Standard generation keeps both local categories available and cloud hidden', async () => {
+  const { user, bridge } = await selectLoaded(false, false)
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input, 'Stay private{Enter}')
+  expect(await trigger()).toBeDisabled()
+  await user.click(button('Stop response'))
+  expect(input).toHaveValue('Stay private')
+  await user.click(await trigger())
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(menu.getByRole('button', { name: 'Local' })).toBeEnabled()
+  expect(menu.getByRole('button', { name: 'Uncensored' })).toBeEnabled()
+  expect(menu.queryByRole('button', { name: /ChatGPT|API/ })).toBeNull()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
 
 test('failed locks keep the draft and retrying a save never resends the local message', async () => {
@@ -307,7 +359,7 @@ test('a failed Uncensored Ask draft can use Standard and reopens with its local 
   remount()
   await user.click(await screen.findByRole('button', { name: 'Keep private' }))
   expect(await screen.findByText('Private reply')).toBeVisible()
-  expect(await trigger()).toBeDisabled()
+  expect(await trigger()).toBeEnabled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 

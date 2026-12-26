@@ -277,14 +277,17 @@ class ChatGPTHistoryTests(unittest.TestCase):
                         self.assertEqual(self.client.get(chat).json(), original)
                         self.assertEqual(self.client.get(chat + "/route").json(), {"exists": True, "localOnly": False})
 
-    def test_lock_blocks_cloud_routes_even_if_last_saved_turn_used_api(self):
+    def test_cloud_chat_rejects_new_local_lock_but_honors_existing_legacy_lock(self):
         lock = self.chat + "/local-only"
         body = {"previousTurnId": self.turn_id}
         self.assertEqual(self.client.put(self.turn, json={**self.body, "reply": ""}).status_code, 200)
         self.assertEqual(self.client.put(lock, json=body).status_code, 409)
         self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 200)
         self.assertEqual(self.client.put(lock, json={}).status_code, 409)
-        self.assertEqual(self.client.put(lock, json=body).status_code, 200)
+        self.assertEqual(self.client.put(lock, json=body).status_code, 409)
+        self.assertFalse(self.client.get(self.chat).json()["localOnly"])
+        with session.get_connection() as db:
+            db.execute("INSERT INTO desktop_local_only(chat_id) VALUES (?)", (self.chat_id,))
         self.assertIs(self.client.get(self.chat).json()["localOnly"], True)
         self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 409)
         request = {"question": self.body["question"], "model": self.body["model"]}

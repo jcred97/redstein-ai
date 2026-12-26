@@ -69,7 +69,8 @@ export function useLocalChoice(active: boolean, choice?: LocalChoice, includeDef
   let notice = snapshot?.error
   if (!snapshot && !includeDefaults) notice = 'Checking the llama.cpp model…'
   if (snapshot && !notice && !eligible && !ready) {
-    notice = 'Load the original model in Settings → Local with the same category to continue.'
+    notice = includeDefaults ? 'Choose another local model or load the selected model in Settings → Local.'
+      : 'Load the original model in Settings → Local with the same category to continue.'
   }
   return { ...choice, displayName: model ? localModelName(model) : 'Library model', notice, autoLoad, checking }
 }

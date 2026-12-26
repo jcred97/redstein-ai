@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Current focus** · [Ask Redstein local chat](#proposed-ask-redstein-tasks). Both [local defaults](engineering/local-chat-rollout.md) are implemented. L3.1 loads the selected default automatically when the user sends a message.
+**Current focus** · [Ask Redstein local chat](#proposed-ask-redstein-tasks). Both [local defaults](engineering/local-chat-rollout.md) are implemented. L3.2 lets users [switch local models](#l32-local-model-switching) in an existing Ask chat.
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
@@ -12,20 +12,28 @@
 
 Focus development on the Windows app in `apps/desktop`. The legacy browser app has been removed. Preserve its existing conversations and saved memories when changing [local storage](engineering/backend.md#sqlite-ownership-and-migrations).
 
-The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#why-redstein-keeps-python). The [Windows x64 preview](setup.md#windows-python-bundle) now includes its own runtime. The packaged API passed startup, persistence and shutdown checks on the development PC. Clean Windows verification remains part of L3.6. macOS and Linux packages and migration between preview data folders remain future work.
+The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#why-redstein-keeps-python). The [Windows x64 preview](setup.md#windows-python-bundle) now includes its own runtime. The packaged API passed startup, persistence and shutdown checks on the development PC. Clean Windows verification remains part of L3.7. macOS and Linux packages and migration between preview data folders remain future work.
 
 ## Proposed Ask Redstein tasks
 
-L3.1 is implemented for both [tested local defaults](engineering/local-chat-rollout.md#l31-automatic-loading-on-send), Standard and Uncensored. L3.2–L3.6 are proposals awaiting review. Keep Coding on hold.
+L3.1 is implemented for both [tested local defaults](engineering/local-chat-rollout.md#l31-automatic-loading-on-send), Standard and Uncensored. L3.2 is implemented for Ask Redstein only. L3.3–L3.7 are proposals awaiting review. Keep Coding on hold.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
 | L3.1 · Implemented | On **Send**, load the selected local default if needed. Show **Loading model…** in reply activity, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
-| L3.2 | Release memory after an idle period. | Verify idle unload and recovery without interrupting generation or losing the draft. |
-| L3.3 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
-| L3.4 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |
-| L3.5 | Attach local files in Ask. | Verify which content reaches the model and keep it local to the intended turn. |
-| L3.6 | Verify the Windows package offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
+| L3.2 · Implemented | [Switch local models](#l32-local-model-switching) between replies in Ask Redstein while keeping the conversation on this device. | Switch from Local to Uncensored and back. Verify recall, model change notices and the last saved selection after restart. |
+| L3.3 | Release memory after an idle period. | Verify idle unload and recovery without interrupting generation or losing the draft. |
+| L3.4 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
+| L3.5 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |
+| L3.6 | Attach local files in Ask. | Verify which content reaches the model and keep it local to the intended turn. |
+| L3.7 | Verify the Windows package offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
+
+### L3.2 Local model switching
+
+- Let users choose another llama.cpp model within or across **Local** and **Uncensored** between saved replies. Apply the choice on the next **Send** and include the completed exchanges. Keep legacy Ollama chats read-only.
+- Keep local chats permanently on this device. Block switches between local and cloud in both directions in the picker and backend. Verify the restriction survives Stop, failure, switching back to Standard and restart. Preserve existing ChatGPT and API switching rules.
+- Keep L3.1 loading and confirmation behavior. If loading fails, the user cancels or the history exceeds the selected model's context limit, explain why and preserve the draft and history. Never switch models or retry automatically.
+- Save the model and category for each reply. Show changes in the transcript and restore the latest successfully saved model when reopening the chat. Verify older replies retain their original model.
 
 ## Chat reliability
 
@@ -347,7 +355,7 @@ These questions can wait. They do not change the [build order](#build-order).
 
 - **Personal workflows beyond Coding.** Which tasks in Ask Redstein, My desk or Finance would benefit from the [agent harness](engineering/architecture.md#redstein-agent-harness)? Define workspace-specific permissions and data boundaries before extending it. P4.11–P4.12 cover Coding subagents only.
 - **Provider-specific reply instructions.** The [local prompt experiment](engineering/ask-verbosity.md) shortened replies on Llama and Qwen. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
-- **Clean Windows verification.** [Earlier trials](engineering/local-inference.md) covered CPU, CUDA and hybrid inference. [L3.6](#proposed-ask-redstein-tasks) would verify the complete offline setup on a clean PC.
+- **Clean Windows verification.** [Earlier trials](engineering/local-inference.md) covered CPU, CUDA and hybrid inference. [L3.7](#proposed-ask-redstein-tasks) would verify the complete offline setup on a clean PC.
 
 ## Product phases
 

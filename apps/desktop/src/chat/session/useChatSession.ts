@@ -3,7 +3,7 @@ import type { Attachment } from '../../bridge/attachments'
 import type { RepositoryContext } from '../../bridge/projects'
 import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, LocalImageRequest, MessageTimes, LocalUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
-import { isOllama, isUncensored } from '../models/localConnections'
+import { isLlama, isLocal, isOllama, isUncensored } from '../models/localConnections'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
@@ -289,7 +289,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     const prompt = composePrompt(question, !!onDocument)
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
     const target = request.connection
-    if (localOnly && (target === 'chatgpt' || target === 'openai-api')) return
+    if (localOnly && !isLlama(target)) return
+    if (connection && isLlama(connection) !== isLlama(target)) return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, target, true)
     if (onDocument) reply.documentDraft = question
     function restoreFailedDraft() {
@@ -302,7 +303,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     incoming.current = reply
     setQuestion('')
     const previousTurnId = lastSavedId.current
-    if (isUncensored(target) && !localOnly) {
+    const needsLock = request.projectId ? isUncensored(target) : isLlama(target)
+    if (needsLock && !localOnly) {
       setHistoryBusy(true)
       const lock = await (request.projectId
         ? window.desktopChats.lockLocal(chatId, previousTurnId, {
@@ -372,7 +374,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
 
   async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[],
     linkedAccount = accountKey ?? undefined, onDocument?: DocumentHandler) {
-    if (localOnly || isOllama(connection) || request.connection !== 'openai-api') return
+    if (localOnly || isLocal(connection) || request.connection !== 'openai-api') return
     const { model, effort } = request
     const prompt = composePrompt(question, !!onDocument)
     const submitted = saved?.question ?? prompt

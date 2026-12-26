@@ -20,14 +20,17 @@ class TurnConflict(Exception):
 
 
 IMAGE_REFERENCE_MIME = "application/x-redstein-image-reference"
+LLAMA_CONNECTIONS = ("llama-cpp", "llama-cpp-uncensored")
 ROUTING_COLUMNS = """desktop_provider AS provider, desktop_connection AS connection, desktop_mode AS mode,
                      desktop_id IN (SELECT chat_id FROM desktop_local_only) AS localOnly"""
 SUMMARY_COLUMNS = f"""desktop_id AS id, title, pinned, archived, project_id AS projectId, {ROUTING_COLUMNS},
                      CASE WHEN desktop_mode = 'codex' OR desktop_provider = 'llama.cpp' THEN COALESCE((
-                         SELECT model FROM desktop_llama_continuations WHERE conversation_id = conversations.id
-                     ), (
                          SELECT desktop_model FROM messages WHERE conversation_id = conversations.id
-                         AND role = 'user' ORDER BY id DESC LIMIT 1
+                         AND role = 'user'
+                         AND (desktop_mode = 'codex' OR turn_connection IN ('llama-cpp', 'llama-cpp-uncensored'))
+                         ORDER BY id DESC LIMIT 1
+                     ), (
+                         SELECT model FROM desktop_llama_continuations WHERE conversation_id = conversations.id
                      )) END AS model,
                      strftime('%Y-%m-%dT%H:%M:%fZ', updated_at) AS updatedAt"""
 
@@ -225,7 +228,7 @@ def _check_local_text(turns):
 
 def _check_ollama_prefix(turns, target, locked, workspace):
     expected = "ollama-uncensored" if target == "llama-cpp-uncensored" else "ollama"
-    if not turns or turns[-1]["connection"] != expected:
+    if target and turns[-1]["connection"] != expected:
         raise TurnConflict("Choose the same category as the last Ollama model.")
     if workspace == "coding" and locked != (expected == "ollama-uncensored"):
         raise TurnConflict("The local-only lock does not match this Coding connection.")
@@ -239,28 +242,45 @@ def _check_ollama_prefix(turns, target, locked, workspace):
             raise TurnConflict("This history requires a verified local Ollama conversation.")
 
 
+def _library_model_id(value):
+    try:
+        return isinstance(value, str) and str(UUID(value)) == value
+    except ValueError:
+        return False
+
+
 def _llama_history(connection, chat, turns):
     _check_local_text(turns)
     binding = connection.execute(
         "SELECT * FROM desktop_llama_continuations WHERE conversation_id = ?", (chat["id"],)
     ).fetchone()
     target = chat["connection"]
-    if target == "llama-cpp-uncensored" and not chat["localOnly"]:
-        raise TurnConflict("The Uncensored conversation requires its local-only lock.")
+    coding = chat["desktop_workspace"] == "coding"
+    boundary = None
+    if target not in LLAMA_CONNECTIONS:
+        raise TurnConflict("Could not verify the local connection.")
     if binding:
         boundary = binding["inherited_through"]
         end = next((i + 1 for i, turn in enumerate(turns) if turn["id"] == boundary), None)
         if (not end or turns[end - 1].get("model") != binding["source_model"]
-                or chat["localOnly"] != binding["local_only"]):
+                or not _library_model_id(binding["model"]) or (binding["local_only"] and not chat["localOnly"])
+                or (coding and chat["localOnly"] != binding["local_only"])):
             raise TurnConflict("Could not verify the copied Ollama history.")
-        _check_ollama_prefix(turns[:end], target, chat["localOnly"], chat["desktop_workspace"])
+        original_target = target if coding or end == len(turns) else None
+        _check_ollama_prefix(turns[:end], original_target, binding["local_only"], chat["desktop_workspace"])
         turns = turns[end:]
-        model = binding["model"]
-    else:
-        boundary = None
-        model = turns[-1].get("model")
-    if not model or any(turn["connection"] != target or turn.get("model") != model for turn in turns):
+        if not turns:
+            return binding["model"], boundary
+    model = turns[-1].get("model")
+    if turns[-1]["connection"] != target or (coding and binding and model != binding["model"]):
         raise TurnConflict("Could not verify the library model for this conversation.")
+    for turn in turns:
+        if turn["connection"] not in LLAMA_CONNECTIONS or not _library_model_id(turn.get("model")):
+            raise TurnConflict("Could not verify the library model for this conversation.")
+        if turn["connection"] == "llama-cpp-uncensored" and not chat["localOnly"]:
+            raise TurnConflict("The Uncensored conversation requires its local-only lock.")
+        if coding and (turn["connection"] != target or turn["model"] != model):
+            raise TurnConflict("Could not verify the library model for this Coding conversation.")
     return model, boundary
 
 
@@ -475,19 +495,17 @@ def chat_route(chat_id: UUID, *, workspace: Workspace = "chat", project_id: UUID
         return route
 
 
-def _check_text_history(connection, conversation_id: int, *, allow_unanswered_api: bool = False):
+def _check_chatgpt_history(connection, conversation_id: int):
     unsupported = connection.execute(
         """SELECT 1 FROM messages q WHERE q.conversation_id = ? AND q.role = 'user' AND (
              EXISTS (SELECT 1 FROM desktop_attachments WHERE message_id = q.id)
-             OR ((NOT ? OR COALESCE(q.turn_connection, 'openai-api') != 'openai-api')
+             OR (COALESCE(q.turn_connection, 'openai-api') != 'openai-api'
                  AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.conversation_id = q.conversation_id
                     AND r.desktop_turn_id = q.desktop_turn_id AND r.role = 'assistant' AND trim(r.content) != ''))
-           ) LIMIT 1""", (conversation_id, allow_unanswered_api)
+           ) LIMIT 1""", (conversation_id,)
     ).fetchone()
     if unsupported:
-        if allow_unanswered_api:
-            raise TurnConflict("This history cannot be used with ChatGPT. Check for attachments or incomplete non-API replies.")
-        raise TurnConflict("Local models require completed text exchanges without attachments.")
+        raise TurnConflict("This history cannot be used with ChatGPT. Check for attachments or incomplete non-API replies.")
 
 
 def _mark_local_only(connection, chat_id: UUID, workspace: Workspace):
@@ -512,15 +530,11 @@ def lock_local(chat_id: UUID, previous_turn_id: UUID | None, account_key: UUID |
                 raise TurnConflict("Start a new Coding chat to use an Uncensored model.")
         if chat and chat["provider"] == "ollama":
             raise TurnConflict("This saved conversation is read-only. Start a new chat.")
-        if chat and chat["provider"] == "llama.cpp" and chat["connection"] != "llama-cpp-uncensored":
-            raise TurnConflict("Start a new chat to use an Uncensored model.")
-        if chat and chat["mode"] == "codex":
-            raise TurnConflict("Start a new chat in Ask Redstein to use a local model.")
+        if chat and chat["provider"] != "llama.cpp":
+            raise TurnConflict("Start a new chat to use a local model.")
         if chat:
             _check_previous_turn(connection, chat["id"], previous_turn_id)
-            _check_text_history(connection, chat["id"])
-            if chat["connection"] == "chatgpt" and not chat["desktop_account_key"]:
-                raise TurnConflict("Link the ChatGPT account before continuing.")
+            _llama_history(connection, chat, _exchanges(connection, chat["id"]))
             if account_key and chat["desktop_account_key"] != str(account_key):
                 raise TurnConflict("This chat is not linked to the selected ChatGPT account.")
         elif previous_turn_id or account_key:
@@ -589,7 +603,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("Codex intelligence levels require a Coding chat.")
     elif codex_thread_id or previous_codex_thread_id:
         raise TurnConflict("Only Codex chats can include a thread ID.")
-    llama = chat_connection in ("llama-cpp", "llama-cpp-uncensored")
+    llama = chat_connection in LLAMA_CONNECTIONS
     image = None
     if reply_image_ref is not None:
         if not llama or reply_image is not None:
@@ -626,14 +640,16 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if not llama and locked:
             raise TurnConflict("This conversation is local only.")
         switching = chat is not None and chat["connection"] != chat_connection
-        if image is not None and switching:
+        if image is not None and switching and not llama:
             raise TurnConflict("Use the original chat connection to save this image.")
-        if switching and (llama or chat["provider"] == "llama.cpp"):
+        if chat and llama != (chat["provider"] == "llama.cpp"):
             raise TurnConflict("Start a new chat to switch to or from a library model.")
         if llama and chat:
             bound_model, _ = _llama_history(connection, chat, _exchanges(connection, chat["id"]))
-            if model != bound_model:
+            if workspace == "coding" and model != bound_model:
                 raise TurnConflict("Start a new chat to use a different library model.")
+        if llama and workspace == "chat" and not locked:
+            _mark_local_only(connection, chat_id, workspace)
         if switching and workspace == "coding":
             raise TurnConflict("Start a new Coding chat to change connections.")
         if switching and codex:
@@ -675,7 +691,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         elif not user and (completed_only or switching or previous_turn_id):
             _check_previous_turn(connection, chat["id"], previous_turn_id)
         if switching and plan:
-            _check_text_history(connection, chat["id"], allow_unanswered_api=True)
+            _check_chatgpt_history(connection, chat["id"])
         if switching:
             connection.execute(
                 """UPDATE conversations SET desktop_provider = ?, desktop_connection = ?, title_pending = 0,

@@ -14,7 +14,7 @@ function inheritedCount(chat, coding) {
   const last = chat.exchanges[count - 1]
   const uncensored = last?.connection === 'ollama-uncensored'
   if (!last || typeof chat.localOnly !== 'boolean' || (coding && chat.localOnly !== uncensored) ||
-      uncensored !== (chat.connection === 'llama-cpp-uncensored')) return -1
+      ((coding || count === chat.exchanges.length) && uncensored !== (chat.connection === 'llama-cpp-uncensored'))) return -1
   for (let i = 0; i < count; i++) {
     const turn = chat.exchanges[i]
     if (!validLegacyTurn(turn) || (turn.connection === 'ollama-uncensored' && !chat.localOnly) ||

@@ -1,15 +1,35 @@
-import { memo, useId, useRef } from 'react'
-import { modelName } from '../../shared/modelName'
-import { ollamaModelName } from '../models/ollamaModelLabels'
+import { memo, useEffect, useId, useRef, useState } from 'react'
+import type { Exchange } from '../../bridge/chat'
+import type { LocalModel } from '../../bridge/localModels'
+import { localModelName } from '../../shared/modelName'
+import { isLlama, isUncensored } from '../models/localConnections'
 
-export const ModelChangeNotice = memo(function ModelChangeNotice({ from, to, fromLocal, toLocal }: {
-  from: string; to: string; fromLocal: boolean; toLocal: boolean
-}) {
+export function useLocalModelLabels(exchanges: Exchange[]) {
+  const [models, setModels] = useState<LocalModel[]>([])
+  const last = exchanges.at(-1)
+  const selected = exchanges.length > 1 && isLlama(last?.connection) ? last?.model : undefined
+  useEffect(() => {
+    if (!selected || !window.localModelLibrary) return
+    let cancelled = false
+    void window.localModelLibrary.list().then(result => {
+      if (!cancelled && 'models' in result) setModels(result.models)
+    }).catch(() => {})
+    return () => { cancelled = true }
+  }, [selected])
+  return (turn: Exchange) => {
+    const category = isUncensored(turn.connection) ? 'uncensored' : 'standard'
+    const entry = models.find(item => item.id === turn.model && item.category === category)
+    if (entry) return localModelName(entry)
+    return (category === 'standard' ? 'Local' : 'Uncensored') + ' · ' + turn.model?.slice(0, 8)
+  }
+}
+
+export const ModelChangeNotice = memo(function ModelChangeNotice({ from, to }: { from: string; to: string }) {
   const id = useId()
   const tip = useRef<HTMLSpanElement>(null)
   return (
     <div className="model-change" role="note">
-      <span>Model changed from <strong>{fromLocal ? ollamaModelName(from) : modelName(from)}</strong> to <strong>{toLocal ? ollamaModelName(to) : modelName(to)}</strong>.</span>
+      <span>Model changed from <strong>{from}</strong> to <strong>{to}</strong>.</span>
       <button type="button" aria-label="About model changes" aria-describedby={id}
         onMouseEnter={() => tip.current?.showPopover()}
         onMouseLeave={event => { if (!event.currentTarget.matches(':focus')) tip.current?.hidePopover() }}

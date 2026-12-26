@@ -35,7 +35,7 @@ test.each([false, true])('local image requests bypass text model loading and ope
   const [turnId, request] = bridge.askLlama.mock.calls[0]
   expect(request).toMatchObject({ chatId: expect.any(String), connection, model, prompt, imageCheckpoint: checkpoint })
   expect(load).not.toHaveBeenCalled()
-  if (uncensored) expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
   expect(screen.getByRole('log')).toHaveTextContent('Creating image')
   expect(read).not.toHaveBeenCalled()
   await act(async () => planRequests[0].resolve({ reply: 'Created an image locally.', replyImage: true }))

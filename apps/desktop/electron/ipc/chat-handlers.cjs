@@ -547,18 +547,24 @@ function registerChatHandlers({
     const llama = isLlamaConnection(connection)
     if (!chat || chat.mode !== 'chat' || !Array.isArray(chat.exchanges)
         || chat.provider !== (llama ? 'llama.cpp' : 'openai')
-        || (llama && (chat.connection !== connection || chat.model !== model || chat.accountKey != null))
+        || (llama && (!isLlamaConnection(chat.connection) || !isChatId(chat.model) || chat.accountKey != null))
         || (!llama && !['chatgpt', 'openai-api'].includes(chat.connection))
         || (!llama && chat.accountKey != null && chat.accountKey !== accountKey)
         || chat.exchanges.at(-1)?.id !== previousTurnId) return null
     const inherited = llama ? inheritedCount(chat, coding) : 0
     if (inherited < 0) return null
+    const canSwitchLocal = llama && !coding && chat.localOnly
+    if (llama && !canSwitchLocal && (chat.connection !== connection || chat.model !== model)) return null
     const history = []
     const seen = new Set([requestId])
     for (const [index, turn] of chat.exchanges.entries()) {
       const source = turn?.connection ?? chat.connection
       if (llama) {
-        if (index >= inherited && (turn?.connection !== connection || turn.model !== model)) return null
+        if (index >= inherited) {
+          if (!isLlamaConnection(turn?.connection) || !isChatId(turn.model)) return null
+          if ((!canSwitchLocal || index === chat.exchanges.length - 1) &&
+              (turn.connection !== chat.connection || turn.model !== chat.model)) return null
+        }
       } else if (isLegacyConnection(source)) {
         if (!validLegacyTurn(turn) || source === 'ollama-uncensored' || index === chat.exchanges.length - 1) return null
       } else if (source === 'chatgpt') {

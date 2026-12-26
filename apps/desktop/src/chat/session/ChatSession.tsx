@@ -63,7 +63,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   const [branchError, setBranchError] = useState('')
 
   const {
-    connection, accountKey, localOnly,
+    connection, accountKey, localOnly: locked,
     question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
     send, sendPlan, sendAPIImage, stop, savedRetryForDraft, retrySave,
   } = useChatSession({
@@ -73,6 +73,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       else if (onDocument && shouldOpenCanvas(turn.question, turn.reply)) onDocument(turn.reply)
     },
   })
+  const localOnly = locked || isLlama(connection)
   const { request, planRequest, planTurn, onPlanFailure, refreshLocalChoice, ...binding } = useChatBinding(
     active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )

@@ -1752,6 +1752,35 @@ test('llama.cpp validates the provider, model and history and isolates its local
   expect(await save()).toHaveProperty('error')
 })
 
+test('only a locked Ask chat can switch llama.cpp models and reuse verified mixed history', async () => {
+  const { bridge, runtime, apiRequest, chatGPTSignIn } = setupBridge()
+  const first = { id: documentId, connection: 'llama-cpp', model: fileId, question: 'Remember blue', reply: 'OK' }
+  const second = { id: projectId, connection: 'llama-cpp-uncensored', model: chat, question: 'Which color?', reply: 'Blue' }
+  const data = { provider: 'llama.cpp', mode: 'chat', localOnly: true, connection: second.connection,
+    model: second.model, exchanges: [first, second] }
+  const input = { chatId: chat, previousTurnId: second.id, connection: first.connection, model: first.model, prompt: 'Next' }
+  for (const changes of [{ localOnly: false }, { model: fileId }, { connection: first.connection },
+    { exchanges: [{ ...first, connection: 'openai-api' }, second] },
+    { exchanges: [{ ...first, model: 'unknown' }, second] }]) {
+    apiRequest.mockResolvedValueOnce({ data: { ...data, ...changes } })
+    expect(await bridge.askLlama(turn, input)).toHaveProperty('error')
+  }
+  apiRequest.mockResolvedValueOnce({ data: { ...data, projectId } })
+  expect(await bridge.askLlama(turn, { ...input, workspace: 'coding', projectId,
+    connection: second.connection, model: second.model })).toHaveProperty('error')
+  expect(runtime.chat).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data })
+  runtime.chat.mockResolvedValueOnce({ reply: 'Done' })
+  expect(await bridge.askLlama(turn, input)).toEqual({ reply: 'Done' })
+  expect(runtime.chat.mock.lastCall[0]).toMatchObject({
+    model: first.model, connection: first.connection,
+    history: [first, second].flatMap(item => [
+      { role: 'user', content: item.question }, { role: 'assistant', content: item.reply },
+    ]),
+  })
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
 test('llama.cpp Stop waits for cleanup and rejects late output and incomplete saves', async () => {
   const { bridge, runtime } = setupBridge()
   const input = { connection: 'llama-cpp', model: fileId, chatId: chat, prompt: 'Hello' }

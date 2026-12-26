@@ -247,7 +247,7 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 On first launch, **Set up local chat models** appears before the separate [image setup](#local-image-generation). Choose Llama 3.1 8B Instruct for **Local** (4.92 GB), Qwen 3.5 9B Uncensored for **Uncensored** (5.63 GB), or both (10.55 GB). Check the folder and choose **Install selected**. Nothing downloads until you confirm. Choose **Next** after installation or **Skip for now** to continue without installing. Redstein remembers each step separately for the profile. It skips the chat step if both defaults are already available.
 
-To install later, open **JR → Settings → AI connections → Local → Chat models**. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face, verifies their byte counts, SHA-256 digests and GGUF structure, then registers them in the correct categories. Choose a default in a new Ask Redstein chat and send a message to load it. Sending with the Uncensored model permanently limits that chat to local models.
+To install later, open **JR → Settings → AI connections → Local → Chat models**. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face, verifies their byte counts, SHA-256 digests and GGUF structure, then registers them in the correct categories. Choose a default in a new Ask Redstein chat and send a message to load it. Sending with either model permanently limits that Ask chat to local models.
 
 Staging files and downloads stay in `chat-models` beside `Redstein.exe` (in development, `apps/desktop/chat-models`). Use a writable installation folder on NTFS. The profile keeps library metadata in `local-models.json`. Redstein reuses matching available registrations in place. Cancelling stops the current download and keeps completed models. Retry restarts the unfinished file. If you remove an entry, choosing it again verifies and re-registers its existing download.
 
@@ -341,13 +341,14 @@ In **Select model**, each local tab shows its available default first even when 
 2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the name marked **llama.cpp**.
 3. Send “Remember the code TULIP-572 and reply OK.” Check that the reply streams, then ask “Which code did I give you?” Check the generation rate and output token count when reported. **Stop** keeps a visible partial reply in memory or restores the draft if nothing appeared. Only completed exchanges enter saved history.
 4. In Coding, review the destination and any selected file text before sending. The files apply to that turn only. The model cannot run commands, write files or request additional repository tools.
-5. After restarting Redstein, press **Send** to reload a saved Ask default. For other models or Coding, manually load the same library entry with its original category. If the file moved, **Relink** the original entry. Adding it again creates a different ID. A different model or provider needs a new conversation.
+5. After restarting Redstein, press **Send** to reload a saved Ask default. For other models or Coding, manually load the same library entry with its original category. If the file moved, **Relink** the original entry. Adding it again creates a different ID. In Coding, changing the local model requires a new chat.
+6. In Ask, switch from **Local** to **Uncensored** and ask for the code again. Confirm the model replacement on **Send** if prompted. Check the model change notice, switch back and repeat. Reopen the chat after restart and check both notices, the latest saved selection and the absence of cloud choices.
 
 The model stays in memory until you unload it, quit, or a memory or runtime failure stops it. Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
 
 ### Legacy local chats
 
-Chats whose current connection is Ollama remain readable in their original workspace. Start a new chat with a loaded GGUF to send more messages. Redstein does not move earlier messages into a different model automatically. Existing llama.cpp continuation copies still use their original library entry and preserve the labels of earlier turns.
+Chats whose current connection is Ollama remain readable in their original workspace. Start a new chat with a loaded GGUF to send more messages. Redstein does not move earlier messages into a different model automatically. Existing llama.cpp continuation copies preserve the labels of earlier turns. Ask copies support local model switching.
 
 Sending with an Uncensored model permanently limits the chat to local models, including after Stop, failure or restart. Starting a new chat leaves that restriction on the original.
 
