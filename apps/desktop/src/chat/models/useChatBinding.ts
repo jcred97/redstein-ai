@@ -162,6 +162,13 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     return () => { cancelled = true }
   }, [active, choice, list, loadModels, planDraft, lastSent, resetDefault])
 
+  const [localRevision, refreshLocalChoice] = useReducer((value: number) => value + 1, 0)
+  useEffect(() => {
+    if (!active || !isLlama(choice.connection)) return
+    window.addEventListener('local-model-library-changed', refreshLocalChoice)
+    return () => window.removeEventListener('local-model-library-changed', refreshLocalChoice)
+  }, [active, choice.connection])
+
   useEffect(() => {
     if (!active || !isNew || connection || branch || hasDraft || choice.model || !isLlama(choice.connection)) return
     const uncensored = isUncensored(choice.connection)
@@ -173,11 +180,10 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
         ? { connection: uncensored ? 'llama-cpp-uncensored' : 'llama-cpp', model: model.id } : current)
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [active, isNew, connection, branch, hasDraft, choice])
+  }, [active, isNew, connection, branch, hasDraft, choice, localRevision])
 
   const lockedLlama = isLlama(connection) || isOllama(connection)
   const allowLlama = !connection && !exchanges.length
-  const [localRevision, refreshLocalChoice] = useReducer((value: number) => value + 1, 0)
   const localChoice = useLocalChoice(active, choice.connection !== 'openai-api' && choice.connection !== 'chatgpt' ? choice : undefined,
     allowLlama || isLlama(connection), localRevision)
   const plan = choice.connection === 'chatgpt' ? choice : undefined

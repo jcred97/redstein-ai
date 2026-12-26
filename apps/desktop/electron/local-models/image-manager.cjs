@@ -1,25 +1,13 @@
 const fs = require('node:fs')
 const path = require('node:path')
 const { imageCatalog } = require('./image-catalog.cjs')
+const { localPath } = require('./model-paths.cjs')
 const downloads = require('./image-download.cjs')
 
 const portable = 'ComfyUI_windows_portable'
 const receipt = '.redstein-comfy.json'
 const checkpoints = path.join('ComfyUI', 'models', 'checkpoints')
 const required = [path.join('python_embeded', 'python.exe'), path.join('ComfyUI', 'main.py')]
-
-function installLocation(packaged, executable, desktop) {
-  return path.join(packaged ? path.dirname(executable) : desktop, 'image-models')
-}
-
-function localPath(file, folder = false) {
-  const info = fs.lstatSync(file, { throwIfNoEntry: false })
-  if (!info) return false
-  if ((folder ? !info.isDirectory() : !info.isFile()) || fs.realpathSync.native(file) !== file) {
-    throw new Error('Unexpected installation path')
-  }
-  return info
-}
 
 function ready(root, entry) {
   if (!localPath(root, true) || !localPath(path.join(root, receipt))) return false
@@ -141,4 +129,4 @@ function createImageManager({ directory, externalRoot, catalog = imageCatalog, t
   return { root: startRoot, status, install, cancel, stop() { closed = true; return cancel() } }
 }
 
-module.exports = { createImageManager, installLocation }
+module.exports = { createImageManager }

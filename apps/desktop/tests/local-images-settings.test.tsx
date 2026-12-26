@@ -16,6 +16,7 @@ async function openLocal(listCheckpoints: ReturnType<typeof vi.fn>, folders = {}
   const user = userEvent.setup()
   const view = render(<AIConnections />)
   await user.click(screen.getByRole('button', { name: 'Local' }))
+  await user.click(screen.getByRole('button', { name: 'Image tools' }))
   const select = screen.getByRole('combobox', { name: 'Image checkpoint' })
   const check = screen.getByRole('button', { name: 'Check connection' })
   return { user, select, check, unmount: view.unmount }

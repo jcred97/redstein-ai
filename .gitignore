@@ -26,6 +26,7 @@ next-env.d.ts
 out/
 build/
 /apps/desktop/image-models/
+/apps/desktop/chat-models/
 coverage/
 *.tsbuildinfo
 

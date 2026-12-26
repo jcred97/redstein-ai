@@ -1,5 +1,5 @@
 import type { ChatBridge } from './chat'
-import type { LocalModelLibrary } from './localModels'
+import type { ChatModelManagerBridge, LocalModelLibrary } from './localModels'
 import type { ModelBridge } from './models'
 import type { CodingRepositoryBridge } from './projects'
 import type { ProviderBridge } from './providers'
@@ -31,6 +31,7 @@ declare global {
       listCheckpoints(): Promise<{ checkpoints: string[] } | { error: string }>
       read(chatId: string, turnId: string): Promise<{ image: string } | { error: string }>
     }
+    chatModelManager?: ChatModelManagerBridge
     localModelLibrary?: LocalModelLibrary
   }
 }

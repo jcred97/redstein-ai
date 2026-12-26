@@ -66,7 +66,7 @@ export function ImageSetupWizard({ status, onInstall, onDismiss, onCancel, busy,
           ))}
         </div>
         <div className="image-setup-total"><span>Download size</span><strong>{size(total)}</strong></div>
-        <p>You can also install these later in Settings → AI connections → Local.</p>
+        <p>You can also install these later in Settings → AI connections → Local → Image tools.</p>
       </>}
       <div className="image-setup-folder">
         <strong>Installation folder</strong>

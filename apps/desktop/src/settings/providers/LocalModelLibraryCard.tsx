@@ -100,7 +100,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
     setError('')
   }
 
-  async function run(message: string, operation: () => Promise<LibraryResult>) {
+  async function run(message: string, operation: () => Promise<LibraryResult>, editing = true) {
     setPending(message)
     setError('')
     try {
@@ -109,6 +109,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
       if ('models' in result) {
         setModels(result.models)
         show()
+        if (editing) window.dispatchEvent(new Event('local-model-library-edited'))
       }
     } catch {
       setError('Could not access the model library. Try again.')
@@ -118,10 +119,14 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
   }
 
   function refresh() {
-    void run('Checking files…', () => library.list())
+    void run('Checking files…', () => library.list(), false)
   }
 
-  useEffect(refresh, [library])
+  useEffect(() => {
+    refresh()
+    window.addEventListener('local-model-library-changed', refresh)
+    return () => window.removeEventListener('local-model-library-changed', refresh)
+  }, [library])
 
   function testModel(id: string, backend: LocalBackend) {
     show()
@@ -143,7 +148,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
               onClick={() => show({ action: 'add' })}>Add GGUF</button>
           </div>
         </div>
-        <p>Adding a model links its file without copying or running it. Load a model, then select it under Local or Uncensored in a new Ask Redstein or Coding chat.</p>
+        <p>Add GGUF links an existing file in place. Use Load model for Coding, custom models or to choose CPU or NVIDIA CUDA.</p>
         {!models?.some(model => model.id === status?.id) && runtime}
         {panel?.action === 'add' && (
           <ModelForm busy={!!pending} cancel={() => show()}

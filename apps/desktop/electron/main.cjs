@@ -6,7 +6,9 @@ const { createChatGPTStorage } = require('./auth/chatgpt-storage.cjs')
 const { createApiClient } = require('./ipc/api-client.cjs')
 const { registerChatHandlers } = require('./ipc/chat-handlers.cjs')
 const { createComfyRuntime, configuredRoot } = require('./local-models/comfy-runtime.cjs')
-const { createImageManager, installLocation } = require('./local-models/image-manager.cjs')
+const { createImageManager } = require('./local-models/image-manager.cjs')
+const { createChatManager } = require('./local-models/chat-manager.cjs')
+const { installLocation } = require('./local-models/model-paths.cjs')
 const { registerImageManager } = require('./ipc/image-manager-handlers.cjs')
 const { createModelRuntime } = require('./local-models/runtime.cjs')
 const { registerLocalModelHandlers } = require('./ipc/local-model-handlers.cjs')
@@ -106,15 +108,20 @@ function openDesktop() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
   const directory = app.getPath('userData')
+  const desktop = path.resolve(__dirname, '..')
   imageManager = createImageManager({
-    directory: installLocation(app.isPackaged, process.execPath, path.resolve(__dirname, '..')),
+    directory: installLocation(app.isPackaged, process.execPath, desktop, 'image'),
     externalRoot: configuredRoot(directory),
   })
   registerImageManager(ipcMain, window, imageManager)
   comfy = createComfyRuntime({ directory, root: imageManager.root })
   const comfyReady = comfy.start()
   const runtime = createModelRuntime({ directory, resources: codexOptions.resourcesPath })
-  stopLocalModels = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime })
+  const manager = createChatManager({
+    directory: installLocation(app.isPackaged, process.execPath, desktop, 'chat'),
+    profile: directory, runtime,
+  })
+  stopLocalModels = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime, manager })
   const runCodexTurn = registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
     detectCodexCli: () => {

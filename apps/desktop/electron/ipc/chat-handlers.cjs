@@ -689,7 +689,7 @@ function registerChatHandlers({
         try {
           storage = await imageFolder.prepare()
         } catch {
-          return { error: 'Check image storage and the generated images folder in Settings > Local.' }
+          return { error: 'Check image storage and the generated images folder in Settings > Local > Image tools.' }
         }
         try {
           await comfyReady
@@ -706,7 +706,7 @@ function registerChatHandlers({
             preview: storage.mode !== 'both' || !!storage.folder, discardPreview, nativeImage,
           }))
         } catch {
-          return { error: 'Could not create the image locally. Check ComfyUI and the checkpoint in Settings > Local.' }
+          return { error: 'Could not create the image locally. Check ComfyUI and the checkpoint in Settings > Local > Image tools.' }
         }
         if (!current()) return interrupted
         const reply = 'Created an image locally with ' + input.imageCheckpoint + '.'
@@ -716,11 +716,11 @@ function registerChatHandlers({
             replyImageRef = await turn.trackCleanup(imageFolder.save(storage, png, chatId, requestId, signal))
           } catch {
             if (storage.mode === 'folder') {
-              return { error: 'Could not save the PNG. Check the generated images folder in Settings > Local.' }
+              return { error: 'Could not save the PNG. Check the generated images folder in Settings > Local > Image tools.' }
             }
             if (current()) void dialog.showMessageBox(window, {
               type: 'warning', message: 'Could not save the PNG to your folder.',
-              detail: 'Download the image from Canvas and check the generated images folder in Settings > Local.',
+              detail: 'Download the image from Canvas and check the generated images folder in Settings > Local > Image tools.',
             })
           }
           if (!current()) return interrupted

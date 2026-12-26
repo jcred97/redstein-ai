@@ -84,7 +84,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   const checkpoint = useSyncExternalStore(subscribeToImageSettings, () => localImage ? localImageCheckpoint() : null)
   const apiImage = imageRequest && !localImage && !localOnly
   const imageNotice = localImage && !checkpoint
-    ? 'Choose an image checkpoint in Settings > AI connections > Local.'
+    ? 'Choose an image checkpoint in Settings > AI connections > Local > Image tools.'
     : !apiImage ? undefined
     : binding.isChatGPT || binding.linkedAccountKey || connection === 'chatgpt'
       ? "Image generation isn't available through this ChatGPT connection. Start a new OpenAI API chat for separately billed images."

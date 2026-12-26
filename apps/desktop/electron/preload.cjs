@@ -12,6 +12,12 @@ contextBridge.exposeInMainWorld('localImages', {
   read: (chatId, turnId) => ipcRenderer.invoke('local-reply-image', chatId, turnId),
 })
 
+contextBridge.exposeInMainWorld('chatModelManager', {
+  managerStatus: () => ipcRenderer.invoke('local-chat-manager', 'status'),
+  install: target => ipcRenderer.invoke('local-chat-manager', 'install', target),
+  cancelInstall: () => ipcRenderer.invoke('local-chat-manager', 'cancel'),
+})
+
 contextBridge.exposeInMainWorld('localModelLibrary', {
   list: () => ipcRenderer.invoke('local-model-list'),
   runtimeStatus: () => ipcRenderer.invoke('local-model-runtime-status'),

@@ -2,10 +2,9 @@ const { createHash, randomUUID } = require('node:crypto')
 const fs = process.versions.electron ? require('original-fs').promises : require('node:fs/promises')
 const { basename, dirname, extname, isAbsolute, join, normalize } = require('node:path')
 const { inspectGguf } = require('./gguf.cjs')
+const { chatCatalog } = require('./chat-catalog.cjs')
 
 const libraryFile = 'local-models.json'
-const llama31InstructQ4KM = '7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c'
-const qwen35UncensoredQ4KM = '2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5'
 
 function validCategory(value) {
   return value === 'standard' || value === 'uncensored'
@@ -84,10 +83,10 @@ async function displayModel(row) {
   }
   const fileName = validPath(row.path) ? basename(row.path) : 'Linked local model file'
   const model = { id, name, fileName, size, category, architecture, quantization, hasChatTemplate, status }
-  if (validPath(row.path) && category === 'standard' && status === 'available' && size === 4920739232 && row.sha256 === llama31InstructQ4KM) {
-    model.redsteinStandard = true
-  } else if (validPath(row.path) && category === 'uncensored' && status === 'available' && size === 5627044224 && row.sha256 === qwen35UncensoredQ4KM) {
-    model.redsteinUncensored = true
+  const entry = chatCatalog[category]
+  if (validPath(row.path) && status === 'available' && size === entry.bytes && row.sha256 === entry.sha256) {
+    if (category === 'standard') model.redsteinStandard = true
+    else model.redsteinUncensored = true
   }
   return model
 }

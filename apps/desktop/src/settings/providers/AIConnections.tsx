@@ -1,11 +1,30 @@
 import { useCallback, useState } from 'react'
 import { ProviderStrip, type Provider } from '../../shared/ui/ProviderStrip'
 import { ChatGPTConnectionCard } from './ChatGPTConnectionCard'
+import { ChatModelManager } from './ChatModelManager'
 import { CodexCliRow } from './CodexCliRow'
 import { LocalImagesCard } from './LocalImagesCard'
 import { LocalModelLibraryCard } from './LocalModelLibraryCard'
 import { OpenAIAPICard } from './OpenAIAPICard'
 import './AIConnections.css'
+
+function LocalSettings() {
+  const [images, setImages] = useState(false)
+  return (
+    <>
+      <div className="local-settings-switch" role="group" aria-label="Local settings">
+        <button type="button" aria-pressed={!images} onClick={() => setImages(false)}>Chat models</button>
+        <button type="button" aria-pressed={images} onClick={() => setImages(true)}>Image tools</button>
+      </div>
+      {images ? window.localImages && <LocalImagesCard images={window.localImages} /> : (
+        <>
+          {window.chatModelManager && <ChatModelManager manager={window.chatModelManager} />}
+          {window.localModelLibrary && <LocalModelLibraryCard library={window.localModelLibrary} />}
+        </>
+      )}
+    </>
+  )
+}
 
 export function AIConnections() {
   const [provider, setProvider] = useState<Provider>('OpenAI')
@@ -15,12 +34,7 @@ export function AIConnections() {
   return (
     <div className="ai-connections">
       <ProviderStrip variant="connections" selected={provider} onSelect={setProvider} />
-      {provider === 'Local' ? (
-        <>
-          {window.localModelLibrary && <LocalModelLibraryCard library={window.localModelLibrary} />}
-          {window.localImages && <LocalImagesCard images={window.localImages} />}
-        </>
-      ) : (
+      {provider === 'Local' ? <LocalSettings /> : (
         <>
           <div className="provider-card connection-rows">
             <ChatGPTConnectionCard onSessionChange={resetCatalog} />

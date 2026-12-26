@@ -245,7 +245,7 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
         {loading && !models && <p role="status" className="model-loading">Loading models…</p>}
         {error && <p role="alert">{error}</p>}
         {!error && models?.length === 0 && <p role="status">{localCategory
-          ? `Load ${localCategory === 'uncensored' ? 'an uncensored' : 'a standard'} model in Settings → AI connections → Local.`
+          ? `Load ${localCategory === 'uncensored' ? 'an uncensored' : 'a standard'} model in Settings → AI connections → Local → Chat models.`
           : 'No compatible models available.'}</p>}
         {!!models?.length && !matches?.length && <p role="status">No matching models</p>}
         {matches?.map(item => (

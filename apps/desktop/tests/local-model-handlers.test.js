@@ -19,7 +19,7 @@ function fixture() {
   writeFileSync(file, ggufFixture())
   const dialog = { showOpenDialog: vi.fn().mockResolvedValue({ canceled: false, filePaths: [file] }) }
   const select = path => dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: [path] })
-  function open(dependencies) {
+  function open(dependencies, manager) {
     const handlers = new Map()
     const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
     const webContents = Object.assign(new EventEmitter(), {
@@ -29,14 +29,14 @@ function fixture() {
     const event = { sender: webContents, senderFrame: webContents.mainFrame }
     const window = { webContents, isDestroyed: () => false }
     const runtime = createModelRuntime({ directory, resources: 'resources', ...dependencies })
-    const stop = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime })
+    const stop = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime, manager })
     const ipcRenderer = Object.assign(new EventEmitter(), {
       invoke: async (channel, ...args) => handlers.get(channel)(event, ...args),
     })
     const bridge = {}
     const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
     runInNewContext(readFileSync('electron/preload.cjs', 'utf8'), { require: () => ({ ipcRenderer, contextBridge }) })
-    return { library: bridge.localModelLibrary, handlers, event, webContents, stop, runtime }
+    return { library: bridge.localModelLibrary, downloads: bridge.chatModelManager, handlers, event, webContents, stop, runtime }
   }
   return { ...open(), directory, file, index, dialog, select, open }
 }
@@ -151,6 +151,36 @@ test('refuses foreign senders, invalid categories and renderer-supplied paths', 
   expect(await library.remove(file)).toHaveProperty('error')
   expect(dialog.showOpenDialog).not.toHaveBeenCalled()
   expect(existsSync(index)).toBe(false)
+})
+
+test('chat manager IPC accepts only trusted catalog actions and serializes library changes', async () => {
+  const { open, dialog, file } = fixture()
+  const manager = {
+    status: vi.fn(), install: vi.fn(), isBusy: vi.fn(() => false), cancel: vi.fn(), stop: vi.fn(),
+  }
+  const { downloads, handlers, event, library, stop } = open(undefined, manager)
+  const handle = handlers.get('local-chat-manager')
+  expect(handle({ ...event, senderFrame: {} }, 'install', 'all')).toHaveProperty('error')
+  expect(handle({ ...event, sender: {} }, 'install', 'all')).toHaveProperty('error')
+  await expect(downloads.install(file)).rejects.toThrow(/Invalid/)
+  const editing = library.add('standard')
+  await expect(downloads.install('all')).rejects.toThrow(/Wait/)
+  await editing
+  expect(manager.install).not.toHaveBeenCalled()
+  await downloads.managerStatus()
+  expect(manager.status).toHaveBeenCalledOnce()
+  await downloads.install('uncensored')
+  expect(manager.install).toHaveBeenCalledExactlyOnceWith('uncensored')
+  manager.isBusy.mockReturnValue(true)
+  expect(await library.add('standard')).toHaveProperty('error', expect.stringMatching(/Wait/))
+  expect(dialog.showOpenDialog).toHaveBeenCalledOnce()
+  expect(await library.load('fake', 'cpu')).toHaveProperty('error', expect.stringMatching(/Wait/))
+  await downloads.cancelInstall()
+  expect(manager.cancel).toHaveBeenCalledOnce()
+  await stop()
+  expect(manager.stop).toHaveBeenCalledOnce()
+  expect(await downloads.install('standard')).toHaveProperty('error')
+  expect(manager.install).toHaveBeenCalledOnce()
 })
 
 test('cancellation, missing or malformed files and bad edits leave the registry intact', async () => {

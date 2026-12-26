@@ -1,5 +1,19 @@
 export type LocalModelCategory = 'standard' | 'uncensored'
 
+export type ChatManagerStatus = {
+  directory: string
+  installed: Record<LocalModelCategory, boolean>
+  downloadBytes: Record<LocalModelCategory, number>
+  active?: { target: LocalModelCategory | 'all'; phase: string; received: number; total: number }
+  error?: string
+}
+
+export interface ChatModelManagerBridge {
+  managerStatus(): Promise<ChatManagerStatus>
+  install(target: LocalModelCategory | 'all'): Promise<ChatManagerStatus>
+  cancelInstall(): Promise<void>
+}
+
 export type LocalModel = {
   id: string
   name: string

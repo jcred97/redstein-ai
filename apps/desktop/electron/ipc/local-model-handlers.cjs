@@ -5,7 +5,7 @@ const {
 const { createModelRuntime } = require('../local-models/runtime.cjs')
 
 function registerLocalModelHandlers({
-  ipcMain, window, dialog, directory, resources,
+  ipcMain, window, dialog, directory, resources, manager,
   runtime = createModelRuntime({ directory, resources }),
 }) {
   const contents = window.webContents
@@ -94,6 +94,19 @@ function registerLocalModelHandlers({
   const runtimeDenied = { phase: 'idle', ...denied }
   const wait = () => ({ ...runtime.status(), error: 'Wait for the current library change to finish.' })
   const busy = () => ({ ...runtime.status(), error: 'Wait for the loaded model to finish its current reply.' })
+  const changing = () => pending || switching || manager?.isBusy()
+  ipcMain.handle('local-chat-manager', (event, action, target) => {
+    if (!trusted(event) || !manager) return denied
+    if (action === 'status') return manager.status()
+    if (action === 'cancel') return manager.cancel()
+    if (action !== 'install' || !['standard', 'uncensored', 'all'].includes(target)) {
+      throw new Error('Invalid chat model manager request')
+    }
+    if (pending || switching || runtime.status().phase === 'loading') {
+      throw new Error('Wait for the current model change to finish.')
+    }
+    return manager.install(target)
+  })
   ipcMain.handle('local-model-runtime-status', event => trusted(event) ? runtime.status() : runtimeDenied)
   ipcMain.handle('local-model-unload', event => {
     if (!trusted(event)) return runtimeDenied
@@ -109,12 +122,12 @@ function registerLocalModelHandlers({
   })
   ipcMain.handle('local-model-load', (event, id, backend) => {
     if (!trusted(event)) return runtimeDenied
-    if (pending || switching) return wait()
+    if (changing()) return wait()
     return runtime.load(id, backend)
   })
   ipcMain.handle('local-model-switch', async (event, expectedId, id, backend) => {
     if (!trusted(event)) return runtimeDenied
-    if (pending || switching) return wait()
+    if (changing()) return wait()
     if (expectedId === id || !['cpu', 'cuda', 'auto'].includes(backend)) {
       return { ...runtime.status(), error: 'Choose another model and a supported backend.' }
     }
@@ -152,7 +165,7 @@ function registerLocalModelHandlers({
   for (const action of ['add', 'update', 'remove', 'relink']) {
     ipcMain.handle('local-model-' + action, (event, ...args) => {
       if (!trusted(event)) return denied
-      if (pending || switching) return { error: 'Wait for the current library change to finish.' }
+      if (changing()) return { error: 'Wait for the current library change to finish.' }
       active = new AbortController()
       pending = change(event, action, args, active.signal)
         .catch(() => active.signal.aborted ? { cancelled: true } : unavailable)
@@ -162,7 +175,7 @@ function registerLocalModelHandlers({
   }
   return () => {
     quitting = true
-    return cancel()
+    return Promise.all([cancel(), manager?.stop()]).then(([status]) => status)
   }
 }
 

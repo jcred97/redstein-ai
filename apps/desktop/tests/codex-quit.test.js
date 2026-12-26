@@ -28,7 +28,9 @@ function startDesktop(detectCodexCli, stopServer, registerModels = registerLocal
   const comfy = { start: vi.fn().mockResolvedValue(true), stop: vi.fn().mockResolvedValue(undefined) }
   const modules = {
     './local-models/comfy-runtime.cjs': { createComfyRuntime: () => comfy, configuredRoot: vi.fn() },
-    './local-models/image-manager.cjs': { createImageManager: () => ({ stop: vi.fn() }), installLocation: vi.fn() },
+    './local-models/image-manager.cjs': { createImageManager: () => ({ stop: vi.fn() }) },
+    './local-models/model-paths.cjs': { installLocation: vi.fn() },
+    './local-models/chat-manager.cjs': { createChatManager: () => ({ stop: vi.fn(), isBusy: () => false }) },
     './ipc/image-manager-handlers.cjs': { registerImageManager: vi.fn() },
     'node:path': path,
     electron: { app, BrowserWindow, ipcMain, nativeTheme: {} },

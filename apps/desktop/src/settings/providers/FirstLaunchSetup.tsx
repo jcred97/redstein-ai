@@ -1,21 +1,35 @@
 import { useEffect, useState } from 'react'
+import { ChatSetupWizard } from './ChatModelManager'
 import { ImageSetupWizard } from './ImageSetupWizard'
 import { useImageManager } from './useImageManager'
 
+const chatComplete = 'redstein.chatSetupComplete'
 const complete = 'redstein.imageSetupComplete'
 const checkpoint = 'redstein.localImageCheckpoint'
 
 export function FirstLaunchSetup() {
+  const manager = window.chatModelManager
+  const [showChat, setShowChat] = useState(() => !localStorage.getItem(chatComplete))
+  if (manager && showChat) {
+    return <ChatSetupWizard manager={manager} onNext={() => {
+      localStorage.setItem(chatComplete, '1')
+      setShowChat(false)
+    }} />
+  }
+  return <ImageStep />
+}
+
+function ImageStep() {
   const images = window.localImages
   const [eligible] = useState(() => !localStorage.getItem(complete) && !localStorage.getItem(checkpoint))
   useEffect(() => {
     if (!eligible && localStorage.getItem(checkpoint)) localStorage.setItem(complete, '1')
   }, [eligible])
   if (!eligible || !images?.managerStatus) return null
-  return <Setup images={images} />
+  return <ImageSetup images={images} />
 }
 
-function Setup({ images }: { images: NonNullable<Window['localImages']> }) {
+function ImageSetup({ images }: { images: NonNullable<Window['localImages']> }) {
   const [dismissed, setDismissed] = useState(false)
   const { state, busy, error, run } = useImageManager(images)
   const existing = state?.external || (state?.installed.comfy && !state.restartRequired)

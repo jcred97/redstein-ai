@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto'
 import { mkdtempSync, readdirSync, readFileSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { createImageManager, installLocation } from '../electron/local-models/image-manager.cjs'
+import { createImageManager } from '../electron/local-models/image-manager.cjs'
+import { installLocation } from '../electron/local-models/model-paths.cjs'
 import { registerImageManager } from '../electron/ipc/image-manager-handlers.cjs'
 import { downloadVerified, verifyFile } from '../electron/local-models/image-download.cjs'
 import { imageCatalog } from '../electron/local-models/image-catalog.cjs'
@@ -52,6 +53,8 @@ async function finish(manager) {
 test('install all stages under the executable, verifies and persists without modifying manual configuration', async () => {
   const { app, directory, root, externalRoot, manager, requests, reopen, checkpoints } = fixture()
   expect(installLocation(false, 'ignored', app)).toBe(directory)
+  expect(installLocation(true, join(app, 'Redstein.exe'), 'ignored', 'chat')).toBe(join(app, 'chat-models'))
+  expect(installLocation(false, 'ignored', app, 'chat')).toBe(join(app, 'chat-models'))
   expect(manager.root).toBe(externalRoot)
   expect(requests).not.toHaveBeenCalled()
   expect(manager.install('all').active.target).toBe('all')
