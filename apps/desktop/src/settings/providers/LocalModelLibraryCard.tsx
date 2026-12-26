@@ -18,13 +18,22 @@ function gib(bytes: number) {
   return (bytes / 2 ** 30).toFixed(1) + ' GiB'
 }
 
-function RuntimeDetails({ status, unload }: { status: RuntimeStatus; unload: () => void }) {
+function remainingTime(deadline: number) {
+  const seconds = Math.max(0, Math.ceil((deadline - Date.now()) / 1000))
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0')
+}
+
+function RuntimeDetails({ status, unload, savingIdle }: { status: RuntimeStatus; unload: () => void; savingIdle: boolean }) {
   const { phase, backend, memory, error } = status
   const device = backend === 'cuda' ? 'NVIDIA CUDA' : 'CPU'
   return (
     <>
       {phase === 'loading' && <p role="status">Checking memory, loading on {device} and testing local chat…</p>}
       {phase === 'ready' && <p role="status">Loaded on {device}. Local chat check passed.</p>}
+      {phase === 'ready' && !!status.idleMinutes && status.busy && <p>The idle timer starts after this reply.</p>}
+      {phase === 'ready' && !!status.idleMinutes && !status.busy && !!status.idleDeadline && (
+        <p role="timer">Unloads in {remainingTime(status.idleDeadline)}</p>
+      )}
       {phase === 'unloading' && <p role="status">Unloading model…</p>}
       {memory && (
         <small>
@@ -38,7 +47,7 @@ function RuntimeDetails({ status, unload }: { status: RuntimeStatus; unload: () 
       {error && <p role="alert">{error}</p>}
       {(phase === 'loading' || phase === 'ready') && (
         <div className="provider-actions">
-          <button type="button" onClick={unload}>{phase === 'loading' ? 'Cancel load' : 'Unload'}</button>
+          <button type="button" disabled={savingIdle || status.busy} onClick={unload}>{phase === 'loading' ? 'Cancel load' : 'Unload'}</button>
         </div>
       )}
     </>
@@ -93,7 +102,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
   const [panel, setPanel] = useState<Panel>()
   const [pending, setPending] = useState('Checking files…')
   const [error, setError] = useState('')
-  const { status, load, unload } = useLocalModelRuntime(library)
+  const { status, load, unload, savingIdle, idleError, setIdleMinutes } = useLocalModelRuntime(library)
 
   function show(next?: Panel) {
     setPanel(next)
@@ -133,8 +142,8 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
     void load(id, backend)
   }
 
-  const locked = !!pending || !!panel || status?.phase !== 'idle'
-  const runtime = status && <RuntimeDetails status={status} unload={unload} />
+  const locked = !!pending || !!panel || savingIdle || status?.phase !== 'idle'
+  const runtime = status && <RuntimeDetails status={status} unload={unload} savingIdle={savingIdle} />
   const feedback = pending ? <p role="status">{pending}</p> : error && <p role="alert">{error}</p>
 
   return (
@@ -149,6 +158,19 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
           </div>
         </div>
         <p>Add GGUF links an existing file in place. Use Load model for Coding, custom models or to choose CPU or NVIDIA CUDA.</p>
+        <div className="library-line">
+          <div className="provider-details">
+            <label htmlFor="model-idle-timeout">Unload idle model after</label>
+            <small id="model-idle-hint">Free memory between replies. Ask Redstein reloads a selected default on Send.</small>
+          </div>
+          <select id="model-idle-timeout" aria-describedby="model-idle-hint" value={status?.idleMinutes ?? 15}
+            disabled={savingIdle || !status || status.phase === 'loading' || status.phase === 'unloading'}
+            onChange={event => void setIdleMinutes(Number(event.target.value))}>
+            {[5, 15, 30, 60].map(minutes => <option key={minutes} value={minutes}>{minutes} minutes</option>)}
+            <option value={0}>Never</option>
+          </select>
+        </div>
+        {idleError && <p role="alert">{idleError}</p>}
         {!models?.some(model => model.id === status?.id) && runtime}
         {panel?.action === 'add' && (
           <ModelForm busy={!!pending} cancel={() => show()}
@@ -185,11 +207,11 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
             {action === 'load' && (
               <>
                 <p>Redstein checks memory and runs a short local chat test with a sample prompt.
-                  The model stays loaded until you unload it or quit Redstein.</p>
+                  You can unload the model here after the check.</p>
                 <div className="provider-actions">
                   <button type="button" onClick={() => show()}>Cancel</button>
-                  <button type="button" onClick={() => testModel(model.id, 'cpu')}>Load on CPU</button>
-                  <button type="button" onClick={() => testModel(model.id, 'cuda')}>Load on NVIDIA CUDA</button>
+                  <button type="button" disabled={savingIdle} onClick={() => testModel(model.id, 'cpu')}>Load on CPU</button>
+                  <button type="button" disabled={savingIdle} onClick={() => testModel(model.id, 'cuda')}>Load on NVIDIA CUDA</button>
                 </div>
               </>
             )}

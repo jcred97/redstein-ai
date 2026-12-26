@@ -234,11 +234,23 @@ function runtimeFixture(context = fixture()) {
   return { ...context, ...context.open(dependencies), ...dependencies, memory, server, closed, unwatch }
 }
 
+test('only the main frame can change the saved idle timeout through the preload', async () => {
+  const { library, handlers, event, open, stop } = fixture()
+  const setMinutes = handlers.get('local-model-set-idle-minutes')
+  expect(await setMinutes({ ...event, senderFrame: {} }, 0)).toHaveProperty('error', expect.stringMatching(/denied/i))
+  expect(await library.setIdleMinutes('5')).toHaveProperty('error')
+  expect(await library.runtimeStatus()).toEqual({ phase: 'idle', idleMinutes: 15 })
+  expect(await library.setIdleMinutes(30)).toEqual({ phase: 'idle', idleMinutes: 30 })
+  await stop()
+  expect(await library.setIdleMinutes(0)).toHaveProperty('error', expect.stringMatching(/denied/i))
+  expect(await open().library.runtimeStatus()).toEqual({ phase: 'idle', idleMinutes: 30 })
+})
+
 test('loads previously registered linked weights by ID and keeps device IDs and file paths in Electron', async () => {
   const { library, blob, memory, checkMemory, verifyBackend, startServer, server, unwatch } = runtimeFixture(await linkedFixture())
   const { models } = await library.list()
   const { id } = models[0]
-  expect(await library.runtimeStatus()).toEqual({ phase: 'idle' })
+  expect(await library.runtimeStatus()).toEqual({ phase: 'idle', idleMinutes: 15 })
   expect(await library.load(blob, 'cpu')).toHaveProperty('error')
   expect(await library.load(id, 'unknown')).toHaveProperty('error')
   expect(checkMemory).not.toHaveBeenCalled()
@@ -254,7 +266,7 @@ test('loads previously registered linked weights by ID and keeps device IDs and 
   expect(await library.relink(id)).toHaveProperty('error')
   expect(await library.update(id, 'New name', 'standard')).toHaveProperty('error', expect.stringMatching(/unload/i))
   expect(await library.load(id, 'cpu')).toHaveProperty('error')
-  expect(await library.runtimeStatus()).toEqual(ready)
+  expect(await library.runtimeStatus()).toEqual({ ...ready, idleMinutes: 15, idleDeadline: expect.any(Number) })
   expect(await library.unload()).toEqual({ phase: 'idle' })
   expect(server.stop).toHaveBeenCalledOnce()
   expect(unwatch).toHaveBeenCalledOnce()

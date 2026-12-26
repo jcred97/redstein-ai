@@ -37,6 +37,14 @@ Choose a model under **Local** or **Uncensored** between replies. The picker off
 
 Before generation, Redstein records the local-only restriction for either category. Older Standard chats gain this lock on their next send. Electron verifies the previous turn and passes completed exchanges to the selected model. FastAPI preserves each turn’s model ID and category and restores the most recently saved choice. The transcript shows changes even after restart. Cloud chats, read-only Ollama chats and Coding keep their existing rules.
 
+## L3.3 Automatic model unloading
+
+The [llama.cpp runtime](../../apps/desktop/electron/local-models/runtime.cjs) owns one timer for the loaded chat model across Ask Redstein and Coding. It starts after a successful load, stops while the model handles a request and starts a full interval when the request finishes, fails or is stopped. Switching or unloading a model clears its timer. Expiry uses the same server shutdown and memory monitor cleanup as manual unloading.
+
+[Local settings](../setup.md#automatic-model-unloading) show the remaining time without extending it. Electron saves the interval in `local-model-idle.json` in the Windows profile. Missing or invalid settings default to 15 minutes. A failed save leaves the previous interval in effect.
+
+**Verification.** A five-minute test used the installed Llama 3.1 8B model on CUDA, a temporary Electron profile and isolated FastAPI storage. The model unloaded with a follow-up draft in place. Free GPU memory rose from 4,337 to 9,575 MiB. The next Send reloaded Llama and recalled the code from the first exchange. The built Settings screen restored the saved interval after restart. The countdown layout check used simulated loaded status. Automated tests covered both Ask defaults, manual recovery for custom models and active replies in both workspaces.
+
 ## How the implementation changed
 
 | Commit | Outcome |

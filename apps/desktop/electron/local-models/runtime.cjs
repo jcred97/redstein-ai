@@ -1,6 +1,7 @@
 const { extname } = require('node:path')
 const { readLibrary, displayModel, inspectModel } = require('./library.cjs')
 const { LocalServerError } = require('./server.cjs')
+const { readIdleMinutes, saveIdleMinutes } = require('./idle-settings.cjs')
 const { replyInstructions } = require('../reply-instructions.cjs')
 
 function createModelRuntime({
@@ -12,12 +13,53 @@ function createModelRuntime({
 }) {
   let state = { phase: 'idle' }
   let active
+  let idleMinutes = readIdleMinutes(directory)
+  let savingTimeout = false
 
   function status() {
-    return active?.busy ? { ...state, busy: true } : state
+    return {
+      ...state, idleMinutes,
+      ...(active?.busy && { busy: true }),
+      ...(active?.idleDeadline && { idleDeadline: active.idleDeadline }),
+    }
+  }
+
+  function clearIdleTimer(run) {
+    clearTimeout(run.idleTimer)
+    run.idleTimer = undefined
+    run.idleDeadline = undefined
+  }
+
+  function startIdleTimer(run) {
+    if (active !== run || state.phase !== 'ready' || run.busy) return
+    clearIdleTimer(run)
+    if (!idleMinutes) return
+    const delay = idleMinutes * 60_000
+    run.idleDeadline = Date.now() + delay
+    run.idleTimer = setTimeout(() => {
+      if (active === run && state.phase === 'ready' && !run.busy) void stop()
+    }, delay)
+    run.idleTimer.unref?.()
+  }
+
+  async function setIdleMinutes(minutes) {
+    if (savingTimeout) return { ...status(), error: 'Wait for the current idle setting to save.' }
+    savingTimeout = true
+    try {
+      await saveIdleMinutes(directory, minutes)
+      idleMinutes = minutes
+      if (active) startIdleTimer(active)
+      const { error, ...current } = status()
+      return current
+    } catch {
+      return { ...status(), error: 'Could not save the idle timeout. Check your Redstein profile.' }
+    } finally {
+      savingTimeout = false
+    }
   }
 
   function finish(run, error) {
+    clearIdleTimer(run)
     run.unwatch?.()
     active = undefined
     state = error ? { ...state, phase: 'idle', error } : { phase: 'idle' }
@@ -80,6 +122,7 @@ function createModelRuntime({
     signal.throwIfAborted()
     run.entry = entry
     state = { ...state, phase: 'ready' }
+    startIdleTimer(run)
     run.server.closed.then(() => {
       if (active === run && !signal.aborted) finish(run, 'The local model engine stopped unexpectedly.')
     })
@@ -122,6 +165,7 @@ function createModelRuntime({
     if (connection !== expected) return { error: 'Choose the matching connection for the loaded model.' }
     if (run.busy) return { error: 'Wait for the loaded model to finish its current reply.' }
     run.busy = true
+    clearIdleTimer(run)
     try {
       const current = () => active === run && state.phase === 'ready' && !signal.aborted
       const entry = await loadedEntry(run)
@@ -143,6 +187,7 @@ function createModelRuntime({
       return { error: 'Could not send to the local model. Check the library and try again.' }
     } finally {
       run.busy = false
+      startIdleTimer(run)
     }
   }
 
@@ -150,6 +195,7 @@ function createModelRuntime({
     const run = active
     if (!run) return state
     if (run.stopping) return run.stopping
+    clearIdleTimer(run)
     state = { ...state, phase: 'unloading' }
     run.controller.abort()
     run.stopping = (async () => {
@@ -163,7 +209,7 @@ function createModelRuntime({
     return run.stopping
   }
 
-  return { status, load, chat, unload: () => stop() }
+  return { status, setIdleMinutes, load, chat, unload: () => stop() }
 }
 
 module.exports = { createModelRuntime }

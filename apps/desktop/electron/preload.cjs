@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('chatModelManager', {
 contextBridge.exposeInMainWorld('localModelLibrary', {
   list: () => ipcRenderer.invoke('local-model-list'),
   runtimeStatus: () => ipcRenderer.invoke('local-model-runtime-status'),
+  setIdleMinutes: minutes => ipcRenderer.invoke('local-model-set-idle-minutes', minutes),
   load: (id, backend) => ipcRenderer.invoke('local-model-load', id, backend),
   switchModel: (expectedId, id, backend) => ipcRenderer.invoke('local-model-switch', expectedId, id, backend),
   cancelLoad: id => ipcRenderer.invoke('local-model-cancel-load', id),

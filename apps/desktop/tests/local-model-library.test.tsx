@@ -14,6 +14,7 @@ function library(models: LocalModel[] = []) {
   return {
     list: vi.fn<LocalModelLibrary['list']>().mockResolvedValue({ models }),
     runtimeStatus: vi.fn<LocalModelLibrary['runtimeStatus']>().mockResolvedValue({ phase: 'idle' }),
+    setIdleMinutes: vi.fn<LocalModelLibrary['setIdleMinutes']>(),
     load: vi.fn<LocalModelLibrary['load']>(),
     unload: vi.fn<LocalModelLibrary['unload']>(),
     add: vi.fn<LocalModelLibrary['add']>(),
@@ -22,6 +23,59 @@ function library(models: LocalModel[] = []) {
     relink: vi.fn<LocalModelLibrary['relink']>(),
   }
 }
+
+test('sets an idle timeout without loading a model and keeps the prior setting on failure', async () => {
+  const user = userEvent.setup()
+  const api = library()
+  api.runtimeStatus.mockResolvedValue({ phase: 'idle', idleMinutes: 15 })
+  api.setIdleMinutes.mockResolvedValueOnce({ phase: 'idle', idleMinutes: 5 })
+    .mockResolvedValueOnce({ phase: 'idle', idleMinutes: 5, error: 'Could not save the idle timeout.' })
+    .mockResolvedValueOnce({ phase: 'idle', idleMinutes: 0 })
+  render(<LocalModelLibraryCard library={api} />)
+  const timeout = await screen.findByRole('combobox', { name: 'Unload idle model after' })
+  expect(timeout).toHaveValue('15')
+  expect(within(timeout).getAllByRole('option').map(option => option.textContent))
+    .toEqual(['5 minutes', '15 minutes', '30 minutes', '60 minutes', 'Never'])
+  await user.selectOptions(timeout, '5')
+  expect(timeout).toHaveValue('5')
+  await user.selectOptions(timeout, '30')
+  expect(screen.getByRole('alert')).toHaveTextContent('Could not save the idle timeout.')
+  expect(timeout).toHaveValue('5')
+  await user.selectOptions(timeout, '0')
+  expect(timeout).toHaveValue('0')
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(api.setIdleMinutes.mock.calls).toEqual([[5], [30], [0]])
+  expect(api.load).not.toHaveBeenCalled()
+  expect(api.unload).not.toHaveBeenCalled()
+})
+
+test('shows the runtime countdown, pauses during replies and clears it on idle unload', async () => {
+  vi.useFakeTimers()
+  try {
+    const api = library([model])
+    const ready = { phase: 'ready', id: model.id, backend: 'cpu', idleMinutes: 5 } as const
+    api.runtimeStatus.mockResolvedValue({ ...ready, idleDeadline: Date.now() + 300_000 })
+    await act(async () => { render(<LocalModelLibraryCard library={api} />) })
+    expect(screen.getByRole('timer')).toHaveTextContent('Unloads in 5:00')
+    const tick = () => act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    await tick()
+    expect(screen.getByRole('timer')).toHaveTextContent('Unloads in 4:59')
+    api.runtimeStatus.mockResolvedValueOnce({ ...ready, busy: true })
+    await tick()
+    expect(screen.queryByRole('timer')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Unload' })).toBeDisabled()
+    api.runtimeStatus.mockResolvedValueOnce({ ...ready, idleDeadline: Date.now() + 301_000 })
+    await tick()
+    expect(screen.getByRole('timer')).toHaveTextContent('Unloads in 5:00')
+    api.runtimeStatus.mockResolvedValueOnce({ phase: 'idle', idleMinutes: 5 })
+    await tick()
+    expect(screen.queryByRole('timer')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Load model' })).toBeEnabled()
+    expect(api.unload).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 test('registers a GGUF by category and waits for verification', async () => {
   const api = library()

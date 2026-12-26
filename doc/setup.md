@@ -344,7 +344,15 @@ In **Select model**, each local tab shows its available default first even when 
 5. After restarting Redstein, press **Send** to reload a saved Ask default. For other models or Coding, manually load the same library entry with its original category. If the file moved, **Relink** the original entry. Adding it again creates a different ID. In Coding, changing the local model requires a new chat.
 6. In Ask, switch from **Local** to **Uncensored** and ask for the code again. Confirm the model replacement on **Send** if prompted. Check the model change notice, switch back and repeat. Reopen the chat after restart and check both notices, the latest saved selection and the absence of cloud choices.
 
-The model stays in memory until you unload it, quit, or a memory or runtime failure stops it. Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
+Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
+
+### Automatic model unloading
+
+Open **Settings → AI connections → Local → Chat models**. Under **Local model library**, set **Unload idle model after** to **5**, **15** (default), **30** or **60 minutes**, or **Never**. Redstein remembers your choice on this PC. **Never** disables the timer. You can still unload manually, and quitting or critically low memory can still release the model.
+
+The loaded model shows the remaining time. Changing the interval starts a fresh countdown. A reply in Ask or Coding stops the countdown until the model finishes. Typing, browsing and viewing Settings do not extend the timer.
+
+To check it, choose **5 minutes**, send a local message, then type a follow-up without sending it. Wait for the model to unload. Check that your draft, selection and conversation are still there. Press **Send** to reload either registered Ask default automatically. For a custom model or Coding, load the same model again in Settings first.
 
 ### Legacy local chats
 

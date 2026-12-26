@@ -3,10 +3,12 @@ import type { LocalBackend, LocalModelLibrary, RuntimeStatus } from '../../bridg
 
 export function useLocalModelRuntime(library: LocalModelLibrary) {
   const [status, setStatus] = useState<RuntimeStatus>()
+  const [savingIdle, setSavingIdle] = useState(false)
+  const [idleError, setIdleError] = useState('')
   const revision = useRef(0)
 
   useEffect(() => {
-    if (status?.phase === 'idle') return
+    if (savingIdle || status?.phase === 'idle') return
     const current = revision.current
     let disposed = false
     async function read() {
@@ -23,22 +25,40 @@ export function useLocalModelRuntime(library: LocalModelLibrary) {
       disposed = true
       window.clearTimeout(timer)
     }
-  }, [library, status])
+  }, [library, status, savingIdle])
+
+  async function setIdleMinutes(minutes: number) {
+    setSavingIdle(true)
+    setIdleError('')
+    try {
+      const result = await library.setIdleMinutes(minutes)
+      if (result.error || result.idleMinutes !== minutes) {
+        setIdleError(result.error || 'Could not save the idle timeout. Try again.')
+        return
+      }
+      revision.current++
+      setStatus(result)
+    } catch {
+      setIdleError('Could not save the idle timeout. Try again.')
+    } finally {
+      setSavingIdle(false)
+    }
+  }
 
   async function run(next: RuntimeStatus, request: () => Promise<RuntimeStatus>) {
     const current = ++revision.current
-    setStatus(next)
+    setStatus({ idleMinutes: status?.idleMinutes, ...next })
     const result = await request().catch(async () => {
       const snapshot = await library.runtimeStatus().catch(() => status)
       return { ...snapshot, phase: snapshot?.phase ?? 'idle', error: 'Could not confirm the model change. Try again.' }
     })
     if (current !== revision.current) return
     revision.current++
-    setStatus(result)
+    setStatus({ idleMinutes: status?.idleMinutes, ...result })
   }
 
   return {
-    status,
+    status, savingIdle, idleError, setIdleMinutes,
     load: (id: string, backend: LocalBackend) =>
       run({ phase: 'loading', id, backend }, () => library.load(id, backend)),
     unload: () => run({ ...status, phase: 'unloading' }, () => library.unload()),

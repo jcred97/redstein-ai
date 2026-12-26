@@ -108,6 +108,10 @@ function registerLocalModelHandlers({
     return manager.install(target)
   })
   ipcMain.handle('local-model-runtime-status', event => trusted(event) ? runtime.status() : runtimeDenied)
+  ipcMain.handle('local-model-set-idle-minutes', (event, minutes) => {
+    if (!trusted(event)) return runtimeDenied
+    return runtime.setIdleMinutes(minutes)
+  })
   ipcMain.handle('local-model-unload', event => {
     if (!trusted(event)) return runtimeDenied
     if (runtime.status().busy) return busy()
