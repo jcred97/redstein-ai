@@ -57,7 +57,7 @@ In a new chat, [choose an OpenAI API or ChatGPT model](doc/design/ask-redstein.m
 
 **[P3.11.9 · Reply statistics](doc/setup.md#p3119-reply-statistics-verification) is complete.** Completed replies show available token counts, rates and timing in both workspaces. OpenAI replies also show requested and reported speeds. Statistics stay in memory until restart.
 
-**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live Llama 3.1 check confirmed that a saved Coding conversation continues locally after restart. Open local files in [My desk](doc/design/file-viewer.md).
+**[P3.11.10 · Standard Local in Coding](doc/setup.md#p31110-standard-local-verification) is complete.** The live check confirmed that a saved Coding conversation continues locally after restart. Open local files in [My desk](doc/design/file-viewer.md).
 
 In Coding, use the [project menu](doc/design/coding.md#project-menu) to pin a project, move it to a section, archive its chats or remove it. Open [Local project settings](doc/design/coding.md#local-project-settings) to change the name, choose an icon or emoji and manage source folders. Redstein [saves these settings locally](doc/design/coding.md#where-project-settings-are-saved). Select a project and choose **Files** to browse its [local file tree](doc/design/coding.md#local-file-tree) on the right without sharing files with a model.
 
@@ -82,5 +82,5 @@ For [local text chat](doc/setup.md#chat-with-llamacpp), load a GGUF and choose *
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 
 - **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
-- **Planning** · [Desktop plan](doc/plan.md) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [Ask Redstein and legacy Codex chats](doc/design/ask-redstein.md#chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
+- **Planning** · [Desktop plan](doc/plan.md) · [L4 persistent memory and chat history search](doc/plan.md#l4-persistent-memory-and-chat-history-search) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [Ask Redstein and legacy Codex chats](doc/design/ask-redstein.md#chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
 - **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Codex capability comparison](doc/engineering/codex-capability-comparison.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)

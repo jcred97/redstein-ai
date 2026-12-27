@@ -264,7 +264,7 @@ On first launch, **Set up local chat models** appears before the separate [image
 
 To install later, open **JR → Settings → AI connections → Local → Chat models**. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face, verifies their byte counts, SHA-256 digests and GGUF structure, then registers them in the correct categories. Choose a default in a new Ask Redstein chat and send a message to load it. Sending with either model permanently limits that Ask chat to local models.
 
-**Switching from Llama 3.1.** Install Gemma in **Chat models**, then choose **Local → Gemma 4 12B** in Ask Redstein or Coding. You can [switch between replies](engineering/local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) in an existing llama.cpp chat. Earlier replies keep their original model IDs.
+**Switching to Gemma.** Install Gemma in **Chat models**, then choose **Local → Gemma 4 12B** in Ask Redstein or Coding. You can [switch between replies](engineering/local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) in an existing llama.cpp chat. Earlier replies keep their original model IDs.
 
 Staging files and downloads stay in `chat-models` beside `Redstein.exe` (in development, `apps/desktop/chat-models`). Use a writable installation folder on NTFS. The profile keeps library metadata in `local-models.json`. Redstein reuses matching available registrations in place. Cancelling stops the current download and keeps completed models. Retry restarts the unfinished file. If you remove an entry, choosing it again verifies and re-registers its existing download.
 
@@ -537,7 +537,7 @@ Run live checks only on user request, with an isolated test prompt. Never infer 
 | Ask Redstein · direct ChatGPT | 7 | ≈2 | 2.9 s | 3.0 s | Fast / Standard |
 | Ask Redstein · existing Codex chat | 7 | ≈1 | 3.6 s | 5.5 s | Fast / Unreported |
 | Coding · Codex | 7 | ≈1 | 4.3 s | 6.6 s | Fast / Unreported |
-| Ask Redstein · Local · Llama 3.1 | 4 | 62 | 5.2 s | 5.3 s | — |
+| Ask Redstein · Local · Former Standard model | 4 | 62 | 5.2 s | 5.3 s | — |
 | Ask Redstein · Uncensored · Qwen 3.6 35B | 4 | 15 | 31.1 s | 31.4 s | — |
 | Coding · Uncensored · Qwen 3.6 35B | 4 | 13 | 29.8 s | 30.0 s | — |
 
@@ -549,7 +549,7 @@ Qwen initially failed during CUDA initialization. That build enabled memory mapp
 
 #### P3.11.10 Standard Local verification
 
-**Complete.** The [Coding check](#check-standard-local-in-coding) used the installed `llama3.1:latest` on Ollama 0.40.22. Send required a Coding project. After Electron and FastAPI restarted, the chat reopened under the same project with the same fixed model and saved history. Earlier statistics cleared and Redstein sent nothing automatically. The follow-up recalled the code word from the first exchange. The chat stayed out of Ask Redstein.
+**Complete.** The [Coding check](#check-standard-local-in-coding) used the former Standard model on Ollama 0.40.22. Send required a Coding project. After Electron and FastAPI restarted, the chat reopened under the same project with the same fixed model and saved history. Earlier statistics cleared and Redstein sent nothing automatically. The follow-up recalled the code word from the first exchange. The chat stayed out of Ask Redstein.
 
 | Coding turn | Reply | Output tokens | Tokens/s | First text | Total |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -558,7 +558,7 @@ Qwen initially failed during CUDA initialization. That build enabled memory mapp
 
 Both rates matched Ollama’s final records. These short replies verify the display only.
 
-**Coverage limits.** The automated check used an isolated Electron profile, FastAPI’s desktop project and chat routes and a temporary SQLite database. It excluded native typing and personal chats. Ollama stayed running. Cloud connections were simulated as disconnected. An empty model list simulated a missing model without uninstalling Llama. The draft stayed editable and Redstein made no cloud request.
+**Coverage limits.** The automated check used an isolated Electron profile, FastAPI’s desktop project and chat routes and a temporary SQLite database. It excluded native typing and personal chats. Ollama stayed running. Cloud connections were simulated as disconnected. An empty model list simulated a missing model. The draft stayed editable and Redstein made no cloud request.
 
 ## P4.1 repository selection verification
 

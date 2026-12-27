@@ -37,6 +37,22 @@ The [live Coding check](setup.md#live-coding-model-switching) passed with Gemma 
 - Keep L3.1 loading and confirmation behavior. If loading fails, the user cancels or the history exceeds the selected model's context limit, explain why and preserve the draft and history. Never switch models or retry automatically.
 - Save the model and category for each reply. Show changes in the transcript and restore the latest successfully saved model when reopening the chat. Verify older replies retain their original model.
 
+### L4 Persistent memory and chat history search
+
+Plan this for Ask Redstein after L3.7. Saved memories are facts and preferences the user wants Redstein to remember. History search finds earlier messages and links back to their source. Users can search manually even when both forms of automatic recall are off.
+
+Keep storage and retrieval local from the first step. Scope results to the current desktop profile and Ask workspace. Exclude Coding and legacy browser data. Give local models only the relevant saved facts or excerpts within the context budget. Never send them to a cloud connection or give the model direct database access.
+
+| Step | User-visible goal | How to check it |
+|---|---|---|
+| L4.1 | Save a fact or preference explicitly in SQLite and recall it in a new local chat when memory is enabled. | Save a preferred name, restart and ask for it in a new chat. Disable memory and check the next request omits it. |
+| L4.2 | Optionally suggest memories from completed exchanges for approval. | Accept one suggestion and dismiss another. Verify only the accepted fact persists and repeated suggestions create no duplicates. |
+| L4.3 | View, edit, delete or clear saved memories in Settings. | Correct a preference, then delete it. Verify the change survives restart and the original chat remains intact. |
+| L4.4 | Extend [Search chats](design/ask-redstein.md#step-818--conversation-management) to search user messages and replies locally. Show matching snippets and open the matching turn. | Find a phrase absent from the title. Check active and archived filters, title matches and deleted chats. |
+| L4.5 | Let local replies reference relevant past chats when enabled. Show links to the turns used. | Ask about a detail from another chat, follow its source link and verify unrelated turns stay out of the request. With no match, report that the detail was not found. |
+| L4.6 | Use local embeddings to find related messages with different wording. | Find a paraphrased detail offline. Keep keyword search available without embeddings and remove deleted messages from the index. |
+| L4.7 | Verify separate, default-off controls for saved memory and past chat recall. Let users exclude individual chats from recall. | Test all four combinations after restart. Inspect requests for excluded chats, deleted records, workspace leaks and cloud disclosure. |
+
 ## Chat reliability
 
 All four checks passed at the time. The Ollama save path and Ask Redstein project controls have since been retired.
@@ -216,7 +232,7 @@ Use the two [live verification results](setup.md#p3118-speed-verification) as ex
 
 **P3.11.10 · Complete.** Coding offers [Standard Local](design/coding.md#standard-local-support) alongside Codex and Uncensored. Require a verified Coding project before sending and on every save. Allow local model changes under the [L3.2 rules](#l32-local-model-switching).
 
-The [live Llama 3.1 check](setup.md#p31110-standard-local-verification) verified the project, fixed model, local history and [Ollama statistics](design/ask-redstein.md#reply-statistics) across a restart. A simulated missing model preserved the draft without cloud fallback. Both local categories now use the same local-only lock.
+The [live Standard Local check](setup.md#p31110-standard-local-verification) verified the project, fixed model, local history and [Ollama statistics](design/ask-redstein.md#reply-statistics) across a restart. A simulated missing model preserved the draft without cloud fallback. Both local categories now use the same local-only lock.
 
 [AI-generated documents](setup.md#ai-generated-documents-verification) and the [file viewer](setup.md#file-viewer-verification) are complete.
 
@@ -356,7 +372,7 @@ Follow the [folder ownership and permission rules](engineering/architecture.md#s
 These questions can wait. They do not change the [build order](#build-order).
 
 - **Personal workflows beyond Coding.** Which tasks in Ask Redstein, My desk or Finance would benefit from the [agent harness](engineering/architecture.md#redstein-agent-harness)? Define workspace-specific permissions and data boundaries before extending it. P4.11–P4.12 cover Coding subagents only.
-- **Provider-specific reply instructions.** The [local prompt experiment](engineering/ask-verbosity.md) shortened replies on Llama and Qwen. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
+- **Provider-specific reply instructions.** The [local prompt experiment](engineering/ask-verbosity.md) shortened replies on both tested models. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
 - **Clean Windows verification.** [Earlier trials](engineering/local-inference.md) covered CPU, CUDA and hybrid inference. [L3.7](#proposed-ask-redstein-tasks) would verify the complete offline setup on a clean PC.
 
 ## Product phases

@@ -8,7 +8,7 @@ Redstein ships the inference engine. Users select compatible weights separately.
 
 | Installed model | Weight file | Other layers to consider |
 |---|---|---|
-| Llama 3.1 8B · `llama3.1:latest` | GGUF v3, 4.58 GiB | Separate chat template, parameters and license. Check the rendered conversation and stop tokens. |
+| Former Standard model | GGUF v3, 4.58 GiB | Separate chat template, parameters and license. Check the rendered conversation and stop tokens. |
 | [HauhauCS Qwen3.6 35B A3B Uncensored Aggressive](https://huggingface.co/HauhauCS/Qwen3.6-35B-A3B-Uncensored-HauhauCS-Aggressive) · Q4_K_M | GGUF v3, 19.71 GiB | Separate projector. Limit the first comparison to text. |
 
 These sizes cover only the weights. Both GGUFs loaded directly for text chat. A registration pointing into an external cache can break when its source disappears. For new registrations, [select a stable GGUF file](../setup.md#local-model-library).
@@ -53,7 +53,7 @@ A temporary client sampled the server and child processes about every 100 ms and
 
 ### Test method
 
-The same verified Llama 3.1 GGUF ran on the Ryzen 7 5700X3D and RTX 4070 SUPER (12 GB, driver 621.01). Ollama 0.40.22 started with an empty model list in memory. The temporary [llama.cpp b13638](https://github.com/ggml-org/llama.cpp/releases/tag/b13638) CPU, CUDA 13.5 and matching runtime archives passed SHA-256 verification. The standalone server ran offline on authenticated loopback with one slot and the UI disabled. No personal history was used.
+The same verified GGUF from L2.1 ran on the Ryzen 7 5700X3D and RTX 4070 SUPER (12 GB, driver 621.01). Ollama 0.40.22 started with an empty model list in memory. The temporary [llama.cpp b13638](https://github.com/ggml-org/llama.cpp/releases/tag/b13638) CPU, CUDA 13.5 and matching runtime archives passed SHA-256 verification. The standalone server ran offline on authenticated loopback with one slot and the UI disabled. No personal history was used.
 
 Each engine ran twice in each mode. The engines ran one at a time, reversing order on the second pass. Each load used eight threads, a 4,096-token context, batch size 512, temperature zero, seed 42, the same Ask instructions and a request for zero or 99 GPU layers. Ollama reported zero or full GPU placement. The llama.cpp CUDA build detected the RTX card and consumed about 5.1 GiB of additional VRAM. Each engine used its own chat formatting.
 
@@ -94,7 +94,7 @@ The [Windows packager](../../apps/desktop/scripts/package-windows.mjs) includes 
 
 The preview included 53 llama.cpp files totaling 888,189,472 bytes (about 847 MiB), including LLVM OpenMP, llama.cpp, JSON and NVIDIA notices. Model files, Ollama, the CUDA driver and unrelated tools are excluded. Review the [NVIDIA CUDA terms](https://docs.nvidia.com/cuda/archive/13.5.0/eula/index.html) and bundled third-party notices before public distribution. When upgrading, verify the archive hashes against the official release, inspect the new file inventory, update the file pins and rerun both [packaged checks](../setup.md#windows-local-inference-bundle).
 
-**Verified locally.** Both packaged servers loaded the Llama 3.1 weights directly with a minimal environment and no inherited PATH. Both rejected unauthenticated chat requests, streamed the expected reply, exited and released their ports. CUDA logs confirmed GPU offload on the RTX 4070 SUPER. Testing used the existing PC with Ollama installed and the Microsoft Visual C++ x64 runtime available. A fresh Windows machine without Ollama and with external networking disabled remains unverified.
+**Verified locally.** Both packaged servers loaded the former Standard model directly with a minimal environment and no inherited PATH. Both rejected unauthenticated chat requests, streamed the expected reply, exited and released their ports. CUDA logs confirmed GPU offload on the RTX 4070 SUPER. Testing used the existing PC with Ollama installed and the Microsoft Visual C++ x64 runtime available. A fresh Windows machine without Ollama and with external networking disabled remains unverified.
 
 ## L2.5.1 Local model library
 
@@ -106,7 +106,7 @@ The [GGUF reader](../../apps/desktop/electron/local-models/gguf.cjs) checks supp
 
 **Verification.** Tests cover malformed files, duplicate content, foreign callers, navigation during selection, declined selections, changed files and invalid profile data. A hidden Electron check used a temporary profile, a synthetic model and simulated file selection. The real preload and handlers persisted edits across two launches, detected a move, relinked the file and removed the entry without deleting it. A separate UI check with Ollama unavailable and a simulated library covered 400, 700 and 1,200 px widths.
 
-Read-only header checks recognized the existing Llama 3.1 and Qwen 3.6 models. An isolated registration test used a temporary `.gguf` copy of the 4,920,738,944-byte Llama file. The stored digest matched the original model manifest. Removal left the test file intact. The test then cleaned up its copy and index. Neither model was added to a personal profile.
+Read-only header checks recognized the former Standard model and Qwen 3.6. An isolated registration test used a temporary `.gguf` copy of the 4,920,738,944-byte file from L2.1. The stored digest matched the original model manifest. Removal left the test file intact. The test then cleaned up its copy and index. Neither model was added to a personal profile.
 
 The L2.5.1 desktop run passed all 1,139 tests across 88 files. The production build and Windows packaging succeeded. The generated preview contained the library UI, preload, handlers and reader. It excluded model weights, the profile index and local databases. Native file selection still needs a manual check using the [library walkthrough](../setup.md#local-model-library).
 
@@ -128,7 +128,7 @@ The [memory checks](../../apps/desktop/electron/local-models/memory.cjs) run bef
 
 The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh loopback port and key, one slot, a 4,096-token context, offline mode and no web UI. Startup has a three-minute timeout. The check confirms that an unauthenticated chat request is rejected, then requests a short reply to a fixed sample prompt. A nonempty reply confirms basic text generation only. CUDA also requires observed GPU offload. Unload, cancellation, renderer loss and app shutdown wait for the server to exit before reuse. Opening the app starts no model.
 
-**Verification.** An isolated Electron profile linked the installed 4.58 GiB Llama 3.1 weights. Cancellation during verification worked. CPU and CUDA both passed the authenticated chat check. CPU unload and shutdown with CUDA active left no test server running. An isolated Settings card using the packaged preload, handlers and engine passed CPU loading and unloading. The backend chooser fit at 400, 700 and 1,200 px. Automated tests simulated low memory and unexpected exits. The larger Qwen model was left unloaded.
+**Verification.** An isolated Electron profile linked the 4.58 GiB GGUF. Cancellation during verification worked. CPU and CUDA both passed the authenticated chat check. CPU unload and shutdown with CUDA active left no test server running. An isolated Settings card using the packaged preload, handlers and engine passed CPU loading and unloading. The backend chooser fit at 400, 700 and 1,200 px. Automated tests simulated low memory and unexpected exits. The larger Qwen model was left unloaded.
 
 ## L2.6 Ask Redstein and Coding
 
@@ -136,7 +136,7 @@ Both workspaces list available library entries by category with [defaults](local
 
 [Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) verifies the previous turn and accepts saves matching the completed question, reply, model and connection. Coding also requires the verified project. Only reviewed file context can accompany a Coding turn. The stored question excludes that context. The answer may quote it. [FastAPI](../../services/api/app/api/desktop_chats.py) stores the provider as `llama.cpp`, the connection as `llama-cpp` or `llama-cpp-uncensored` and the model as a library UUID. Each workspace [supports local model changes](local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) and locks both local categories to on-device processing before generation. A missing model preserves the draft.
 
-**Verification.** A temporary Electron profile linked the installed Llama 3.1 8B weights. With a temporary FastAPI database, Ask Redstein and Coding each recalled a different synthetic code on a follow-up. The CUDA check compared streamed text with the final replies, restored both saved exchanges in each chat and exercised Stop. A CPU run used the same weights temporarily categorized as Uncensored in another isolated profile. Both workspaces saved and restored the local-only lock. This exercised category routing without loading the larger Qwen model. A separate check used the packaged renderer, preload, handlers and CUDA engine with simulated unavailable external connections. Both workspaces selected the loaded entry and saved the expected reply with its library ID. Repository review, mismatched models, incomplete streams and failed saves also have isolated test coverage. Existing Ollama conversations were left unchanged.
+**Verification.** A temporary Electron profile linked the former Standard model. With a temporary FastAPI database, Ask Redstein and Coding each recalled a different synthetic code on a follow-up. The CUDA check compared streamed text with the final replies, restored both saved exchanges in each chat and exercised Stop. A CPU run used the same weights temporarily categorized as Uncensored in another isolated profile. Both workspaces saved and restored the local-only lock. This exercised category routing without loading the larger Qwen model. A separate check used the packaged renderer, preload, handlers and CUDA engine with simulated unavailable external connections. Both workspaces selected the loaded entry and saved the expected reply with its library ID. Repository review, mismatched models, incomplete streams and failed saves also have isolated test coverage. Existing Ollama conversations were left unchanged.
 
 ## L2.7 Existing conversations
 
@@ -166,7 +166,7 @@ Once ready, recheck the pending request, saved chat binding and local-only restr
 
 | Step | Scope | Evidence before proceeding |
 |---|---|---|
-| L2.1 · Complete | [Isolated Llama 3.1 trial](#l21-isolated-trial) | Verified direct loading, streaming, follow-up recall, cancellation, reuse and process exit. |
+| L2.1 · Complete | [Isolated CPU trial](#l21-isolated-trial) | Verified direct loading, streaming, follow-up recall, cancellation, reuse and process exit. |
 | L2.2 · Complete | [Compare with Ollama](#l22-cpu-and-gpu-comparison) | Repeated cold and warm CPU and GPU trials with the same weights, prompts and history. Measured latency, generation, memory and recovery after cancellation. |
 | L2.3 · Complete | [Qwen hybrid inference](#l23-qwen-hybrid-inference) | Verified 12-layer hybrid text chat, memory use, thinking controls, missing-file recovery and cancellation. Startup memory pressure remains a risk. |
 | L2.4 · Packaged | [Windows bundle](#l24-windows-bundle) | CPU and CUDA passed local checks. Repeat on a clean PC without Ollama or external networking. |

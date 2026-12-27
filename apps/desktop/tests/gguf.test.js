@@ -23,7 +23,7 @@ test('reads a GGUF with positional reads and leaves the handle open at its start
     const handle = await open(file, 'r')
     try {
       expect(await inspectGguf(handle, buffer.length)).toEqual({
-        name: 'Tiny Llama', architecture: 'llama', quantization: 'Q4_K_M', hasChatTemplate: true,
+        name: 'Tiny Gemma', architecture: 'gemma4', quantization: 'Q4_K_M', hasChatTemplate: true,
       })
       const { buffer: magic } = await handle.read(Buffer.alloc(4), 0, 4, null)
       expect(magic.toString()).toBe('GGUF')
@@ -36,9 +36,9 @@ test('reads a GGUF with positional reads and leaves the handle open at its start
 })
 
 test('supports version 2, short reads and missing chat templates', async () => {
-  const buffer = ggufFixture({ version: 2, template: null, name: 'Llamá' })
+  const buffer = ggufFixture({ version: 2, template: null, name: 'Café' })
   expect(await inspectGguf(reader(buffer, 3), buffer.length)).toMatchObject({
-    name: 'Llamá', hasChatTemplate: false,
+    name: 'Café', hasChatTemplate: false,
   })
 })
 

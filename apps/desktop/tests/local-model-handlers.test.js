@@ -123,8 +123,8 @@ test('registers by reference, keeps file paths in Electron and persists edits ac
   expect(existsSync(index)).toBe(false)
   const { models } = await library.add('uncensored')
   expect(models).toEqual([{
-    id: expect.any(String), name: 'Tiny Llama', fileName: 'tiny.gguf', size: ggufFixture().length,
-    architecture: 'llama', quantization: 'Q4_K_M', hasChatTemplate: true,
+    id: expect.any(String), name: 'Tiny Gemma', fileName: 'tiny.gguf', size: ggufFixture().length,
+    architecture: 'gemma4', quantization: 'Q4_K_M', hasChatTemplate: true,
     category: 'uncensored', status: 'available',
   }])
   expect(JSON.stringify(models)).not.toContain(directory)
@@ -410,7 +410,7 @@ test.each([
   expect(input.onDelta).toHaveBeenCalledWith('Hello')
   const [{ messages }] = server.chat.mock.calls[0]
   expect(messages[0].content).toContain(guidance)
-  expect(messages[0].content).toContain(JSON.stringify({ connection, model: 'Tiny Llama' }))
+  expect(messages[0].content).toContain(JSON.stringify({ connection, model: 'Tiny Gemma' }))
   expect(messages[0].content).toContain('exact current model name')
   expect(messages[0].content).not.toContain(alias)
   expect(messages.slice(1)).toEqual([...history, { role: 'user', content: 'next' }])

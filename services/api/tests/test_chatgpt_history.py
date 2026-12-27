@@ -208,7 +208,7 @@ class ChatGPTHistoryTests(unittest.TestCase):
         second, third, fourth = [str(uuid4()) for _ in range(3)]
         plan = self.message
         with session.get_connection() as db:
-            seed_history(db, self.chat_id, [(self.turn_id, "ollama", "llama3.1"),
+            seed_history(db, self.chat_id, [(self.turn_id, "ollama", "gemma3"),
                                             (second, "ollama", "tiny"),
                                             (third, "chatgpt", plan["model"])], account=plan["accountKey"])
         next_turn = f"{self.chat}/turns/{fourth}"

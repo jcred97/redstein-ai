@@ -15,7 +15,7 @@ export function entry(key, type, data) {
 }
 
 export function ggufFixture({
-  version = 3, architecture = 'llama', name = 'Tiny Llama', template = '{{ messages }}',
+  version = 3, architecture = 'gemma4', name = 'Tiny Gemma', template = '{{ messages }}',
   fields = [], tensorName = 'token_embd.weight', width = 256, tensorType = 12, offset = 0,
 } = {}) {
   const metadata = [

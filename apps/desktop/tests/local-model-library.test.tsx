@@ -6,7 +6,7 @@ import { LocalModelLibraryCard } from '../src/settings/providers/LocalModelLibra
 import { setupDesktop } from './desktop'
 
 const model: LocalModel = {
-  id: 'model-1', name: 'Llama', fileName: 'llama-8b.gguf', size: 4_900_000_000, architecture: 'llama',
+  id: 'model-1', name: 'Qwen', fileName: 'qwen-8b.gguf', size: 4_900_000_000, architecture: 'qwen3',
   quantization: 'Q4_K_M', hasChatTemplate: true, category: 'standard', status: 'available',
 }
 
@@ -102,9 +102,9 @@ test('registers a GGUF by category and waits for verification', async () => {
   expect(card.getByRole('status')).toHaveTextContent('SHA-256')
   for (const button of card.getAllByRole('button')) expect(button).toBeDisabled()
   await act(async () => finish({ models: [{ ...model, category: 'uncensored' }] }))
-  expect(card.getByText('Llama Uncensored')).toBeVisible()
-  expect(card.getByText('Uncensored · llama · Q4_K_M · 4.9 GB · Chat template')).toBeVisible()
-  expect(card.getByText(/llama-8b.gguf/)).toBeVisible()
+  expect(card.getByText('Qwen Uncensored')).toBeVisible()
+  expect(card.getByText('Uncensored · qwen3 · Q4_K_M · 4.9 GB · Chat template')).toBeVisible()
+  expect(card.getByText(/qwen-8b.gguf/)).toBeVisible()
   expect(api.load).not.toHaveBeenCalled()
 })
 
@@ -228,7 +228,7 @@ test('cancels startup, waits for cleanup and ignores late load results', async (
   api.load.mockImplementation(() => new Promise(resolve => { finish = resolve }))
   api.unload.mockImplementation(() => new Promise(resolve => { stop = resolve }))
   render(<LocalModelLibraryCard library={api} />)
-  const row = within(await screen.findByRole('region', { name: 'Llama' }))
+  const row = within(await screen.findByRole('region', { name: 'Qwen' }))
   await user.click(row.getByRole('button', { name: 'Load model' }))
   await user.click(row.getByRole('button', { name: 'Load on CPU' }))
   expect(row.getByRole('status')).toHaveTextContent(/loading on CPU/)

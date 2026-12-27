@@ -92,7 +92,7 @@ When you send, the selected model receives the completed exchanges from this cha
 
 ## Standard Local support
 
-**[P3.11.10](../plan.md#standard-local-in-coding) · Complete.** See the [live Llama 3.1 results](../setup.md#p31110-standard-local-verification). Choose **Select model → Local** and [check the conversation after restart](../setup.md#check-standard-local-in-coding). Redstein verifies the Coding project before sending and saving. If the selected model is unavailable, the draft stays in the composer. Redstein never switches to a cloud provider automatically.
+**[P3.11.10](../plan.md#standard-local-in-coding) · Complete.** See the [live Standard Local results](../setup.md#p31110-standard-local-verification). Choose **Select model → Local** and [check the conversation after restart](../setup.md#check-standard-local-in-coding). Redstein verifies the Coding project before sending and saving. If the selected model is unavailable, the draft stays in the composer. Redstein never switches to a cloud provider automatically.
 
 ## Finding a conversation
 

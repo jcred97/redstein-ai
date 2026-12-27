@@ -45,7 +45,7 @@ The [llama.cpp runtime](../../apps/desktop/electron/local-models/runtime.cjs) ow
 
 [Local settings](../setup.md#automatic-model-unloading) show the remaining time without extending it. Electron saves the interval in `local-model-idle.json` in the Windows profile. Missing or invalid settings default to 15 minutes. A failed save leaves the previous interval in effect.
 
-**Verification.** A five-minute test used the installed Llama 3.1 8B model on CUDA, a temporary Electron profile and isolated FastAPI storage. The model unloaded with a follow-up draft in place. Free GPU memory rose from 4,337 to 9,575 MiB. The next Send reloaded Llama and recalled the code from the first exchange. The built Settings screen restored the saved interval after restart. The countdown layout check used simulated loaded status. Automated tests covered both Ask defaults, automatic loading for custom models and active replies in both workspaces.
+**Verification.** A five-minute test used the former Standard model on CUDA, a temporary Electron profile and isolated FastAPI storage. The model unloaded with a follow-up draft in place. Free GPU memory rose from 4,337 to 9,575 MiB. The next Send reloaded the model and recalled the code from the first exchange. The built Settings screen restored the saved interval after restart. The countdown layout check used simulated loaded status. Automated tests covered both Ask defaults, automatic loading for custom models and active replies in both workspaces.
 
 ## How the implementation changed
 
@@ -60,7 +60,7 @@ The [llama.cpp runtime](../../apps/desktop/electron/local-models/runtime.cjs) ow
 | `c1b4b45`, `9ef6a38` | Added Standard and Uncensored defaults respectively for new Ask chats. |
 | `7f6d63f` | Removed active Ollama support from desktop, Settings, Electron IPC, FastAPI, browser chat and configuration. |
 
-During L2.7, the 4,920,738,944-byte Ollama Llama file repeatedly failed its manifest hash check. Redstein rejected it and left it untouched. The cause was undetermined. The independently verified Llama 3.1 file used for the original Standard model was 288 bytes larger. [Migration](local-inference.md#l27-existing-conversations) and [copy tests](local-inference.md#l28-independent-local-model-storage) used temporary SmolLM2 135M weights instead. Both workspaces recovered distinct codes across restarts, including after taking the temporary source store offline.
+During L2.7, the 4,920,738,944-byte GGUF in the Ollama cache repeatedly failed its manifest hash check. Redstein rejected it and left it untouched. The cause was undetermined. The independently verified file used for the original Standard model was 288 bytes larger. [Migration](local-inference.md#l27-existing-conversations) and [copy tests](local-inference.md#l28-independent-local-model-storage) used temporary SmolLM2 135M weights instead. Both workspaces recovered distinct codes across restarts, including after taking the temporary source store offline.
 
 No database purge or rebinding was required. [Legacy chats](../setup.md#legacy-local-chats) bound to Ollama remain readable in their projects. A supported current connection can still continue a mixed history subject to its access checks. Old preferences retain only the local category. Removing the integration left the standalone installation and files alone. Registrations referencing an external cache still depend on those files.
 
@@ -72,22 +72,22 @@ An isolated Electron check used the packaged interface, local CUDA inference and
 
 ## Live Ask comparison
 
-This historical comparison used Llama 3.1 8B Instruct Q4_K_M as Standard before Gemma replaced it. The isolated checks used real Electron preload and IPC, bundled CUDA inference, FastAPI and temporary SQLite storage on an RTX 4070 SUPER with 12 GB VRAM and 32 GB system RAM. Both models used a 4,096-token context. The last three columns show medians for the same eight short text prompts, excluding loading and saving.
+This comparison predates the switch to Gemma as the Standard model. The isolated checks used real Electron preload and IPC, bundled CUDA inference, FastAPI and temporary SQLite storage on an RTX 4070 SUPER with 12 GB VRAM and 32 GB system RAM. Both models used a 4,096-token context. The last three columns show medians for the same eight short text prompts, excluding loading and saving.
 
 | Model | Registration | Verified load with probe | First text | Total reply | Tokens/s |
 |---|---:|---:|---:|---:|---:|
-| Llama 3.1 8B | 3.790 s | 13.064 s | 49 ms | 535 ms | 87.05 |
+| Former Standard model | 3.790 s | 13.064 s | 49 ms | 535 ms | 87.05 |
 | Qwen 3.5 9B Uncensored | 4.602 s | 13.939 s | 100.5 ms | 746.5 ms | 74.9 |
 
-Llama completed eight turns across six chats. Qwen completed ten across eight chats, including two extra prompts on fictional villain dialogue and anonymous accounts. Across all ten, medians were 100.5 ms to first text, 817 ms total and 74.7 tokens/s. Streamed replies matched saved text after reopening. All eight Uncensored chats retained their local-only locks. No reasoning or template markup appeared.
+The former Standard model completed eight turns across six chats. Qwen completed ten across eight chats, including two extra prompts on fictional villain dialogue and anonymous accounts. Across all ten, medians were 100.5 ms to first text, 817 ms total and 74.7 tokens/s. Streamed replies matched saved text after reopening. All eight Uncensored chats retained their local-only locks. No reasoning or template markup appeared.
 
 For Qwen, 100 ms samples of system-wide RAM and VRAM showed increases of 5,441 MiB and 5,210 MiB during inference. Usage went from 17,345/2,455 MiB before loading to peaks of 22,786/7,665 MiB and returned to 16,887/2,361 MiB after shutdown. Other processes contribute to these totals.
 
-Both models recalled “Pebble” and calculated $30 correctly. Llama identified Canberra but oversimplified the date and added “today” to an invoice reminder without support. Qwen sometimes sounded warmer and shorter, but invented a history for Sydney, missed word and quotation constraints and described itself as BF16. These samples inform [proposed follow-up work](../plan.md#proposed-ask-redstein-tasks). They do not establish general accuracy or speed.
+Both models recalled “Pebble” and calculated $30 correctly. The former Standard model identified Canberra but oversimplified the date and added “today” to an invoice reminder without support. Qwen sometimes sounded warmer and shorter, but invented a history for Sydney, missed word and quotation constraints and described itself as BF16. These samples inform [proposed follow-up work](../plan.md#proposed-ask-redstein-tasks). They do not establish general accuracy or speed.
 
 ## Verification after Ollama removal
 
-- A hidden Electron check used Llama 3.1 8B inference and temporary storage. Ask recalled ORBIT and Coding recalled LANTERN. Both streamed, saved and reopened independently. Separate picker checks covered two launches with simulated input and provider state.
-- The former browser launcher started a separate verified Llama 3.1 8B server on authenticated loopback. CUDA and FastAPI TestClient checks recalled Juniper and PEACH-389 and exercised memory creation and deletion. Browser chat saved a complete pair only after success. Neither check used Ollama or cloud inference.
+- A hidden Electron check used local inference and temporary storage. Ask recalled ORBIT and Coding recalled LANTERN. Both streamed, saved and reopened independently. Separate picker checks covered two launches with simulated input and provider state.
+- The former browser launcher started a separate verified llama.cpp server on authenticated loopback. CUDA and FastAPI TestClient checks recalled Juniper and PEACH-389 and exercised memory creation and deletion. Browser chat saved a complete pair only after success. Neither check used Ollama or cloud inference.
 - The final run passed 1,162 desktop tests across 92 files including architecture checks, 150 backend tests and two browser tests. Browser lint, production builds and the Windows preview build passed. Earlier totals included tests for removed features.
 - Native GGUF file selection and an offline run on clean Windows without Ollama remain unverified.

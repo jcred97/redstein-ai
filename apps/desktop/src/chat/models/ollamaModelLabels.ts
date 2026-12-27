@@ -9,6 +9,6 @@ export function ollamaModelName(name: string) {
     .filter(word => !/^(uncensored|abliterated|aggressive|balanced)$/i.test(word))
     .map(word => word[0].toUpperCase() + word.slice(1))
     .join(' ')
-    .replace(/^(qwen|llama)(?=\d)/i, '$1 ')
+    .replace(/^([a-z]+)(?=\d)/i, '$1 ')
   return [title, ...variants].filter(Boolean).join(' ') || base
 }

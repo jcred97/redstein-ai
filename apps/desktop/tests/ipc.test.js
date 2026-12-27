@@ -1470,7 +1470,7 @@ test.runIf(process.platform === 'win32').each(['llama-cpp', 'llama-cpp-uncensore
 
 test.each([false, true])('validates the copied prefix before first and subsequent local sends, coding=%s', async coding => {
   const { bridge, apiRequest, runtime } = setupBridge()
-  const prior = { id: turn, model: coding ? 'custom-uncensored:q4' : 'llama3.1:latest',
+  const prior = { id: turn, model: coding ? 'custom-uncensored:q4' : 'qwen2.5:latest',
     connection: coding ? 'ollama-uncensored' : 'ollama', question: 'Remember', reply: 'OK' }
   const target = { id: documentId, mode: 'chat', provider: 'llama.cpp', model: fileId, localOnly: coding,
     projectId: coding ? projectId : null, connection: coding ? 'llama-cpp-uncensored' : 'llama-cpp' }
