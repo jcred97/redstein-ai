@@ -20,7 +20,7 @@ async function setup() {
 test('Files browses on demand, keeps a draft and remembers each source without sending', async () => {
   const { repository, user, requests, planRequests } = await setup()
   repository.sources.mockResolvedValue({ paths: [first, second] })
-  const code = '<button>Do not render this</button>'
+  const code = 'const view = (\n  <button>Do not render this</button>\n)'
   repository.preview.mockResolvedValue({ text: code })
   repository.list.mockImplementation(async (_, source, path) => {
     if (source === second) return { entries: [{ name: 'notes.md', kind: 'file' }] }
@@ -41,13 +41,23 @@ test('Files browses on demand, keeps a draft and remembers each source without s
   expect(repository.preview).not.toHaveBeenCalled()
   await user.click(await entry('main.tsx'))
   expect(repository.preview).toHaveBeenCalledExactlyOnceWith('app', first, 'src/main.tsx')
-  expect(await screen.findByText(code)).toBeVisible()
+  const preview = within(screen.getByRole('region', { name: 'File preview' }))
+  const content = await preview.findByRole('code')
+  expect(content.textContent).toBe(code)
+  expect(preview.getByText('TSX')).toBeVisible()
+  expect(content.querySelector('.token.keyword')).toHaveTextContent('const')
+  expect(content.querySelectorAll('.markdown-line-number')).toHaveLength(3)
+  const wrap = preview.getByRole('button', { name: 'Word wrap', pressed: false })
+  await user.click(wrap)
+  expect(wrap).toHaveAttribute('aria-pressed', 'true')
+  await user.click(preview.getByRole('button', { name: 'Copy code' }))
+  expect(await navigator.clipboard.readText()).toBe(code)
   expect(screen.queryByRole('button', { name: 'Do not render this' })).toBeNull()
   expect(screen.getByText('src/main.tsx')).toBeVisible()
   const picker = screen.getByRole('combobox', { name: 'Source folder' }) as HTMLSelectElement
   await user.selectOptions(picker, picker.options[1])
   expect(await entry('notes.md')).toBeVisible()
-  expect(screen.queryByText(code)).toBeNull()
+  expect(content).not.toBeInTheDocument()
   expect(screen.queryByText('src/main.tsx')).toBeNull()
   await user.selectOptions(picker, picker.options[0])
   expect(await entry('main.tsx')).toHaveAttribute('aria-current', 'true')
@@ -218,7 +228,7 @@ test('review reads only the requested attachment and removes the correct copy ac
   await user.click(button('Close files'))
   expect(repository.preview).not.toHaveBeenCalled()
   let finish!: (value: { text: string }) => void
-  const code = '<button>Plain text</button>'
+  const code = '# Notes\n<button>Plain text</button>\n'
   repository.preview.mockReturnValueOnce(new Promise(resolve => { finish = resolve }))
     .mockResolvedValueOnce({ text: code })
   await user.click(button(`Review README.md from ${first}`))
@@ -227,10 +237,18 @@ test('review reads only the requested attachment and removes the correct copy ac
   await user.click(button(`Review README.md from ${second}`))
   expect(repository.preview).toHaveBeenLastCalledWith('app', second, 'README.md')
   const dialog = screen.getByRole('dialog', { name: 'Review attachment' })
-  expect(await within(dialog).findByText(code)).toBeVisible()
+  const attachment = within(dialog)
+  const content = await attachment.findByRole('code')
+  expect(attachment.getByText('Markdown')).toBeVisible()
+  expect(content.textContent).toBe(code)
+  expect(content.querySelector('.token')).not.toBeNull()
+  expect(attachment.queryByRole('button', { name: 'Plain text' })).toBeNull()
+  await user.click(attachment.getByRole('button', { name: 'Word wrap' }))
+  await user.click(attachment.getByRole('button', { name: 'Copy code' }))
+  expect(await navigator.clipboard.readText()).toBe(code)
   await act(async () => { finish({ text: 'Stale first copy' }) })
   expect(screen.queryByText('Stale first copy')).toBeNull()
-  expect(within(dialog).getByText(code)).toBeVisible()
+  expect(attachment.getByRole('code').textContent).toBe(code)
   await user.click(button('Remove attachment'))
   expect(dialog).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: `Review README.md from ${second}` })).toBeNull()

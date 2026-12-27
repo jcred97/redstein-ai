@@ -251,7 +251,8 @@ test('declining and cancelling preserve the question and ignore late results', a
 test('explicit exploration preserves manual attachments and permits a smaller combined review', async () => {
   const { user, input, repository, send } = await setup()
   repository.list.mockResolvedValue({ entries: [{ name: 'app.ts', kind: 'file' }] })
-  repository.preview.mockResolvedValue({ text: 'a'.repeat(47870) })
+  const longLine = 'a'.repeat(47870)
+  repository.preview.mockResolvedValue({ text: longLine })
   repository.explore.mockResolvedValue(result)
   await user.click(button('Attach files'))
   await user.click(await screen.findByLabelText('Select app.ts'))
@@ -265,6 +266,7 @@ test('explicit exploration preserves manual attachments and permits a smaller co
   await user.click(button('Explore locally'))
   await screen.findByText('Project overview')
   expect(button('Send with files')).toBeDisabled()
+  expect(screen.getAllByRole('code').some(code => code.textContent === longLine)).toBe(true)
   await user.click(button('Remove app.ts'))
   expect(button('Send with files')).toBeEnabled()
   await user.click(button('Cancel'))

@@ -1,4 +1,5 @@
 import { useEffect, useId, useState } from 'react'
+import { FileCodeBlock } from '../documents/MarkdownCode'
 import { Dialog } from '../shared/ui/Dialog'
 import type { DraftFile } from './useCodingDraftFiles'
 
@@ -70,7 +71,7 @@ function AttachmentReview({ projectId, file, close, remove }: {
       {!result ? <p role="status">Loading preview…</p> :
         'error' in result ? <div role="alert">{result.error} <button type="button"
           onClick={() => setAttempt(value => value + 1)}>Retry</button></div> :
-        result.text ? <pre tabIndex={0}>{result.text}</pre> : <p role="status">Empty file</p>}
+        result.text ? <FileCodeBlock path={file.path} text={result.text} /> : <p role="status">Empty file</p>}
       <footer>
         <p>Read-only · Local only</p>
         <button type="button" onClick={remove}>Remove attachment</button>

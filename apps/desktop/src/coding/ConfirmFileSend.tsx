@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import type { ReviewedFile } from '../bridge/projects'
+import { FileCodeBlock } from '../documents/MarkdownCode'
 import { Dialog } from '../shared/ui/Dialog'
 import type { DraftFile } from './useCodingDraftFiles'
 import { ExplorationActivity, type Exploration } from './ExploreRepository'
@@ -62,7 +63,7 @@ export function ConfirmFileSend({ projectId, files, exploration, destination, qu
                 onClick={() => setReview(review.filter(item => item !== file))}>Remove</button>}
               <p><bdi>{file.source}</bdi> · Local folder</p>
               <strong><bdi>{file.path}</bdi></strong>
-              {file.reviewedText ? <pre tabIndex={0}>{file.reviewedText}</pre> : <p>Empty file</p>}
+              {file.reviewedText ? <FileCodeBlock path={file.path} text={file.reviewedText} /> : <p>Empty file</p>}
             </section>
           ))}
       </div>

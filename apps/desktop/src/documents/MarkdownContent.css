@@ -97,7 +97,7 @@
   font-weight: 600;
 }
 
-.markdown-code-header button {
+.markdown-code-block .markdown-code-header button {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -157,6 +157,15 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+.file-code-block { margin: 0; }
+.file-code-block pre {
+  overflow: auto;
+  font: 13px/1.55 Consolas, monospace;
+  tab-size: 4;
+  user-select: text;
+}
+.file-code-block code { font: inherit; }
 
 .markdown-content pre code .token:is(.operator, .punctuation) { color: #d1d5df; }
 .markdown-content pre code .token:is(.keyword, .tag, .atrule) { color: #d1a4ff; }

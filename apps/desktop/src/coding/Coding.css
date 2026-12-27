@@ -338,15 +338,7 @@
 .app-dialog.coding-review { width: min(760px, 100% - 32px); }
 .coding-review strong { display: block; margin: 4px 0 14px; font-size: 14px; }
 .coding-review pre {
-  margin: 0;
-  padding: 14px;
   max-height: 52vh;
-  overflow: auto;
-  background: var(--pane-background);
-  border-radius: 10px;
-  font: 13px/1.55 Consolas, monospace;
-  tab-size: 4;
-  user-select: text;
 }
 .coding-review footer { align-items: center; }
 .coding-review footer p { margin-right: auto; }

@@ -1,4 +1,5 @@
 import type { Project } from '../bridge/projects'
+import { FileCodeBlock } from '../documents/MarkdownCode'
 import { useCodingFileExplorer, useDirectory } from './useCodingFileExplorer'
 import './CodingFileExplorer.css'
 
@@ -121,7 +122,7 @@ export function CodingFileExplorer({ project, open, onClose, canAttach, onAttach
           <bdi title={preview.path}>{preview.path}</bdi>
           {!preview.result ? <p role="status">Loading preview…</p> :
             'error' in preview.result ? <LoadError message={preview.result.error} retry={() => explorer.openPreview(preview.path)} /> :
-            preview.result.text ? <pre tabIndex={0}>{preview.result.text}</pre> :
+            preview.result.text ? <FileCodeBlock path={preview.path} text={preview.result.text} /> :
             <p role="status">Empty file</p>}
         </section>
       )}

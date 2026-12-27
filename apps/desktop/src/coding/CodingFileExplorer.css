@@ -96,17 +96,16 @@
   color: var(--muted);
 }
 
-.coding-file-explorer .explorer-preview pre {
+.explorer-preview .file-code-block {
+  display: flex;
+  flex-direction: column;
   flex: 1;
-  min-height: 3lh;
-  margin: 0;
-  padding: 10px 14px;
-  overflow: auto;
-  border-top: 1px solid var(--border);
-  font: 13px/1.55 Consolas, monospace;
-  white-space: pre;
-  tab-size: 4;
-  user-select: text;
+  min-height: 100px;
+}
+
+.explorer-preview .file-code-block pre {
+  flex: 1;
+  min-height: 0;
 }
 
 .coding-file-explorer footer { padding: 12px 14px; border-top: 1px solid var(--border); }

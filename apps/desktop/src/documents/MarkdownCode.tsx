@@ -3,6 +3,8 @@ import { refractor } from 'refractor'
 import apex from 'refractor/apex'
 import powershell from 'refractor/powershell'
 import tsx from 'refractor/tsx'
+import { codeLanguageForFile } from './codeLanguage'
+import './MarkdownContent.css'
 
 refractor.register(apex)
 refractor.register(powershell)
@@ -17,19 +19,21 @@ function lineNumber(line: number) {
   return <span key={line} className="markdown-line-number" aria-hidden="true" data-line={line} />
 }
 
-const NumberedCode = memo(function NumberedCode({ className, language, source }: {
-  className?: string, language: string, source: string
-}) {
-  const lineCount = Math.max(1, source.match(/\n/g)?.length ?? 0)
+type CodeProps = { language: string, source: string, file?: boolean }
+
+const NumberedCode = memo(function NumberedCode({ language, source, file }: CodeProps) {
+  const lines = source.split(/\r\n?|\n/)
+  const lineCount = Math.max(1, lines.length - (lines.at(-1) === '' ? 1 : 0))
   let line = 1
 
   function renderText(text: string): ReactNode {
-    if (!text.includes('\n')) return text
+    if (!/[\r\n]/.test(text)) return text
     const parts: ReactNode[] = []
     let start = 0
-    for (let end = text.indexOf('\n'); end !== -1; end = text.indexOf('\n', start)) {
-      parts.push(text.slice(start, end + 1))
-      start = end + 1
+    for (const match of text.matchAll(/\r\n?|\n/g)) {
+      const end = match.index + match[0].length
+      parts.push(text.slice(start, end))
+      start = end
       if (line < lineCount) parts.push(lineNumber(++line))
     }
     parts.push(text.slice(start))
@@ -48,7 +52,8 @@ const NumberedCode = memo(function NumberedCode({ className, language, source }:
   }
 
   let content: ReactNode
-  if (language && refractor.registered(language) && source.length <= 50_000) {
+  const canHighlight = source.length <= 50_000 && lines.every(text => text.length <= 4_096)
+  if (canHighlight && language && refractor.registered(language)) {
     try {
       content = refractor.highlight(source, language).children.map(renderToken)
     } catch {
@@ -59,8 +64,8 @@ const NumberedCode = memo(function NumberedCode({ className, language, source }:
     content = renderText(source)
   }
   return (
-    <pre style={{ '--line-digits': String(lineCount).length } as CSSProperties}>
-      <code className={className}>{lineNumber(1)}{content}</code>
+    <pre tabIndex={file ? 0 : undefined} style={{ '--line-digits': String(lineCount).length } as CSSProperties}>
+      <code className={language ? 'language-' + language : undefined}>{lineNumber(1)}{content}</code>
     </pre>
   )
 })
@@ -88,7 +93,7 @@ function CopyCode({ source }: { source: string }) {
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(source.replace(/\n$/, ''))
+      await navigator.clipboard.writeText(source)
       setFeedback('Copied')
     } catch {
       setFeedback('Could not copy')
@@ -112,14 +117,23 @@ function CopyCode({ source }: { source: string }) {
 }
 
 export function MarkdownCodeBlock({ children }: { children?: ReactNode }) {
-  const [wrapped, setWrapped] = useState(false)
   if (!isValidElement<{ className?: string, children?: ReactNode }>(children)
     || typeof children.props.children !== 'string') return <pre>{children}</pre>
 
   const { className, children: source } = children.props
   const language = className?.match(/^language-(\S+)/)?.[1].toLowerCase() ?? ''
+  return <CodeBlock source={source} language={language} />
+}
+
+export function FileCodeBlock({ path, text }: { path: string, text: string }) {
+  return <CodeBlock key={path} source={text} language={codeLanguageForFile(path)} file />
+}
+
+function CodeBlock({ language, source, file }: CodeProps) {
+  const [wrapped, setWrapped] = useState(false)
+  const classes = file ? 'markdown-code-block markdown-content file-code-block' : 'markdown-code-block'
   return (
-    <div className={wrapped ? 'markdown-code-block is-wrapped' : 'markdown-code-block'}>
+    <div className={wrapped ? classes + ' is-wrapped' : classes}>
       <div className="markdown-code-header">
         <span>{languageLabel(language)}</span>
         <button type="button" className="markdown-code-wrap" aria-label="Word wrap" aria-pressed={wrapped}
@@ -129,9 +143,9 @@ export function MarkdownCodeBlock({ children }: { children?: ReactNode }) {
             <path d="M2 4h16M2 9h13a3 3 0 0 1 0 6h-4m2-2-2 2 2 2M2 15h5" />
           </svg>
         </button>
-        <CopyCode source={source} />
+        <CopyCode source={file ? source : source.replace(/\n$/, '')} />
       </div>
-      <NumberedCode className={className} language={language} source={source} />
+      <NumberedCode language={language} source={source} file={file} />
     </div>
   )
 }

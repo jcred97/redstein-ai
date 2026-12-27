@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -23,7 +23,8 @@ test('a saved plan chat switches models on send and restores the notice without 
   })
   repository.sources.mockResolvedValue({ paths: ['C:\\Demo'] })
   repository.list.mockResolvedValue({ entries: [{ name: 'app.ts', kind: 'file' }] })
-  repository.preview.mockResolvedValue({ text: 'const sample = true' })
+  const source = 'const sample = true\r\n\r\nexport { sample }\r\n'
+  repository.preview.mockResolvedValue({ text: source })
   async function reopen() {
     await user.click(button('Coding'))
     await user.click(await screen.findByRole('button', { name: 'First task' }))
@@ -45,8 +46,18 @@ test('a saved plan chat switches models on send and restores the notice without 
   expect(screen.queryByLabelText('About model changes')).toBeNull()
   expect(send).not.toHaveBeenCalled()
   await user.click(button('Send message'))
-  expect(await screen.findByText('const sample = true')).toBeVisible()
-  expect(screen.getByRole('dialog')).toHaveTextContent('OpenAI via ChatGPT · GPT-6.2 Astra')
+  const dialog = await screen.findByRole('dialog', { name: 'Review before sending' })
+  expect(dialog).toHaveTextContent('OpenAI via ChatGPT · GPT-6.2 Astra')
+  const review = within(dialog)
+  const content = await review.findByRole('code')
+  expect(review.getByText('TypeScript')).toBeVisible()
+  expect(content.textContent).toBe(source)
+  expect(content.querySelector('.token.keyword')).toHaveTextContent('const')
+  expect(content.querySelector('[data-line="3"]')).not.toBeNull()
+  await user.click(review.getByRole('button', { name: 'Word wrap' }))
+  await user.click(review.getByRole('button', { name: 'Copy code' }))
+  expect(await navigator.clipboard.readText()).toBe(source)
+  expect(repository.preview).toHaveBeenCalledOnce()
   expect(send).not.toHaveBeenCalled()
   send.mockResolvedValueOnce({ status: 'context-error', error: 'An attached file changed.' })
   await user.click(button('Send with files'))
@@ -55,14 +66,14 @@ test('a saved plan chat switches models on send and restores the notice without 
   expect(screen.getByLabelText('Attached files')).toHaveTextContent('app.ts')
   expect(codingChats.get('task')?.exchanges).toHaveLength(1)
   await user.click(button('Send message'))
-  expect(await screen.findByText('const sample = true')).toBeVisible()
+  expect((await screen.findByRole('code')).textContent).toBe(source)
   expect(send).toHaveBeenCalledOnce()
   await user.click(button('Send with files'))
   await screen.findByText('Second reply')
   expect(screen.queryByLabelText('Attached files')).toBeNull()
   expect(codingChats.get('task')?.exchanges.at(-1)?.question).toBe('Continue')
   expect(send).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({
-    prompt: 'Continue', contextFiles: [{ source: 'C:\\Demo', path: 'app.ts', reviewedText: 'const sample = true' }],
+    prompt: 'Continue', contextFiles: [{ source: 'C:\\Demo', path: 'app.ts', reviewedText: source }],
     chatId: 'task', previousTurnId: 'first', model: 'gpt-6.2-astra', accountKey: 'owner', projectId: 'app',
   }))
   const notice = 'Model changed from GPT-6.2 Sol to GPT-6.2 Astra.'
@@ -346,7 +357,7 @@ async function reviewTimerFile() {
   await user.click(button('Attach selected files'))
   await user.click(button('Close files'))
   await user.click(button('Send message'))
-  expect(await screen.findByText('const timer = 123')).toBeVisible()
+  expect((await screen.findByRole('code')).textContent).toBe('const timer = 123')
   return desktop
 }
 
@@ -367,7 +378,7 @@ test('stopping before output restores attachments and requires a fresh review be
   expect(repository.preview).toHaveBeenCalledOnce()
   repository.preview.mockResolvedValue({ text: 'const timer = 456' })
   await user.click(button('Send message'))
-  expect(await screen.findByText('const timer = 456')).toBeVisible()
+  expect((await screen.findByRole('code')).textContent).toBe('const timer = 456')
   await user.click(button('Cancel'))
   expect(send).toHaveBeenCalledOnce()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
