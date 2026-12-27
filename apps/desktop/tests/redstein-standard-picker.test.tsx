@@ -4,14 +4,14 @@ import { setupDesktop } from './desktop'
 
 const standard = {
   id: '4a6f1200-13c5-4051-b30b-d1db8d471e51', name: 'Redstein Standard', redsteinStandard: true,
-  category: 'standard', status: 'available', quantization: 'Q4_K_M',
+  category: 'standard', status: 'available', quantization: 'Q4_0',
 }
 const other = { id: 'df619584-438d-4071-8bfa-fdaac5d0695b', name: 'Home', category: 'standard', status: 'available' }
 const uncensored = {
   id: '98705c55-8b6b-4579-8f0e-5054ef5760ba', name: 'Redstein Uncensored', redsteinUncensored: true,
   category: 'uncensored', status: 'available', quantization: 'Q5_K_M',
 }
-const label = 'Llama 3.1 8B'
+const label = 'Gemma 4 12B'
 const uncensoredLabel = 'Qwen 3.5 9B Uncensored'
 
 async function openLocal(loaded?: string, coding = false, entry = standard) {
@@ -242,8 +242,8 @@ test.each(['Nova', 'Nova Abliterated'])('labels %s from its GGUF variant only on
   expect(await screen.findByRole('button', { name: 'Select model, current model Nova Abliterated' })).toBeVisible()
 })
 
-test('the registered GGUF filename uses the short model name', async () => {
-  const entry = { ...standard, name: 'Meta-Llama-3.1-8B-Instruct-Q4_K_M' }
+test.each(['Hf', 'gemma-4-12b-it-qat-q4_0'])('verified Gemma with the GGUF name %s uses its short label', async name => {
+  const entry = { ...standard, name }
   const { menu } = await openLocal(entry.id, false, entry)
   expect(await menu.findByRole('button', { name: label })).toBeVisible()
 })

@@ -19,7 +19,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **[Ask Redstein sidebar](doc/design/ask-redstein.md#step-818--conversation-management)** opens on **Active chats**, newest first. Use the pencil to start a chat, the magnifying glass to search titles and **…** for chat actions. The dropdown also shows all, archived or pinned chats. Ask Redstein works without a project. Coding still requires one.
 
-**Ask Redstein local defaults.** On first launch, [choose chat models](doc/setup.md#local-model-library) before setting up image tools. Install Llama 3.1 8B Instruct for **Local**, Qwen 3.5 9B Uncensored for **Uncensored**, or both. Redstein verifies the downloads, installs them beside the app and loads the chosen default on **Send**. You can skip either step. See the [model comparison and rollout](doc/engineering/local-chat-rollout.md) and [proposed Ask tasks](doc/plan.md#proposed-ask-redstein-tasks).
+**Ask Redstein local defaults.** On first launch, [choose chat models](doc/setup.md#local-model-library) before setting up image tools. Install Gemma 4 12B IT QAT for **Local**, Qwen 3.5 9B Uncensored for **Uncensored**, or both. Redstein verifies the downloads and installs them beside the app. Ask loads the selected model on **Send**. You can skip either step. See the [model files and rollout](doc/engineering/local-chat-rollout.md) and [proposed Ask tasks](doc/plan.md#proposed-ask-redstein-tasks).
 
 **Reply length.** Ask Redstein defaults to brief answers across connections. Ask for a walkthrough when you want more detail. The [live comparisons](doc/engineering/ask-verbosity.md) show how much reply length varies by model.
 

@@ -7,7 +7,7 @@ type Props = { manager: ChatModelManagerBridge }
 type Target = LocalModelCategory | 'all'
 
 const models = [
-  ['standard', 'Llama 3.1 8B Instruct', 'Redstein Standard · Local'],
+  ['standard', 'Gemma 4 12B IT QAT', 'Redstein Standard · Local'],
   ['uncensored', 'Qwen 3.5 9B Uncensored', 'Redstein Uncensored · Local only'],
 ] as const
 

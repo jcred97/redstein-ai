@@ -110,7 +110,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   connection?: ChatMetadata['connection'], localOnly = false, initialMode?: ChatMetadata['mode'], initialModel?: string) {
   const isNew = !localOnly && exchanges.length === 0
   const [boundAccount, setBoundAccount] = useState<string>()
-  const [selectedChoice, setChoice] = useState<Choice>(() => {
+  const [initialChoice] = useState<Choice>(() => {
     if (branch) return branch
     if (isOllama(connection)) return { connection: 'llama-cpp', model: '' }
     if (isLlama(connection)) return { connection, model: initialModel ?? '' }
@@ -131,6 +131,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     }
     return newChatChoice(selection.lastSent)
   })
+  const [selectedChoice, setChoice] = useState(initialChoice)
   const choice: Choice = localOnly && (selectedChoice.connection === 'openai-api' || selectedChoice.connection === 'chatgpt')
     ? { connection: 'llama-cpp', model: '' } : selectedChoice
   const { list, loadModels, lastSent } = selection
@@ -170,17 +171,19 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   }, [active, choice.connection])
 
   useEffect(() => {
-    if (!active || !isNew || connection || branch || hasDraft || choice.model || !isLlama(choice.connection)) return
+    if (!active || !isNew || connection || branch || hasDraft || !isLlama(choice.connection)) return
+    if (choice.model && (choice !== initialChoice || choice.connection !== 'llama-cpp')) return
     const uncensored = isUncensored(choice.connection)
     let cancelled = false
     void window.localModelLibrary?.list().then(result => {
       if (cancelled || !('models' in result)) return
+      if (choice.model && result.models.some(item => item.id === choice.model)) return
       const model = findAskDefault(result.models, uncensored ? 'uncensored' : 'standard')
       if (model) setChoice(current => current === choice
         ? { connection: uncensored ? 'llama-cpp-uncensored' : 'llama-cpp', model: model.id } : current)
     }).catch(() => {})
     return () => { cancelled = true }
-  }, [active, isNew, connection, branch, hasDraft, choice, localRevision])
+  }, [active, isNew, connection, branch, hasDraft, choice, initialChoice, localRevision])
 
   const allowLlama = isLlama(connection) || (!connection && (localOnly || !exchanges.length))
   const localChoice = useLocalChoice(active, choice.connection !== 'openai-api' && choice.connection !== 'chatgpt' ? choice : undefined,

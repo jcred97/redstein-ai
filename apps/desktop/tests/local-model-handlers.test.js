@@ -56,7 +56,7 @@ async function linkedFixture() {
 }
 
 test.each([
-  ['standard', 'redsteinStandard', 4920739232, '7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c'],
+  ['standard', 'redsteinStandard', 6975879296, '93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b'],
   ['uncensored', 'redsteinUncensored', 5627044224, '2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5'],
 ])('identifies the %s default by fingerprint, availability and category', async (category, flag, size, digest) => {
   const { library, index, file } = fixture()

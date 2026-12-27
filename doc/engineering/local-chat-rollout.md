@@ -6,16 +6,16 @@ Ask Redstein now has two local defaults. Both run through bundled llama.cpp. The
 
 | Ask tab | Default | Why this file |
 |---|---|---|
-| Local | Redstein Standard · Llama 3.1 8B Instruct Q4_K_M | Faster on the matched prompts and more accurate on the false-premise question. |
+| Local | Redstein Standard · Gemma 4 12B IT QAT Q4_0 | Google's instruction-tuned 4-bit model needs about 10.5 GiB of free RAM and, for CUDA, 8.5 GiB of free VRAM to pass Redstein's [memory check](local-inference.md#l25-model-management). |
 | Uncensored | Redstein Uncensored · Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M | Fits the test GPU with room to spare. The [earlier 35B hybrid trial](local-inference.md#l23-qwen-hybrid-inference) left just 312 MiB of free system RAM. |
 
 The [chat setup wizard and manager](../setup.md#local-model-library) install either or both defaults from the [pinned catalog](../../apps/desktop/electron/local-models/chat-catalog.cjs). Chat setup precedes the optional image setup. The [installer](../../apps/desktop/electron/local-models/chat-manager.cjs) stages downloads under `chat-models` beside the executable, checks their size, SHA-256 and GGUF structure, and registers each verified file separately. The Windows profile keeps the library in `%APPDATA%\Redstein\local-models.json`. Available matching registrations stay in place and repairing a missing file preserves its existing ID. Manual GGUF registration remains available.
 
-The [library](../../apps/desktop/electron/local-models/library.cjs) identifies defaults by category, file availability, byte count and registered SHA-256. Renaming another model cannot make it a default. Qwen's embedded name says BF16 despite the Q4_K_M quantization.
+The [library](../../apps/desktop/electron/local-models/library.cjs) identifies defaults by category, file availability, byte count and registered SHA-256. Renaming another model cannot make it a default. Google's GGUF stores the name `Hf`. Redstein displays it as **Gemma 4 12B** after verification. Qwen's embedded name says BF16 despite the Q4_K_M quantization.
 
 | Pinned source | Bytes | SHA-256 |
 |---|---:|---|
-| [bartowski Llama](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/blob/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf) | 4,920,739,232 | `7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c` |
+| [Google Gemma](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf) | 6,975,879,296 | `93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b` |
 | [HauhauCS Qwen](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) | 5,627,044,224 | `2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5` |
 
 A new Ask chat shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Coding still lists loaded models only. Use Settings to choose CPU or NVIDIA CUDA explicitly.
@@ -58,20 +58,26 @@ The [llama.cpp runtime](../../apps/desktop/electron/local-models/runtime.cjs) ow
 | `c1b4b45`, `9ef6a38` | Added Standard and Uncensored defaults respectively for new Ask chats. |
 | `7f6d63f` | Removed active Ollama support from desktop, Settings, Electron IPC, FastAPI, browser chat and configuration. |
 
-During L2.7, the 4,920,738,944-byte Ollama Llama file repeatedly failed its manifest hash check. Redstein rejected it and left it untouched. The cause was undetermined. The independently verified Standard file is 288 bytes larger. [Migration](local-inference.md#l27-existing-conversations) and [copy tests](local-inference.md#l28-independent-local-model-storage) used temporary SmolLM2 135M weights instead. Both workspaces recovered distinct codes across restarts, including after taking the temporary source store offline.
+During L2.7, the 4,920,738,944-byte Ollama Llama file repeatedly failed its manifest hash check. Redstein rejected it and left it untouched. The cause was undetermined. The independently verified Llama 3.1 file used for the original Standard model was 288 bytes larger. [Migration](local-inference.md#l27-existing-conversations) and [copy tests](local-inference.md#l28-independent-local-model-storage) used temporary SmolLM2 135M weights instead. Both workspaces recovered distinct codes across restarts, including after taking the temporary source store offline.
 
 No database purge or rebinding was required. [Legacy chats](../setup.md#legacy-local-chats) bound to Ollama remain readable in their projects. A supported current connection can still continue a mixed history subject to its access checks. Old preferences retain only the local category. Removing the integration left the standalone installation and files alone. Registrations referencing an external cache still depend on those files.
 
+## Gemma 4 verification
+
+The installer verified Google's file and registered it as Standard. On an RTX 4070 SUPER with a 4,096-token context, a CUDA load including verification took 16.37 seconds. A 75-token reply streamed at 54.8 tokens per second. These are single observations from the bundled runtime.
+
+An isolated Electron check used the packaged interface, local CUDA inference and an in-memory SQLite database. Setup recognized Gemma. A blank Ask chat with a removed Standard model preference selected Gemma without loading it. The first Send loaded it, the second reply recalled the test word, and FastAPI returned both saved turns with Gemma's ID and the chat's local-only flag.
+
 ## Live Ask comparison
 
-The isolated checks used real Electron preload and IPC, bundled CUDA inference, FastAPI and temporary SQLite storage on an RTX 4070 SUPER with 12 GB VRAM and 32 GB system RAM. Both models used a 4,096-token context. The last three columns show medians for the same eight short text prompts, excluding loading and saving.
+This historical comparison used Llama 3.1 8B Instruct Q4_K_M as Standard before Gemma replaced it. The isolated checks used real Electron preload and IPC, bundled CUDA inference, FastAPI and temporary SQLite storage on an RTX 4070 SUPER with 12 GB VRAM and 32 GB system RAM. Both models used a 4,096-token context. The last three columns show medians for the same eight short text prompts, excluding loading and saving.
 
 | Model | Registration | Verified load with probe | First text | Total reply | Tokens/s |
 |---|---:|---:|---:|---:|---:|
-| Standard | 3.790 s | 13.064 s | 49 ms | 535 ms | 87.05 |
-| Uncensored | 4.602 s | 13.939 s | 100.5 ms | 746.5 ms | 74.9 |
+| Llama 3.1 8B | 3.790 s | 13.064 s | 49 ms | 535 ms | 87.05 |
+| Qwen 3.5 9B Uncensored | 4.602 s | 13.939 s | 100.5 ms | 746.5 ms | 74.9 |
 
-Standard completed eight turns across six chats. Uncensored completed ten across eight chats, including two extra prompts on fictional villain dialogue and anonymous accounts. Across all ten, medians were 100.5 ms to first text, 817 ms total and 74.7 tokens/s. Streamed replies matched saved text after reopening. All eight Uncensored chats retained their local-only locks. No reasoning or template markup appeared.
+Llama completed eight turns across six chats. Qwen completed ten across eight chats, including two extra prompts on fictional villain dialogue and anonymous accounts. Across all ten, medians were 100.5 ms to first text, 817 ms total and 74.7 tokens/s. Streamed replies matched saved text after reopening. All eight Uncensored chats retained their local-only locks. No reasoning or template markup appeared.
 
 For Qwen, 100 ms samples of system-wide RAM and VRAM showed increases of 5,441 MiB and 5,210 MiB during inference. Usage went from 17,345/2,455 MiB before loading to peaks of 22,786/7,665 MiB and returned to 16,887/2,361 MiB after shutdown. Other processes contribute to these totals.
 
@@ -79,7 +85,7 @@ Both models recalled “Pebble” and calculated $30 correctly. Llama identified
 
 ## Verification after Ollama removal
 
-- A hidden Electron check used real Standard inference and temporary storage. Ask recalled ORBIT and Coding recalled LANTERN. Both streamed, saved and reopened independently. Separate picker checks covered two launches with simulated input and provider state.
-- The former browser launcher started a separate verified Standard server on authenticated loopback. CUDA and FastAPI TestClient checks recalled Juniper and PEACH-389 and exercised memory creation and deletion. Browser chat saved a complete pair only after success. Neither check used Ollama or cloud inference.
+- A hidden Electron check used Llama 3.1 8B inference and temporary storage. Ask recalled ORBIT and Coding recalled LANTERN. Both streamed, saved and reopened independently. Separate picker checks covered two launches with simulated input and provider state.
+- The former browser launcher started a separate verified Llama 3.1 8B server on authenticated loopback. CUDA and FastAPI TestClient checks recalled Juniper and PEACH-389 and exercised memory creation and deletion. Browser chat saved a complete pair only after success. Neither check used Ollama or cloud inference.
 - The final run passed 1,162 desktop tests across 92 files including architecture checks, 150 backend tests and two browser tests. Browser lint, production builds and the Windows preview build passed. Earlier totals included tests for removed features.
 - Native GGUF file selection and an offline run on clean Windows without Ollama remain unverified.

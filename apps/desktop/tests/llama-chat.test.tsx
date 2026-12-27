@@ -20,7 +20,7 @@ test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
       runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [entry] }),
     })
     const { user, bridge } = setupDesktop()
-    const expectedName = uncensored ? 'Qwen 3.5 9B Uncensored' : 'Llama 3.1 8B'
+    const expectedName = uncensored ? 'Qwen 3.5 9B Uncensored' : 'Gemma 4 12B'
     await screen.findByRole('button', { name: 'Select model, current model ' + expectedName })
     expect(bridge.askLlama).not.toHaveBeenCalled()
     expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
@@ -30,8 +30,9 @@ test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
     expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
   })
 
-test('installing a default during first launch refreshes an empty Local chat without sending or loading', async () => {
+test.each(['', 'removed-standard-id'])('installing the default refreshes an empty Local chat with preference "%s"', async previous => {
   localStorage.setItem('chat.connection', 'llama-cpp')
+  if (previous) localStorage.setItem('llama-cpp.chatModel', previous)
   const list = vi.fn().mockResolvedValue({ models: [] })
   const load = vi.fn()
   vi.stubGlobal('localModelLibrary', { runtimeStatus: async () => ({ phase: 'idle' }), list, load })
@@ -41,7 +42,8 @@ test('installing a default during first launch refreshes an empty Local chat wit
     { id, name: 'Redstein Standard', redsteinStandard: true, category: 'standard', status: 'available' },
   ] })
   await act(async () => { window.dispatchEvent(new Event('local-model-library-changed')) })
-  expect(await screen.findByRole('button', { name: 'Select model, current model Llama 3.1 8B' })).toBeVisible()
+  expect(await screen.findByRole('button', { name: 'Select model, current model Gemma 4 12B' })).toBeVisible()
+  expect(localStorage.getItem('llama-cpp.chatModel')).toBe(previous || null)
   expect(load).not.toHaveBeenCalled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
 })
@@ -62,13 +64,13 @@ test('a legacy local preference without a verified default never sends its tag o
   expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
 })
 
-test('a saved local choice takes priority over the Ask default even if the other model is loaded', async () => {
+test.each(['available', 'missing'])('a registered local choice takes priority over the Ask default when its file is %s', async status => {
   localStorage.setItem('chat.connection', 'llama-cpp')
   localStorage.setItem('llama-cpp.chatModel', 'previous')
   const entry = { id, name: 'Redstein Standard', redsteinStandard: true, category: 'standard', status: 'available' }
   vi.stubGlobal('localModelLibrary', {
     runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [
-      entry, { id: 'previous', name: 'Another model', category: 'standard', status: 'available' },
+      entry, { id: 'previous', name: 'Another model', category: 'standard', status },
     ] }),
   })
   const { bridge } = setupDesktop()

@@ -7,7 +7,7 @@ import { FirstLaunchSetup } from '../src/settings/providers/FirstLaunchSetup'
 
 const chatDone = 'redstein.chatSetupComplete'
 const imageDone = 'redstein.imageSetupComplete'
-const llama = 'Llama 3.1 8B Instruct'
+const gemma = 'Gemma 4 12B IT QAT'
 const qwen = 'Qwen 3.5 9B Uncensored'
 const chatTitle = 'Set up local chat models'
 const imageTitle = 'Set up local image generation'
@@ -17,7 +17,7 @@ const dialog = (name: string) => screen.findByRole('dialog', { name })
 const idle: ChatManagerStatus = {
   directory: 'D:/Redstein/chat-models',
   installed: { standard: false, uncensored: false },
-  downloadBytes: { standard: 4_920_739_232, uncensored: 5_627_044_224 },
+  downloadBytes: { standard: 6_975_879_296, uncensored: 5_627_044_224 },
 }
 
 function bridges(initial = idle) {
@@ -47,7 +47,8 @@ test('first launch shows only chat setup, then only image setup and remembers ea
   const { install, imageInstall, user } = bridges()
   const view = render(<FirstLaunchSetup />)
   expect(await dialog(chatTitle)).toHaveTextContent(idle.directory)
-  expect(choice(llama)).not.toBeChecked()
+  expect(choice(gemma)).not.toBeChecked()
+  expect(screen.getByText('6.98 GB')).toBeVisible()
   expect(choice(qwen)).not.toBeChecked()
   expect(button('Install selected')).toBeDisabled()
   expect(screen.queryByText('SDXL Base 1.0')).toBeNull()
@@ -67,15 +68,15 @@ test('first launch shows only chat setup, then only image setup and remembers ea
 })
 
 test.each([
-  ['standard', [llama]],
+  ['standard', [gemma]],
   ['uncensored', [qwen]],
-  ['all', [llama, qwen]],
+  ['all', [gemma, qwen]],
 ] as const)('installs only %s and continues to a separate image step', async (target, labels) => {
   const { managerStatus, install, imageInstall, user } = bridges()
   render(<FirstLaunchSetup />)
   await dialog(chatTitle)
   for (const name of labels) await user.click(choice(name))
-  if (target === 'all') expect(screen.getByText('10.55 GB')).toBeVisible()
+  if (target === 'all') expect(screen.getByText('12.60 GB')).toBeVisible()
   expect(install).not.toHaveBeenCalled()
   await user.click(button('Install selected'))
   expect(install).toHaveBeenCalledExactlyOnceWith(target)
@@ -102,14 +103,14 @@ test('retry after a partial install only requests the remaining model', async ()
   const { user, managerStatus, install } = bridges()
   render(<FirstLaunchSetup />)
   await dialog(chatTitle)
-  await user.click(choice(llama))
+  await user.click(choice(gemma))
   await user.click(choice(qwen))
   await user.click(button('Install selected'))
   managerStatus.mockResolvedValue({
     ...idle, installed: { standard: true, uncensored: false }, error: 'Download failed.',
   })
   await screen.findByRole('alert', {}, { timeout: 2500 })
-  expect(choice(llama)).toBeDisabled()
+  expect(choice(gemma)).toBeDisabled()
   expect(choice(qwen)).toBeChecked()
   await user.click(button('Install selected'))
   expect(install.mock.calls).toEqual([['all'], ['uncensored']])
@@ -121,7 +122,7 @@ test('existing image preferences and one available chat model allow installing j
   localStorage.setItem('redstein.localImageCheckpoint', 'custom.safetensors')
   render(<FirstLaunchSetup />)
   await dialog(chatTitle)
-  expect(choice(llama)).toBeDisabled()
+  expect(choice(gemma)).toBeDisabled()
   await user.click(choice(qwen))
   await user.click(button('Install selected'))
   expect(install).toHaveBeenCalledExactlyOnceWith('uncensored')
@@ -135,7 +136,7 @@ test('failed verification can be retried and cancellation leaves setup available
   const { user, managerStatus, cancelInstall, install } = bridges()
   const view = render(<FirstLaunchSetup />)
   await dialog(chatTitle)
-  await user.click(choice(llama))
+  await user.click(choice(gemma))
   await user.click(button('Install selected'))
   managerStatus.mockResolvedValue({ ...idle, error: 'File verification failed.' })
   expect(await screen.findByRole('alert', {}, { timeout: 2500 })).toHaveTextContent('File verification failed.')
@@ -169,21 +170,21 @@ test('Local settings separates chat from image tools and refreshes the library a
   await user.click(button('Chat models'))
   await screen.findByText(idle.directory)
   expect(install).not.toHaveBeenCalled()
-  await user.click(choice(llama))
+  await user.click(choice(gemma))
   await user.click(button('Install selected'))
   expect(install).toHaveBeenCalledExactlyOnceWith('standard')
   list.mockResolvedValue({ models: [{
-    id: 'llama', name: 'Redstein Standard', fileName: 'llama.gguf', category: 'standard', redsteinStandard: true,
-    architecture: 'llama', hasChatTemplate: true, status: 'available', size: idle.downloadBytes.standard,
+    id: 'gemma', name: 'Redstein Standard', fileName: 'gemma-4-12b-it-qat-q4_0.gguf', category: 'standard',
+    redsteinStandard: true, architecture: 'gemma4', hasChatTemplate: true, status: 'available', size: idle.downloadBytes.standard,
   }] })
   managerStatus.mockResolvedValue({ ...idle, installed: { standard: true, uncensored: false } })
   expect(await screen.findByRole('button', { name: 'Load model' }, { timeout: 2500 })).toBeEnabled()
   expect(load).not.toHaveBeenCalled()
   expect(imageInstall).not.toHaveBeenCalled()
-  expect(choice(llama)).toBeDisabled()
+  expect(choice(gemma)).toBeDisabled()
   managerStatus.mockResolvedValue(idle)
   await act(async () => { window.dispatchEvent(new Event('local-model-library-edited')) })
-  expect(choice(llama)).toBeEnabled()
-  expect(choice(llama)).not.toBeChecked()
+  expect(choice(gemma)).toBeEnabled()
+  expect(choice(gemma)).not.toBeChecked()
   expect(button('Install selected')).toBeDisabled()
 })

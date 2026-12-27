@@ -8,8 +8,8 @@ export function modelName(id: string) {
 
 export function localModelName(model: LocalModel) {
   const name = model.name.trim()
-  if (model.redsteinStandard && /^(Redstein Standard$|(?:Meta[- ])?Llama[- ]3\.1[- ]8B\b)/i.test(name)) {
-    return 'Llama 3.1 8B'
+  if (model.redsteinStandard && /^(Redstein Standard$|Hf$|Gemma[- ]?4[- ]12B\b)/i.test(name)) {
+    return 'Gemma 4 12B'
   }
   if (model.redsteinUncensored && /^(Redstein Uncensored$|Qwen[- ]?3\.5[- ]9B\b)/i.test(name)) {
     return 'Qwen 3.5 9B Uncensored'

@@ -1,10 +1,10 @@
 const chatCatalog = {
   standard: {
     name: 'Redstein Standard',
-    filename: 'Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf',
-    url: 'https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf',
-    bytes: 4920739232,
-    sha256: '7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c',
+    filename: 'gemma-4-12b-it-qat-q4_0.gguf',
+    url: 'https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf',
+    bytes: 6975879296,
+    sha256: '93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b',
   },
   uncensored: {
     name: 'Redstein Uncensored',

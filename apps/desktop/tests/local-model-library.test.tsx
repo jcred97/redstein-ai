@@ -112,13 +112,14 @@ test('library headings match the chat picker while Edit keeps the saved name', a
   const user = userEvent.setup()
   const fullName = 'Qwen 3.5 35B A3B Uncensored HauhauCS Aggressive'
   const api = library([
-    { ...model, name: 'Redstein Standard', redsteinStandard: true },
+    { ...model, name: 'Redstein Standard', redsteinStandard: true, fileName: 'gemma-4-12b-it-qat-q4_0.gguf',
+      architecture: 'gemma4', quantization: 'Q4_0', size: 6_975_879_296 },
     { ...model, id: 'qwen', name: 'Redstein Uncensored', category: 'uncensored', redsteinUncensored: true },
     { ...model, id: 'qwen35b', name: fullName, category: 'uncensored' },
     { ...model, id: 'nova', name: 'Nova', category: 'uncensored', fileName: 'Nova-Abliterated-Q4.gguf' },
   ])
   render(<LocalModelLibraryCard library={api} />)
-  for (const name of ['Llama 3.1 8B', 'Qwen 3.5 9B Uncensored', 'Nova Abliterated']) {
+  for (const name of ['Gemma 4 12B', 'Qwen 3.5 9B Uncensored', 'Nova Abliterated']) {
     const row = within(await screen.findByRole('region', { name }))
     expect(row.getByRole('heading', { name })).toBeVisible()
   }

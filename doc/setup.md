@@ -109,12 +109,12 @@ npm.cmd run bundle:llama
 
 The [staging script](../apps/desktop/scripts/bundle-llama.mjs) uses Windows `tar.exe`. The first run downloads about 663 MiB of archives plus notices into `build/downloads/llama-b13638`. Subsequent builds recheck cached files and can reuse them offline. An integrity failure stops staging. Inspect and remove only the named damaged cache file before retrying. A failed verification leaves the previous staged bundle in place.
 
-To test on a PC without Ollama, use a local copy of a trusted Llama 3.1 8B Instruct GGUF. From the repository root with Node installed, replace the placeholders with the generated preview directory and absolute model path. Run the second check only on a compatible NVIDIA machine.
+To test on a PC without Ollama, use a local copy of the [Gemma 4 12B IT QAT GGUF](#chat-with-llamacpp). From the repository root with Node installed, replace the placeholders with the generated preview directory and absolute model path. Run the second check only on a compatible NVIDIA machine.
 
 ```powershell
 Set-Location apps\desktop
 $resources = 'C:\path\to\Redstein-win-x64-example\resources'
-$model = 'D:\models\llama-3.1-8b-instruct-q4_k_m.gguf'
+$model = 'D:\models\gemma-4-12b-it-qat-q4_0.gguf'
 npm.cmd run check:llama -- "$resources" cpu "$model"
 npm.cmd run check:llama -- "$resources" cuda "$model"
 ```
@@ -245,9 +245,11 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 ### Local model library
 
-On first launch, **Set up local chat models** appears before the separate [image setup](#local-image-generation). Choose Llama 3.1 8B Instruct for **Local** (4.92 GB), Qwen 3.5 9B Uncensored for **Uncensored** (5.63 GB), or both (10.55 GB). Check the folder and choose **Install selected**. Nothing downloads until you confirm. Choose **Next** after installation or **Skip for now** to continue without installing. Redstein remembers each step separately for the profile. It skips the chat step if both defaults are already available.
+On first launch, **Set up local chat models** appears before the separate [image setup](#local-image-generation). Choose Gemma 4 12B IT QAT for **Local** (6.98 GB), Qwen 3.5 9B Uncensored for **Uncensored** (5.63 GB), or both (12.60 GB). Check the folder and choose **Install selected**. Nothing downloads until you confirm. Choose **Next** after installation or **Skip for now** to continue without installing. Redstein remembers each step separately for the profile. It skips the chat step if both defaults are already available.
 
 To install later, open **JR → Settings → AI connections → Local → Chat models**. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face, verifies their byte counts, SHA-256 digests and GGUF structure, then registers them in the correct categories. Choose a default in a new Ask Redstein chat and send a message to load it. Sending with either model permanently limits that Ask chat to local models.
+
+**Switching from Llama 3.1.** Install Gemma in **Chat models**, then choose **Local → Gemma 4 12B** in Ask Redstein. You can [switch between replies](engineering/local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) in an existing llama.cpp chat. Earlier replies keep their original model IDs. In Coding, start a new chat to use Gemma. Keep the original library entry and file if you need to continue a Coding chat linked to Llama.
 
 Staging files and downloads stay in `chat-models` beside `Redstein.exe` (in development, `apps/desktop/chat-models`). Use a writable installation folder on NTFS. The profile keeps library metadata in `local-models.json`. Redstein reuses matching available registrations in place. Cancelling stops the current download and keeps completed models. Retry restarts the unfinished file. If you remove an entry, choosing it again verifies and re-registers its existing download.
 
@@ -329,16 +331,16 @@ A separate framing check used the same GPU, real Qwen replies and live ComfyUI. 
 
 Ask Redstein [loads the selected local model automatically](engineering/local-chat-rollout.md#l31-automatic-loading-on-send) when you press **Send**. Confirm before replacing a loaded model. While **Loading model…** appears below your message, press **Stop loading model** in the chatbox to cancel and restore your draft. Selecting a model or reopening a chat won’t trigger loading.
 
-The Windows bundle includes the engine. [Install the defaults in Redstein](#local-model-library) or register your own GGUF files manually. See [verified sizes, SHA-256 hashes and live results](engineering/local-chat-rollout.md) for both defaults.
+The Windows bundle includes the engine. [Install the defaults in Redstein](#local-model-library) or register your own GGUF files manually. See [file sizes and SHA-256 hashes](engineering/local-chat-rollout.md#what-users-get) for both defaults.
 
-**Redstein Standard** is the default under **Local** for new Ask Redstein chats. For manual registration, use [Add GGUF](#local-model-library) with the [Llama 3.1 8B Instruct Q4_K_M file](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/blob/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf) and choose **Standard**. You can edit the display name to **Redstein Standard**. Redstein uses the registered file fingerprint to identify this version.
+**Redstein Standard** is the default under **Local** for new Ask Redstein chats. For manual registration, use [Add GGUF](#local-model-library) with Google's [Gemma 4 12B IT QAT Q4_0 file](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf) and choose **Standard**. Redstein identifies this version by its file fingerprint. Only the linked GGUF is needed for text chat.
 
 **Redstein Uncensored** is the default under **Uncensored** for new Ask Redstein chats. For manual registration, use **Add GGUF** with the [Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M file](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) and choose **Uncensored**. Its embedded name ends in BF16 even though the file is Q4_K_M. Choose **Edit** to name it **Redstein Uncensored**. Sending with this model permanently limits that chat to local models.
 
-In **Select model**, each local tab lists all available library models, including unloaded ones, with its default first. Choose it or press Enter in the empty search field if no model is selected in that category. Browsing alone leaves the current model unchanged. A new Ask chat with a local connection preference and no saved model uses the default for that category automatically. Saved model choices, cloud defaults, existing conversations and Coding stay unchanged.
+In **Select model**, each local tab lists all available library models, including unloaded ones, with its default first. Choose it or press Enter in the empty search field if no model is selected in that category. Browsing alone leaves the current model unchanged. A new Ask chat with a local connection preference and no saved model uses the default for that category automatically. If you removed the saved Standard model from the library, a blank new Local chat selects Gemma when available. Registered choices, cloud defaults, existing conversations and Coding stay unchanged.
 
 1. For Ask Redstein, registration is enough. For Coding or an explicit CPU or CUDA choice, [load the model in Settings](#test-a-local-model) and wait for **Local chat check passed**. No provider key is required.
-2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the name marked **llama.cpp**.
+2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the model by name, for example **Gemma 4 12B** under **Local**.
 3. Send “Remember the code TULIP-572 and reply OK.” Check that the reply streams, then ask “Which code did I give you?” Check the generation rate and output token count when reported. **Stop** keeps a visible partial reply in memory or restores the draft if nothing appeared. Only completed exchanges enter saved history.
 4. In Coding, review the destination and any selected file text before sending. The files apply to that turn only. The model cannot run commands, write files or request additional repository tools.
 5. After restarting Redstein, press **Send** to reload the saved Ask model. For Coding, manually load the same library entry with its original category. If the file moved, **Relink** the original entry. Adding it again creates a different ID. In Coding, changing the local model requires a new chat.

@@ -66,6 +66,26 @@ test('installs both verified GGUFs under Redstein and registers each once withou
   expect(requests).toHaveBeenCalledTimes(2)
 })
 
+test('installs Gemma under a new ID when a previous Standard model is registered', async () => {
+  const { app, manager, profile, requests } = fixture(ggufFixture({ name: 'Gemma 4 12B', architecture: 'gemma4' }))
+  const previous = join(app, 'previous.gguf')
+  writeFileSync(previous, ggufFixture())
+  const old = { ...await inspectModel(previous, signal), id: randomUUID(), name: 'Redstein Standard', category: 'standard' }
+  await saveLibrary(profile, [old], signal)
+  expect((await manager.status()).installed.standard).toBe(false)
+  await manager.install('standard')
+  expect((await finish(manager)).installed.standard).toBe(true)
+  const [original, gemma] = await readLibrary(profile)
+  expect(original).toEqual(old)
+  expect((await displayModel(original)).redsteinStandard).toBeUndefined()
+  expect(gemma).toMatchObject({ architecture: 'gemma4', category: 'standard', name: 'Redstein Standard' })
+  expect(gemma.id).not.toBe(old.id)
+  expect(requests).toHaveBeenCalledWith(expect.objectContaining({
+    hostname: 'huggingface.co',
+    pathname: expect.stringMatching(/^\/google\/gemma-4-12B-it-qat-q4_0-gguf\/resolve\/[a-f0-9]{40}\/gemma-4-12b-it-qat-q4_0\.gguf$/),
+  }), expect.anything())
+})
+
 test('reuses a valid external model and repairs a missing one without changing its identity', async () => {
   const { app, profile, data, manager, requests, runtime, file } = fixture()
   const manual = join(app, 'manual.gguf')
