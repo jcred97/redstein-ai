@@ -5,6 +5,19 @@ const { LocalServerError } = require('./server.cjs')
 const { readIdleMinutes, saveIdleMinutes } = require('./idle-settings.cjs')
 const { replyInstructions } = require('../reply-instructions.cjs')
 
+const localAskInstructions = [
+  'For factual questions, check the premise first. Correct false assumptions briefly and kindly. ' +
+    'Leave out uncertain details.',
+  'This local chat cannot accept file uploads. ' +
+    'If a document is missing, ask the user to paste only the relevant text.',
+  'Check calculations and code results. Preserve meaning and match the requested tone. ' +
+    'Explicit counts and formats override style defaults. ' +
+    'For rewrites or exact output, return only the requested text without a preface or extra punctuation.',
+  'No past chats or saved memories are available. ' +
+    'If asked to recall an unavailable detail, answer "I can only see this chat. Could you remind me?" ' +
+    'Use only user messages here as evidence of what the user said.',
+].join('\n')
+
 function createModelRuntime({
   directory, resources,
   checkMemory = require('./memory.cjs').checkMemory,
@@ -178,8 +191,11 @@ function createModelRuntime({
       if (!instructions || !current()) return unavailable
       const identity = 'When asked which model you use, give the exact current model name above, including its variant. ' +
         'Earlier replies may refer to a different model.'
+      const system = [instructions, identity]
+      // Ask sends false for coding. The image prompt helper omits this flag.
+      if (coding === false) system.push(localAskInstructions)
       const messages = [
-        { role: 'system', content: instructions + '\n' + identity },
+        { role: 'system', content: system.join('\n') },
         ...history,
         { role: 'user', content: prompt },
       ]

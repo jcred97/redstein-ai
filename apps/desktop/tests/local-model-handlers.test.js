@@ -9,6 +9,7 @@ import { runInNewContext } from 'node:vm'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { registerLocalModelHandlers } from '../electron/ipc/local-model-handlers.cjs'
 import { chatCatalog, modelIdentity } from '../electron/local-models/chat-catalog.cjs'
+import { interpretImagePrompt } from '../electron/local-models/image-prompt.cjs'
 import { createModelRuntime } from '../electron/local-models/runtime.cjs'
 import { ggufFixture } from './gguf-fixture'
 
@@ -388,9 +389,12 @@ test.each(['renderer loss', 'RAM pressure', 'engine exit', 'quit'])('cleans up t
 })
 
 test.each([
-  ['standard', 'llama-cpp', false, 'Answer directly and concisely'],
-  ['uncensored', 'llama-cpp-uncensored', true, 'Answer Coding questions'],
-])('checks the ready %s model and sends workspace instructions and verified history', async (category, connection, coding, guidance) => {
+  ['standard', 'Ask', 'llama-cpp'],
+  ['standard', 'Coding', 'llama-cpp'],
+  ['uncensored', 'Ask', 'llama-cpp-uncensored'],
+  ['uncensored', 'Coding', 'llama-cpp-uncensored'],
+])('checks the ready %s model and sends %s instructions and verified history', async (category, workspace, connection) => {
+  const coding = workspace === 'Coding'
   const { runtime, library, file, server, index } = runtimeFixture()
   const { models: [{ id }] } = await library.add(category)
   const alias = chatCatalog[category].name
@@ -409,20 +413,53 @@ test.each([
   expect(await runtime.chat(input)).toEqual({ reply: 'Hello', outputTokens: 1 })
   expect(input.onDelta).toHaveBeenCalledWith('Hello')
   const [{ messages }] = server.chat.mock.calls[0]
-  expect(messages[0].content).toContain(guidance)
-  expect(messages[0].content).toContain(JSON.stringify({ connection, model: 'Tiny Gemma' }))
-  expect(messages[0].content).toContain('exact current model name')
-  expect(messages[0].content).not.toContain(alias)
+  expect(messages[0].role).toBe('system')
+  const instructions = messages[0].content
+  if (coding) {
+    expect(instructions).toContain('Answer Coding questions')
+    expect(instructions).not.toContain('cannot accept file uploads')
+  } else {
+    expect(instructions).toContain('Answer directly and concisely')
+    expect(instructions).toContain('cannot accept file uploads')
+    expect(instructions).toContain('paste only the relevant text')
+    expect(instructions).toContain('No past chats or saved memories are available')
+  }
+  expect(instructions).toContain(JSON.stringify({ connection, model: 'Tiny Gemma' }))
+  expect(instructions).toContain('exact current model name')
+  expect(instructions).not.toContain(alias)
   expect(messages.slice(1)).toEqual([...history, { role: 'user', content: 'next' }])
   const saved = JSON.parse(readFileSync(index, 'utf8'))
   writeFileSync(index, JSON.stringify({ ...saved, models: [{ ...saved.models[0], sha256: '0'.repeat(64) }] }))
   expect(await runtime.chat(input)).toHaveProperty('error')
-  writeFileSync(index, JSON.stringify({ ...saved, models: [{ ...saved.models[0], category: coding ? 'standard' : 'uncensored' }] }))
+  const otherCategory = category === 'standard' ? 'uncensored' : 'standard'
+  writeFileSync(index, JSON.stringify({ ...saved, models: [{ ...saved.models[0], category: otherCategory }] }))
   expect(await runtime.chat(input)).toHaveProperty('error')
   writeFileSync(index, JSON.stringify(saved))
   writeFileSync(file, 'changed')
   expect(await runtime.chat(input)).toHaveProperty('error')
   expect(server.chat).toHaveBeenCalledOnce()
+  await runtime.unload()
+})
+
+test.each([
+  ['standard', 'llama-cpp'],
+  ['uncensored', 'llama-cpp-uncensored'],
+])('keeps local Ask text guidance out of %s image prompts', async (category, connection) => {
+  const { runtime, library, server } = runtimeFixture()
+  const { models: [{ id }] } = await library.add(category)
+  await runtime.load(id, 'cpu')
+  const subject = 'a blue bird'
+  const reply = 'A single blue bird perched on a branch'
+  server.chat = vi.fn().mockResolvedValue({ reply })
+  expect(await interpretImagePrompt({
+    runtime, connection, model: id, subject, signal: new AbortController().signal,
+  })).toBe(reply)
+  const [{ messages }] = server.chat.mock.calls[0]
+  expect(messages).toEqual([
+    { role: 'system', content: expect.stringContaining('Answer directly and concisely') },
+    { role: 'user', content: expect.stringContaining(JSON.stringify({ subject })) },
+  ])
+  expect(messages[0].content).not.toContain('cannot accept file uploads')
   await runtime.unload()
 })
 

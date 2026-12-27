@@ -130,9 +130,19 @@ The [baseline setup](#test-conditions) produced 132 additional replies, 66 per m
 
 Allowing an explanation changed some answers. With the original system instructions and only the output restriction removed, Gemma got the workshop time right in 3/3 replies instead of 0/3. Qwen got the Python result right in 3/3 instead of 0/3. Gemma still missed the Python result in all three. Score correctness and formatting separately. These small samples cannot establish a general improvement in reasoning.
 
-### Scope for L3.4.3
+## L3.4.3 Local Ask instructions
 
-Test common guidance for desktop local Ask text first. Keep the shared identity, cloud connections, Coding, sampling and thinking settings unchanged. The [image prompt helper](../../apps/desktop/electron/local-models/image-prompt.cjs) also uses the local runtime, so it needs a separate regression check. Revisit the upload guidance when [L3.6](../plan.md#proposed-ask-redstein-tasks) adds local attachments.
+The [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) adds the same guidance to local Ask text in both categories. It asks the model to check factual premises and calculations, honor the requested tone and format, and ask for missing information. For unavailable memories it gives a short example, “I can only see this chat. Could you remind me?” The added text used about 135 tokens of the 4,096-token context on the two defaults.
+
+The [regression tests](../../apps/desktop/tests/local-model-handlers.test.js) cover both local categories in Ask, Coding and [image prompt generation](../../apps/desktop/electron/local-models/image-prompt.cjs). Only Ask text receives the addition. The shared identity, cloud instructions, sampling and thinking settings are unchanged. Revisit the capability statements when [L3.6 adds attachments](../plan.md#proposed-ask-redstein-tasks) and [L4 adds memory](../plan.md#l4-persistent-memory-and-chat-history-search).
+
+### Focused checks
+
+The final wording produced 78 replies across both models. Each model answered the nine [diagnostic prompts](#controlled-comparisons) with the same three seeds and 12 additional turns with default sampling. All streams matched the completed replies. The full L3.4.4 comparison remains pending.
+
+- Both models requested invoice text without suggesting an upload in all six attempts. Both answered `21 days` after receiving the text of a sample receipt, used a corrected badge color within the chat and asked for a reminder in a fresh chat.
+- Compared with the original seeded runs, Gemma improved from 0/3 to 3/3 for exact `OK`. Each model improved from 0/3 to 2/3 for JSON without optional whitespace. Qwen still added punctuation to `OK` and met the two-sentence tutoring request in 2/3 replies, down from 3/3.
+- Qwen still invented history about Sydney, sometimes contradicting its own opening correction. Neither model returned the correct workshop time alone or the correct Python output in the seeded checks.
 
 ## How the implementation changed
 
