@@ -1,4 +1,5 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { AssistantReply } from '../src/chat/transcript/AssistantReply'
 import { setupDesktop } from './desktop'
@@ -99,6 +100,143 @@ test('reply formatting keeps tasks read-only and pipe tables literal inside code
   expect(pending).toBeDisabled()
   expect(screen.queryByRole('table')).toBeNull()
   expect(screen.getByRole('code')).toHaveTextContent('| A | B | | --- | --- | | 1 | 2 |')
+})
+
+test('Apex replies highlight syntax without changing indentation or code text', () => {
+  const source = [
+    'public class TriggerHandler {',
+    '    // Check once',
+    '    public Set<Id> records { get; set; }',
+    '    public static Boolean shouldExecute() { return true; }',
+    '}',
+  ].join('\n')
+  const text = ['```apex', source, '```'].join('\n')
+  render(<AssistantReply assistantName="Redstein" text={text} onOpenSource={() => {}} />)
+  const code = screen.getByRole('code')
+  expect(code.textContent).toBe(source + '\n')
+  expect(within(code).getByText('class')).toHaveClass('token', 'keyword')
+  expect(within(code).getByText('Boolean')).toHaveClass('token', 'builtin')
+  expect(within(code).getByText('set')).toHaveClass('token', 'keyword')
+  expect(within(code).getByText('// Check once')).toHaveClass('token', 'comment')
+  expect(within(code).getByText('shouldExecute')).toHaveClass('token', 'function')
+  expect(within(code).getByText('true')).toHaveClass('token', 'boolean')
+})
+
+test.each([
+  ['python', 'def greet(): pass'],
+  ['js', 'const count = 42'],
+  ['ts', 'let count: number = 42'],
+  ['java', 'public class Example {}'],
+  ['sql', 'SELECT Id FROM Account'],
+  ['css', 'body { color: red; }'],
+  ['html', '<button>Click & go</button>'],
+])('reply code highlights %s and keeps markup literal', (language, source) => {
+  const text = ['```' + language, source, '```'].join('\n')
+  render(<AssistantReply assistantName="Redstein" text={text} onOpenSource={() => {}} />)
+  const code = screen.getByRole('code')
+  expect(code.querySelector('.token')).not.toBeNull()
+  expect(code.textContent).toBe(source + '\n')
+  expect(within(code).queryByRole('button')).toBeNull()
+})
+
+test('line numbers restart per block and align with blank lines and multiline syntax', () => {
+  const source = '/* first\n   second */\n\n  const value = 1;'
+  const plain = 'one\ntwo\n'
+  const text = ['Inline `value`', '', '```js', source, '```', '', '```', plain, '```'].join('\n')
+  render(<AssistantReply assistantName="Redstein" text={text} onOpenSource={() => {}} />)
+  const [inline, highlighted, untagged] = screen.getAllByRole('code')
+  expect(inline.querySelector('.markdown-line-number')).toBeNull()
+  expect(highlighted.querySelector('.token.comment')?.textContent).toBe('/* first\n   second */')
+
+  for (const [code, original] of [[highlighted, source], [untagged, plain]] as const) {
+    const lines = original.split('\n')
+    const markers = code.querySelectorAll('.markdown-line-number')
+    expect(markers).toHaveLength(lines.length)
+    expect(code.textContent).toBe(original + '\n')
+    markers.forEach((marker, index) => {
+      expect(marker).toHaveAttribute('data-line', String(index + 1))
+      expect(marker).toHaveAttribute('aria-hidden', 'true')
+      expect(marker).toBeEmptyDOMElement()
+      const preceding = document.createRange()
+      preceding.selectNodeContents(code)
+      preceding.setEndBefore(marker)
+      expect(preceding.toString()).toBe(lines.slice(0, index).map(line => line + '\n').join(''))
+    })
+  }
+})
+
+test('code headers label each block and copy only its original text with independent feedback', async () => {
+  vi.useFakeTimers()
+  userEvent.setup()
+  const write = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined)
+  try {
+    const apex = 'public class Sample {\n    Boolean ready = true;\n}\n'
+    const js = 'const value = 1;'
+    const text = ['Inline `value`', '', '```apex', apex, '```', '', '```js', js, '```'].join('\n')
+    render(<AssistantReply assistantName="Redstein" text={text} onOpenSource={() => {}} />)
+    expect(screen.getByText('Apex')).toBeVisible()
+    expect(screen.getByText('JavaScript')).toBeVisible()
+    const buttons = screen.getAllByRole('button', { name: 'Copy code' })
+    expect(buttons).toHaveLength(2)
+    const [first, second] = buttons
+    await act(async () => first.click())
+    expect(write).toHaveBeenCalledExactlyOnceWith(apex)
+    expect(first).toHaveTextContent('Copied')
+    expect(second).toHaveTextContent(/^Copy$/)
+
+    write.mockRejectedValueOnce(new Error('Denied'))
+    await act(async () => second.click())
+    expect(second).toHaveTextContent('Could not copy')
+    expect(first).toHaveTextContent('Copied')
+    expect(write).toHaveBeenNthCalledWith(2, js)
+    act(() => { vi.advanceTimersByTime(2500) })
+    for (const button of buttons) expect(button).toHaveTextContent(/^Copy$/)
+    await act(async () => second.click())
+    expect(write).toHaveBeenNthCalledWith(3, js)
+    expect(second).toHaveTextContent('Copied')
+  } finally {
+    write.mockRestore()
+    vi.useRealTimers()
+  }
+})
+
+test('word wrap toggles independently per code block without changing displayed or copied text', async () => {
+  const user = userEvent.setup()
+  const source = `if (ready) {\n    const message = "${'x'.repeat(200)}";\n}`
+  const text = ['Inline `ready`', '', '```js', source, '```', '', '```', 'plain text', '```'].join('\n')
+  render(<AssistantReply assistantName="Redstein" text={text} onOpenSource={() => {}} />)
+  const toggles = screen.getAllByRole('button', { name: 'Word wrap', pressed: false })
+  expect(toggles).toHaveLength(2)
+  const [first, second] = toggles
+  const block = first.closest('.markdown-code-block')!
+  expect(block).not.toHaveClass('is-wrapped')
+  expect(block.querySelectorAll('.markdown-line-number')).toHaveLength(3)
+
+  await user.click(first)
+  expect(screen.getByRole('button', { name: 'Word wrap', pressed: true })).toBe(first)
+  expect(second).toHaveAttribute('aria-pressed', 'false')
+  expect(block).toHaveClass('is-wrapped')
+  expect(block.querySelectorAll('.markdown-line-number')).toHaveLength(3)
+  expect(second.closest('.markdown-code-block')).not.toHaveClass('is-wrapped')
+  expect(block.querySelector('code')?.textContent).toBe(source + '\n')
+  await user.click(screen.getAllByRole('button', { name: 'Copy code' })[0])
+  expect(await navigator.clipboard.readText()).toBe(source)
+
+  await user.click(first)
+  expect(first).toHaveAttribute('aria-pressed', 'false')
+  expect(block).not.toHaveClass('is-wrapped')
+})
+
+test('inline code and unrecognized or unlabeled code blocks stay plain', () => {
+  const text = ['`return true`', '', '```unknown-language', 'return true', '```', '', '```', 'return true', '```'].join('\n')
+  render(<AssistantReply assistantName="Redstein" text={text} onOpenSource={() => {}} />)
+  const snippets = screen.getAllByRole('code')
+  expect(screen.getByText('Plain text')).toBeVisible()
+  expect(snippets).toHaveLength(3)
+  for (const code of snippets) {
+    expect(code).toHaveTextContent('return true')
+    expect(code.querySelector('.token')).toBeNull()
+  }
 })
 
 test('reply tables keep raw HTML, remote images and unsafe links inactive', () => {

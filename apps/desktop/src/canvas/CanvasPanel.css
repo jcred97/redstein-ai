@@ -105,6 +105,8 @@
   font: 15px/1.65 "Segoe UI", sans-serif;
   background: #1b1c20;
 }
+.canvas-preview:has(> .markdown-content) { padding-block-start: 0; }
+.canvas-preview > .markdown-content { padding-block-start: 16px; }
 .canvas-panel :is(.canvas-title, textarea, .canvas-preview):focus-visible {
   box-shadow: inset 2px 0 var(--focus);
 }

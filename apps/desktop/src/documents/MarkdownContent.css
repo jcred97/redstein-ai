@@ -65,12 +65,107 @@
 .markdown-table td { border-top: 1px solid var(--border); }
 .markdown-table :is(th, td) + :is(th, td) { border-inline-start: 1px solid var(--border); }
 
+.markdown-code-block,
 .markdown-content pre {
-  overflow-x: auto;
-  padding: .75em 1em;
   border-radius: 8px;
   background: var(--surface);
 }
+
+.markdown-code-block { margin-block: 1em; }
+
+.markdown-code-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 6px 5px 1em;
+  border-bottom: 1px solid #ffffff14;
+  border-radius: 8px 8px 0 0;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 13px;
+  user-select: none;
+}
+
+.markdown-code-header > span {
+  margin-inline-end: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.markdown-code-header button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 4px 7px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.markdown-code-header button:is(:hover, :focus-visible) {
+  color: white;
+  background: var(--border);
+}
+
+.markdown-code-header .markdown-code-wrap[aria-pressed="true"] {
+  color: var(--focus);
+  background: #572b35;
+}
+
+@media (any-pointer: coarse) {
+  .markdown-code-header button { min-height: 44px; }
+}
+
+.markdown-content pre {
+  overflow-x: auto;
+  padding: .75em 1em;
+}
+
+.markdown-code-block pre {
+  --line-gutter: calc(2em + var(--line-digits) * 1ch);
+  position: relative;
+  margin: 0;
+  padding-left: calc(var(--line-gutter) + 1em);
+  border-radius: 0 0 8px 8px;
+  background: var(--surface) linear-gradient(#ffffff14, #ffffff14) var(--line-gutter) 0 / 1px 100% no-repeat local;
+}
+
+.markdown-line-number {
+  position: absolute;
+  left: 0;
+  width: calc(var(--line-gutter) - .8em);
+  color: #95969e;
+  text-align: right;
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+
+.markdown-line-number::before { content: attr(data-line); }
+
+.markdown-code-block.is-wrapped pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.markdown-content pre code .token:is(.operator, .punctuation) { color: #d1d5df; }
+.markdown-content pre code .token:is(.keyword, .tag, .atrule) { color: #d1a4ff; }
+.markdown-content pre code .token:is(.class-name, .builtin, .selector) { color: #70dfcb; }
+.markdown-content pre code.language-apex .class-name .keyword { color: inherit; }
+.markdown-content pre code .token:is(.function, .function-variable) { color: #f4da8e; }
+.markdown-content pre code .token:is(.string, .char, .attr-value, .regex) { color: #ffb487; }
+.markdown-content pre code .token:is(.number, .boolean, .constant, .property, .attr-name) { color: #8cc6ff; }
+.markdown-content pre code .token.comment { color: #90b689; }
 
 .markdown-content > :first-child { margin-top: 0; }
 .markdown-content a {
