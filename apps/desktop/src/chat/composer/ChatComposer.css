@@ -1,4 +1,5 @@
 .chat-column {
+  position: relative;
   --chat-column-width: min(864px, 100cqw - 2 * var(--inset));
   container-type: size;
 }

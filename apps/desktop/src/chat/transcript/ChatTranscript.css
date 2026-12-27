@@ -8,6 +8,13 @@
   margin-inline: auto;
 }
 
+@container (width < 944px) {
+  .transcript:has(> [data-turn-id]) > div {
+    box-sizing: border-box;
+    padding-inline-start: max(0px, 40px - var(--inset));
+  }
+}
+
 .transcript::-webkit-scrollbar {
   width: 6px;
 }

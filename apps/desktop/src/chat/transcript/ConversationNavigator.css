@@ -1,0 +1,97 @@
+.conversation-navigator {
+  position: absolute;
+  z-index: 2;
+  left: 5px;
+  top: 50%;
+  transform: translateY(-50%);
+  anchor-scope: --preview-turn;
+}
+
+.turn-markers {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  max-height: 58cqh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+}
+
+.turn-markers button {
+  flex: 1 1 10px;
+  min-height: 6px;
+  width: 18px;
+  padding: 0 0 0 5px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+
+.turn-markers button::before {
+  content: "";
+  display: block;
+  width: 6px;
+  height: 2px;
+  background: var(--muted);
+  opacity: .42;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .turn-markers button::before {
+    transition: width .12s, opacity .12s;
+  }
+}
+
+.turn-markers button[aria-current]::before {
+  width: 12px;
+  opacity: 1;
+  background: #fff;
+}
+
+.turn-markers:has([aria-describedby]) button { width: 38px; }
+.turn-markers button:has(+ button + [aria-describedby])::before,
+.turn-markers button[aria-describedby] + button + button::before { width: 14px; opacity: .55; }
+.turn-markers button:has(+ [aria-describedby])::before,
+.turn-markers button[aria-describedby] + button::before { width: 20px; opacity: .75; }
+.turn-markers button[aria-describedby] { anchor-name: --preview-turn; }
+.turn-markers button[aria-describedby]::before { width: 26px; opacity: 1; background: #fff; }
+
+.conversation-navigator [role="tooltip"] {
+  position: absolute;
+  position-anchor: --preview-turn;
+  left: anchor(right);
+  top: anchor(center);
+  transform: translateY(-50%);
+  position-visibility: anchors-visible;
+  margin-left: 4px;
+  box-sizing: border-box;
+  width: min(322px, 100cqw - 60px);
+  padding: 10px 12px;
+  border: 1px solid #ffffff0d;
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: 0 4px 16px #0004;
+  pointer-events: none;
+  text-align: start;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.conversation-navigator strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.conversation-navigator span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  margin-top: 4px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}

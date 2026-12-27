@@ -1,7 +1,8 @@
 import { readReplyImage, useReplyImage } from '../../shared/hooks/useReplyImage'
 import { AttachmentList } from '../attachments/Attachments'
 import { isLlama, isOllama, isUncensored } from '../models/localConnections'
-import { useState, type Ref, type UIEventHandler } from 'react'
+import { useRef, useState, type RefObject, type UIEventHandler } from 'react'
+import { ConversationNavigator } from './ConversationNavigator'
 import type { Exchange } from '../../bridge/chat'
 import { ReplyActivity } from './ReplyActivity'
 import { AssistantReply } from './AssistantReply'
@@ -19,7 +20,7 @@ type ChatTranscriptProps = {
   exchanges: Exchange[]
   pending?: string
   loadingQuestion?: string
-  ref?: Ref<HTMLDivElement>
+  ref?: RefObject<HTMLDivElement | null>
   onScroll?: UIEventHandler<HTMLDivElement>
   onOpenSource: (href: string) => void
   onEdit?: (exchange: Exchange) => void
@@ -58,9 +59,11 @@ export function ChatTranscript({
 }: ChatTranscriptProps) {
   let previous: Exchange | undefined
   const localLabel = useLocalModelLabels(exchanges)
-  return (
+  const localRef = useRef<HTMLDivElement>(null)
+  const transcript = ref ?? localRef
+  const log = (
     <div hidden={!exchanges.length && !loadingQuestion} className="transcript" role="log" aria-label="Conversation"
-      aria-busy={!!pending || !!loadingQuestion} ref={ref} onScroll={onScroll} onLoadCapture={onImageLoad}>
+      aria-busy={!!pending || !!loadingQuestion} ref={transcript} onScroll={onScroll} onLoadCapture={onImageLoad}>
       {exchanges.map(exchange => {
         const continued = llamaChat && isOllama(previous?.connection) && isLlama(exchange.connection)
         const from = previous?.model
@@ -74,7 +77,7 @@ export function ChatTranscript({
         if (hasReply) previous = exchange
         const showChange = hasReply || pending === exchange.id
         return (
-          <div key={exchange.id}>
+          <div key={exchange.id} data-turn-id={exchange.id}>
             {isOllama(exchange.connection) ? (
               <div className="model-change">{llamaChat ? 'Copied from Ollama' : 'Ollama'} · {exchange.model} · {isUncensored(exchange.connection) ? 'Uncensored' : 'Standard'}</div>
             ) : continued ? (
@@ -117,5 +120,13 @@ export function ChatTranscript({
       })}
       {loadingQuestion && <LoadingTurn question={loadingQuestion} />}
     </div>
+  )
+  return (
+    <>
+      {log}
+      {exchanges.length > 0 && (
+        <ConversationNavigator key={chatId} chatId={chatId} transcript={transcript} exchanges={exchanges} />
+      )}
+    </>
   )
 }
