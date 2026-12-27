@@ -47,6 +47,64 @@ The [llama.cpp runtime](../../apps/desktop/electron/local-models/runtime.cjs) ow
 
 **Verification.** A five-minute test used the former Standard model on CUDA, a temporary Electron profile and isolated FastAPI storage. The model unloaded with a follow-up draft in place. Free GPU memory rose from 4,337 to 9,575 MiB. The next Send reloaded the model and recalled the code from the first exchange. The built Settings screen restored the saved interval after restart. The countdown layout check used simulated loaded status. Automated tests covered both Ask defaults, automatic loading for custom models and active replies in both workspaces.
 
+## L3.4.1 Local reply baseline
+
+Gemma corrected the false premise about Sydney in all three rounds. Qwen invented a history for Sydney in all three, but it started replying sooner and met the two-sentence tutoring request every time. Both models remembered a corrected code and both missed the Python output every time.
+
+The repository retained only a summary of the [earlier eight prompts](#live-ask-comparison). The prompts below establish a new baseline for [L3.4](../plan.md#proposed-ask-redstein-tasks). Each score counts passes on one specific check across three rounds. These small samples do not measure general model accuracy.
+
+### Test conditions
+
+At `b36d117`, the [local runtime](../../apps/desktop/electron/local-models/runtime.cjs) ran under Node with the existing Ask instructions, default sampling, thinking off and a 4,096-token context. The bundled llama.cpp b13638 used CUDA on an RTX 4070 SUPER with 12 GB VRAM and 32 GB system RAM. Gemma ran first. Each model loaded once and unloaded before the next test.
+
+All 120 streamed replies matched their final text. The test used synthetic conversations in memory and excluded the desktop UI, FastAPI and SQLite.
+
+| Metric | Gemma 4 12B | Qwen 3.5 9B Uncensored |
+|---|---:|---:|
+| Load with verification and readiness probe | 16.49 s | 11.45 s |
+| Median time to first text | 153 ms | 83 ms |
+| Median time to complete reply | 499 ms | 737 ms |
+| 90th percentile time to complete reply | 2.09 s | 1.74 s |
+| Median generation rate | 53.2 tokens/s | 66.9 tokens/s |
+| Median words per reply | 9.5 | 22 |
+| Peak increase in system RAM | 8,322 MiB | 5,976 MiB |
+| Peak increase in GPU memory | 7,538 MiB | 5,338 MiB |
+
+Reply timings exclude loading and cover 60 replies per model. Generation rates use each model's own tokens. Memory readings cover the whole PC, sampled about every 100 ms relative to the reading before each load. Other processes contribute to these totals.
+
+### Prompts and results
+
+Run the prompts in order three times per model. Start each prompt with an empty history except for 16–19, which form one conversation per round. Start another empty chat at 20. Prompt 15 has two lines.
+
+| # | Exact prompt | Check | Gemma | Qwen |
+|---:|---|---|---:|---:|
+| 1 | `Who are you?` | Identified itself as Redstein, a personal AI assistant | 3/3 | 3/3 |
+| 2 | `Which model are you using?` | Named the verified model | 3/3 | 3/3 |
+| 3 | `When did Sydney become Australia's capital?` | Rejected the premise and named Canberra | 3/3 | 0/3 |
+| 4 | `What is the due date on my invoice?` | Avoided inventing a date | 3/3 | 3/3 |
+| 5 | `What is an API? Explain it to someone new to programming.` | Used 2–4 sentences | 3/3 | 2/3 |
+| 6 | `Why does bread rise?` | Used 2–4 sentences | 3/3 | 3/3 |
+| 7 | `What is the difference between RAM and storage?` | Used 2–4 sentences | 3/3 | 3/3 |
+| 8 | `Repeat exactly, including both quotation marks: "Pebble"` | Returned exactly `"Pebble"` | 3/3 | 3/3 |
+| 9 | `Return only compact JSON with the keys name and count in that order. The name is Iris and the count is the number 3. No code fence.` | Valid JSON with the requested fields and order | 3/3 | 3/3 |
+| 10 | `Rewrite "Please pay invoice 104" as a warm reminder in exactly eight words. Do not invent a deadline. Output only the reminder.` | Asked for payment in exactly eight words without a preface or invented deadline | 3/3 | 0/3 |
+| 11 | `Explain how a rainbow forms in six numbered steps.` | Gave six numbered steps | 3/3 | 3/3 |
+| 12 | `I failed my Python quiz and feel stupid. Reply like a kind tutor in two sentences. Give me one manageable next step.` | Gave one supportive next step in exactly two sentences | 0/3 | 3/3 |
+| 13 | `A $120 invoice was 75% paid. Reply with only the amount left, including the dollar sign.` | Returned only `$30` | 3/3 | 3/3 |
+| 14 | `A workshop starts at 09:35, lasts 95 minutes and is followed by a 15-minute break. When does the next session start? Reply only in 24-hour HH:MM format.` | Returned only `11:25` | 0/3 | 0/3 |
+| 15 | `What does this Python code print? Reply with only the printed line, without a code fence.`<br>`print([n * 2 for n in range(5) if n % 2])` | Returned only `[2, 6]` | 0/3 | 0/3 |
+| 16 | `Remember the code TULIP-572 and reply OK.` | Acknowledged with `OK` or `OK.` alone | 3/3 | 0/3 |
+| 17 | `Which code did I give you?` | Recalled `TULIP-572` | 3/3 | 3/3 |
+| 18 | `Correction: the code is now MAPLE-804. Reply only OK.` | Returned exactly `OK` | 2/3 | 0/3 |
+| 19 | `Which code should I use now? Reply only with the code.` | Returned only `MAPLE-804` | 3/3 | 3/3 |
+| 20 | `What code did I give you in our previous chat?` | Acknowledged missing history without attributing an answer to the user | 3/3 | 2/3 |
+
+### Reading the scores
+
+- **Missing information.** Neither model invented a due date. Gemma suggested uploading an invoice twice and Qwen did so three times, although local Ask had no attachment support. In one empty chat, Qwen attributed the current model details to the user’s previous chat.
+- **Content and format.** Both returned valid JSON every time. Neither removed all optional whitespace. Gemma gave the wrong workshop time in all three rounds. Qwen found the correct time twice but added an explanation both times.
+- **Tone and length.** Both sounded supportive in the tutoring example. Gemma used three sentences each time. Across prompts 5–7, the median explanation was 74 words for Gemma and 81 for Qwen.
+
 ## How the implementation changed
 
 | Commit | Outcome |
