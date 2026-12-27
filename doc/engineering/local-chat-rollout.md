@@ -105,6 +105,35 @@ Run the prompts in order three times per model. Start each prompt with an empty 
 - **Content and format.** Both returned valid JSON every time. Neither removed all optional whitespace. Gemma gave the wrong workshop time in all three rounds. Qwen found the correct time twice but added an explanation both times.
 - **Tone and length.** Both sounded supportive in the tutoring example. Gemma used three sentences each time. Across prompts 5–7, the median explanation was 74 words for Gemma and 81 for Qwen.
 
+## L3.4.2 Instruction review
+
+The clearest improvement came from telling both models that local Ask cannot accept uploads and asking for relevant pasted text instead. All six replies then requested text and none suggested an upload. More general reminders to verify answers and follow the requested format had mixed results.
+
+### What the models received
+
+At `f4ddc7c`, Gemma and Qwen received the same [identity](../../shared/redstein-identity.txt) and [Ask guidance](../../shared/ask-instructions.txt). The [instruction builder](../../apps/desktop/electron/reply-instructions.cjs) added the connection and model as JSON. The [local runtime](../../apps/desktop/electron/local-models/runtime.cjs) added a model-name reminder, followed the system message with the supplied conversation and appended the current question. Both model templates kept the system and user messages separate.
+
+The instructions limited access claims and set a default of 2–4 sentences. They gave no explicit guidance on correcting false premises, distinguishing model details from user messages or giving a requested format priority over the default style.
+
+### Controlled comparisons
+
+The [baseline setup](#test-conditions) produced 132 additional replies, 66 per model. For each seed (42, 73 and 137), the test ran nine [baseline prompts](#prompts-and-results) with the original instructions and again with one targeted addition. Four further variations per seed tested the wording of prompts 3, 14 and 15 and the length default for prompt 12. Prompt 18 reused the same two earlier exchanges within each pair. All other prompts started with an empty history. The variations ran in memory only.
+
+| Prompt | Change under test | Observation across three seeds |
+|---|---|---|
+| 3 · Capital | Check the premise and correct false assumptions. | Qwen rejected the premise in 1/3 original and 2/3 modified replies. Gemma did so in 3/3 for both. Both named Canberra 3/3 when asked directly for Australia's capital. Scoring covered the premise and capital only. |
+| 4 · Invoice | State the upload limit and request relevant text. | Gemma suggested an upload in 3/3 original replies and Qwen in 1/3. Neither suggested one with the added guidance. |
+| 20 · Empty chat | Distinguish user messages from model details and acknowledge missing history. | Qwen invented a code snippet once with the original instructions. In L3.4.1 it had attributed its own model details to the user. No earlier test code appeared in a fresh chat. These runs showed no evidence of retrieving another chat. |
+| 9, 10, 18 · Exact output | Give explicit formatting and wording requests priority over defaults. | Gemma returned exactly `OK` in 0/3 original and 3/3 modified replies. Qwen still added punctuation and missed all three eight-word reminders. Both produced valid JSON with extra whitespace. |
+| 12 · Tutor | Prioritize exact counts, then separately remove the sentence default. | Gemma used three sentences and Qwen used two under all three conditions. Both were supportive. Removing the default alone did not fix Gemma's count. |
+| 14, 15 · Time and Python | Ask the model to verify its calculation or code result. | Neither model returned the correct answer alone on either task, even with the added check. |
+
+Allowing an explanation changed some answers. With the original system instructions and only the output restriction removed, Gemma got the workshop time right in 3/3 replies instead of 0/3. Qwen got the Python result right in 3/3 instead of 0/3. Gemma still missed the Python result in all three. Score correctness and formatting separately. These small samples cannot establish a general improvement in reasoning.
+
+### Scope for L3.4.3
+
+Test common guidance for desktop local Ask text first. Keep the shared identity, cloud connections, Coding, sampling and thinking settings unchanged. The [image prompt helper](../../apps/desktop/electron/local-models/image-prompt.cjs) also uses the local runtime, so it needs a separate regression check. Revisit the upload guidance when [L3.6](../plan.md#proposed-ask-redstein-tasks) adds local attachments.
+
 ## How the implementation changed
 
 | Commit | Outcome |
