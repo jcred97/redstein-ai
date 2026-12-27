@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { registerLocalModelHandlers } from '../electron/ipc/local-model-handlers.cjs'
+import { chatCatalog, modelIdentity } from '../electron/local-models/chat-catalog.cjs'
 import { createModelRuntime } from '../electron/local-models/runtime.cjs'
 import { ggufFixture } from './gguf-fixture'
 
@@ -79,6 +80,23 @@ test.each([
   row.category = category
   rmSync(file)
   expect(await flagged()).toBeUndefined()
+})
+
+test.each([
+  ['standard', 'Hf', 'Gemma 4 12B'],
+  ['uncensored', 'Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16', 'Qwen 3.5 9B Uncensored'],
+])('uses the verified %s model identity regardless of the library label', (category, name, expected) => {
+  const { bytes: size, sha256 } = chatCatalog[category]
+  const model = { size, sha256, name }
+  expect(modelIdentity(model)).toBe(expected)
+  expect(modelIdentity({ ...model, name: chatCatalog[category].name })).toBe(expected)
+  expect(modelIdentity({ ...model, name: 'My model' })).toBe(expected)
+  expect(modelIdentity({ ...model, sha256: '0'.repeat(64), name: 'Other model' })).toBe('Other model')
+  expect(modelIdentity({ ...model, size: size - 1, name: 'Other model' })).toBe('Other model')
+})
+
+test('never reports a legacy storage digest as the model name', () => {
+  expect(modelIdentity({ name: 'sha256-' + 'a'.repeat(64) })).toBe('unknown')
 })
 
 test('registered legacy weights stay private and relink by digest without any discovery or copy APIs', async () => {
@@ -375,6 +393,8 @@ test.each([
 ])('checks the ready %s model and sends workspace instructions and verified history', async (category, connection, coding, guidance) => {
   const { runtime, library, file, server, index } = runtimeFixture()
   const { models: [{ id }] } = await library.add(category)
+  const alias = chatCatalog[category].name
+  expect((await library.update(id, alias, category)).models[0].name).toBe(alias)
   const history = [{ role: 'user', content: 'prior' }, { role: 'assistant', content: 'answer' }]
   const input = { connection, model: id, prompt: 'next', history, signal: new AbortController().signal, onDelta: vi.fn(), coding }
   server.chat = vi.fn(async ({ onDelta }) => {
@@ -391,6 +411,8 @@ test.each([
   const [{ messages }] = server.chat.mock.calls[0]
   expect(messages[0].content).toContain(guidance)
   expect(messages[0].content).toContain(JSON.stringify({ connection, model: 'Tiny Llama' }))
+  expect(messages[0].content).toContain('exact current model name')
+  expect(messages[0].content).not.toContain(alias)
   expect(messages.slice(1)).toEqual([...history, { role: 'user', content: 'next' }])
   const saved = JSON.parse(readFileSync(index, 'utf8'))
   writeFileSync(index, JSON.stringify({ ...saved, models: [{ ...saved.models[0], sha256: '0'.repeat(64) }] }))

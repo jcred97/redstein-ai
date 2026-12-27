@@ -1,4 +1,5 @@
 const { extname } = require('node:path')
+const { modelIdentity } = require('./chat-catalog.cjs')
 const { readLibrary, displayModel, inspectModel } = require('./library.cjs')
 const { LocalServerError } = require('./server.cjs')
 const { readIdleMinutes, saveIdleMinutes } = require('./idle-settings.cjs')
@@ -121,6 +122,7 @@ function createModelRuntime({
     if ((await displayModel(entry)).status !== 'available') throw new Error(run.failure)
     signal.throwIfAborted()
     run.entry = entry
+    run.modelName = modelIdentity(model)
     state = { ...state, phase: 'ready' }
     startIdleTimer(run)
     run.server.closed.then(() => {
@@ -172,10 +174,12 @@ function createModelRuntime({
       if (!entry) {
         return { error: 'The loaded model changed or is unavailable. Check the library and reload the model.' }
       }
-      const instructions = await replyInstructions(coding, { connection, model: entry.name })
+      const instructions = await replyInstructions(coding, { connection, model: run.modelName })
       if (!instructions || !current()) return unavailable
+      const identity = 'When asked which model you use, give the exact current model name above, including its variant. ' +
+        'Earlier replies may refer to a different model.'
       const messages = [
-        { role: 'system', content: instructions },
+        { role: 'system', content: instructions + '\n' + identity },
         ...history,
         { role: 'user', content: prompt },
       ]
