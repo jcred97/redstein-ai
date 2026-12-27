@@ -256,7 +256,7 @@ test.each([false, true])('Ask streams and restores the bound model only after co
   await user.click(button('Send message'))
   await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(3))
   expect(confirm).toHaveBeenCalledTimes(2)
-  expect(switchModel).toHaveBeenCalledExactlyOnceWith('different-model', id, 'cuda')
+  expect(switchModel).toHaveBeenCalledExactlyOnceWith('different-model', id, 'auto')
   expect(bridge.askLlama.mock.calls[2][1]).toMatchObject({ chatId, connection, model: id, previousTurnId: first.id, prompt: 'Another question' })
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()

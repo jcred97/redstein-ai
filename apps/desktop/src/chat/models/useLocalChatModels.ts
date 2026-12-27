@@ -4,21 +4,18 @@ import { localModelName } from '../../shared/modelName'
 import type { LocalChoice } from './localConnections'
 import { isUncensored } from './localConnections'
 
-const loadedSlug = 'llama.cpp · loaded'
-const defaultSlug = 'llama.cpp · default'
-
 type LibrarySnapshot = { selected?: string; model?: LocalModel; models?: LocalModel[]; ready: boolean; busy?: boolean; error?: string }
 
-export function isAskDefault(model: LocalModel, category: LocalModelCategory) {
-  return model.category === category && model.status === 'available' &&
-    (category === 'standard' ? model.redsteinStandard : model.redsteinUncensored) === true
+export function isAvailableInCategory(model: LocalModel, category: LocalModelCategory) {
+  return model.category === category && model.status === 'available'
 }
 
 export function findAskDefault(models: LocalModel[], category: LocalModelCategory) {
-  return models.find(model => isAskDefault(model, category))
+  return models.find(model => isAvailableInCategory(model, category) &&
+    (category === 'standard' ? model.redsteinStandard : model.redsteinUncensored) === true)
 }
 
-function useLibrary(active: boolean, selected?: string, revision = 0, includeDefaults = false) {
+function useLibrary(active: boolean, selected?: string, revision = 0, includeLibrary = false) {
   const [snapshot, setSnapshot] = useState<LibrarySnapshot>()
   useEffect(() => {
     const library = window.localModelLibrary
@@ -34,12 +31,12 @@ function useLibrary(active: boolean, selected?: string, revision = 0, includeDef
         if (cancelled) return
         const id = selected ?? (status.phase === 'ready' ? status.id : undefined)
         let models: LocalModel[] | undefined
-        if ((id && !model) || includeDefaults) {
+        if ((id && !model) || includeLibrary) {
           const result = await library!.list()
           if (cancelled) return
           if (!('models' in result)) throw new Error()
           model = result.models.find(item => item.id === id)
-          if (includeDefaults) models = result.models
+          if (includeLibrary) models = result.models
         }
         busy = status.phase === 'loading' || status.phase === 'unloading'
         setSnapshot({ selected, model, models, busy, ready: model?.status === 'available' && status.phase === 'ready' && status.id === id })
@@ -53,23 +50,23 @@ function useLibrary(active: boolean, selected?: string, revision = 0, includeDef
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [active, selected, revision, includeDefaults])
+  }, [active, selected, revision, includeLibrary])
   return snapshot?.selected === selected ? snapshot : undefined
 }
 
-export function useLocalChoice(active: boolean, choice?: LocalChoice, includeDefaults = false, revision = 0) {
+export function useLocalChoice(active: boolean, choice?: LocalChoice, includeLibrary = false, revision = 0) {
   const snapshot = useLibrary(active && !!choice?.model, choice?.model, revision)
   if (!choice?.model) return choice
   const model = snapshot?.model?.id === choice.model ? snapshot.model : undefined
   const category = isUncensored(choice.connection) ? 'uncensored' : 'standard'
-  const eligible = includeDefaults && !!model && isAskDefault(model, category)
+  const eligible = includeLibrary && !!model && isAvailableInCategory(model, category)
   const checking = !snapshot || (eligible && !!snapshot.busy)
   const autoLoad = eligible && !checking
   const ready = snapshot?.ready && model?.category === category
   let notice = snapshot?.error
-  if (!snapshot && !includeDefaults) notice = 'Checking the llama.cpp model…'
+  if (!snapshot && !includeLibrary) notice = 'Checking the llama.cpp model…'
   if (snapshot && !notice && !eligible && !ready) {
-    notice = includeDefaults ? 'Choose another local model or load the selected model in Settings → Local.'
+    notice = includeLibrary ? 'Choose another local model or check the selected model in Settings → Local.'
       : 'Load the original model in Settings → Local with the same category to continue.'
   }
   return { ...choice, displayName: model ? localModelName(model) : 'Library model', notice, autoLoad, checking }
@@ -79,35 +76,31 @@ export function localLabel(choice: LocalChoice) {
   return choice.displayName ?? 'Library model'
 }
 
-function localOption(slug: string, model: LocalModel) {
-  return { slug, displayName: localModelName(model), fullName: model.name }
+function localOption(model: LocalModel) {
+  return { slug: model.id, displayName: localModelName(model), fullName: model.name }
 }
 
-export function useLocalPicker(active: boolean, category: LocalModelCategory, allowLlama: boolean, includeDefaults = false) {
+export function useLocalPicker(active: boolean, category: LocalModelCategory, allowLlama: boolean, includeLibrary = false) {
   const [revision, setRevision] = useState(0)
   const enabled = active && allowLlama && !!window.localModelLibrary
-  const snapshot = useLibrary(enabled, undefined, revision, includeDefaults)
+  const snapshot = useLibrary(enabled, undefined, revision, includeLibrary)
   const loaded = enabled && snapshot?.ready && snapshot.model?.category === category ? snapshot.model : undefined
-  const preferred = enabled && includeDefaults && snapshot?.models ? findAskDefault(snapshot.models, category) : undefined
-  const defaultOption = preferred && localOption(defaultSlug, preferred)
-  const entries = []
-  if (defaultOption) entries.push(defaultOption)
-  if (loaded && loaded.id !== preferred?.id) {
-    entries.push(localOption(loadedSlug, loaded))
-  }
+  const preferred = enabled && includeLibrary && snapshot?.models ? findAskDefault(snapshot.models, category) : undefined
+  const entries = enabled && includeLibrary
+    ? snapshot?.models?.filter(model => isAvailableInCategory(model, category) && model.id !== preferred?.id) ?? []
+    : loaded ? [loaded] : []
+  if (preferred) entries.unshift(preferred)
   return {
-    models: enabled && !snapshot ? undefined : entries,
-    defaultOption,
+    models: enabled && !snapshot ? undefined : entries.map(localOption),
+    defaultOption: preferred && localOption(preferred),
     checkingLibrary: enabled && !snapshot,
     loading: enabled && !snapshot,
     error: snapshot?.error,
     selected(choice?: LocalChoice) {
-      if (!choice) return
-      if (choice.model === preferred?.id) return defaultSlug
-      if (choice.model === loaded?.id) return loadedSlug
+      return choice?.model
     },
     choose(slug: string, apply?: (next: LocalChoice) => void) {
-      const entry = slug === defaultSlug ? preferred : slug === loadedSlug ? loaded : undefined
+      const entry = entries.find(model => model.id === slug)
       if (entry) apply?.({ connection: category === 'standard' ? 'llama-cpp' : 'llama-cpp-uncensored', model: entry.id })
     },
     refresh() {

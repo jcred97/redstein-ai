@@ -187,17 +187,30 @@ test('a saved Ask chat can replace a missing Standard model with another loaded 
   })
 })
 
-test('the loaded 35B Qwen has a short label and remains searchable by its full name', async () => {
+test('unloaded 35B appears after 9B, is searchable and loads only on Send', async () => {
   const name = 'Qwen 3.5 35B A3B Uncensored HauhauCS Aggressive'
   const shortName = 'Qwen 3.5 35B A3B Uncensored'
   const entry = { ...standard, redsteinStandard: false, category: 'uncensored', name }
-  const { user, menu } = await openLocal(entry.id, false, entry)
+  const { user, menu, library, bridge } = await openLocal(undefined, false, entry)
   await user.click(menu.getByRole('button', { name: 'Uncensored' }))
-  expect(await menu.findByRole('button', { name: uncensoredLabel })).toBeVisible()
+  expect((await menu.findByRole('button', { name: uncensoredLabel })).previousElementSibling).toBeNull()
   expect(menu.getByRole('button', { name: shortName }).textContent).toBe(shortName)
   await user.type(menu.getByRole('searchbox'), 'HauhauCS{Enter}')
   expect(await screen.findByRole('button', { name: 'Select model, current model ' + shortName })).toBeVisible()
   expect(localStorage.getItem('llama-cpp-uncensored.chatModel')).toBe(entry.id)
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Hello')
+  expect(library.load).not.toHaveBeenCalled()
+  library.load.mockImplementation(async () => {
+    const ready = { phase: 'ready', id: entry.id }
+    library.runtimeStatus = async () => ready
+    return ready
+  })
+  bridge.askLlama.mockResolvedValueOnce({ reply: 'Hi' })
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledExactlyOnceWith(expect.any(String),
+    expect.objectContaining({ model: entry.id, connection: 'llama-cpp-uncensored', prompt: 'Hello' })))
+  expect(library.load).toHaveBeenCalledExactlyOnceWith(entry.id, 'auto')
+  expect(library.load).toHaveBeenCalledBefore(bridge.askLlama)
   expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
 })
 

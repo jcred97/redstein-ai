@@ -18,7 +18,7 @@ The [library](../../apps/desktop/electron/local-models/library.cjs) identifies d
 | [bartowski Llama](https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/blob/bf5b95e96dac0462e2a09145ec66cae9a3f12067/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf) | 4,920,739,232 | `7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c` |
 | [HauhauCS Qwen](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) | 5,627,044,224 | `2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5` |
 
-A new Ask chat shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Coding still lists loaded models only. Use Settings to load other library models or to choose CPU or NVIDIA CUDA explicitly.
+A new Ask chat shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Coding still lists loaded models only. Use Settings to choose CPU or NVIDIA CUDA explicitly.
 
 Selecting either local category alone leaves a new draft unrestricted. Sending locks the chat to local processing permanently, including after Stop or a failed generation.
 
@@ -26,14 +26,14 @@ Selecting either local category alone leaves a new draft unrestricted. Sending l
 
 In Ask Redstein, **Send** is the only action that triggers automatic loading. Starting the app, browsing or selecting a model, typing and reopening a chat leave the engine alone. Manual loading in Settings remains available and never submits a draft.
 
-1. Press **Send** with either registered default selected. For a saved chat, start with the latest saved model and category unless the user selects another. If that model is ready, send immediately.
+1. Press **Send** with any available library model selected. For a saved chat, start with the latest saved model and category unless the user selects another. If that model is ready, send immediately.
 2. If another model is loaded, name both models and ask before switching. Never interrupt a local reply in Ask or Coding.
 3. Show **Loading model…** below the pending question in the same activity row as **Working…**. The composer’s Stop button restores the draft. Ignore duplicate sends. Once ready, verify the chat, model and draft still match the request, then submit the message once.
 4. If preparation fails or the user cancels, keep the draft and existing chat restrictions. Explain any problem and wait for another explicit **Send**. Never retry automatically or switch to a cloud provider.
 
 ## L3.2 Switching local models in Ask Redstein
 
-Choose a model under **Local** or **Uncensored** between replies. The picker offers the registered defaults and the currently loaded model. Load other library entries in Settings first. An explicit selection applies to the next send. It leaves the new-chat default unchanged.
+Choose a model under **Local** or **Uncensored** between replies. Each tab lists every available model in its category with the default first. After you confirm a switch, Redstein checks memory for the selected model and chooses CUDA or CPU automatically. An explicit selection applies to the next send. It leaves the new-chat default unchanged.
 
 Before generation, Redstein records the local-only restriction for either category. Older Standard chats gain this lock on their next send. Electron verifies the previous turn and passes completed exchanges to the selected model. FastAPI preserves each turn’s model ID and category and restores the most recently saved choice. The transcript shows changes even after restart. Cloud chats, read-only Ollama chats and Coding keep their existing rules.
 
@@ -43,7 +43,7 @@ The [llama.cpp runtime](../../apps/desktop/electron/local-models/runtime.cjs) ow
 
 [Local settings](../setup.md#automatic-model-unloading) show the remaining time without extending it. Electron saves the interval in `local-model-idle.json` in the Windows profile. Missing or invalid settings default to 15 minutes. A failed save leaves the previous interval in effect.
 
-**Verification.** A five-minute test used the installed Llama 3.1 8B model on CUDA, a temporary Electron profile and isolated FastAPI storage. The model unloaded with a follow-up draft in place. Free GPU memory rose from 4,337 to 9,575 MiB. The next Send reloaded Llama and recalled the code from the first exchange. The built Settings screen restored the saved interval after restart. The countdown layout check used simulated loaded status. Automated tests covered both Ask defaults, manual recovery for custom models and active replies in both workspaces.
+**Verification.** A five-minute test used the installed Llama 3.1 8B model on CUDA, a temporary Electron profile and isolated FastAPI storage. The model unloaded with a follow-up draft in place. Free GPU memory rose from 4,337 to 9,575 MiB. The next Send reloaded Llama and recalled the code from the first exchange. The built Settings screen restored the saved interval after restart. The countdown layout check used simulated loaded status. Automated tests covered both Ask defaults, automatic loading for custom models and active replies in both workspaces.
 
 ## How the implementation changed
 

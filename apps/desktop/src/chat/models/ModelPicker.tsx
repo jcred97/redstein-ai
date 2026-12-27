@@ -218,7 +218,7 @@ function ModelSearch({ search, query, setQuery, models, selected, saved, blocked
   loading, error, unavailable, choose }: ModelSearchProps) {
   const filter = query.trim().toLowerCase()
   const matches = models?.filter(({ slug, displayName, fullName }) =>
-    slug.toLowerCase().includes(filter) ||
+    (!localCategory && slug.toLowerCase().includes(filter)) ||
     displayName.toLowerCase().includes(filter) ||
     fullName?.toLowerCase().includes(filter))
 

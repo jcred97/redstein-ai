@@ -20,9 +20,9 @@ L3.1 and L3.2 apply to Ask Redstein. L3.3 manages the shared llama.cpp engine. L
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
-| L3.1 · Implemented | On **Send**, load the selected local default if needed. Show **Loading model…** in reply activity, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
+| L3.1 · Implemented | On **Send**, load the selected local model if needed. Show **Loading model…** in reply activity, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
 | L3.2 · Implemented | [Switch local models](#l32-local-model-switching) between replies in Ask Redstein while keeping the conversation on this device. | Switch from Local to Uncensored and back. Verify recall, model change notices and the last saved selection after restart. |
-| L3.3 · Implemented | [Unload the idle chat model](engineering/local-chat-rollout.md#l33-automatic-model-unloading) after 5, 15, 30 or 60 minutes, or choose Never. | Check the countdown in Local settings. Keep active replies running, preserve drafts and reload the selected Ask default on the next Send. |
+| L3.3 · Implemented | [Unload the idle chat model](engineering/local-chat-rollout.md#l33-automatic-model-unloading) after 5, 15, 30 or 60 minutes, or choose Never. | Check the countdown in Local settings. Keep active replies running, preserve drafts and reload the selected Ask model on the next Send. |
 | L3.4 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
 | L3.5 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |
 | L3.6 | Attach local files in Ask. | Verify which content reaches the model and keep it local to the intended turn. |

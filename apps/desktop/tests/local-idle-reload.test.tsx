@@ -48,7 +48,7 @@ test.each([false, true])('Send rechecks and reloads an idle Ask default before t
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
-test('idle unload preserves a custom Ask selection and draft until the original model is loaded manually', async () => {
+test('idle unload preserves a custom Ask selection and keeps Send available', async () => {
   localStorage.setItem('chat.connection', 'llama-cpp')
   localStorage.setItem('llama-cpp.chatModel', id)
   const entry = { id, name: 'Custom', status: 'available', category: 'standard' }
@@ -65,13 +65,8 @@ test('idle unload preserves a custom Ask selection and draft until the original 
     expect(send()).toBeEnabled()
     runtimeStatus.mockResolvedValue({ phase: 'idle', idleMinutes: 5 })
     await poll()
-    expect(send()).toBeDisabled()
-    expect(screen.getByText(/load the selected model in Settings/)).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Select model, current model Custom' })).toBeVisible()
-    expect(draft()).toHaveValue('Private question')
-    runtimeStatus.mockResolvedValue(ready)
-    await poll()
     expect(send()).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Select model, current model Custom' })).toBeVisible()
     expect(draft()).toHaveValue('Private question')
     expect(load).not.toHaveBeenCalled()
     expect(bridge.askLlama).not.toHaveBeenCalled()
