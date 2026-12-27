@@ -16,19 +16,21 @@ The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#
 
 ## Proposed Ask Redstein tasks
 
-L3.1 and L3.2 apply to Ask Redstein. L3.3 manages the shared llama.cpp engine. L3.4–L3.7 are proposals awaiting review. Keep Coding on hold.
+L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. L3.4–L3.7 are proposals awaiting review. Keep Coding on hold.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
 | L3.1 · Implemented | On **Send**, load the selected local model if needed. Show **Loading model…** in reply activity, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
-| L3.2 · Implemented | [Switch local models](#l32-local-model-switching) between replies in Ask Redstein while keeping the conversation on this device. | Switch from Local to Uncensored and back. Verify recall, model change notices and the last saved selection after restart. |
-| L3.3 · Implemented | [Unload the idle chat model](engineering/local-chat-rollout.md#l33-automatic-model-unloading) after 5, 15, 30 or 60 minutes, or choose Never. | Check the countdown in Local settings. Keep active replies running, preserve drafts and reload the selected Ask model on the next Send. |
+| L3.2 · Implemented | [Switch local models](#l32-local-model-switching) between replies in either workspace while keeping the conversation on this device. | Switch from Local to Uncensored and back. Verify recall, model change notices and the last saved selection after restart. |
+| L3.3 · Implemented | [Unload the idle chat model](engineering/local-chat-rollout.md#l33-automatic-model-unloading) after 5, 15, 30 or 60 minutes, or choose Never. | Check the countdown in Local settings. Keep active replies running, preserve drafts and reload the selected local model on the next Send. |
 | L3.4 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
 | L3.5 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |
 | L3.6 | Attach local files in Ask. | Verify which content reaches the model and keep it local to the intended turn. |
 | L3.7 | Verify the Windows package offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
 
 ### L3.2 Local model switching
+
+The [live Coding check](setup.md#live-coding-model-switching) passed with Gemma → Qwen → Gemma. After a restart, Gemma recalled all four details from the earlier turns.
 
 - Let users choose another llama.cpp model within or across **Local** and **Uncensored** between saved replies. Apply the choice on the next **Send** and include the completed exchanges. Keep legacy Ollama chats read-only.
 - Keep local chats permanently on this device. Block switches between local and cloud in both directions in the picker and backend. Verify the restriction survives Stop, failure, switching back to Standard and restart. Preserve existing ChatGPT and API switching rules.
@@ -212,9 +214,9 @@ Use the two [live verification results](setup.md#p3118-speed-verification) as ex
 
 ### Standard Local in Coding
 
-**P3.11.10 · Complete.** Coding offers [Standard Local](design/coding.md#standard-local-support) alongside Codex and Uncensored. Require a verified Coding project before sending and on every save. Keep the selected connection fixed for the conversation.
+**P3.11.10 · Complete.** Coding offers [Standard Local](design/coding.md#standard-local-support) alongside Codex and Uncensored. Require a verified Coding project before sending and on every save. Allow local model changes under the [L3.2 rules](#l32-local-model-switching).
 
-The [live Llama 3.1 check](setup.md#p31110-standard-local-verification) verified the project, fixed model, local history and [Ollama statistics](design/ask-redstein.md#reply-statistics) across a restart. A simulated missing model preserved the draft without cloud fallback. Uncensored chats retain their separate local-only lock.
+The [live Llama 3.1 check](setup.md#p31110-standard-local-verification) verified the project, fixed model, local history and [Ollama statistics](design/ask-redstein.md#reply-statistics) across a restart. A simulated missing model preserved the draft without cloud fallback. Both local categories now use the same local-only lock.
 
 [AI-generated documents](setup.md#ai-generated-documents-verification) and the [file viewer](setup.md#file-viewer-verification) are complete.
 

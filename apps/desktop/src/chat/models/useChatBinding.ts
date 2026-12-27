@@ -1,8 +1,8 @@
-import { useEffect, useReducer, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ChatGPTFailureReason, ChatMetadata, Exchange } from '../../bridge/chat'
 import type { LocalChoice } from './localConnections'
 import { canSendLocal, isLlama, isLocal, isOllama, isUncensored } from './localConnections'
-import { findAskDefault, useLocalChoice } from './useLocalChatModels'
+import { findLocalDefault, useLocalChoice, useLocalRevision } from './useLocalChatModels'
 import type { ChatGPTModel, Speed } from '../../bridge/models'
 import { useSpeed } from './useSpeed'
 import { useCodexCatalog } from './useCodexModels'
@@ -163,12 +163,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     return () => { cancelled = true }
   }, [active, choice, list, loadModels, planDraft, lastSent, resetDefault])
 
-  const [localRevision, refreshLocalChoice] = useReducer((value: number) => value + 1, 0)
-  useEffect(() => {
-    if (!active || !isLlama(choice.connection)) return
-    window.addEventListener('local-model-library-changed', refreshLocalChoice)
-    return () => window.removeEventListener('local-model-library-changed', refreshLocalChoice)
-  }, [active, choice.connection])
+  const [localRevision, refreshLocalChoice] = useLocalRevision(active && isLlama(choice.connection))
 
   useEffect(() => {
     if (!active || !isNew || connection || branch || hasDraft || !isLlama(choice.connection)) return
@@ -178,7 +173,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     void window.localModelLibrary?.list().then(result => {
       if (cancelled || !('models' in result)) return
       if (choice.model && result.models.some(item => item.id === choice.model)) return
-      const model = findAskDefault(result.models, uncensored ? 'uncensored' : 'standard')
+      const model = findLocalDefault(result.models, uncensored ? 'uncensored' : 'standard')
       if (model) setChoice(current => current === choice
         ? { connection: uncensored ? 'llama-cpp-uncensored' : 'llama-cpp', model: model.id } : current)
     }).catch(() => {})

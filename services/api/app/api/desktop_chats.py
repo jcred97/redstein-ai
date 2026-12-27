@@ -132,7 +132,7 @@ class ChatGPTBinding(BaseModel):
 
 class LocalOnlyRequest(BaseModel):
     project_id: UUID | None = Field(default=None, alias="projectId")
-    connection: Literal["llama-cpp-uncensored"] | None = None
+    connection: LibraryConnection | None = None
     previous_turn_id: UUID | None = Field(default=None, alias="previousTurnId")
     account_key: UUID | None = Field(default=None, alias="accountKey")
 

@@ -162,11 +162,26 @@ In a new Coding chat, choose a project and open **Select model → Codex**. Sele
 
 ### Check Standard Local in Coding
 
-[Load a Standard model](#test-a-local-model) and choose **Coding → Select model → Local**. Verify that Send requires a project. Send a short message and check reply statistics. After restarting, reload the same model and verify a follow-up. With the model unloaded the draft should stay editable without a cloud request.
+[Install a Standard model](#local-model-library) and choose **Coding → Select model → Local**. Verify that Send requires a project. Send a short message and check reply statistics. After restarting, verify the next Send reloads the saved model. With the model unloaded the draft should stay editable without a cloud request.
 
 ### Check Uncensored in Coding
 
-[Load an Uncensored model](#test-a-local-model), choose a Coding project and select **Uncensored**. Send a short message and restart. Verify that the chat requires the same local model and project. Start a new chat to return to Codex.
+[Install an Uncensored model](#local-model-library), choose a Coding project and select **Uncensored**. Send a short message and restart. Verify that the chat restores the last saved model and requires the same project. Switch to Local and confirm the project stays fixed. Start a new chat to return to Codex.
+
+### Live Coding model switching
+
+**Passed on 27 December 2026.** The built Electron app switched from Gemma 4 12B to Qwen 3.5 9B Uncensored and back in one Coding chat. Both installed models ran through bundled llama.cpp on CUDA. The test automated the Coding interface and accepted both switch confirmations. It used a temporary profile, project and SQLite database with the real FastAPI backend.
+
+| Turn | Model | Prompt summary | Saved reply |
+| --- | --- | --- | --- |
+| 1 | Gemma | Remember build label `LANTERN-5829` and choose a mascot. | `Falcon` |
+| 2 | Qwen | Remember region `FJORD-6147`, recall the label and mascot, and choose a color. | `LANTERN-5829 Falcon Neon` |
+| 3 | Gemma | Recall the region and color. | `FJORD-6147 Neon` |
+| 4 · After restart | Gemma | Recall all four values without repeating them in the prompt. | `LANTERN-5829, FJORD-6147, Falcon, Neon` |
+
+After Electron and FastAPI restarted, the chat reopened with Gemma selected, the engine idle and both model change notices visible. **Send** reloaded Gemma. SQLite confirmed that all four exchanges belonged to one local-only Coding conversation and retained the correct model ID and category for each turn.
+
+To repeat the check, use fresh labels and let the models choose the mascot and color. Compare the final reply with the earlier turns. The test checks recall of the saved conversation within this chat.
 
 ### P4.4.2.3.6.2 live Codex exploration
 
@@ -249,7 +264,7 @@ On first launch, **Set up local chat models** appears before the separate [image
 
 To install later, open **JR → Settings → AI connections → Local → Chat models**. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face, verifies their byte counts, SHA-256 digests and GGUF structure, then registers them in the correct categories. Choose a default in a new Ask Redstein chat and send a message to load it. Sending with either model permanently limits that Ask chat to local models.
 
-**Switching from Llama 3.1.** Install Gemma in **Chat models**, then choose **Local → Gemma 4 12B** in Ask Redstein. You can [switch between replies](engineering/local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) in an existing llama.cpp chat. Earlier replies keep their original model IDs. In Coding, start a new chat to use Gemma. Keep the original library entry and file if you need to continue a Coding chat linked to Llama.
+**Switching from Llama 3.1.** Install Gemma in **Chat models**, then choose **Local → Gemma 4 12B** in Ask Redstein or Coding. You can [switch between replies](engineering/local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) in an existing llama.cpp chat. Earlier replies keep their original model IDs.
 
 Staging files and downloads stay in `chat-models` beside `Redstein.exe` (in development, `apps/desktop/chat-models`). Use a writable installation folder on NTFS. The profile keeps library metadata in `local-models.json`. Redstein reuses matching available registrations in place. Cancelling stops the current download and keeps completed models. Retry restarts the unfinished file. If you remove an entry, choosing it again verifies and re-registers its existing download.
 
@@ -329,22 +344,22 @@ A separate framing check used the same GPU, real Qwen replies and live ComfyUI. 
 
 ### Chat with llama.cpp
 
-Ask Redstein [loads the selected local model automatically](engineering/local-chat-rollout.md#l31-automatic-loading-on-send) when you press **Send**. Confirm before replacing a loaded model. While **Loading model…** appears below your message, press **Stop loading model** in the chatbox to cancel and restore your draft. Selecting a model or reopening a chat won’t trigger loading.
+In both workspaces, Redstein [loads the selected local model automatically](engineering/local-chat-rollout.md#l31-automatic-loading-on-send) when you press **Send**. Confirm before replacing a loaded model. While **Loading model…** appears below your message, press **Stop loading model** in the chatbox to cancel and restore your draft. Selecting a model or reopening a chat won’t trigger loading.
 
 The Windows bundle includes the engine. [Install the defaults in Redstein](#local-model-library) or register your own GGUF files manually. See [file sizes and SHA-256 hashes](engineering/local-chat-rollout.md#what-users-get) for both defaults.
 
-**Redstein Standard** is the default under **Local** for new Ask Redstein chats. For manual registration, use [Add GGUF](#local-model-library) with Google's [Gemma 4 12B IT QAT Q4_0 file](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf) and choose **Standard**. Redstein identifies this version by its file fingerprint. Only the linked GGUF is needed for text chat.
+**Redstein Standard** is the default under **Local** in both workspaces. For manual registration, use [Add GGUF](#local-model-library) with Google's [Gemma 4 12B IT QAT Q4_0 file](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf) and choose **Standard**. Redstein identifies this version by its file fingerprint. Only the linked GGUF is needed for text chat.
 
-**Redstein Uncensored** is the default under **Uncensored** for new Ask Redstein chats. For manual registration, use **Add GGUF** with the [Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M file](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) and choose **Uncensored**. Its embedded name ends in BF16 even though the file is Q4_K_M. Choose **Edit** to name it **Redstein Uncensored**. Sending with this model permanently limits that chat to local models.
+**Redstein Uncensored** is the default under **Uncensored** in both workspaces. For manual registration, use **Add GGUF** with the [Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M file](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) and choose **Uncensored**. Its embedded name ends in BF16 even though the file is Q4_K_M. Choose **Edit** to name it **Redstein Uncensored**. Sending with this model permanently limits that chat to local models.
 
 In **Select model**, each local tab lists all available library models, including unloaded ones, with its default first. Choose it or press Enter in the empty search field if no model is selected in that category. Browsing alone leaves the current model unchanged. A new Ask chat with a local connection preference and no saved model uses the default for that category automatically. If you removed the saved Standard model from the library, a blank new Local chat selects Gemma when available. Registered choices, cloud defaults, existing conversations and Coding stay unchanged.
 
-1. For Ask Redstein, registration is enough. For Coding or an explicit CPU or CUDA choice, [load the model in Settings](#test-a-local-model) and wait for **Local chat check passed**. No provider key is required.
+1. Registration is enough in both workspaces. For an explicit CPU or CUDA choice, [load the model in Settings](#test-a-local-model) and wait for **Local chat check passed**. No provider key is required.
 2. Start a **new chat** in Ask Redstein or Coding. In Coding, select a project. Open **Select model** and choose **Local** for a Standard entry or **Uncensored** for an Uncensored entry. Select the model by name, for example **Gemma 4 12B** under **Local**.
 3. Send “Remember the code TULIP-572 and reply OK.” Check that the reply streams, then ask “Which code did I give you?” Check the generation rate and output token count when reported. **Stop** keeps a visible partial reply in memory or restores the draft if nothing appeared. Only completed exchanges enter saved history.
 4. In Coding, review the destination and any selected file text before sending. The files apply to that turn only. The model cannot run commands, write files or request additional repository tools.
-5. After restarting Redstein, press **Send** to reload the saved Ask model. For Coding, manually load the same library entry with its original category. If the file moved, **Relink** the original entry. Adding it again creates a different ID. In Coding, changing the local model requires a new chat.
-6. In Ask, switch from **Local** to **Uncensored** and ask for the code again. Confirm the model replacement on **Send** if prompted. Check the model change notice, switch back and repeat. Reopen the chat after restart and check both notices, the latest saved selection and the absence of cloud choices.
+5. After restarting Redstein, press **Send** to reload the saved local model. If the file moved, **Relink** the original entry. Adding it again creates a different ID.
+6. In either workspace, switch from **Local** to **Uncensored** and ask for the code again. Confirm the model replacement on **Send** if prompted. Check the model change notice, switch back and repeat. Reopen the chat after restart and check both notices, the latest saved selection and the absence of cloud choices.
 
 Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
 
@@ -354,7 +369,7 @@ Open **Settings → AI connections → Local → Chat models**. Under **Local mo
 
 The loaded model shows the remaining time. Changing the interval starts a fresh countdown. A reply in Ask or Coding stops the countdown until the model finishes. Typing, browsing and viewing Settings do not extend the timer.
 
-To check it, choose **5 minutes**, send a local message, then type a follow-up without sending it. Wait for the model to unload. Check that your draft, selection and conversation are still there. Press **Send** to reload the selected Ask model automatically. For Coding, load the same model again in Settings first.
+To check it, choose **5 minutes**, send a local message, then type a follow-up without sending it. Wait for the model to unload. Check that your draft, selection and conversation are still there. Press **Send** to reload the selected model automatically in either workspace.
 
 ### Legacy local chats
 

@@ -32,7 +32,7 @@ The chat and project routes accept a `workspace` query parameter. It defaults to
 
 The **API** connection under **Codex** uses a [local FastAPI route](../../services/api/app/api/codex_api.py). Electron requests a one-use authorization for a Coding chat, project, previous turn and model. The grant expires after two minutes and Electron revokes unused grants when the operation ends. FastAPI rechecks the project, history and key before forwarding text to the Responses API. The saved API key stays in FastAPI. Completed API turns use the `codex-api` save route and retain Codex thread IDs without a ChatGPT account binding.
 
-Coding accepts Codex, standard Local and local-only Uncensored turns. Before the first send, Electron checks `GET /api/desktop/chats/{chat_id}/route?workspace=coding&project_id={project_id}`. For follow-ups it verifies the project returned with the saved chat. Every Coding turn save requires `projectId` in the request body. Missing or mismatched assignments return HTTP 409. Missing or foreign projects return HTTP 404. A Coding project containing chats, including archived chats, cannot be deleted.
+Coding accepts Codex turns and local-only turns from either llama.cpp category. Before the first send, Electron checks `GET /api/desktop/chats/{chat_id}/route?workspace=coding&project_id={project_id}`. For follow-ups it verifies the project returned with the saved chat. Every Coding turn save requires `projectId` in the request body. Missing or mismatched assignments return HTTP 409. Missing or foreign projects return HTTP 404. A Coding project containing chats, including archived chats, cannot be deleted.
 
 The Coding project menu uses `PATCH /api/desktop/projects/{project_id}/organization?workspace=coding` to change either the pin or the section. A null section ungroups a project. `POST /api/desktop/projects/{project_id}/archive-chats?workspace=coding` archives only that project's unarchived Coding chats and returns the affected IDs. Both operations verify project ownership inside a write transaction.
 
@@ -42,7 +42,7 @@ The Ask Redstein desktop UI starts new chats without a project and loads existin
 
 Each local-only lock belongs to its workspace before the first reply creates a conversation. Coding verifies project ownership on local sends. Uncensored chat requires a local-only lock. Legacy Ollama bindings remain readable but cannot accept new turns.
 
-Coding follow-ups keep the original connection. Users can [switch models](../design/coding.md#model-switching-in-coding) within that connection. Each saved turn retains its model, and reopening a chat restores the model from the latest saved turn.
+Coding follow-ups keep the original Codex connection or stay local across both llama.cpp categories. Users can [switch models](../design/coding.md#model-switching-in-coding) within that connection. Each saved turn retains its model, and reopening a chat restores the model from the latest saved turn.
 
 `POST /api/desktop/chats/{chat_id}/move-to-coding` accepts a destination `projectId`. Inside one SQLite write transaction, the repository verifies the source is an Ask Redstein Codex chat and the destination belongs to Coding, then updates the two ownership fields on the same row. Message and thread records, account, model, pin and archive state stay intact. A rejected move leaves the conversation unchanged.
 

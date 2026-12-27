@@ -43,7 +43,7 @@ The [Codex engine](doc/engineering/architecture.md#codex-engine) runs in Electro
 
 **Complete · [P3.11.6.1, model selection](doc/plan.md#p311--workspace-separation).** Redstein loads the configured Codex and API model lists once at startup. Both workspaces show shared API models in Codex order with matching names. New Coding drafts restore your account’s saved Codex model when it appears in the [session catalog](doc/setup.md#load-the-codex-model-catalog).
 
-In [Coding](doc/design/coding.md#sending-a-message), choose or create a project. Under **Codex**, choose **Codex** for your ChatGPT plan or **API** for your saved OpenAI API key. Choose **Local** for a loaded Standard model or **Uncensored** for a loaded Uncensored model. Press **Enter** to send or **Shift+Enter** for a new line.
+In [Coding](doc/design/coding.md#sending-a-message), choose or create a project. Under **Codex**, choose **Codex** for your ChatGPT plan or **API** for your saved OpenAI API key. Choose an installed model under **Local** or **Uncensored**. Redstein loads it on Send. You can switch between both local categories in the same chat. Press **Enter** to send or **Shift+Enter** for a new line.
 
 After a Codex reply saves, click the model name to [switch models on the same connection](doc/design/coding.md#model-switching-in-coding). The next message shows a model change notice. Reopening the chat restores the latest saved model. To change connections, start a new chat. You can also [move a saved Codex chat](doc/design/coding.md#moving-an-existing-codex-chat) from Ask Redstein.
 

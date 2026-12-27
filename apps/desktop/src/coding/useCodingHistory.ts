@@ -8,7 +8,7 @@ import { useCodingDraftFiles } from './useCodingDraftFiles'
 export type CodingChat = {
   id: string
   projectId: string | null
-  saved?: { exchanges: Exchange[]; model: string } & (
+  saved?: { exchanges: Exchange[]; model: string; localOnly?: boolean } & (
     { connection: 'chatgpt'; accountKey: string } | { connection: LocalConnection | 'openai-api'; accountKey?: never }
   )
 }
@@ -111,7 +111,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
       binding = { connection: result.connection }
     } else if (isLocal(result.connection) && result.mode === 'chat' && !accountKey &&
         result.provider === (isLlama(result.connection) ? 'llama.cpp' : 'ollama') &&
-        result.localOnly === isUncensored(result.connection)) {
+        (isLlama(result.connection) || result.localOnly === isUncensored(result.connection))) {
       binding = { connection: result.connection }
     }
     const llama = isLlama(chat.connection) || chat.provider === 'llama.cpp' || isLlama(result.connection) ||
@@ -122,7 +122,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
     if (!projectId || projectId !== chat.projectId || !model || !binding || !valid) {
       return setError('Could not verify this Coding conversation. Refresh the list and try again.')
     }
-    setCurrent({ id: chat.id, projectId, saved: { exchanges: statistics.restore(chat.id, exchanges), model, ...binding } })
+    setCurrent({ id: chat.id, projectId, saved: { exchanges: statistics.restore(chat.id, exchanges), model, localOnly: result.localOnly, ...binding } })
   }
 
   useEffect(() => {

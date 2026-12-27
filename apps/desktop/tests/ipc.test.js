@@ -1444,9 +1444,10 @@ test('retires local provider and continuation channels and rejects stale saves a
   expect(apiRequest).not.toHaveBeenCalled()
 })
 
-test.runIf(process.platform === 'win32')('llama.cpp uses only reviewed Coding context and saves the original question', async () => {
+test.runIf(process.platform === 'win32').each(['llama-cpp', 'llama-cpp-uncensored'])(
+  '%s uses only reviewed Coding context and saves the original question', async connection => {
   const { bridge, root, contextFiles, runtime, apiRequest, routeRequest } = contextProject(supportsRepositoryTools)
-  const options = { workspace: 'coding', connection: 'llama-cpp-uncensored' }
+  const options = { workspace: 'coding', connection }
   const input = { ...options, chatId: chat, projectId, model: fileId, prompt: 'Review', contextFiles }
   apiRequest.mockResolvedValueOnce({ data: { localOnly: true } })
   await bridge.desktopChats.lockLocal(chat, undefined, { ...options, projectId })
@@ -1752,22 +1753,24 @@ test('llama.cpp validates the provider, model and history and isolates its local
   expect(await save()).toHaveProperty('error')
 })
 
-test('only a locked Ask chat can switch llama.cpp models and reuse verified mixed history', async () => {
+test.each([false, true])('only a locked chat can switch llama.cpp models and reuse verified mixed history, coding=%s', async coding => {
   const { bridge, runtime, apiRequest, chatGPTSignIn } = setupBridge()
   const first = { id: documentId, connection: 'llama-cpp', model: fileId, question: 'Remember blue', reply: 'OK' }
   const second = { id: projectId, connection: 'llama-cpp-uncensored', model: chat, question: 'Which color?', reply: 'Blue' }
   const data = { provider: 'llama.cpp', mode: 'chat', localOnly: true, connection: second.connection,
-    model: second.model, exchanges: [first, second] }
-  const input = { chatId: chat, previousTurnId: second.id, connection: first.connection, model: first.model, prompt: 'Next' }
+    model: second.model, exchanges: [first, second], ...(coding && { projectId }) }
+  const input = { chatId: chat, previousTurnId: second.id, connection: first.connection, model: first.model, prompt: 'Next',
+    ...(coding && { workspace: 'coding', projectId }) }
   for (const changes of [{ localOnly: false }, { model: fileId }, { connection: first.connection },
     { exchanges: [{ ...first, connection: 'openai-api' }, second] },
     { exchanges: [{ ...first, model: 'unknown' }, second] }]) {
     apiRequest.mockResolvedValueOnce({ data: { ...data, ...changes } })
     expect(await bridge.askLlama(turn, input)).toHaveProperty('error')
   }
-  apiRequest.mockResolvedValueOnce({ data: { ...data, projectId } })
-  expect(await bridge.askLlama(turn, { ...input, workspace: 'coding', projectId,
-    connection: second.connection, model: second.model })).toHaveProperty('error')
+  if (coding) {
+    apiRequest.mockResolvedValueOnce({ data: { ...data, projectId: documentId } })
+    expect(await bridge.askLlama(turn, input)).toHaveProperty('error')
+  }
   expect(runtime.chat).not.toHaveBeenCalled()
   apiRequest.mockResolvedValueOnce({ data })
   runtime.chat.mockResolvedValueOnce({ reply: 'Done' })

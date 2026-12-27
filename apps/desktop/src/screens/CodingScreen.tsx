@@ -114,17 +114,17 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
   const [target, setTarget] = useState<ExportTarget | null>(null)
   useLayoutEffect(() => { if (!active) setTarget(null) }, [active])
   const summary = history.summary
-  const { busy, bound, exchanges, pending } = session
+  const { busy, bound, exchanges, pending, loadingModel } = session
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
   useLayoutEffect(() => {
     const log = transcript.current
     if (log && followLatest.current) log.scrollTop = log.scrollHeight
-  }, [active, exchanges, pending])
+  }, [active, exchanges, pending, loadingModel])
 
   if (!active) return null
   return (
-    <main className={exchanges.length ? 'coding-screen chat-column' : 'coding-screen chat-column new-chat-screen'} aria-label="Coding">
+    <main className={exchanges.length || loadingModel ? 'coding-screen chat-column' : 'coding-screen chat-column new-chat-screen'} aria-label="Coding">
       {(summary || filesToggle) && (
         <header className="conversation-header">
           {summary && (
@@ -143,7 +143,7 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
         </header>
       )}
       {target && <ExportChatDialog target={target} onClose={() => setTarget(null)} />}
-      {!exchanges.length && (
+      {!exchanges.length && !loadingModel && (
         <div className="coding-greeting">
           <svg aria-hidden="true" width="48" height="48" viewBox="0 0 48 48" fill="none"
             stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -154,6 +154,7 @@ function Conversation({ chat, active, history, projectList, onCreate, filesToggl
         </div>
       )}
       <ChatTranscript chatId={chat.id} ref={transcript} exchanges={exchanges} pending={pending}
+        loadingQuestion={loadingModel ? session.question.trim() : undefined}
         llamaChat={isLlama(session.lockedConnection)}
         onExport={reply => setTarget({ reply, workspace: 'coding' })}
         onScroll={event => {

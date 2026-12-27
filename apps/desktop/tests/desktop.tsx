@@ -166,9 +166,9 @@ export function setupDesktop() {
         const { exchanges, accountKey, ...summary } = chat
         return summary
       }),
-      lockLocal: vi.fn<Window['desktopChats']['lockLocal']>(async id => {
+      lockLocal: vi.fn<Window['desktopChats']['lockLocal']>(async (id, _previousTurnId, scope) => {
         locks.add(id)
-        const chat = chats.get(id)
+        const chat = history(scope?.workspace).get(id)
         if (chat) chat.localOnly = true
         return { localOnly: true }
       }),

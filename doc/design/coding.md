@@ -59,8 +59,10 @@ Redstein loads the Codex and API model lists once at startup for connected accou
 - **Codex** (OpenAI logo) has two connections. Both use names like **GPT-6.2 Astra**. Shared models appear in Codex order, followed by API-only models on the API tab. If the Codex list is unavailable, the API tab keeps its own order.
   - **Codex** uses your ChatGPT plan.
   - **API** lists models available through your saved OpenAI API key. Sending uses API billing. Redstein never switches between connections on failure.
-- **Local** lists the loaded Standard library model in new chats.
-- **Uncensored** (devil icon) lists a loaded Uncensored library model in new chats. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
+- **Local** lists available Standard models with Gemma 4 12B first when installed.
+- **Uncensored** (devil icon) lists available Uncensored models with Qwen 3.5 9B first when installed.
+
+Both local tabs load the selected model on **Send**. Confirm before replacing a loaded model. Once the local-only lock succeeds, the chat stays local even if the reply fails or you stop it. Start a new chat to use Codex.
 
 The composer shows the model and any supported intelligence levels. [Speed](../setup.md#response-speed-in-ask-redstein-and-coding) appears when the model offers more than one speed. To check which connection a new chat will use, reopen the model picker before sending.
 
@@ -82,9 +84,9 @@ If the request fails, expand **Request failed** beside the restored draft to see
 
 ### Model switching in Coding
 
-After a Codex reply finishes saving, click the model name to choose another model on the same connection. Local conversations keep the original library model. Your draft, attached files and new-chat default stay unchanged. The project stays fixed in the composer. Use **New chat** to change connections.
+After a Codex reply finishes saving, click the model name to choose another model on the same connection. In a local conversation, you can switch models within and across **Local** and **Uncensored**. Your draft, attached files and new-chat default stay unchanged. The project stays fixed in the composer. Use **New chat** to switch between local processing and Codex.
 
-When you send, the selected model receives the completed exchanges from this chat. A notice above your message shows the previous and new models. Reopening the chat restores the notice and the model from the latest saved reply.
+When you send, the selected model receives the completed exchanges from this chat. A notice above your message shows the previous and new models. Reopening the chat restores the notice and the model from the latest saved reply. See the [live Gemma and Qwen recall test](../setup.md#live-coding-model-switching).
 
 [Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
 

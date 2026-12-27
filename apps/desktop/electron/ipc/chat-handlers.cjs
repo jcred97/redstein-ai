@@ -502,7 +502,7 @@ function registerChatHandlers({
     const coding = accountOrProject?.workspace === 'coding'
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(chatId)
         || (previousTurnId !== undefined && !isChatId(previousTurnId))
-        || (coding ? !isChatId(accountOrProject.projectId) || accountOrProject.connection !== 'llama-cpp-uncensored'
+        || (coding ? !isChatId(accountOrProject.projectId) || !isLlamaConnection(accountOrProject.connection)
           : accountOrProject !== undefined && !isChatId(accountOrProject))) {
       return { error: 'Invalid chat request.' }
     }
@@ -513,7 +513,7 @@ function registerChatHandlers({
     try {
       const scope = coding ? '?workspace=coding' : ''
       const settings = coding
-        ? { projectId: accountOrProject.projectId, connection: 'llama-cpp-uncensored' }
+        ? { projectId: accountOrProject.projectId, connection: accountOrProject.connection }
         : { accountKey: accountOrProject }
       const result = await historyRequest(`/${chatId}/local-only${scope}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -553,7 +553,7 @@ function registerChatHandlers({
         || chat.exchanges.at(-1)?.id !== previousTurnId) return null
     const inherited = llama ? inheritedCount(chat, coding) : 0
     if (inherited < 0) return null
-    const canSwitchLocal = llama && !coding && chat.localOnly
+    const canSwitchLocal = llama && chat.localOnly
     if (llama && !canSwitchLocal && (chat.connection !== connection || chat.model !== model)) return null
     const history = []
     const seen = new Set([requestId])
@@ -657,8 +657,8 @@ function registerChatHandlers({
       if (!llama && (route.localOnly || route.provider === 'llama.cpp')) {
         return { error: 'This conversation is local only. Start a new chat to use OpenAI.' }
       }
-      if (coding && connection === 'llama-cpp' && route.localOnly) {
-        return { error: 'This Coding chat requires an Uncensored model. Start a new chat to use Local.' }
+      if (coding && !route.localOnly) {
+        return { error: 'Mark this Coding chat as local only before using a local model.' }
       }
       if (connection === 'llama-cpp-uncensored' && route.localOnly !== true) {
         return { error: 'Mark this chat as local only before using an Uncensored model.' }

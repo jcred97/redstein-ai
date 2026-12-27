@@ -106,7 +106,11 @@ class ConversationWorkspaceTests(unittest.TestCase):
                  "projectId": project, "previousTurnId": turn}
         wrong = self.client.put(save, params=self.coding, json={**reply, "projectId": other})
         self.assertEqual(wrong.status_code, 409)
+        reply.update(connection="llama-cpp", model=str(uuid4()))
         self.client.put(save, params=self.coding, json=reply).raise_for_status()
+        restored = self.client.get(destination, params=self.coding).raise_for_status().json()
+        self.assertEqual((restored["model"], restored["connection"]), (reply["model"], "llama-cpp"))
+        self.assertTrue(restored["localOnly"])
         self.db.execute("UPDATE desktop_llama_continuations SET inherited_through = ?", (str(uuid4()),))
         self.db.commit()
         self.assertEqual(self.client.get(destination, params=self.coding).status_code, 404)
@@ -387,14 +391,41 @@ class ConversationWorkspaceTests(unittest.TestCase):
         next_turn = f"{chat}/turns/{uuid4()}/llama-cpp"
         followup = {**body, "previousTurnId": turn}
         changed = {**followup, "projectId": project, "model": str(uuid4())}
-        self.assertEqual(self.client.put(next_turn, params=self.coding, json=changed).status_code, 409)
         for wrong in (None, other):
-            result = self.client.put(next_turn, params=self.coding, json={**followup, "projectId": wrong})
+            result = self.client.put(next_turn, params=self.coding, json={**changed, "projectId": wrong})
             self.assertEqual(result.status_code, 409)
-        self.client.put(next_turn, params=self.coding, json={**followup, "projectId": project}).raise_for_status()
+        self.client.put(next_turn, params=self.coding, json=changed).raise_for_status()
         loaded = self.client.get(chat, params=self.coding).json()
-        self.assertEqual((loaded["model"], loaded["projectId"]), (body["model"], project))
+        self.assertEqual((loaded["model"], loaded["projectId"]), (changed["model"], project))
+        self.assertTrue(loaded["localOnly"])
+        self.assertEqual([item["model"] for item in loaded["exchanges"]], [body["model"], changed["model"]])
         self.assertEqual(self.client.get(chat).status_code, 404)
+
+    def test_coding_switches_local_categories_and_restores_latest_model_in_project(self):
+        project = self.coding_project("Local")
+        chat = f"{self.chats}/{uuid4()}"
+        expected = []
+        previous = None
+        for category in ("llama-cpp", "llama-cpp-uncensored", "llama-cpp"):
+            turn, model = str(uuid4()), str(uuid4())
+            selection = {"connection": category, "projectId": project, "previousTurnId": previous}
+            self.client.put(chat + "/local-only", params=self.coding, json=selection).raise_for_status()
+            path = f"{chat}/turns/{turn}/llama-cpp"
+            body = {**self.body, **selection, "model": model}
+            saved = self.client.put(path, params=self.coding, json=body).raise_for_status().json()
+            session.init_db()
+            loaded = self.client.get(chat, params=self.coding).raise_for_status().json()
+            summary, = self.client.get(self.chats, params=self.coding).json()["chats"]
+            for record in (saved, loaded, summary):
+                self.assertTrue(record["localOnly"])
+                self.assertEqual((record["connection"], record["model"]), (category, model))
+            self.assertEqual(loaded["projectId"], project)
+            expected.append((turn, category, model))
+            self.assertEqual([(t["id"], t["connection"], t["model"]) for t in loaded["exchanges"]], expected)
+            previous = turn
+        with self.db:
+            self.db.execute("DELETE FROM desktop_local_only")
+        self.assertEqual(self.client.get(chat, params=self.coding).status_code, 404)
 
     def test_codex_api_turns_keep_thread_history_without_an_account_or_api_title(self):
         project = self.coding_project("API")
@@ -652,8 +683,7 @@ class ConversationWorkspaceTests(unittest.TestCase):
         cloud = f"{chat}/turns/{uuid4()}/chatgpt"
         codex = {**self.codex, "projectId": work}
         self.assertEqual(self.client.put(cloud, params=self.coding, json=codex).status_code, 409)
-        for bad, status in (({"projectId": home}, 404), ({"projectId": None}, 409),
-                            ({"connection": "llama-cpp"}, 409)):
+        for bad, status in (({"projectId": home}, 404), ({"projectId": None}, 409)):
             self.assertEqual(self.client.put(first, params=self.coding, json={**body, **bad}).status_code, status)
         self.client.put(first, params=self.coding, json=body).raise_for_status()
         follow = {**selection, "previousTurnId": turn_id}
@@ -662,10 +692,9 @@ class ConversationWorkspaceTests(unittest.TestCase):
             for change in ({"projectId": other}, {"previousTurnId": str(uuid4())}):
                 self.assertEqual(self.client.put(path, params=self.coding, json={**data, **change}).status_code, 409)
         self.client.put(lock, params=self.coding, json=follow).raise_for_status()
-        reply = {**body, **follow, "reply": "Second"}
-        changed = {**reply, "model": str(uuid4())}
-        self.assertEqual(self.client.put(second, params=self.coding, json=changed).status_code, 409)
+        reply = {**body, **follow, "reply": "Second", "model": str(uuid4())}
         self.client.put(second, params=self.coding, json=reply).raise_for_status()
+        self.assertEqual(self.client.put(second, params=self.coding, json={**reply, "model": body["model"]}).status_code, 409)
         session.init_db()
         saved = self.client.get(chat, params=self.coding).json()
         self.assertTrue(saved["localOnly"])

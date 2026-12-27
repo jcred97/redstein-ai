@@ -6,8 +6,9 @@ import type { CodingChat, CodingStatus } from './useCodingHistory'
 import type { RepositoryContext, ReviewedFile } from '../bridge/projects'
 import type { DraftFile } from './useCodingDraftFiles'
 import type { LocalChoice } from '../chat/models/useChatBinding'
-import { isLlama, isOllama, isUncensored } from '../chat/models/localConnections'
-import { useLocalChoice } from '../chat/models/useLocalChatModels'
+import { canSendLocal, isLlama, isOllama } from '../chat/models/localConnections'
+import { useLocalPreparation } from '../chat/session/useLocalPreparation'
+import { useLocalChoice, useLocalRevision } from '../chat/models/useLocalChatModels'
 import type { ChatGPTModel } from '../bridge/models'
 import { useChatSession } from '../chat/session/useChatSession'
 import { resolveEffort, savedEffort, saveEffort } from '../chat/models/useChatModel'
@@ -45,7 +46,7 @@ export function useCodingSession(
   })
   const session = useChatSession({
     chatId, initialExchanges: saved?.exchanges ?? [],
-    initialConnection: saved?.connection, initialAccountKey: saved?.accountKey,
+    initialLocalOnly: saved?.localOnly, initialConnection: saved?.connection, initialAccountKey: saved?.accountKey,
     async saveTurn(turn) {
       const local = isLlama(turn.connection)
       const api = turn.connection === 'openai-api' && !turn.accountKey
@@ -64,14 +65,22 @@ export function useCodingSession(
       if (fileCount) clearFiles()
       onSaved({ id: chatId, projectId, title: result.title, updatedAt: result.updatedAt,
         ...(local ? { provider: 'llama.cpp', connection: turn.connection,
-          mode: 'chat', localOnly: isUncensored(turn.connection) }
+          mode: 'chat', model: turn.model, localOnly: true }
           : { provider: 'openai', connection: turn.connection, mode: 'codex' }) }, turn.id, turn.statistics)
       return result
     },
   })
-  const busy = !!session.pending || session.historyBusy || !!session.retrySave
-  const bound = !!session.connection
-  const lockedConnection = session.connection ?? (session.localOnly ? 'llama-cpp-uncensored' : undefined)
+  const lockedConnection = session.connection
+  const localOnly = session.localOnly || isLlama(lockedConnection)
+  const bound = !!lockedConnection || localOnly
+  const selected = choice?.connection !== 'chatgpt' && choice?.connection !== 'openai-api' ? choice : undefined
+  const [revision, refreshLocalChoice] = useLocalRevision(active && !!selected)
+  const localChoice = useLocalChoice(active, selected, true, revision)
+  const preparation = useLocalPreparation(
+    active && !!projectId, chatId, session.question, session.exchanges, localChoice, localOnly, projectId, files,
+  )
+  const loadingModel = preparation.phase === 'loading'
+  const busy = preparation.phase !== 'idle' || !!session.pending || session.historyBusy || !!session.retrySave
   const [verified, setVerified] = useState<boolean>()
   const accountKey = session.accountKey
   useEffect(() => {
@@ -100,7 +109,6 @@ export function useCodingSession(
   }, [active, bound, busy, choice, catalog])
 
   const model = choice?.connection === 'chatgpt' && (bound || available) ? choice.model : undefined
-  const localChoice = useLocalChoice(active, choice?.connection !== 'chatgpt' && choice?.connection !== 'openai-api' ? choice : undefined)
   const apiModel = choice?.connection === 'openai-api' ? choice.model : undefined
   const planModel = choice?.connection === 'chatgpt' && catalog?.preference.accountKey === choice.accountKey
     ? catalog.models.find(item => item.slug === model?.slug) : undefined
@@ -113,10 +121,11 @@ export function useCodingSession(
     apiModel ?? planModel?.slug,
     apiModel ? api.list?.speed_tiers?.[apiModel] : planModel?.speeds,
   )
-  const ready = session.localOnly ? isUncensored(localChoice?.connection)
-    : !!localChoice || !!apiModel || (!!model && (!bound || verified === true))
-  const canSend = fileCount <= 10 && !busy && ready && !localChoice?.notice && !!projectId && !!session.question.trim()
-    && (!lockedConnection || choice?.connection === lockedConnection)
+  const ready = localChoice
+    ? (!lockedConnection || isLlama(lockedConnection)) && canSendLocal(localChoice)
+    : !localOnly && (!lockedConnection || choice?.connection === lockedConnection)
+      && (!!apiModel || (!!model && (!bound || verified === true)))
+  const canSend = fileCount <= 10 && !busy && ready && !!projectId && !!session.question.trim()
 
   const draft = chatGPTTitle(session.question) || (fileCount ? `${fileCount} attached ${fileCount === 1 ? 'file' : 'files'}` : '')
   const temporary = !bound && session.exchanges.length ? chatGPTTitle(session.exchanges[0].question) : ''
@@ -161,7 +170,9 @@ export function useCodingSession(
       return
     }
     if (choice.connection !== 'chatgpt') {
-      void session.sendPlan({ ...choice, projectId, ...context })
+      if (localChoice) void preparation.prepare(localChoice, () => {
+        void session.sendPlan({ ...choice, projectId, ...context })
+      }, refreshLocalChoice)
       return
     }
     void session.sendPlan({
@@ -173,25 +184,25 @@ export function useCodingSession(
   return {
     question: session.question, changeQuestion: session.changeQuestion, exchanges: session.exchanges,
     pending: session.pending, historyBusy: session.historyBusy,
-    stop: session.stop, retrySave: session.retrySave,
+    loadingModel, stop: loadingModel ? preparation.cancel : session.stop, retrySave: session.retrySave,
     failedActivity: session.failedActivity,
-    error: session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
+    error: preparation.error || session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
       : choice?.connection === 'chatgpt' && choice.effortError),
     levels, effort, chooseEffort, speeds, speed, chooseSpeed,
-    busy, bound, canSend, send, model, apiModel, localChoice, localOnly: session.localOnly, onCatalog,
+    busy, bound, canSend, send, model, apiModel, localChoice, localOnly, onCatalog,
     chatId, lockedConnection, accountKey,
     explorationAccount: choice?.connection === 'chatgpt' ? choice.accountKey : undefined,
     chooseApi(model: string) {
-      if (busy || (lockedConnection && lockedConnection !== 'openai-api')) return
+      if (busy || localOnly || (lockedConnection && lockedConnection !== 'openai-api')) return
       setChoice({ connection: 'openai-api', model, effort: savedEffort(model) })
     },
     choose(model: ChatGPTModel, owner: string) {
-      if (busy || (lockedConnection && (lockedConnection !== 'chatgpt' || owner !== accountKey))) return
+      if (busy || localOnly || (lockedConnection && (lockedConnection !== 'chatgpt' || owner !== accountKey))) return
       setChoice({ connection: 'chatgpt', model, accountKey: owner, effort: catalog?.preference.efforts?.[model.slug] })
       setAvailable(true)
     },
     chooseLocal(next: LocalChoice) {
-      if (!busy && !lockedConnection) setChoice(next)
+      if (!busy && (!lockedConnection || isLlama(lockedConnection))) setChoice(next)
     },
   }
 }

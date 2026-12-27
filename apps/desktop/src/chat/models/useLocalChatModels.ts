@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useState } from 'react'
 import type { LocalModel, LocalModelCategory } from '../../bridge/localModels'
 import { localModelName } from '../../shared/modelName'
 import type { LocalChoice } from './localConnections'
@@ -10,7 +10,7 @@ export function isAvailableInCategory(model: LocalModel, category: LocalModelCat
   return model.category === category && model.status === 'available'
 }
 
-export function findAskDefault(models: LocalModel[], category: LocalModelCategory) {
+export function findLocalDefault(models: LocalModel[], category: LocalModelCategory) {
   return models.find(model => isAvailableInCategory(model, category) &&
     (category === 'standard' ? model.redsteinStandard : model.redsteinUncensored) === true)
 }
@@ -54,6 +54,16 @@ function useLibrary(active: boolean, selected?: string, revision = 0, includeLib
   return snapshot?.selected === selected ? snapshot : undefined
 }
 
+export function useLocalRevision(active: boolean) {
+  const [revision, refresh] = useReducer((value: number) => value + 1, 0)
+  useEffect(() => {
+    if (!active) return
+    window.addEventListener('local-model-library-changed', refresh)
+    return () => window.removeEventListener('local-model-library-changed', refresh)
+  }, [active])
+  return [revision, refresh] as const
+}
+
 export function useLocalChoice(active: boolean, choice?: LocalChoice, includeLibrary = false, revision = 0) {
   const snapshot = useLibrary(active && !!choice?.model, choice?.model, revision)
   if (!choice?.model) return choice
@@ -80,15 +90,13 @@ function localOption(model: LocalModel) {
   return { slug: model.id, displayName: localModelName(model), fullName: model.name }
 }
 
-export function useLocalPicker(active: boolean, category: LocalModelCategory, allowLlama: boolean, includeLibrary = false) {
+export function useLocalPicker(active: boolean, category: LocalModelCategory, allowLlama: boolean) {
   const [revision, setRevision] = useState(0)
   const enabled = active && allowLlama && !!window.localModelLibrary
-  const snapshot = useLibrary(enabled, undefined, revision, includeLibrary)
-  const loaded = enabled && snapshot?.ready && snapshot.model?.category === category ? snapshot.model : undefined
-  const preferred = enabled && includeLibrary && snapshot?.models ? findAskDefault(snapshot.models, category) : undefined
-  const entries = enabled && includeLibrary
-    ? snapshot?.models?.filter(model => isAvailableInCategory(model, category) && model.id !== preferred?.id) ?? []
-    : loaded ? [loaded] : []
+  const snapshot = useLibrary(enabled, undefined, revision, true)
+  const models = enabled ? snapshot?.models ?? [] : []
+  const preferred = findLocalDefault(models, category)
+  const entries = models.filter(model => isAvailableInCategory(model, category) && model.id !== preferred?.id)
   if (preferred) entries.unshift(preferred)
   return {
     models: enabled && !snapshot ? undefined : entries.map(localOption),

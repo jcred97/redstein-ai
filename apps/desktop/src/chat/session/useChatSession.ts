@@ -303,12 +303,11 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     incoming.current = reply
     setQuestion('')
     const previousTurnId = lastSavedId.current
-    const needsLock = request.projectId ? isUncensored(target) : isLlama(target)
-    if (needsLock && !localOnly) {
+    if (isLlama(target) && !localOnly) {
       setHistoryBusy(true)
       const lock = await (request.projectId
         ? window.desktopChats.lockLocal(chatId, previousTurnId, {
-          workspace: 'coding', projectId: request.projectId, ...(target === 'llama-cpp-uncensored' && { connection: target }),
+          workspace: 'coding', projectId: request.projectId, connection: target,
         })
         : window.desktopChats.lockLocal(chatId, previousTurnId)).catch(() => null)
       setHistoryBusy(false)

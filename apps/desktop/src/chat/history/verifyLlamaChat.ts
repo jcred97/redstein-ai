@@ -6,7 +6,7 @@ const modelId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 
 export function verifyLlamaChat(chat: LoadedChat, summary: ChatSummary | undefined, workspace: ProjectWorkspace) {
   const { connection, model, exchanges, inheritedThrough, localOnly } = chat
-  const canSwitch = workspace === 'chat' && localOnly
+  const canSwitch = localOnly
   if (!isLlama(connection) || chat.provider !== 'llama.cpp' || chat.mode !== 'chat' || chat.accountKey ||
       !model || !modelId.test(model) ||
       typeof localOnly !== 'boolean' || (isUncensored(connection) && !localOnly) ||
@@ -25,6 +25,7 @@ export function verifyLlamaChat(chat: LoadedChat, summary: ChatSummary | undefin
       return turn.connection === connection && turn.model === model
     }
     if (!isOllama(turn.connection) || !turn.model?.trim() || (isUncensored(turn.connection) && !localOnly)) return false
-    return (workspace === 'chat' && index < exchanges.length - 1) || isUncensored(turn.connection) === isUncensored(connection)
+    if (workspace === 'coding' && turn.connection !== exchanges[lastCopied].connection) return false
+    return index < exchanges.length - 1 || isUncensored(turn.connection) === isUncensored(connection)
   })
 }

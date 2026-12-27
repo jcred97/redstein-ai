@@ -1,10 +1,10 @@
 # Ask Redstein local chat rollout
 
-Ask Redstein now has two local defaults. Both run through bundled llama.cpp. The Windows package includes the engine, and users keep the GGUF files separately on their own PC. Git contains the file identifiers and code, never the weights. These are Redstein display names for existing models.
+Ask Redstein and Coding share two local defaults. Both run through bundled llama.cpp. The Windows package includes the engine, and users keep the GGUF files separately on their own PC. Git contains the file identifiers and code, never the weights. These are Redstein display names for existing models.
 
 ## What users get
 
-| Ask tab | Default | Why this file |
+| Model tab | Default | Why this file |
 |---|---|---|
 | Local | Redstein Standard · Gemma 4 12B IT QAT Q4_0 | Google's instruction-tuned 4-bit model needs about 10.5 GiB of free RAM and, for CUDA, 8.5 GiB of free VRAM to pass Redstein's [memory check](local-inference.md#l25-model-management). |
 | Uncensored | Redstein Uncensored · Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M | Fits the test GPU with room to spare. The [earlier 35B hybrid trial](local-inference.md#l23-qwen-hybrid-inference) left just 312 MiB of free system RAM. |
@@ -18,13 +18,13 @@ The [library](../../apps/desktop/electron/local-models/library.cjs) identifies d
 | [Google Gemma](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf) | 6,975,879,296 | `93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b` |
 | [HauhauCS Qwen](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf) | 5,627,044,224 | `2ca636d9e81d3d23ca9b60c234fe185d30ec082eeba69ce770fdb0c76559a4f5` |
 
-A new Ask chat shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Coding still lists loaded models only. Use Settings to choose CPU or NVIDIA CUDA explicitly.
+Each workspace shows the available default first in each local tab, even when unloaded. Browsing preserves the current selection. Explicit choices, cloud preferences and saved chat bindings take precedence. Use Settings to choose CPU or NVIDIA CUDA explicitly.
 
 Selecting either local category alone leaves a new draft unrestricted. Sending locks the chat to local processing permanently, including after Stop or a failed generation.
 
 ## L3.1 automatic loading on Send
 
-In Ask Redstein, **Send** is the only action that triggers automatic loading. Starting the app, browsing or selecting a model, typing and reopening a chat leave the engine alone. Manual loading in Settings remains available and never submits a draft.
+In both workspaces, **Send** is the only action that triggers automatic loading. Starting the app, browsing or selecting a model, typing and reopening a chat leave the engine alone. Manual loading in Settings remains available and never submits a draft.
 
 1. Press **Send** with any available library model selected. For a saved chat, start with the latest saved model and category unless the user selects another. If that model is ready, send immediately.
 2. If another model is loaded, name both models and ask before switching. Never interrupt a local reply in Ask or Coding.
@@ -35,7 +35,9 @@ In Ask Redstein, **Send** is the only action that triggers automatic loading. St
 
 Choose a model under **Local** or **Uncensored** between replies. Each tab lists every available model in its category with the default first. After you confirm a switch, Redstein checks memory for the selected model and chooses CUDA or CPU automatically. An explicit selection applies to the next send. It leaves the new-chat default unchanged.
 
-Before generation, Redstein records the local-only restriction for either category. Older Standard chats gain this lock on their next send. Electron verifies the previous turn and passes completed exchanges to the selected model. FastAPI preserves each turn’s model ID and category and restores the most recently saved choice. The transcript shows changes even after restart. Cloud chats, read-only Ollama chats and Coding keep their existing rules.
+Before generation, Redstein records the local-only restriction for either category. Older Standard chats gain this lock on their next send. Electron verifies the previous turn and passes completed exchanges to the selected model. FastAPI preserves each turn’s model ID and category and restores the most recently saved choice. The transcript shows changes even after restart. Coding also requires a verified project and preserves file review for each turn. Cloud chats and read-only Ollama chats keep their existing rules.
+
+The [live Coding test](../setup.md#live-coding-model-switching) verified recall in both directions on CUDA and checked the saved model IDs, local-only lock and transcript after restart.
 
 ## L3.3 Automatic model unloading
 

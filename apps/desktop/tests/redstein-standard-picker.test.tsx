@@ -20,8 +20,11 @@ async function openLocal(loaded?: string, coding = false, entry = standard) {
     list: async () => ({ models: [other, entry, uncensored] }), load: vi.fn(),
   }
   vi.stubGlobal('localModelLibrary', library)
-  const { user, bridge } = setupDesktop()
-  if (coding) await user.click(screen.getByRole('button', { name: 'Coding' }))
+  const { user, bridge, codingProjects } = setupDesktop()
+  if (coding) {
+    codingProjects.set('app', 'Desktop')
+    await user.click(screen.getByRole('button', { name: 'Coding' }))
+  }
   const trigger = await screen.findByRole('button', { name: /Select model/ })
   await user.click(trigger)
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
@@ -101,7 +104,7 @@ test('another loaded Local model remains selectable and empty Enter preserves it
   expect(reopened.getByRole('button', { name: 'Home' })).toHaveAttribute('aria-pressed', 'true')
 })
 
-test('saved Ask chats switch local models only on Send and restore the last saved choice', async () => {
+test.each([false, true])('saved chats switch local models only on Send and restore the last saved choice, Coding=%s', async coding => {
   let loaded = standard.id
   const switchModel = vi.fn(async (_previous: string, next: string) => {
     loaded = next
@@ -112,24 +115,29 @@ test('saved Ask chats switch local models only on Send and restore the last save
     runtimeStatus: async () => ({ phase: 'ready', id: loaded }),
     list: async () => ({ models: [standard, uncensored] }), switchModel,
   })
-  const { user, chats, bridge, remount } = setupDesktop()
+  const app = setupDesktop()
+  const { user, bridge, remount } = app
+  const chats = coding ? app.codingChats : app.chats
+  const scope = coding ? { workspace: 'coding', projectId: 'app' } : {}
+  app.codingProjects.set('app', 'Desktop')
   chats.set('local', {
     id: 'local', title: 'Local notes', model: standard.id, provider: 'llama.cpp', mode: 'chat',
-    connection: 'llama-cpp', localOnly: false,
+    connection: 'llama-cpp', localOnly: false, projectId: coding ? 'app' : null,
     exchanges: [{ id: 'first', question: 'Remember red', reply: 'Noted.', model: standard.id, connection: 'llama-cpp' }],
   })
   bridge.askLlama.mockResolvedValueOnce({ reply: 'Red.' }).mockResolvedValueOnce({ reply: 'Still red.' })
   async function reopen(expected: string) {
     remount()
+    if (coding) await user.click(screen.getByRole('button', { name: 'Coding' }))
     await user.click(await screen.findByRole('button', { name: 'Local notes' }))
     return screen.findByRole('button', { name: 'Select model, current model ' + expected })
   }
-  const draft = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+  const draft = () => screen.getByRole('textbox', { name: coding ? 'Coding message' : 'Message Redstein' })
   const initial = await reopen(label)
   await user.type(draft(), 'Which color?')
   await user.click(initial)
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
-  expect(menu.queryByRole('button', { name: /ChatGPT|API/ })).toBeNull()
+  expect(menu.queryByRole('button', { name: /ChatGPT|API|Codex/ })).toBeNull()
   await user.click(menu.getByRole('button', { name: 'Uncensored' }))
   await user.click(await menu.findByRole('button', { name: uncensoredLabel }))
   expect(draft()).toHaveValue('Which color?')
@@ -139,17 +147,17 @@ test('saved Ask chats switch local models only on Send and restore the last save
   await user.click(screen.getByRole('button', { name: 'Send message' }))
   await waitFor(() => expect(chats.get('local')?.exchanges).toHaveLength(2))
   expect(bridge.askLlama.mock.calls[0][1]).toMatchObject({
-    chatId: 'local', connection: 'llama-cpp-uncensored', model: uncensored.id, previousTurnId: 'first',
+    ...scope, chatId: 'local', connection: 'llama-cpp-uncensored', model: uncensored.id, previousTurnId: 'first',
   })
   await user.click(await reopen(uncensoredLabel))
   const reopened = within(screen.getByRole('group', { name: 'Select model' }))
-  expect(reopened.queryByRole('button', { name: /ChatGPT|API/ })).toBeNull()
+  expect(reopened.queryByRole('button', { name: /ChatGPT|API|Codex/ })).toBeNull()
   await user.click(reopened.getByRole('button', { name: 'Local' }))
   await user.click(await reopened.findByRole('button', { name: label }))
   await user.type(draft(), 'Again?{Enter}')
   await waitFor(() => expect(chats.get('local')?.exchanges).toHaveLength(3))
   expect(bridge.askLlama.mock.calls[1][1]).toMatchObject({
-    chatId: 'local', connection: 'llama-cpp', model: standard.id, previousTurnId: bridge.askLlama.mock.calls[0][0],
+    ...scope, chatId: 'local', connection: 'llama-cpp', model: standard.id, previousTurnId: bridge.askLlama.mock.calls[0][0],
   })
   await reopen(label)
   const notices = within(screen.getByRole('log')).getAllByRole('note')
@@ -187,18 +195,22 @@ test('a saved Ask chat can replace a missing Standard model with another loaded 
   })
 })
 
-test('unloaded 35B appears after 9B, is searchable and loads only on Send', async () => {
+test.each([false, true])('unloaded 35B appears after 9B, is searchable and loads only on Send, Coding=%s', async coding => {
   const name = 'Qwen 3.5 35B A3B Uncensored HauhauCS Aggressive'
   const shortName = 'Qwen 3.5 35B A3B Uncensored'
   const entry = { ...standard, redsteinStandard: false, category: 'uncensored', name }
-  const { user, menu, library, bridge } = await openLocal(undefined, false, entry)
+  const { user, menu, library, bridge } = await openLocal(undefined, coding, entry)
   await user.click(menu.getByRole('button', { name: 'Uncensored' }))
   expect((await menu.findByRole('button', { name: uncensoredLabel })).previousElementSibling).toBeNull()
   expect(menu.getByRole('button', { name: shortName }).textContent).toBe(shortName)
   await user.type(menu.getByRole('searchbox'), 'HauhauCS{Enter}')
   expect(await screen.findByRole('button', { name: 'Select model, current model ' + shortName })).toBeVisible()
-  expect(localStorage.getItem('llama-cpp-uncensored.chatModel')).toBe(entry.id)
-  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Hello')
+  if (!coding) expect(localStorage.getItem('llama-cpp-uncensored.chatModel')).toBe(entry.id)
+  await user.type(screen.getByRole('textbox', { name: coding ? 'Coding message' : 'Message Redstein' }), 'Hello')
+  if (coding) {
+    expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Desktop' }))
+  }
   expect(library.load).not.toHaveBeenCalled()
   library.load.mockImplementation(async () => {
     const ready = { phase: 'ready', id: entry.id }
@@ -214,12 +226,14 @@ test('unloaded 35B appears after 9B, is searchable and loads only on Send', asyn
   expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
 })
 
-test('Coding still lists only the loaded library model', async () => {
-  const { user, menu } = await openLocal(other.id, true)
+test('Coding lists installed defaults first even while another model is loaded', async () => {
+  const { user, menu, library, bridge } = await openLocal(other.id, true)
   await menu.findByRole('button', { name: 'Home' })
-  expect(menu.queryByRole('button', { name: label })).toBeNull()
+  expect(menu.getByRole('button', { name: label }).previousElementSibling).toBeNull()
   await user.click(menu.getByRole('button', { name: 'Uncensored' }))
-  expect(menu.queryByRole('button', { name: uncensoredLabel })).toBeNull()
+  expect(await menu.findByRole('button', { name: uncensoredLabel })).toBeVisible()
+  expect(library.load).not.toHaveBeenCalled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
 })
 
 test.each([

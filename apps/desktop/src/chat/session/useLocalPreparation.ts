@@ -20,6 +20,7 @@ type Preparation = { loading: boolean }
 export function useLocalPreparation(
   active: boolean, chatId: string, question: string,
   exchanges: Exchange[], choice: LocalChoice | undefined, localOnly: boolean,
+  projectId?: string, files?: readonly unknown[],
 ) {
   const current = useRef<Preparation | null>(null)
   const [phase, setPhase] = useState<'idle' | 'checking' | 'loading'>('idle')
@@ -38,7 +39,7 @@ export function useLocalPreparation(
     return () => {
       if (current.current) cancel()
     }
-  }, [active, chatId, question, exchanges, id, choice?.connection, localOnly])
+  }, [active, chatId, question, exchanges, id, choice?.connection, localOnly, projectId, files])
 
   async function prepare(target: LocalChoice, send: () => void, refresh: () => void) {
     if (current.current || !active || target.model !== id) return

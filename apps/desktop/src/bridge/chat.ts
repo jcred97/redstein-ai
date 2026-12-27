@@ -121,7 +121,7 @@ export interface ChatBridge {
     list(workspace?: ProjectWorkspace): Result<{ chats: ChatSummary[] }>
     update(chatId: string, changes: ChatChanges, workspace?: ProjectWorkspace): Result<ChatSummary>
     moveToCoding(chatId: string, projectId: string): Result<ChatSummary>
-    lockLocal(chatId: string, previousTurnId?: string, scope?: CodingScope & { connection?: 'llama-cpp-uncensored' }): Result<{ localOnly: true }>
+    lockLocal(chatId: string, previousTurnId?: string, scope?: CodingScope & { connection: LlamaConnection }): Result<{ localOnly: true }>
     load(chatId: string, workspace?: ProjectWorkspace): Result<LoadedChat>
     bindChatGPT(chatId: string, accountKey: string, previousTurnId: string): Result<{ accountKey: string }>
     delete(chatId: string, workspace?: ProjectWorkspace): Result<{ deleted: boolean }>

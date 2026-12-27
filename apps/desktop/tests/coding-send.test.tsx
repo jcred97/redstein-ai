@@ -207,8 +207,15 @@ async function openLocal(tab: 'Local' | 'Uncensored') {
   vi.stubGlobal('sendCodexMessage', codex)
   vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
   const id = tab === 'Local' ? standard : uncensored
+  const ready = { phase: 'ready', id }
+  const runtimeStatus = vi.fn().mockResolvedValue(ready)
+  const load = vi.fn(async () => {
+    runtimeStatus.mockResolvedValue(ready)
+    return ready
+  })
+  const cancelLoad = vi.fn().mockResolvedValue({ phase: 'idle' })
   vi.stubGlobal('localModelLibrary', {
-    runtimeStatus: async () => ({ phase: 'ready', id }),
+    runtimeStatus, load, cancelLoad,
     list: async () => ({ models: [{ id, name: 'Home', category: tab === 'Local' ? 'standard' : 'uncensored', status: 'available' }] }),
   })
   const desktop = setupDesktop()
@@ -222,8 +229,28 @@ async function openLocal(tab: 'Local' | 'Uncensored') {
   await user.type(input, 'Local task')
   expect(button('Send message')).toBeDisabled()
   await user.click(button('Desktop'))
-  return { ...desktop, codex, input }
+  return { ...desktop, codex, input, runtimeStatus, load, cancelLoad }
 }
+
+test('stopping a Coding model load preserves the draft and ignores late readiness', async () => {
+  const { user, bridge, input, runtimeStatus, load, cancelLoad } = await openLocal('Local')
+  runtimeStatus.mockResolvedValue({ phase: 'idle' })
+  let finish!: () => void
+  load.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ phase: 'ready', id: standard })
+  }))
+  await user.click(button('Send message'))
+  expect(await screen.findByText('Loading model…')).toBeVisible()
+  expect(button('Choose project')).toBeDisabled()
+  await user.click(button('Stop loading model'))
+  expect(cancelLoad).toHaveBeenCalledExactlyOnceWith(standard)
+  await act(async () => finish())
+  expect(input).toHaveValue('Local task')
+  expect(button('Send message')).toBeEnabled()
+  expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
 
 test('local file sends require confirmation and failures restore the draft for a fresh review', async () => {
   const { bridge, user, input, repository, codex } = await openLocal('Local')
@@ -262,7 +289,7 @@ test('local file sends require confirmation and failures restore the draft for a
 })
 
 test.each(['Local', 'Uncensored'] as const)('%s uses the Coding project and resumes locally after a restart without ChatGPT', async tab => {
-  const { bridge, user, remount, codex, codingChats, chats } = await openLocal(tab)
+  const { bridge, user, remount, codex, codingChats, chats, runtimeStatus, load } = await openLocal(tab)
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(screen.queryByRole('button', { name: /^Intelligence level,/ })).toBeNull()
   expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
@@ -272,27 +299,30 @@ test.each(['Local', 'Uncensored'] as const)('%s uses the Coding project and resu
   expect(await screen.findByLabelText('Reply statistics')).toHaveTextContent('20 tok/s · 40 tokens')
   const [id, { chatId }] = bridge.askLlama.mock.calls[0]
   const scope = { workspace: 'coding', projectId: 'app' }
-  const locked = tab === 'Uncensored'
-  const route = { ...scope, chatId, connection: locked ? 'llama-cpp-uncensored' : 'llama-cpp', model: locked ? uncensored : standard }
-  if (locked) expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined, { ...scope, connection: route.connection })
+  const isUncensored = tab === 'Uncensored'
+  const route = { ...scope, chatId, connection: isUncensored ? 'llama-cpp-uncensored' : 'llama-cpp', model: isUncensored ? uncensored : standard }
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith(chatId, undefined, { ...scope, connection: route.connection })
   expect(bridge.askLlama).toHaveBeenCalledWith(id, { ...route, prompt: 'Local task' })
   expect(codingChats.get(chatId)).toMatchObject({ projectId: 'app', connection: route.connection })
-  expect(!!codingChats.get(chatId)?.localOnly).toBe(locked)
+  expect(codingChats.get(chatId)?.localOnly).toBe(true)
   expect(button('Choose project')).toBeDisabled()
   expect(chats.has(chatId)).toBe(false)
+  runtimeStatus.mockResolvedValue({ phase: 'idle' })
   remount()
   await user.click(button('Coding'))
   await user.click(await screen.findByRole('button', { name: 'Local task' }))
   await screen.findByText('Local result')
   expect(screen.queryByLabelText('Reply statistics')).toBeNull()
-  expect(await screen.findByRole('button', { name: 'Select model, current model Home' + (locked ? ' Uncensored' : '') })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model Home' + (isUncensored ? ' Uncensored' : '') })).toBeEnabled()
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
+  expect(load).not.toHaveBeenCalled()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
   await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
+  expect(load).toHaveBeenCalledExactlyOnceWith(route.model, 'auto')
   expect(bridge.askLlama).toHaveBeenLastCalledWith(expect.any(String), {
     ...route, previousTurnId: id, prompt: 'Continue',
   })
-  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledTimes(locked ? 1 : 0)
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
   expect(codex).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
@@ -306,7 +336,7 @@ test('an unavailable standard Local model keeps the Coding draft without cloud f
   expect(await screen.findByText(error)).toBeVisible()
   expect(input).toHaveValue('Local task')
   expect(bridge.askLlama).toHaveBeenCalledOnce()
-  expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   expect(codex).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
@@ -319,7 +349,10 @@ test('a failed Uncensored request preserves the draft and keeps Codex locked out
   await user.click(button('Send message'))
   await screen.findByText('Model unloaded')
   expect(input).toHaveValue('Local task')
-  expect(button('Select model, current model Home Uncensored')).toBeDisabled()
+  await user.click(button('Select model, current model Home Uncensored'))
+  const picker = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(picker.getByRole('button', { name: 'Local' })).toBeEnabled()
+  expect(picker.queryByRole('button', { name: /ChatGPT|Codex|API/ })).toBeNull()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   expect(codex).not.toHaveBeenCalled()
 })

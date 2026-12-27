@@ -405,7 +405,7 @@ test('Coding verifies the project, keeps the local lock after failure and sends 
   remount()
   await user.click(button('Coding'))
   await user.click(await screen.findByRole('button', { name: 'Local task' }))
-  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(true) })).toBeDisabled()
+  expect(await screen.findByRole('button', { name: 'Select model, current model ' + homeLabel(true) })).toBeEnabled()
   await user.type(input(), 'Continue{Enter}')
   expect(bridge.askLlama.mock.calls[2][1]).toEqual({ ...scope, chatId, model: id, prompt: 'Continue', previousTurnId: first[0] })
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()

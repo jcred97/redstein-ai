@@ -85,7 +85,7 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
           <CodingAttachments projectId={projectId} files={files} busy={busy} remove={removeFile} clear={clearFiles} />
         )}
         <ComposerInput aria-label="Coding message" placeholder="Describe what you want to build…"
-          value={question} onChange={changeQuestion}
+          value={session.loadingModel ? '' : question} readOnly={session.loadingModel} onChange={changeQuestion}
           onKeyDown={event => {
             if (event.key !== 'Enter' || event.shiftKey || event.nativeEvent.isComposing) return
             event.preventDefault()
@@ -106,8 +106,9 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
               disabled={busy} onChoose={session.chooseEffort} />
           )}
           <SpeedPicker choices={session.speeds} speed={session.speed} disabled={busy} onChoose={session.chooseSpeed} />
-          {pending ? (
-            <button type="button" aria-label="Stop response" title="Stop response" onClick={session.stop}>
+          {pending || session.loadingModel ? (
+            <button type="button" aria-label={session.loadingModel ? 'Stop loading model' : 'Stop response'}
+              title={session.loadingModel ? 'Stop loading model' : 'Stop response'} onClick={session.stop}>
               <span className="stop-icon" aria-hidden="true" />
             </button>
           ) : <SendButton disabled={!canSend} title={notice ?? (files.length ? 'Review before sending' : undefined)} />}
@@ -117,8 +118,8 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
         {session.failedActivity && <ReplyActivity events={session.failedActivity} />}
         {error && <span role="alert">{error}</span>}
         {!error && session.localChoice?.notice && <span role="status">{session.localChoice.notice}</span>}
-        {!session.localOnly && !busy && session.localChoice?.connection === 'llama-cpp-uncensored' && (
-          <span role="status">Sending with this Uncensored model will permanently limit this chat to local models.</span>
+        {!session.localOnly && !busy && session.localChoice?.model && (
+          <span role="status">Sending with this model will permanently limit this chat to Local and Uncensored models.</span>
         )}
         {!!files.length && !busy && !notice && !error && <span>Send opens a file review before sharing with {destination}.</span>}
         {retrySave && <button type="button" className="composer-recovery" disabled={historyBusy}
