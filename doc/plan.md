@@ -16,17 +16,19 @@ The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#
 
 ## Proposed Ask Redstein tasks
 
-L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. L3.4–L3.7 are proposals awaiting review. Keep Coding on hold.
+**Maturity goal** · Use Ask Redstein as the primary personal assistant for [30 consecutive days](#l6-30-day-trial) without regularly switching to another app to finish core tasks. Review the results before deciding whether to resume Coding.
+
+L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. The remaining steps are proposals for review. Start with L3.4–L3.7, then [memory and search](#l4-persistent-memory-and-chat-history-search), [recovery and backups](#l5-draft-recovery-and-local-backups) and the trial. Coding stays on hold.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
 | L3.1 · Implemented | On **Send**, load the selected local model if needed. Show **Loading model…** in reply activity, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
 | L3.2 · Implemented | [Switch local models](#l32-local-model-switching) between replies in either workspace while keeping the conversation on this device. | Switch from Local to Uncensored and back. Verify recall, model change notices and the last saved selection after restart. |
 | L3.3 · Implemented | [Unload the idle chat model](engineering/local-chat-rollout.md#l33-automatic-model-unloading) after 5, 15, 30 or 60 minutes, or choose Never. | Check the countdown in Local settings. Keep active replies running, preserve drafts and reload the selected local model on the next Send. |
-| L3.4 | Improve accuracy, tone and instruction following. | Repeat the matched prompts, including false premises, invented details and exact wording constraints. |
-| L3.5 | Support longer conversations. | Test beyond the current 4,096 tokens with memory checks and clear handling of oversized requests. |
-| L3.6 | Attach local files in Ask. | Verify which content reaches the model and keep it local to the intended turn. |
-| L3.7 | Verify the Windows package offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
+| L3.4 | Improve accuracy, tone and instruction following. | The [earlier comparison](engineering/local-chat-rollout.md#live-ask-comparison) predates Gemma. Repeat the same prompts on Gemma and Qwen. Check that each corrects false premises, acknowledges missing information and follows exact wording and tone requests without inventing details. |
+| L3.5 | Keep important details in longer local conversations. | Continue past the [current 4,096-token limit](setup.md#chat-with-llamacpp). Correct an early detail, restart and check that the reply uses the correction. If a request still cannot fit, explain the limit and preserve the draft and history. |
+| L3.6 | Extend [Ask attachments](design/ask-redstein.md#step-819--chat-attachments) to local chats. | Compare two documents, find a phrase in a text file, check a spreadsheet total and describe an image when the model supports it. Verify that only selected content reaches the local model for that turn. Explain unsupported formats without sending files to the cloud. |
+| L3.7 | Verify the [Windows package](setup.md#windows-python-bundle) offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
 
 ### L3.2 Local model switching
 
@@ -52,6 +54,30 @@ Keep storage and retrieval local from the first step. Scope results to the curre
 | L4.5 | Let local replies reference relevant past chats when enabled. Show links to the turns used. | Ask about a detail from another chat, follow its source link and verify unrelated turns stay out of the request. With no match, report that the detail was not found. |
 | L4.6 | Use local embeddings to find related messages with different wording. | Find a paraphrased detail offline. Keep keyword search available without embeddings and remove deleted messages from the index. |
 | L4.7 | Verify separate, default-off controls for saved memory and past chat recall. Let users exclude individual chats from recall. | Test all four combinations after restart. Inspect requests for excluded chats, deleted records, workspace leaks and cloud disclosure. |
+
+### L5 Draft recovery and local backups
+
+Today, Redstein keeps [unsent messages and unsaved Canvas edits](setup.md#local-data) in memory. Backups are manual. Test the proposed features with sample data in a temporary profile and a [separate test database](engineering/backend.md#sqlite-ownership-and-migrations).
+
+| Step | User-visible goal | How to check it |
+|---|---|---|
+| L5.1 | Recover or discard unfinished work after an unexpected shutdown. | Leave different drafts in two chats and edit a Canvas document. Interrupt the app and reopen offline. Check that each draft returns to the right chat without sending. Recover the edits without overwriting a newer document. Discard one draft and verify it stays gone after restart. |
+| L5.2 | Let users enable automatic backups to a local folder. | Verify the backup includes saved Ask chats, Canvas documents and approved Ask memories. List any files kept separately, such as [folder-only images](design/ask-redstein.md#image-canvas). Exclude credentials, model weights, Coding records and legacy browser data. |
+| L5.3 | Restore a local backup without losing existing work. | Restore offline into an empty test database. Reopen chats and documents, check memories and verify the original model choices, account bindings and local-only restrictions. Reject a damaged backup without changing existing data. |
+
+### L6 30-day trial
+
+After L5, use Ask Redstein as the primary assistant for 30 consecutive days. Include offline days and ordinary restarts. Try these tasks alongside everyday work.
+
+- Save a preference for Python explanations that use Apex examples. Start a new local chat and check the effect of enabling and disabling memory.
+- Find a past discussion by a phrase that appears only in a reply. Open the exact message with automatic recall off. With recall enabled, check that a follow-up links to the right source.
+- Compare two versions of a proposal locally, save a revision in Canvas and continue editing it the next day.
+
+Keep a private log of the date, task, problem and workaround. Leave out conversation text and file contents.
+
+**Review after day 30** · Identify tasks that repeatedly required another app. Fix the underlying problems and retry those tasks. Consider resuming Coding once everyday work no longer depends on recurring workarounds and any issues with data loss or unintended sharing have been resolved and retested.
+
+Voice, specialist agents, autonomous tasks, calendar and email integrations, advanced media generation, additional providers and cross-device sync can wait until after this review.
 
 ## Chat reliability
 
@@ -128,7 +154,8 @@ Review each step before starting the next. P1–P4 identify provider work within
 | **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Ask Redstein to write a draft in Canvas or open an existing reply in the editor. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **[8.1.13.4 · File viewer and editor](design/file-viewer.md) · Complete** | Open external files in My desk. Edit copies of text, code, Markdown and delimited data. Preview Word, Excel, PDFs and images. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
-| **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents)** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
+| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · Proposed | Improve local chat, add memory and search, then protect unfinished and saved work. | Review the [30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. |
+| **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents) · Paused** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
 | **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |
 
@@ -373,7 +400,6 @@ These questions can wait. They do not change the [build order](#build-order).
 
 - **Personal workflows beyond Coding.** Which tasks in Ask Redstein, My desk or Finance would benefit from the [agent harness](engineering/architecture.md#redstein-agent-harness)? Define workspace-specific permissions and data boundaries before extending it. P4.11–P4.12 cover Coding subagents only.
 - **Provider-specific reply instructions.** The [local prompt experiment](engineering/ask-verbosity.md) shortened replies on both tested models. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
-- **Clean Windows verification.** [Earlier trials](engineering/local-inference.md) covered CPU, CUDA and hybrid inference. [L3.7](#proposed-ask-redstein-tasks) would verify the complete offline setup on a clean PC.
 
 ## Product phases
 
@@ -382,7 +408,7 @@ Steps 8 and 9 prepare the Phase 4 Finance assistant. Ask Redstein chats and Canv
 | Phase | Deliverable | Review check |
 |---|---|---|
 | 1. Local provider setup · Complete | FastAPI tests the OpenAI key and saves it encrypted in SQLite. | Reopen Settings and see the key suffix. A failed replacement preserves the working key. Disconnect removes it. |
-| 2. Ask Redstein · Complete | The active chat supplies conversation context. Older messages are summarized as the conversation grows. | Reopen a chat and ask a follow-up about an early message. Start a new chat and verify it has its own context. |
+| 2. Ask Redstein · Complete | The active chat supplies conversation context. [OpenAI API chats](engineering/backend.md#what-happens-when-you-send-a-desktop-message) summarize older messages as the conversation grows. | Reopen a chat and ask a follow-up about an early message. Start a new chat and verify it has its own context. |
 | 3. Manual Finance workspace · Complete | [Finance workflows](guides/finance.md) use labeled sample data. | With AI off, select a month and multiple groups. Open a category, reconcile the expenses to its total, then return with the filters intact. |
 | 4. Finance chat panel | Add the lower-right launcher and specialist panel with a temporary display name. | Type a draft, minimize, and reopen. The draft and selected Finance view survive. The main Redstein chat retains its own draft. |
 | 5. Local Finance records | Store Finance records in Redstein’s SQLite database. Use Redstein’s FastAPI backend for Overview and expense details. | With RedTally unavailable, restart Redstein and verify that saved test expenses still add up to the Overview total for the selected group and month. Verify an inaccessible group returns no private records. |

@@ -19,7 +19,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **[Ask Redstein sidebar](doc/design/ask-redstein.md#step-818--conversation-management)** opens on **Active chats**, newest first. Use the pencil to start a chat, the magnifying glass to search titles and **…** for chat actions. The dropdown also shows all, archived or pinned chats. Ask Redstein works without a project. Coding still requires one.
 
-**Ask Redstein local defaults.** On first launch, [choose chat models](doc/setup.md#local-model-library) before setting up image tools. Install Gemma 4 12B IT QAT for **Local**, Qwen 3.5 9B Uncensored for **Uncensored**, or both. Redstein verifies the downloads and installs them beside the app. Ask loads the selected model on **Send**. You can skip either step. See the [model files and rollout](doc/engineering/local-chat-rollout.md) and [proposed Ask tasks](doc/plan.md#proposed-ask-redstein-tasks).
+**Ask Redstein local defaults.** On first launch, [choose chat models](doc/setup.md#local-model-library) before setting up image tools. Install Gemma 4 12B IT QAT for **Local**, Qwen 3.5 9B Uncensored for **Uncensored**, or both. Redstein verifies the downloads and installs them beside the app. Ask loads the selected model on **Send**. You can skip either step. See the [model files and rollout](doc/engineering/local-chat-rollout.md).
 
 **Reply length.** Ask Redstein defaults to brief answers across connections. Ask for a walkthrough when you want more detail. The [live comparisons](doc/engineering/ask-verbosity.md) show how much reply length varies by model.
 
@@ -36,6 +36,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 **Updating the preview.** If the interface still looks old after pulling changes, [rebuild and reopen the desktop preview](doc/setup.md#windows-desktop-preview). The [three-dot menu fix](doc/bugs/README.md#bug-028) shows how to check the compiled version.
 
 ## Project guides
+
+The [proposed Ask Redstein roadmap](doc/plan.md#proposed-ask-redstein-tasks) covers local reply quality, longer chats, file attachments and offline Windows testing. [Memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search) and [draft recovery and local backups](doc/plan.md#l5-draft-recovery-and-local-backups) would follow. A [30-day trial](doc/plan.md#l6-30-day-trial) would help decide when to resume Coding.
 
 **Complete · [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat).** Redstein retries a stalled shutdown once and lets you retry manually if Codex stays open. If the server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again.
 
@@ -82,5 +84,5 @@ For [local text chat](doc/setup.md#chat-with-llamacpp), load a GGUF and choose *
 The [desktop architecture cleanup](doc/engineering/architecture.md#architecture-cleanup) is complete. [Dependency checks](doc/engineering/architecture.md#automated-dependency-checks) run with the desktop tests and before production builds.
 
 - **Development** · [Setup and commands](doc/setup.md) · [Tests and builds](doc/setup.md#useful-checks) · [Coding guide](AGENTS.md)
-- **Planning** · [Desktop plan](doc/plan.md) · [L4 persistent memory and chat history search](doc/plan.md#l4-persistent-memory-and-chat-history-search) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [Ask Redstein and legacy Codex chats](doc/design/ask-redstein.md#chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
+- **Planning** · [Desktop plan](doc/plan.md) · [Shared conversation storage](doc/engineering/architecture.md#conversation-metadata) · [Ask Redstein and legacy Codex chats](doc/design/ask-redstein.md#chatgpt-mode-picker) · [Original My desk concept](doc/design/redstein-desk-reference.png)
 - **Engineering** · [Bugs and fixes](doc/bugs/README.md) · [Desktop architecture](doc/engineering/architecture.md) · [Codex capability comparison](doc/engineering/codex-capability-comparison.md) · [Backend and storage](doc/engineering/backend.md) · [Finance verification](doc/engineering/finance-review.md#step-720-verification)

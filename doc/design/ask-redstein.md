@@ -6,11 +6,12 @@ For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt
 
 | I want to… | Go to |
 |---|---|
-| Start a conversation | [New chat](#step-812--new-chat-layout-and-branding) · [Choose a model](#step-814--model-and-intelligence-dropdowns) · [Attach files](#step-819--chat-attachments) |
+| Start a conversation | [New chat](#step-812--new-chat-layout-and-branding) · [Choose a model](#step-814--model-and-intelligence-dropdowns) · [Attach files (OpenAI API only)](#step-819--chat-attachments) |
 | Review an answer | [Reply activity](#step-816--reply-activity) · [Edit, regenerate or retry](#step-817--message-actions) · [Animation settings](#step-8161--animation-preferences) |
-| Find a chat | [Filter and search history](#step-818--conversation-management) · [Resize the sidebar](#step-8110--sidebar-width-and-older-chats) |
+| Find a chat | [Filter chats and search titles](#step-818--conversation-management) · [Resize the sidebar](#step-8110--sidebar-width-and-older-chats) |
 | Work on a document | [Open Canvas](#step-8113--canvas) · [Generate a draft](#step-81133--ai-generated-documents) · [Export edits](#step-81132--canvas-export) |
 | Keep a copy | [Save or export](#which-action-saves-my-work) · [Word, PDF and Markdown](#step-81131--chat-and-reply-export) |
+| See what's proposed | [Ask Redstein roadmap](../plan.md#proposed-ask-redstein-tasks) · [Memory and message search](../plan.md#l4-persistent-memory-and-chat-history-search) · [30-day trial](../plan.md#l6-30-day-trial) |
 
 ## ChatGPT sign-in and chat access
 
@@ -251,6 +252,8 @@ Local images default to **Database only**. [Image storage](../setup.md#local-ima
 | Download current edits | Choose **Export document**. | A Word, PDF or Markdown file. |
 | Keep the full discussion as a file | Choose **Export chat**. | A transcript of saved messages in order. |
 | Keep just the answer | Choose **Export reply**. | One reply without the question or chat title. |
+
+Unsent messages and unsaved Canvas edits stay in memory until you close Redstein. Save documents before exiting. See [local data](../setup.md#local-data) for what to back up manually. [Crash recovery and automatic local backups](../plan.md#l5-draft-recovery-and-local-backups) are proposed features.
 
 ## Recent desktop changes
 
