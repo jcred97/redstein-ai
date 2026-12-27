@@ -204,6 +204,14 @@ The [Markdown exporter](../../apps/desktop/src/documents/exportMarkdown.ts) pres
 
 The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF writer](../../apps/desktop/src/documents/exportPdf.ts) load on demand. Both consume the same [document blocks](../../apps/desktop/src/documents/exportTypes.ts). The [Markdown parser](../../apps/desktop/src/documents/markdownBlocks.ts) marks struck text within a line or table cell and collects numbered footnotes under **Notes** for each reply.
 
+### Chat history rendering
+
+At `49e7a9f`, a static HTML render of [ChatHistory](../../apps/desktop/src/chat/history/ChatHistory.tsx) used 1,000 synthetic active chats with no chat selected. It produced 1,000 list rows, 1,000 compact picker options and 1,000 [action menus](../../apps/desktop/src/chat/history/ChatActions.tsx). The markup contained 7,002 buttons, including the controls inside closed menus. Electron rendering time and memory use remain unmeasured.
+
+For [M2 and M7](../plan.md#maintainability-and-performance), compare both layouts with the same data before and after changes. Also test a mix of active and archived chats. Choose **Archived chats**, search for a title outside the visible rows and open the result with the keyboard. Measure UI response time separately from the [SQLite query](backend.md#chat-list-query-experiment).
+
+[Generated image previews](../../apps/desktop/src/shared/hooks/useReplyImage.ts) currently read the full image when the preview mounts. [Sent images](../../apps/desktop/src/chat/attachments/Attachments.tsx) already use `IntersectionObserver` to defer reads until an image approaches the visible area. Test that approach for generated previews with a long transcript. Check initial reads, scrolling, missing files, opening Canvas, copying the original PNG and releasing image URLs when leaving the chat.
+
 ## Feature ownership
 
 [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects chat history and sessions. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). See [Finance workflows](#finance-workflows) for the reporting and sample storage boundaries.
@@ -472,7 +480,7 @@ Save a turn with one model and request a reply with another. Verify that FastAPI
 
 ## Engineering sequence
 
-Steps 1–7 are complete. Use the table to find the relevant regression checks and [run the desktop and backend suites](../setup.md#useful-checks). The [build order](../plan.md#build-order) tracks upcoming work.
+Steps 1–7 are complete. Use the table to find the relevant regression checks and [run the desktop and backend suites](../setup.md#useful-checks). The [build order](../plan.md#build-order) tracks upcoming work. The [M1–M8 proposals](../plan.md#maintainability-and-performance) describe where to improve performance and readability as Ask Redstein grows.
 
 | Step | Change | How to verify it |
 |---|---|---|

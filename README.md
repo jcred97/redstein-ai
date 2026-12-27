@@ -37,7 +37,9 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-The [proposed Ask Redstein roadmap](doc/plan.md#proposed-ask-redstein-tasks) covers local reply quality, longer chats, file attachments and offline Windows testing. [Memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search) and [draft recovery and local backups](doc/plan.md#l5-draft-recovery-and-local-backups) would follow. A [30-day trial](doc/plan.md#l6-30-day-trial) would help decide when to resume Coding.
+The [proposed Ask Redstein roadmap](doc/plan.md#proposed-ask-redstein-tasks) starts with local reply quality, longer chats, file attachments and offline Windows testing. Before [L4 memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search), [M1–M3](doc/plan.md#maintainability-and-performance) would speed up chat lists, defer image loading and make save rules easier to follow. L4 would lead into [L5 recovery and backups](doc/plan.md#l5-draft-recovery-and-local-backups) and a [30-day trial](doc/plan.md#l6-30-day-trial) to help decide when to resume Coding.
+
+The [M1–M8 engineering roadmap](doc/plan.md#maintainability-and-performance) schedules the remaining refactors, performance checks and formatting work alongside those features. See the [SQLite experiment](doc/engineering/backend.md#chat-list-query-experiment) and [sidebar measurements](doc/engineering/architecture.md#chat-history-rendering) for the initial findings.
 
 **Complete · [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat).** Redstein retries a stalled shutdown once and lets you retry manually if Codex stays open. If the server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again.
 

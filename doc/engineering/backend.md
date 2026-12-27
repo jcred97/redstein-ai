@@ -12,6 +12,20 @@ Three findings informed the decision.
 - **Upgrade compatibility.** The existing Python configuration upgraded a synthetic version 11 database with a project-linked chat to version 14. Replaying the same SQL with Electron's Node 24.19.0 SQLite defaults hit a foreign key constraint when [migration 12](../../services/api/app/db/session.py) rebuilt the project table. [Node enables foreign key enforcement by default](https://nodejs.org/download/release/v24.19.0/docs/api/sqlite.html). Matching the original setting reproduced the successful upgrade. Any future port must test upgrades with linked records.
 - **Shared types.** The reviewed OpenAPI schema had 58 operations across 39 paths and no explicit success response shapes. A possible first improvement is to declare [response models](https://fastapi.tiangolo.com/tutorial/response-model/) for Canvas and [generate TypeScript types](https://fastapi.tiangolo.com/advanced/generate-clients/) for the HTTP boundary. Keep Electron caller validation and streamed reply parsing separate.
 
+## Chat list query experiment
+
+The [M1 and M7 proposals](../plan.md#maintainability-and-performance) build on a local experiment at `49e7a9f`. [`list_chats`](../../services/api/app/db/conversation_repository.py) looks up the latest model for each llama.cpp or Codex conversation. With 1,000 synthetic llama.cpp chats, `EXPLAIN QUERY PLAN` showed a scan of `messages` for that lookup. A temporary index on `messages(conversation_id, role, id DESC)` let SQLite look up messages by conversation and role.
+
+| Synthetic local chats | Median with existing schema | Median with candidate index |
+|---:|---:|---:|
+| 100 | 6.73 ms | 0.62 ms |
+| 500 | 106.86 ms | 2.92 ms |
+| 1,000 | 448.75 ms | 6.73 ms |
+
+The test called `list_chats` directly with Python 3.14.4 and SQLite 3.50.4 in memory. Each chat contained ten completed exchanges with alternating local models. Each median covers five timed calls after a warm-up. Both configurations returned identical chat summaries in the same order. The timings exclude disk access, HTTP, UI rendering and model inference.
+
+The index existed only in the test database. Before adopting it, compare [fresh and upgraded databases](#sqlite-ownership-and-migrations) on disk. Check insert time and database size as well as list speed. Include both workspaces and a mix of connections.
+
 ## Request boundaries
 
 [FastAPI startup](../../services/api/app/main.py) registers the routes and initializes SQLite. The desktop connects through [Electron’s API client](../../apps/desktop/electron/ipc/api-client.cjs) on the local machine.

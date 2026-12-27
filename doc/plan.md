@@ -18,7 +18,9 @@ The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#
 
 **Maturity goal** · Use Ask Redstein as the primary personal assistant for [30 consecutive days](#l6-30-day-trial) without regularly switching to another app to finish core tasks. Review the results before deciding whether to resume Coding.
 
-L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. The remaining steps are proposals for review. Start with L3.4–L3.7, then [memory and search](#l4-persistent-memory-and-chat-history-search), [recovery and backups](#l5-draft-recovery-and-local-backups) and the trial. Coding stays on hold.
+L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. The remaining steps are proposals for review. Coding stays on hold.
+
+**Proposed order** · L3.4–L3.7 → [M1–M3 maintenance](#maintainability-and-performance) → [L4 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial](#l6-30-day-trial). Schedule M4–M8 alongside the related work below.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
@@ -41,7 +43,9 @@ The [live Coding check](setup.md#live-coding-model-switching) passed with Gemma 
 
 ### L4 Persistent memory and chat history search
 
-Plan this for Ask Redstein after L3.7. Saved memories are facts and preferences the user wants Redstein to remember. History search finds earlier messages and links back to their source. Users can search manually even when both forms of automatic recall are off.
+Start L4 after L3.7 and [M1–M3](#maintainability-and-performance). First check how the chat list handles large histories and clarify which replies Redstein saves as complete exchanges.
+
+Saved memories are facts and preferences the user wants Redstein to remember. History search finds earlier messages and links back to their source. Users can search manually even when both forms of automatic recall are off.
 
 Keep storage and retrieval local from the first step. Scope results to the current desktop profile and Ask workspace. Exclude Coding and legacy browser data. Give local models only the relevant saved facts or excerpts within the context budget. Never send them to a cloud connection or give the model direct database access.
 
@@ -78,6 +82,21 @@ Keep a private log of the date, task, problem and workaround. Leave out conversa
 **Review after day 30** · Identify tasks that repeatedly required another app. Fix the underlying problems and retry those tasks. Consider resuming Coding once everyday work no longer depends on recurring workarounds and any issues with data loss or unintended sharing have been resolved and retested.
 
 Voice, specialist agents, autonomous tasks, calendar and email integrations, advanced media generation, additional providers and cross-device sync can wait until after this review.
+
+## Maintainability and performance
+
+**Proposed M1–M8** · Complete M1–M3 in order before L4. Schedule M4–M8 when the related code changes. Review each refactor separately from feature work and follow the [verification steps for code moves](engineering/architecture.md#architecture-cleanup). The A1–A11 cleanup remains complete.
+
+| Step · Priority | When | Change | How to verify it |
+|---|---|---|---|
+| M1 · High | After L3.7 | Optimize the [SQLite chat list query and indexes](engineering/backend.md#chat-list-query-experiment) so finding each chat’s latest model avoids repeated scans of unrelated messages. | Compare query plans and timings on fresh and upgraded test databases. Check ordering, model changes, legacy chats and workspace isolation. |
+| M2 · High | After M1 | Limit the number of [chat rows rendered at once](engineering/architecture.md#chat-history-rendering). Create menus on demand and load generated image previews as they approach the visible area. | Count rendered rows, menus and initial image reads. Check both layouts, keyboard navigation, filters, matches outside the visible list and opening images in Canvas. |
+| M3 · High | After M2, before L4 | Give the [session](../apps/desktop/src/chat/session/useChatSession.ts) an explicit save policy in place of `plan`. Use named fields for saves through one typed wrapper around the existing [preload API](engineering/architecture.md#electron-and-the-renderer). | Check that direct API text replies still save partial progress. ChatGPT, Codex, llama.cpp and generated images save completed exchanges only. Verify account, project and previous turn IDs in both workspaces. |
+| M4 · High | Alongside L4.1 explicit memory saves | Split [Electron chat handlers](../apps/desktop/electron/ipc/chat-handlers.cjs) by responsibility, one group at a time. Keep caller checks in Electron and preserve the preload interface. | Run the [IPC tests](../apps/desktop/tests/ipc.test.js) before and after each move. Verify rejected callers, cancellation and retries. |
+| M5 · High | Alongside L4.2 memory suggestions | Simplify Python’s [`save_turn`](../services/api/app/db/conversation_repository.py). Extract input validation first. Keep checks against saved data and the write in one transaction. | Retry the same save and confirm one exchange. Check that stale turns, invalid history, account mismatches and attempts to cross workspace or local-only boundaries leave stored data unchanged. |
+| M6 · Medium | Alongside L5.1 draft recovery | Separate [chat session](engineering/architecture.md#how-a-message-travels) responsibilities for sending, streaming, stopping and retrying saves. Keep each session tied to its chat ID. | Run two simulated replies. Stop one early and check draft recovery. Repeat after text appears and check the visible partial reply. Verify the other chat finishes once and a save retry sends no new prompt. |
+| M7 · Medium | Start with M1–M2, extend at L4.4 and repeat before L6 | Automate performance regression checks on synthetic histories. Measure listing chats, opening and saving a long chat, rendering the sidebar and searching messages separately. | Compare results on identical data. Flag repeated scans, excess rendering and unnecessary image reads. Record median timings and test conditions with each run. |
+| M8 · Medium | Start with M3 and expand during M4–M6 | Introduce consistent formatting and linting for React, Electron and Python. Start with checks on changed files and keep formatting edits separate. | Confirm a sample violation is reported without rewriting files. Exclude dependencies, build output and local data. Retain the [architecture checks, tests and build](setup.md#useful-checks). |
 
 ## Chat reliability
 
@@ -154,7 +173,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Ask Redstein to write a draft in Canvas or open an existing reply in the editor. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **[8.1.13.4 · File viewer and editor](design/file-viewer.md) · Complete** | Open external files in My desk. Edit copies of text, code, Markdown and delimited data. Preview Word, Excel, PDFs and images. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
-| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · Proposed | Improve local chat, add memory and search, then protect unfinished and saved work. | Review the [30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. |
+| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · Proposed | Complete L3.4–L3.7 and [M1–M3](#maintainability-and-performance) before L4. Add memory and search in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. |
 | **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents) · Paused** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
 | **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |
