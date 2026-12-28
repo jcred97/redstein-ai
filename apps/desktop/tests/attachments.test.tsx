@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { addFiles } from '../src/chat/attachments/attachmentFiles'
 import { setupDesktop } from './desktop'
@@ -202,4 +202,132 @@ test('an attachment without a prompt survives switching chats and stays in its o
   expect(screen.queryByText('notes.md')).toBeNull()
   await user.click(button('Earlier chat'))
   expect(await screen.findByText('notes.md')).toBeVisible()
+})
+
+async function setupAttachmentDraft(local = true) {
+  const id = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
+  const entry = { id, name: 'Home model', category: 'standard', status: 'available' }
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [entry] }),
+  })
+  localStorage.setItem('chat.connection', local ? 'llama-cpp' : 'openai-api')
+  localStorage.setItem('llama-cpp.chatModel', id)
+  const desktop = setupDesktop()
+  const label = (isLocal: boolean) => isLocal ? 'Home model' : 'GPT-6.2 Sol'
+  await screen.findByRole('button', { name: 'Select model, current model ' + label(local) })
+
+  async function switchTo(isLocal: boolean) {
+    await desktop.user.click(screen.getByRole('button', { name: /Select model, current model/ }))
+    const menu = within(screen.getByRole('group', { name: 'Select model' }))
+    const providers = within(menu.getByRole('group', { name: 'AI providers' }))
+    await desktop.user.click(providers.getByRole('button', { name: isLocal ? 'Local' : 'ChatGPT' }))
+    await desktop.user.click(await menu.findByRole('button', { name: label(isLocal) }))
+    await screen.findByRole('button', { name: 'Select model, current model ' + label(isLocal) })
+  }
+
+  return { ...desktop, switchTo }
+}
+
+test('local Ask picks, pastes, drops and previews text files without sending a draft', async () => {
+  const { user, bridge } = await setupAttachmentDraft()
+  expect(picker()).toHaveAttribute('accept', '.txt,.md,.csv,.json')
+  expect(button('Attach files')).toBeEnabled()
+  await user.upload(picker(), notes())
+  await user.click(await screen.findByRole('button', { name: 'Preview notes.md' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent('Résumé <b>draft</b>')
+  await user.click(button('Close preview'))
+  fireEvent.paste(composer(), { clipboardData: { files: [new File(['sample'], 'note.TXT')] } })
+  await screen.findByText('note.TXT')
+  fireEvent.drop(composer(), { dataTransfer: { files: [new File(['{}'], 'data.json'), new File(['1,2'], 'rows.csv')] } })
+  await screen.findByText('rows.csv')
+  expect(button('Preview data.json')).toBeEnabled()
+  expect(button('Send message')).toBeDisabled()
+  expect(screen.getByText(/Files stay on this PC for one message/)).toHaveTextContent('Reattach the files')
+  expect(composer()).not.toHaveAccessibleDescription(/OpenAI/)
+  await user.type(composer(), 'Compare')
+  expect(button('Send message')).toBeEnabled()
+  await user.click(button('Remove rows.csv'))
+  fireEvent.paste(composer(), { clipboardData: { files: [new File(['bytes'], 'image.png', { type: 'image/png' })] } })
+  expect(await screen.findByRole('alert')).toHaveTextContent('TXT, MD, CSV or JSON')
+  expect(button('Remove notes.md')).toBeEnabled()
+  expect(composer()).toHaveValue('Compare')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+})
+
+test.each([true, false])('files can only be sent to their original destination, initially local=%s', async local => {
+  const { user, bridge, switchTo } = await setupAttachmentDraft(local)
+  await user.type(composer(), 'Compare')
+  await user.upload(picker(), notes())
+  await screen.findByText('notes.md')
+  await switchTo(!local)
+  expect(screen.getByText(/selected for a different connection/)).toBeVisible()
+  expect(composer()).not.toHaveAccessibleDescription(/shares them with OpenAI/)
+  expect(button('Attach files')).toBeDisabled()
+  expect(button('Send message')).toBeDisabled()
+  await user.type(composer(), '{Enter}')
+  fireEvent.submit(composer().closest('form')!)
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  await switchTo(local)
+  await waitFor(() => expect(button('Send message')).toBeEnabled())
+  expect(button('Remove notes.md')).toBeEnabled()
+  await switchTo(!local)
+  await user.click(button('Remove notes.md'))
+  expect(screen.queryByText(/selected for a different connection/)).toBeNull()
+  expect(button('Attach files')).toBeEnabled()
+  expect(composer()).toHaveValue('Compare')
+})
+
+test.each(['switch to Local', 'switch to API', 'remove', 'navigate'])('a stale file read cannot update a draft after %s', async action => {
+  const { user, switchTo, bridge } = await setupAttachmentDraft(action !== 'switch to Local')
+  if (action === 'remove') {
+    await user.upload(picker(), notes())
+    await screen.findByText('notes.md')
+  }
+  await user.type(composer(), 'Review')
+  let finish!: () => void
+  vi.stubGlobal('FileReader', class extends FileReader {
+    readAsDataURL() {
+      finish = () => {
+        Object.defineProperty(this, 'result', { value: 'data:text/plain;base64,' + btoa('sample') })
+        this.dispatchEvent(new ProgressEvent('load'))
+      }
+    }
+  })
+  fireEvent.drop(composer(), { dataTransfer: { files: [new File(['sample'], 'late.txt')] } })
+  expect(screen.getByText('Reading files…')).toBeVisible()
+  expect(button('Send message')).toBeDisabled()
+  if (action === 'switch to Local') await switchTo(true)
+  if (action === 'switch to API') await switchTo(false)
+  if (action === 'remove') await user.click(button('Remove notes.md'))
+  if (action === 'navigate') await user.click(button('New chat'))
+  await act(async () => finish())
+  if (action === 'navigate') await user.click(button('Draft · Review'))
+  expect(screen.queryByText('Reading files…')).toBeNull()
+  expect(screen.queryByText('late.txt')).toBeNull()
+  expect(screen.queryByText('notes.md')).toBeNull()
+  expect(composer()).toHaveValue('Review')
+  expect(button('Attach files')).toBeEnabled()
+  if (action === 'switch to API') {
+    await user.click(button('Send message'))
+    await waitFor(() => expect(bridge.askRedstein).toHaveBeenCalledOnce())
+    expect(bridge.desktopChats.save.mock.calls[0][5]).toBeUndefined()
+    expect(bridge.askLlama).not.toHaveBeenCalled()
+  }
+})
+
+test('local file validation enforces UTF-8 content and aggregate limits across selections', async () => {
+  const previous = await addFiles([], [new File(['😀'.repeat(100_000)], 'words.txt')], 'local')
+  await expect(addFiles(previous, [notes()], 'local')).rejects.toThrow('100,000')
+  await expect(addFiles(previous, Array.from({ length: 4 }, notes), 'local')).rejects.toThrow('4 files')
+  const large = new File([new Uint8Array(10 * 1024 * 1024)], 'large.txt')
+  await expect(addFiles(previous, [large], 'local')).rejects.toThrow('10 MB')
+  await expect(addFiles([], [new File(['%PDF-'], 'report.pdf')], 'local')).rejects.toThrow('TXT, MD, CSV or JSON')
+  await expect(addFiles([], [new File(['x'], 'dir\\note.txt')], 'local')).rejects.toThrow('file name')
+  await expect(addFiles([], [new File(['x'], 'bad\nname.md')], 'local')).rejects.toThrow('file name')
+  await expect(addFiles([], [new File(['\ufeff \n'], 'empty.csv')], 'local')).rejects.toThrow('no text')
+  await expect(addFiles([], [new File(['A\0B'], 'binary.json')], 'local')).rejects.toThrow('NUL')
+  await expect(addFiles([], [new File([new Uint8Array([255])], 'bad.csv')], 'local')).rejects.toThrow('UTF-8')
 })

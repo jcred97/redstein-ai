@@ -1806,6 +1806,101 @@ test.each([
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
 })
 
+function localAttachment(text, name = 'note.txt', mime = 'text/plain') {
+  const bytes = Buffer.from(text)
+  return { name, mime, size: bytes.length, data: bytes.toString('base64') }
+}
+
+test.each([
+  ['llama-cpp', 'llama-cpp-uncensored'],
+  ['llama-cpp-uncensored', 'llama-cpp'],
+])('Ask sends files to %s once and restores only saved conversation text for %s', async (connection, next) => {
+  const { bridge, runtime, routeRequest, apiRequest, chatGPTSignIn } = setupBridge()
+  const files = [
+    localAttachment('\uFEFFCode 青\nHidden 42', 'memo.TXT'),
+    localAttachment('# Notes', 'notes.md', 'text/markdown'),
+    localAttachment('Item,Count\r\nApples,4', 'items.csv', 'text/csv'),
+    localAttachment('{"id":5}', 'list.json', 'application/json'),
+  ]
+  const question = 'Which code?'
+  const reply = '青'
+  routeRequest.mockResolvedValueOnce({ data: { exists: false, localOnly: true } })
+  runtime.chat.mockResolvedValue({ reply })
+  expect(await bridge.askLlama(turn, {
+    chatId: chat, connection, model: fileId, prompt: question, localFiles: files,
+  })).toEqual({ reply })
+  expect(runtime.chat.mock.lastCall[0].localFiles).toEqual([
+    { name: 'memo.TXT', text: 'Code 青\nHidden 42' },
+    { name: 'notes.md', text: '# Notes' },
+    { name: 'items.csv', text: 'Item,Count\r\nApples,4' },
+    { name: 'list.json', text: '{"id":5}' },
+  ])
+  expect(runtime.chat.mock.lastCall[0]).toMatchObject({ connection, prompt: question, history: [] })
+  const save = (text, attachments) => bridge.desktopChats.save(chat, turn, text, reply, fileId, attachments, undefined, { connection })
+  expect(await save(question + ' Hidden 42')).toHaveProperty('error')
+  expect(await save(question, files)).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Code' } })
+  expect(await save(question)).toEqual({ title: 'Code' })
+  const saved = { connection, model: fileId, question, reply }
+  expect(JSON.parse(apiRequest.mock.lastCall[1].body)).toEqual(saved)
+  apiRequest.mockResolvedValueOnce({ data: {
+    provider: 'llama.cpp', mode: 'chat', localOnly: true, connection, model: fileId, exchanges: [{ id: turn, ...saved }],
+  } })
+  expect(await bridge.askLlama(documentId, {
+    chatId: chat, connection: next, model: projectId, previousTurnId: turn, prompt: 'Repeat it',
+  })).toEqual({ reply })
+  expect(runtime.chat.mock.lastCall[0]).not.toHaveProperty('localFiles')
+  expect(runtime.chat.mock.lastCall[0].history).toEqual([
+    { role: 'user', content: question }, { role: 'assistant', content: reply },
+  ])
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('local attachments require locked Ask text and cannot enter image, Coding or cloud turns', async () => {
+  const { bridge, runtime, routeRequest, apiRequest, generate, chatGPTSignIn, sendCodexTurn } = imageBridge()
+  const input = { chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles: [localAttachment('Hi')] }
+  for (const extra of [{ workspace: 'coding', projectId }, { contextFiles: [] }, { accessId: fileId },
+    { imageCheckpoint: 'studio.safetensors' }, { imageSubject: 'Read', previousTurnId: documentId }]) {
+    expect(await bridge.askLlama(turn, { ...input, ...extra })).toHaveProperty('error')
+  }
+  const cloud = { chatId: chat, model, prompt: 'Read', localFiles: input.localFiles }
+  expect(await bridge.askChatGPT(turn, { ...cloud, accountKey: projectId })).toHaveProperty('error')
+  expect(await bridge.sendCodexMessage(turn, { ...cloud, accountKey: projectId })).toEqual({ status: 'invalid' })
+  expect(await bridge.generateOpenAIImage(turn, cloud)).toHaveProperty('error')
+  expect(routeRequest).not.toHaveBeenCalled()
+  for (const connection of ['llama-cpp', 'llama-cpp-uncensored']) {
+    expect(await bridge.askLlama(turn, { ...input, connection })).toEqual({ error: expect.stringMatching(/local only/) })
+  }
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(generate).not.toHaveBeenCalled()
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+})
+
+test('local file IPC independently checks format, name, canonical bytes, UTF-8 and combined limits', async () => {
+  const { bridge, runtime, routeRequest } = setupBridge()
+  const send = localFiles => bridge.askLlama(turn, { chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles })
+  const file = localAttachment('Hi')
+  const full = localAttachment('🌏'.repeat(99_998))
+  const badNames = ['txt', '../note.txt', 'dir\\note.txt', 'c:note.txt', 'bad\nname.txt', 'a'.repeat(252) + '.txt']
+  const invalid = [
+    null, [], [null], Array(5).fill(file), [file, full, file], [file, { ...file, size: 10 * 1024 * 1024 }],
+    ...badNames.map(name => [{ ...file, name }]),
+    [{ ...file, path: 'other.txt' }], [{ ...file, name: 'x.pdf', mime: 'application/pdf' }],
+    [{ ...file, mime: 'text/csv' }], [{ ...file, size: 3 }], [{ ...file, data: 'SGk' }],
+    [{ ...file, data: 'SGl=' }], [localAttachment('')], [localAttachment('  ')],
+    [localAttachment('first\0second')], [localAttachment([0xff])],
+  ]
+  for (const files of invalid) expect(await send(files)).toHaveProperty('error')
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(routeRequest).not.toHaveBeenCalled()
+  routeRequest.mockResolvedValueOnce({ data: { exists: false, localOnly: true } })
+  runtime.chat.mockResolvedValueOnce({ reply: 'Done' })
+  expect(await send([file, full])).toEqual({ reply: 'Done' })
+})
+
 test('Ask leaves long first prompts to llama.cpp while local Coding retains the character limit', async () => {
   const { bridge, runtime, routeRequest, apiRequest } = setupBridge()
   const input = { chatId: chat, connection: 'llama-cpp', model: fileId, prompt: '🌏'.repeat(64_000) }

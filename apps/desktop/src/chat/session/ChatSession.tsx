@@ -57,14 +57,13 @@ type ChatSessionProps = {
 export function ChatSession({ initialModel, chatId, active, initialExchanges, title: chatTitle, actions, archived,
   historyError, saveTurn, updateSession, selection, start, onBranch, initialLocalOnly, initialAccountKey, initialConnection, initialMode,
   insertRef, canvasOpen, canvasDisabled, onCanvas, onDocument, onReplyCanvas, onExportReply }: ChatSessionProps) {
-  const [attachments, setAttachments] = useState<Attachment[]>([])
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
   const [branching, setBranching] = useState(false)
   const [branchError, setBranchError] = useState('')
 
   const {
     connection, accountKey, localOnly: locked,
-    question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
+    question, changeQuestion, draftFiles, changeDraftFiles, exchanges, pending, historyBusy, error, usageLimit,
     send, sendPlan, sendAPIImage, stop, savedRetryForDraft, retrySave,
   } = useChatSession({
     chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey,
@@ -73,10 +72,13 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       else if (onDocument && shouldOpenCanvas(turn.question, turn.reply)) onDocument(turn.reply)
     },
   })
+  const attachments = draftFiles?.files ?? []
   const localOnly = locked || isLlama(connection)
   const { request, planRequest, planTurn, onPlanFailure, refreshLocalChoice, ...binding } = useChatBinding(
     active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )
+  const fileDestination = binding.localChoice ? 'local' : 'api'
+  const fileDestinationMismatch = !edit && !!draftFiles && draftFiles.destination !== fileDestination
   const last = exchanges.at(-1)
   const localTextPending = last?.id === pending && isLlama(last.connection)
     && !last.activity?.some(event => event.stage === 'creatingImage')
@@ -86,13 +88,14 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   const localImage = imageRequest && !!binding.localChoice
   const checkpoint = useSyncExternalStore(subscribeToImageSettings, () => localImage ? localImageCheckpoint() : null)
   const apiImage = imageRequest && !localImage && !localOnly
-  const imageNotice = localImage && !checkpoint
-    ? 'Choose an image checkpoint in Settings > AI connections > Local > Image tools.'
-    : !apiImage ? undefined
-    : binding.isChatGPT || binding.linkedAccountKey || connection === 'chatgpt'
-      ? "Image generation isn't available through this ChatGPT connection. Start a new OpenAI API chat for separately billed images."
-      : attachments.length ? 'Remove attachments to generate an image. Only a text prompt is supported.'
-      : undefined
+  let imageNotice: string | undefined
+  if (imageRequest && attachments.length) {
+    imageNotice = 'Remove attachments to generate an image. Only a text prompt is supported.'
+  } else if (localImage && !checkpoint) {
+    imageNotice = 'Choose an image checkpoint in Settings > AI connections > Local > Image tools.'
+  } else if (apiImage && (binding.isChatGPT || binding.linkedAccountKey || connection === 'chatgpt')) {
+    imageNotice = "Image generation isn't available through this ChatGPT connection. Start a new OpenAI API chat for separately billed images."
+  }
   const stopped = last?.activity?.at(-1)?.stage === 'stopped'
   const input = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
@@ -108,7 +111,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   const draftTitle = !active && !firstQuestion && draftName
     ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
-  const preparation = useLocalPreparation(active, chatId, question, exchanges, binding.localChoice, localOnly)
+  const preparation = useLocalPreparation(active, chatId, question, exchanges, binding.localChoice, localOnly, undefined, draftFiles?.files)
   const preparing = preparation.phase !== 'idle'
   const loadingModel = preparation.phase === 'loading'
   const isNewChat = !exchanges.length && !loadingModel
@@ -149,7 +152,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   }
 
   function submit(exchange?: Exchange) {
-    if (preparing) return
+    if (preparing || fileDestinationMismatch) return
     setBranchError('')
     if (!exchange && intent === 'open') {
       if (canvasDisabled) return
@@ -171,7 +174,8 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       return
     }
     const openDraft = wantsDocument ? onDocument : undefined
-    if (planRequest && !exchange && !attachments.length) {
+    if (planRequest && !exchange) {
+      if (attachments.length && !isLlama(planRequest.connection)) return
       followLatest.current = true
       if (localImage) {
         if (!isLlama(planRequest.connection) || !checkpoint || checkpoint !== localImageCheckpoint()) return
@@ -198,7 +202,6 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
     followLatest.current = true
     void send(request, () => {
       if (!exchanges.some(turn => isLocal(turn.connection))) selection.rememberModel(model, effort)
-      if (!saved) setAttachments([])
     }, saved, !saved && attachments.length ? attachments : undefined, binding.linkedAccountKey, openDraft)
   }
 
@@ -269,11 +272,13 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         apiImage={!!request && apiImage && !imageNotice}
         canvasCommand={intent === 'open'}
         canvasDisabled={canvasDisabled}
+        allowLocalFiles={!!binding.localChoice && !edit}
+        fileDestinationMismatch={fileDestinationMismatch}
         attachments={edit?.files ?? attachments}
         keepOriginalFiles={edit?.keepOriginalFiles}
         onAttachmentsChange={files => {
           if (edit) setEdit(current => current && { ...current, files })
-          else setAttachments(files)
+          else changeDraftFiles(files, fileDestination)
         }}
         placeholder={isNewChat ? 'What would you like to work on?' : undefined}
         inputRef={input}

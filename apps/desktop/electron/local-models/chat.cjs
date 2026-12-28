@@ -13,8 +13,11 @@ function isContextError(error) {
   return /context[ _](size|length|window)|too many tokens/i.test(details)
 }
 
-function messageOverflow(excess) {
+function messageOverflow(excess, hasFiles) {
   const amount = excess ? ` by at least ${excess.toLocaleString('en-US')} ${excess === 1 ? 'token' : 'tokens'}` : ''
+  if (hasFiles) {
+    return { error: `Your message and files are too long for this chat. Remove files or shorten the text${amount}.` }
+  }
   return { error: `Your message is too long for this chat. Shorten it${amount} to leave room for a reply.` }
 }
 
@@ -41,7 +44,8 @@ function usageStats(usage, timings) {
   return { outputTokens: count, generationNs }
 }
 
-async function streamChat({ url, key, fetchRequest, ending, contextSize }, { messages, signal, onDelta, budgetContext }) {
+async function streamChat({ url, key, fetchRequest, ending, contextSize }, turn) {
+  const { messages, signal, onDelta, budgetContext, hasFiles } = turn
   const request = AbortSignal.any([signal, ending, AbortSignal.timeout(600000)])
   const payload = {
     model: 'local', messages, stream: true, stream_options: { include_usage: true },
@@ -72,15 +76,17 @@ async function streamChat({ url, key, fetchRequest, ending, contextSize }, { mes
   }
 
   async function inputOverflow(excess) {
+    const warning = messageOverflow(excess, hasFiles)
     if (messages.at(-2)?.role === 'assistant') {
       const shortFollowUp = [...messages.slice(0, -1), { role: 'user', content: '?' }]
       try {
         if ((await checkInput(shortFollowUp)).tooLong) return historyOverflow
       } catch {
-        return request.aborted ? interrupted : overflow
+        if (request.aborted) return interrupted
+        return hasFiles ? { error: warning.error + ' You can also start a new local chat.' } : overflow
       }
     }
-    return messageOverflow(excess)
+    return warning
   }
 
   function failure(error, hasReply = false) {

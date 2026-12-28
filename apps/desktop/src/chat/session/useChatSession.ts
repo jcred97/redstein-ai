@@ -10,9 +10,11 @@ import { CHARACTER_DELAY_MS } from '../../shared/motion'
 const MAX_DISPLAY_LAG_MS = 120
 
 export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
+type DraftFiles = { destination: 'local' | 'api'; files: Attachment[] }
 type IncomingReply = {
   activity: ActivityEvent[]
   documentDraft?: string
+  localFiles?: Attachment[]
   id: string
   chatId: string
   question: string
@@ -43,13 +45,14 @@ function composePrompt(question: string, document: boolean) {
 
 async function askPlan(id: string, request: SessionRequest, input: Partial<LocalImageRequest> & {
   chatId: string; prompt: string; model: string; previousTurnId?: string
-}): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
+}, localFiles?: Attachment[]): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
   const context: RepositoryContext = !request.projectId ? {}
     : request.accessId ? { accessId: request.accessId }
     : request.contextFiles?.length ? { contextFiles: request.contextFiles } : {}
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
     const local = request.projectId
-      ? { ...input, ...context, workspace: 'coding' as const, projectId: request.projectId } : input
+      ? { ...input, ...context, workspace: 'coding' as const, projectId: request.projectId }
+      : localFiles ? { ...input, localFiles } : input
     if (request.accessId) return { error: 'Review files before sending to llama.cpp.' }
     return window.askLlama(id, { ...local, connection: request.connection })
       .catch(() => ({ error: 'Could not reach llama.cpp. Check the loaded model in Local settings.' }))
@@ -115,6 +118,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     || initialExchanges.some(turn => isUncensored(turn.connection)))
   const [historyBusy, setHistoryBusy] = useState(false)
   const [question, setQuestion] = useState('')
+  const [draftFiles, setDraftFiles] = useState<DraftFiles>()
   const [pending, setPending] = useState('')
   const [error, setError] = useState('')
   const [failedActivity, setFailedActivity] = useState<ActivityEvent[]>()
@@ -279,7 +283,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     return statistics
   }
 
-  function restorePrompt(original: string) {
+  function restorePrompt(original: string, localFiles?: Attachment[]) {
+    if (localFiles) setDraftFiles({ destination: 'local', files: localFiles })
     setQuestion(draft => draft ? `${original}\n\n${draft}` : original)
   }
 
@@ -291,14 +296,19 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     const target = request.connection
     if (localOnly && !isLlama(target)) return
     if (connection && isLlama(connection) !== isLlama(target)) return
+    if (draftFiles && (draftFiles.destination !== 'local' || !isLlama(target) || request.projectId || image)) return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, target, true)
+    if (draftFiles) {
+      reply.localFiles = draftFiles.files
+      setDraftFiles(undefined)
+    }
     if (onDocument) reply.documentDraft = question
     function restoreFailedDraft() {
       incoming.current = null
       setPending('')
       setExchanges(previous => previous.filter(item => item.id !== reply.id))
       if (request.projectId) setFailedActivity([...reply.activity, { stage: 'failed', at: Date.now() }])
-      restorePrompt(question)
+      restorePrompt(question, reply.localFiles)
     }
     incoming.current = reply
     setQuestion('')
@@ -320,7 +330,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     }
     if (image) updateActivity(reply, 'creatingImage')
     const input = { model: request.model, prompt, chatId, previousTurnId, ...image }
-    const result = await askPlan(reply.id, request, input)
+    const result = await askPlan(reply.id, request, input, reply.localFiles)
     if (incoming.current !== reply) return
     if ('error' in result) {
       restoreFailedDraft()
@@ -345,7 +355,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
   async function sendAPIImage(request: ApiChoice, onSent: () => void) {
     const prompt = question.trim()
     if (!prompt || request.connection !== 'openai-api' || !request.model || incoming.current || historyBusy || unsavedTurn || accountKey ||
-        localOnly || (connection && connection !== 'openai-api')) return
+        draftFiles || localOnly || (connection && connection !== 'openai-api')) return
     const previousTurnId = lastSavedId.current
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, 'openai-api', true)
     incoming.current = reply
@@ -373,7 +383,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
 
   async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[],
     linkedAccount = accountKey ?? undefined, onDocument?: DocumentHandler) {
-    if (localOnly || isLocal(connection) || request.connection !== 'openai-api') return
+    if (draftFiles?.destination === 'local' || localOnly || isLocal(connection) || request.connection !== 'openai-api') return
     const { model, effort } = request
     const prompt = composePrompt(question, !!onDocument)
     const submitted = saved?.question ?? prompt
@@ -412,6 +422,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       setHistoryBusy(false)
     }
     try {
+      if (files?.length) setDraftFiles(undefined)
       onSent()
       const result = request.speed
         ? await window.askRedstein(submitted, chatId, requestId, model, effort, linkedAccount, request.speed)
@@ -455,7 +466,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
         updateActivity(reply, 'stopped')
       } else {
         setExchanges(previous => previous.filter(item => item.id !== reply.id))
-        restorePrompt(reply.documentDraft ?? reply.question)
+        restorePrompt(reply.documentDraft ?? reply.question, reply.localFiles)
       }
     } else {
       updateActivity(reply, null)
@@ -486,6 +497,12 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     setUsageLimit(false)
   }
 
+  function changeDraftFiles(files: Attachment[], destination: DraftFiles['destination']) {
+    const target = draftFiles?.destination ?? destination
+    setDraftFiles(files.length ? { files, destination: target } : undefined)
+    if (target === 'local' && !unsavedTurn) setError('')
+  }
+
   function retrySave() {
     if (!unsavedTurn || historyBusy) return
     setError('')
@@ -494,7 +511,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
 
   return {
     connection, accountKey, localOnly,
-    question, changeQuestion, exchanges, pending, historyBusy, error, usageLimit,
+    question, changeQuestion, draftFiles, changeDraftFiles, exchanges, pending, historyBusy, error, usageLimit,
     failedActivity,
     send, sendPlan, sendAPIImage, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
   }

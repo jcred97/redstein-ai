@@ -139,6 +139,8 @@ test('one Send loads once, ignores a second Enter and locks before the Uncensore
 
 test('stopping model loading restores the draft even if the model becomes ready late', async () => {
   const { user, bridge, input, cancelLoad, finish, load } = await prepareColdSend()
+  await user.upload(screen.getByLabelText('Choose attachments'), new File(['Private'], 'load.txt'))
+  await screen.findByText('load.txt')
   await user.click(button('Send message'))
   await waitFor(() => expect(load).toHaveBeenCalledOnce())
   const stop = button('Stop loading model')
@@ -151,6 +153,7 @@ test('stopping model loading restores the draft even if the model becomes ready 
   expect(input).not.toHaveAttribute('readonly')
   await act(async () => finish({ phase: 'ready', id, backend: 'cuda' }))
   expect(input).toHaveValue('Private draft')
+  expect(button('Remove load.txt')).toBeEnabled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
@@ -217,6 +220,89 @@ async function selectLoaded(coding: boolean, uncensored: boolean) {
   expect(document.body).not.toHaveTextContent(id)
   return { ...app, runtimeStatus, entry, switchModel }
 }
+
+test.each([false, true])('Ask sends selected files once and reopens a text-only local exchange, uncensored=%s', async uncensored => {
+  const { user, bridge, chats, planRequests, remount } = await selectLoaded(false, uncensored)
+  const input = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.upload(screen.getByLabelText('Choose attachments'), [
+    new File(['private'], 'notes.md'), new File(['id,value\n1,17'], 'rows.csv'),
+  ])
+  await screen.findByText('rows.csv')
+  expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  await user.type(input(), 'Review files{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  const [turnId, request] = bridge.askLlama.mock.calls[0]
+  const connection = uncensored ? 'llama-cpp-uncensored' : 'llama-cpp'
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
+  expect(request).toMatchObject({
+    connection, model: id, prompt: 'Review files',
+    localFiles: [
+      { name: 'notes.md', mime: 'text/markdown', size: 7, data: btoa('private') },
+      { name: 'rows.csv', mime: 'text/csv', data: btoa('id,value\n1,17') },
+    ],
+  })
+  expect(screen.queryByText('notes.md')).toBeNull()
+  await act(async () => planRequests[0].resolve({ reply: 'Reviewed.' }))
+  await waitFor(() => expect(chats.get(request.chatId)?.exchanges).toHaveLength(1))
+  expect(bridge.desktopChats.save.mock.calls[0].slice(2, 6)).toEqual(['Review files', 'Reviewed.', id, undefined])
+  expect(JSON.stringify(chats.get(request.chatId))).not.toMatch(/notes\.md|rows\.csv|private|cHJpdmF0ZQ==/)
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Review files' }))
+  await screen.findByText('Reviewed.')
+  await user.type(input(), 'Follow up{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
+  expect(bridge.askLlama.mock.calls[1][1]).toEqual({
+    chatId: request.chatId, connection, model: id, previousTurnId: turnId, prompt: 'Follow up',
+  })
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+})
+
+test('a local attachment survives overflow and early Stop, and is consumed on a visible Stop', async () => {
+  const { user, bridge, planRequests, emitPlan } = await selectLoaded(false, true)
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.upload(screen.getByLabelText('Choose attachments'), [
+    new File(['data'], 'test.txt'), new File(['more data'], 'extra.md'),
+  ])
+  await screen.findByText('test.txt')
+  await user.type(input, 'Explain{Enter}')
+  await user.type(input, 'Next draft')
+  await act(async () => planRequests[0].resolve({ error: 'Remove files or shorten the text.' }))
+  expect(input).toHaveValue('Explain\n\nNext draft')
+  expect(screen.getByText('Remove files or shorten the text.')).toBeInTheDocument()
+  await user.click(button('Remove extra.md'))
+  expect(screen.queryByText('Remove files or shorten the text.')).toBeNull()
+  expect(button('Remove test.txt')).toBeEnabled()
+  await user.click(button('Send message'))
+  await user.click(button('Stop response'))
+  await act(async () => planRequests[1].resolve({ reply: 'Late' }))
+  expect(input).toHaveValue('Explain\n\nNext draft')
+  expect(button('Remove test.txt')).toBeEnabled()
+  await user.click(button('Send message'))
+  act(() => emitPlan(2, 'Visible'))
+  await screen.findByText('Visible')
+  await user.type(input, 'New question')
+  await user.click(button('Stop response'))
+  await act(async () => planRequests[2].resolve({ error: 'Late' }))
+  expect(input).toHaveValue('New question')
+  expect(screen.queryByText('test.txt')).toBeNull()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  await user.click(button('Send message'))
+  expect(bridge.askLlama.mock.calls.map(([, request]) => request.localFiles?.length)).toEqual([2, 1, 1, undefined])
+})
+
+test('files stay in the local composer when a prompt would generate an image', async () => {
+  const { user, bridge } = await selectLoaded(false, false)
+  await user.upload(screen.getByLabelText('Choose attachments'), new File(['read me'], 'memo.txt'))
+  await screen.findByText('memo.txt')
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), '/image a cat{Enter}')
+  expect(screen.getByText(/Remove attachments to generate an image/)).toBeVisible()
+  expect(button('Send message')).toBeDisabled()
+  expect(button('Remove memo.txt')).toBeEnabled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.generateOpenAIImage).not.toHaveBeenCalled()
+})
 
 test.each([false, true])('Ask streams and restores the bound model only after confirmation, uncensored=%s', async uncensored => {
   const { user, bridge, chats, planRequests, emitPlan, remount, runtimeStatus, switchModel } = await selectLoaded(false, uncensored)
@@ -391,10 +477,13 @@ test('Stop keeps visible local text and the next draft even if a context error a
 test('failed locks keep the draft and retrying a save never resends the local message', async () => {
   const { user, bridge, chats } = await selectLoaded(false, true)
   const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.upload(screen.getByLabelText('Choose attachments'), new File(['memo'], 'once.txt'))
+  await screen.findByText('once.txt')
   bridge.desktopChats.lockLocal.mockResolvedValueOnce({ error: 'Lock failed' })
   await user.type(input, 'Keep me{Enter}')
   expect(await screen.findByText('Lock failed')).toBeVisible()
   expect(input).toHaveValue('Keep me')
+  expect(button('Remove once.txt')).toBeEnabled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
   bridge.desktopChats.save.mockResolvedValueOnce({ error: 'Could not save.' })
   bridge.askLlama.mockResolvedValue({ reply: 'Local reply' })
@@ -403,7 +492,13 @@ test('failed locks keep the draft and retrying a save never resends the local me
   await waitFor(() => expect(chats.size).toBe(1))
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledTimes(2)
   expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(bridge.askLlama.mock.calls[0][1].localFiles?.[0].name).toBe('once.txt')
+  expect(bridge.desktopChats.save.mock.calls[0].slice(2, 6)).toEqual(['Keep me', 'Local reply', id, undefined])
   expect(bridge.desktopChats.save.mock.calls[1]).toEqual(bridge.desktopChats.save.mock.calls[0])
+  expect(screen.queryByText('once.txt')).toBeNull()
+  await user.type(input, 'Next{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
+  expect(bridge.askLlama.mock.calls[1][1].localFiles).toBeUndefined()
 })
 
 test('a failed Uncensored Ask draft can use Standard and reopens with its local lock intact', async () => {

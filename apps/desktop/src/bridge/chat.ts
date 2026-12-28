@@ -95,7 +95,8 @@ type LocalRequest = Partial<LocalImageRequest> & {
   connection: LlamaConnection
   model: string
   prompt: string
-} & ((CodingScope & RepositoryContext) | { workspace?: never; projectId?: never })
+} & ((CodingScope & RepositoryContext & { localFiles?: never }) |
+  { workspace?: never; projectId?: never; localFiles?: Attachment[] })
 
 export interface ChatBridge {
   generateOpenAIImage(requestId: string, input: {

@@ -1,4 +1,5 @@
 const { isLegacyConnection, validLegacyTurn, inheritedCount } = require('./legacy-history.cjs')
+const { decodeLocalFiles } = require('./local-attachments.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
 const { createTurnCoordinator } = require('../agent-harness/turn-coordinator.cjs')
@@ -585,7 +586,7 @@ function registerChatHandlers({
   ipcMain.handle('codex-turn', async (event, requestId, input) => {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
     const chatId = input?.chatId
-    if (!isChatId(requestId) || !isChatId(chatId)) return { status: 'invalid' }
+    if (!isChatId(requestId) || !isChatId(chatId) || input.localFiles !== undefined) return { status: 'invalid' }
     const turn = beginTurn(event, requestId, chatId)
     if (turn.error) return { status: 'busy' }
     try {
@@ -622,6 +623,7 @@ function registerChatHandlers({
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
+        || (input?.localFiles !== undefined && (!llama || coding || input.imageCheckpoint !== undefined))
         || (input?.imageCheckpoint !== undefined && (!llama || coding || typeof input.imageCheckpoint !== 'string'))
         || (input?.imageSubject !== undefined && (!input.imageCheckpoint || !previousTurnId ||
           typeof input.imageSubject !== 'string' || !input.imageSubject.trim()))
@@ -631,6 +633,8 @@ function registerChatHandlers({
         || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()) {
       return { error: llama ? 'Invalid local model request.' : 'Invalid ChatGPT request.' }
     }
+    const attachments = input.localFiles === undefined ? undefined : decodeLocalFiles(input.localFiles)
+    if (attachments?.error) return attachments
     const turn = beginTurn(event, requestId, chatId)
     if (turn.error) return turn
     const { current, signal } = turn
@@ -659,6 +663,9 @@ function registerChatHandlers({
       }
       if (coding && !route.localOnly) {
         return { error: 'Mark this Coding chat as local only before using a local model.' }
+      }
+      if (attachments && !route.localOnly) {
+        return { error: 'Mark this chat as local only before sending files to a local model.' }
       }
       if (connection === 'llama-cpp-uncensored' && route.localOnly !== true) {
         return { error: 'Mark this chat as local only before using an Uncensored model.' }
@@ -747,6 +754,7 @@ function registerChatHandlers({
       if (llama) {
         codingStatus('requesting')
         const request = { connection, model, prompt: message, history: history ?? [], signal, onDelta, coding }
+        if (attachments) request.localFiles = attachments.localFiles
         const result = await turn.trackCleanup(runtime.chat(request))
         if (!current()) return interrupted
         if (result.error) return result

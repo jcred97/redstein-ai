@@ -6,7 +6,7 @@ For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt
 
 | I want to… | Go to |
 |---|---|
-| Start a conversation | [New chat](#step-812--new-chat-layout-and-branding) · [Choose a model](#step-814--model-and-intelligence-dropdowns) · [Attach files (OpenAI API only)](#step-819--chat-attachments) |
+| Start a conversation | [New chat](#step-812--new-chat-layout-and-branding) · [Choose a model](#step-814--model-and-intelligence-dropdowns) · [Attach files](#step-819--chat-attachments) |
 | Review an answer | [Reply activity](#step-816--reply-activity) · [Edit, regenerate or retry](#step-817--message-actions) · [Animation settings](#step-8161--animation-preferences) |
 | Find a chat | [Filter chats and search titles](#step-818--conversation-management) · [Resize the sidebar](#step-8110--sidebar-width-and-older-chats) |
 | Work on a document | [Open Canvas](#step-8113--canvas) · [Generate a draft](#step-81133--ai-generated-documents) · [Export edits](#step-81132--canvas-export) |
@@ -59,7 +59,7 @@ Between replies, open **Select model** to switch within or between **Local** and
 
 Selecting either local category in a new chat displays a warning. You can still change your selection. Sending permanently limits this conversation to local models, even if you stop the reply, inference fails or you reopen Redstein. Stopped partial replies stay in memory until exit. If a request fails, the draft remains available for you to retry.
 
-To switch connections in a cloud text conversation, open the model picker, choose **ChatGPT** or **API**, then select a model. Browsing a tab leaves the current selection and draft intact. ChatGPT receives the saved exchanges that have replies. Unanswered API questions stay visible in the chat and are left out of ChatGPT requests. Chats with attachments still require the API.
+To switch connections in a cloud text conversation, open the model picker, choose **ChatGPT** or **API**, then select a model. Browsing a tab leaves the current selection and draft intact. ChatGPT receives the saved exchanges that have replies. Unanswered API questions stay visible in the chat and are left out of ChatGPT requests. Chats with saved API attachments still require the API.
 
 Selecting a ChatGPT model in an API chat leaves the chat unlinked until you save your first ChatGPT exchange. If you disconnect or change accounts before then, you can select an API model again and keep your draft.
 
@@ -166,17 +166,19 @@ Archiving keeps the conversation available in **Archived chats**. The open chat 
 
 ## Step 8.1.9 · Chat attachments
 
-The **+** beside the model picker opens the file picker directly. Attachments are available only in OpenAI API chats.
+Choose **+** beside the model picker, drop files into the composer or paste files. Select a file to preview it and use **×** to remove it. Add a question before sending. A message can include up to four files totaling 10 MiB. Text files share a limit of 100,000 characters.
 
-Choose **+**, drop files into the composer or paste a screenshot. Select a file to preview images or UTF-8 text. PDF and DOCX cards show the name and size only. Use **×** to remove a file before sending.
+**Local and Uncensored** accept UTF-8 TXT, Markdown (.md), JSON and CSV in Ask Redstein. CSV and JSON are read as text. For example, attach two notes and ask which delivery date changed. Check important claims against the source. Spreadsheet calculations, PDF, DOCX and image attachments are [later local steps](../plan.md#l36-local-attachments).
 
-A message can include up to four files totaling 10 MiB. Supported formats are PNG, JPEG, WebP, PDF, DOCX, TXT, Markdown (.md), CSV and JSON. Text attachments share a limit of 100,000 characters.
+Local files stay on this PC for one message. Redstein saves the question and completed reply. A reply may quote the file, and those quotes remain in the chat. Reattach the file to read it again. If you switch a draft between a local model and the API, switch back or remove the files and choose them again. A [context warning](../setup.md#recover-from-a-local-context-limit) restores the files with the draft.
 
-Drafts stay in memory while you switch chats. Sending saves a copy of each file with the question in local SQLite and shares those files with the selected OpenAI model. Images appear above the message, including when you reopen the chat. Select an image for a larger local preview. Documents and unavailable images show their file names and sizes.
+**OpenAI API** also accepts PNG, JPEG, WebP, PDF and DOCX. You can paste screenshots and preview images or UTF-8 text. PDF and DOCX cards show the name and size only. **ChatGPT** does not accept attachments.
 
-The model can automatically search the web when answering a question with attachments. Search providers may receive terms drawn from file contents. Remove sensitive details before sending.
+API drafts stay in memory while you switch chats. Sending saves a copy of each file with the question in local SQLite and shares those files with the selected OpenAI model. Images appear above the message, including when you reopen the chat. Select an image for a larger local preview. Documents and unavailable images show their file names and sizes.
 
-Retrying, regenerating or sending an edit of that question shares the original files again. Follow-up questions include conversation text, which may quote earlier files, without automatically sending the earlier files themselves. Editing or regenerating copies files into the new chat. Deleting one chat leaves copies in other chats intact.
+The OpenAI API model can automatically search the web when answering a question with attachments. Search providers may receive terms drawn from file contents. Remove sensitive details before sending.
+
+Retrying, regenerating or editing an API message shares its original files again when you send it. Follow-up questions include conversation text, which may quote earlier files, without automatically sending the earlier files themselves. Editing or regenerating copies files into the new chat. Deleting one chat leaves copies in other chats intact.
 
 <a id="step-8110--projects-and-sidebar"></a>
 

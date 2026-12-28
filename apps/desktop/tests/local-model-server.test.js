@@ -221,6 +221,48 @@ test.each([
   await server.stop()
 })
 
+test('counts the same file text, labels and question it generates from, leaving 512 reply tokens', async () => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  const input = { ...askFollowUp(), hasFiles: true }
+  input.messages.at(-1).content = 'Attached files\n[{"name":"note.txt","text":"東京 🗼"}]\n\nUser request\nWhere?'
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: 3584 }))
+    .mockResolvedValueOnce(new Response(chunk({ content: 'Tokyo' }, 'stop') + 'data: [DONE]'))
+  expect(await server.chat(input)).toEqual({ reply: 'Tokyo' })
+  const [count, reply] = fetchRequest.mock.calls.map(([, options]) => JSON.parse(options.body))
+  expect(count.messages).toEqual(input.messages)
+  expect(count).not.toHaveProperty('hasFiles')
+  expect(reply).toEqual({ ...count, max_tokens: 512 })
+  await server.stop()
+})
+
+const fileWarning = 'Your message and files are too long for this chat. Remove files or shorten the text by at least 1,234 tokens.'
+
+test.each([
+  [undefined, fileWarning],
+  [3584, fileWarning],
+  [null, fileWarning + ' You can also start a new local chat.'],
+  [3585, 'The saved history leaves too little room for a reply. Start a new local chat with the details you need.'],
+])('distinguishes file overflow from history with a minimal follow-up count of %s', async (count, error) => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  const input = { ...(count === undefined ? turn() : askFollowUp()), budgetContext: true, hasFiles: true }
+  input.messages.at(-1).content = 'Attached files\n[{"name":"large.txt","text":"private"}]\n\nUser request\nSummary?'
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: 4818 }))
+  if (count !== undefined) fetchRequest.mockResolvedValueOnce(Response.json({ input_tokens: count }))
+  expect(await server.chat(input)).toEqual({ error })
+  expect(fetchRequest).toHaveBeenCalledTimes(count === undefined ? 1 : 2)
+  expect(fetchRequest.mock.calls.every(([url]) => url.endsWith('/input_tokens'))).toBe(true)
+  expect(JSON.parse(fetchRequest.mock.calls[0][1].body).messages).toEqual(input.messages)
+  if (count !== undefined) {
+    expect(JSON.parse(fetchRequest.mock.calls[1][1].body).messages).toEqual([
+      ...input.messages.slice(0, -1), { role: 'user', content: '?' },
+    ])
+  }
+  expect(input.onDelta).not.toHaveBeenCalled()
+  await server.stop()
+})
+
 test.each([4096, 8192, 16384])('blocks the first Ask request short of reply space in %i tokens', async contextSize => {
   const { start, fetchRequest } = fixture({ contextSize })
   const server = await start()

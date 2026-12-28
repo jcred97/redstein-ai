@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
+import { useLayoutEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import type { Attachment } from '../../bridge/attachments'
 import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
-import { acceptedFiles, addFiles } from '../attachments/attachmentFiles'
+import { acceptedFiles, acceptedLocalFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
 import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
 import { canSendLocal } from '../models/localConnections'
@@ -57,6 +57,8 @@ type ChatComposerProps = PlanPickerProps & {
   canvasDisabled: boolean
   attachments: Attachment[]
   onAttachmentsChange: (files: Attachment[]) => void
+  allowLocalFiles?: boolean
+  fileDestinationMismatch?: boolean
   keepOriginalFiles?: boolean
   placeholder?: string
   assistantName?: string
@@ -84,7 +86,7 @@ type ChatComposerProps = PlanPickerProps & {
 
 export function ChatComposer({
   canvasCommand = false, canvasDisabled, imageNotice, apiImage,
-  attachments, onAttachmentsChange, keepOriginalFiles,
+  attachments, onAttachmentsChange, keepOriginalFiles, allowLocalFiles = false, fileDestinationMismatch = false,
   placeholder, assistantName = 'Redstein', inputRef, question, pending: responding, historyBusy, error,
   allowDraftWhileReplying, preparationPhase = 'idle',
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
@@ -105,18 +107,20 @@ export function ChatComposer({
   const stopLabel = preparationPhase === 'loading' ? 'Stop loading model' : 'Stop response'
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
-  const attachmentsBlocked = blocked || plan
+  const localFiles = allowLocalFiles && !!localChoice
+  const attachmentsBlocked = blocked || fileDestinationMismatch || (plan && !localFiles)
   const hasDraft = Boolean(question.trim())
   const textReady = localChoice ? canSendLocal(localChoice) : !!planModel && !!planAccountKey
-  const ready = plan ? textReady && !attachments.length && !editing : !!model
-  const canSubmit = hasDraft && !reading && !pending && !historyBusy && !onRetrySave
+  const ready = plan ? textReady && (!attachments.length || localFiles) && !editing : !!model
+  const canSubmit = hasDraft && !reading && !fileDestinationMismatch && !pending && !historyBusy && !onRetrySave
   const canSend = canSubmit && !imageNotice && (canvasCommand ? !canvasDisabled : ready)
   const generation = useRef(0)
-  useEffect(() => {
+  useLayoutEffect(() => {
     setReading(false)
     setFileError('')
+    setDragging(false)
     return () => { generation.current++ }
-  }, [editing, attachmentsBlocked])
+  }, [editing, attachmentsBlocked, attachments.length, localFiles, localChoice?.connection])
 
   async function attach(files: File[]) {
     if (attachmentsBlocked || reading || !files.length) return
@@ -124,7 +128,7 @@ export function ChatComposer({
     setReading(true)
     setFileError('')
     try {
-      const next = await addFiles(attachments, files)
+      const next = await addFiles(attachments, files, localFiles ? 'local' : 'api')
       if (generation.current === request) onAttachmentsChange(next)
     } catch (failure) {
       if (generation.current === request) setFileError(failure instanceof Error ? failure.message : 'Could not read the files.')
@@ -135,16 +139,23 @@ export function ChatComposer({
   const efforts = plan ? planModel?.reasoningEfforts ?? [] : selection.list?.reasoning_efforts[model] ?? []
   const label = `Message ${assistantName}`
   const sendLabel = canvasCommand ? 'Open canvas' : onCancelEdit ? 'Send in new chat' : 'Send message'
-  const fileNotice = !canvasCommand && !plan && attachments.length
-    ? 'Sending saves these files locally and shares them with OpenAI.'
-    : undefined
-  const planMessage = planNotice || (attachments.length ? `Remove attachments to send with ${connectionLabel}.`
+  let fileNotice: string | undefined
+  if (fileDestinationMismatch) {
+    fileNotice = isChatGPT ? 'Remove attachments to send with ChatGPT or switch back to the original connection.'
+      : 'These files were selected for a different connection. Switch back or remove them and attach them again.'
+  } else if (!canvasCommand && attachments.length) {
+    if (localFiles) fileNotice = 'Files stay on this PC for one message. Redstein saves only your question and reply. Reattach the files to use them again.'
+    else if (!plan) fileNotice = 'Sending saves these files locally and shares them with OpenAI.'
+  }
+  const attachTitle = localFiles ? 'Attach TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
+    : plan ? `Attachments are unavailable with ${connectionLabel}.` : 'Attach files · Up to 4 files, 10 MB total'
+  const planMessage = planNotice || (attachments.length && !localFiles ? `Remove attachments to send with ${connectionLabel}.`
     : codex ? 'Codex uses this chat’s saved messages. Text only.'
     : localChoice && !localChoice.model ? 'Select an installed model to continue.' : undefined)
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
     : undefined
-  const notice = canvasCommand ? undefined : imageNotice || (plan ? planMessage : modelMessage) ||
+  const notice = canvasCommand || fileDestinationMismatch ? undefined : imageNotice || (plan ? planMessage : modelMessage) ||
     (apiImage ? 'OpenAI API charges apply separately from ChatGPT. Only this prompt goes to GPT Image.' : undefined)
 
   const form = (
@@ -168,7 +179,7 @@ export function ChatComposer({
         event.preventDefault()
         if (canSend) onSend()
       }}>
-      {!!attachments.length && <DraftFiles files={attachments} disabled={blocked || reading}
+      {!!attachments.length && <DraftFiles files={attachments} disabled={blocked}
         onRemove={index => {
           setFileError('')
           onAttachmentsChange(attachments.filter((_, i) => index !== i))
@@ -200,14 +211,13 @@ export function ChatComposer({
       <div className="composer-actions">
         {!keepOriginalFiles && (
           <div className="file-picker">
-            <input ref={picker} type="file" hidden multiple aria-label="Choose attachments" accept={acceptedFiles}
+            <input ref={picker} type="file" hidden multiple aria-label="Choose attachments"
+              accept={localFiles ? acceptedLocalFiles : acceptedFiles}
               disabled={attachmentsBlocked || reading} onChange={event => {
                 void attach(Array.from(event.currentTarget.files ?? []))
                 event.currentTarget.value = ''
               }} />
-            <AttachButton aria-description={fileNotice}
-              title={plan ? `Attachments are unavailable with ${connectionLabel}.` :
-                fileNotice ? `Attach files · Up to 4 files, 10 MB total\n${fileNotice}` : 'Attach files · Up to 4 files, 10 MB total'}
+            <AttachButton aria-description={fileNotice} title={fileNotice ? `${attachTitle}\n${fileNotice}` : attachTitle}
               disabled={attachmentsBlocked || reading} onClick={() => picker.current?.click()} />
           </div>
         )}
@@ -235,9 +245,10 @@ export function ChatComposer({
     <div className="composer-area">
       {form}
       <div className="composer-notices">
-        {!canvasCommand && !localOnly && !pending && localChoice?.model && (
+        {!canvasCommand && !fileDestinationMismatch && !localOnly && !pending && localChoice?.model && (
           <span role="status">Sending with this model will permanently limit this chat to Local and Uncensored models.</span>
         )}
+        {!pending && (localFiles || fileDestinationMismatch) && fileNotice && <span role="status">{fileNotice}</span>}
         {onCancelEdit && (
           <div className="editing-message">
             Editing message · Sends in a new chat

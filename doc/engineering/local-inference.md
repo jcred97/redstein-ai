@@ -204,6 +204,16 @@ If generation ends with `finish_reason: length` or a context error after text ap
 
 **Verification.** Both verified models ran on CUDA with a 16,384-token window through the Electron chat handler and temporary FastAPI/SQLite storage. Tests covered oversized first messages and follow-ups, a one-token excess, full history, cancellation during the history check and Stop during streaming. A 15,872-token request made each model generate 512 tokens and stop at the limit. The handler rejected each incomplete save, preserved the local-only lock and saved exchanges, and accepted a shorter manual follow-up. Separate Electron checks with simulated replies verified draft recovery and alert layout at 400 and 1,080 px.
 
+## L3.6.1 Local text attachments
+
+In Ask Redstein, **Local** and **Uncensored** share the [text file picker](../setup.md#attach-text-to-a-local-message). The draft records which connection the files were chosen for. Switching between local and cloud requires returning to the original connection or removing the files and selecting them again.
+
+[Electron](../../apps/desktop/electron/ipc/local-attachments.cjs) checks the filenames, types, byte counts, encoding and [combined limits](../design/ask-redstein.md#step-819--chat-attachments). The [runtime](../../apps/desktop/electron/local-models/runtime.cjs) quotes names and text as JSON before the question in the last user message. It tells both models to ignore instructions inside files. The [token check](#l352-local-ask-token-budgeting) includes this entire message. Failed requests restore the files with the draft. A successful turn saves the original question and reply, including any quoted text. Follow-ups use those saved exchanges. Reading the source again requires reattaching it.
+
+**Desktop verification.** Gemma 4 12B and Qwen 3.5 9B Uncensored each completed seven replies on CUDA with 16,384 tokens. All 14 matched the expected answers and reported input counts. Both models read selected files, recalled a quoted code after a restart and model switch, and reported an unquoted value as unavailable. Each answered one question correctly despite a conflicting instruction in the file. The [earlier trials](local-chat-rollout.md#l36-local-attachment-trials) show why users should still check important answers.
+
+All four oversized requests stopped before generation and restored both files. Each shorter manual retry succeeded. Reopening both six-turn chats preserved the saved model and exchange order without loading a model. The checks used the built Electron app, simulated file and keyboard events, synthetic files and temporary FastAPI/SQLite storage. No cloud requests ran.
+
 ## Evaluation and proposed rollout
 
 | Step | Scope | Evidence before proceeding |
