@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Current focus** · [Ask Redstein local chat](#proposed-ask-redstein-tasks). Users can [switch local models](#l32-local-model-switching) in an existing Ask chat. L3.3 [releases idle models](setup.md#automatic-model-unloading) after 15 minutes by default.
+**Current focus** · Investigate [local attachments in Ask Redstein](#proposed-ask-redstein-tasks) for L3.6. Both local defaults passed [longer conversation verification](engineering/local-chat-rollout.md#l354-longer-conversation-verification).
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
@@ -18,17 +18,17 @@ The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#
 
 **Maturity goal** · Use Ask Redstein as the primary personal assistant for [30 consecutive days](#l6-30-day-trial) without regularly switching to another app to finish core tasks. Review the results before deciding whether to resume Coding.
 
-L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. The remaining steps are proposals for review. Coding stays on hold.
+L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. L3.4 and L3.5 verified reply quality and longer conversations in Ask Redstein. Coding stays on hold.
 
-**Proposed order** · L3.4–L3.7 → [M1–M3 maintenance](#maintainability-and-performance) → [L4 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial](#l6-30-day-trial). Schedule M4–M8 alongside the related work below.
+**Proposed order** · L3.6–L3.7 → [M1–M3 maintenance](#maintainability-and-performance) → [L4 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial](#l6-30-day-trial). Schedule M4–M8 alongside the related work below.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
 | L3.1 · Implemented | On **Send**, load the selected local model if needed. Show **Loading model…** in reply activity, then send the message once. | Selecting a model starts no load or request. Confirm before replacing a loaded model. Never interrupt an active reply. On cancellation or failure, keep the draft and send nothing. Preserve saved chat bindings and local-only locks. |
 | L3.2 · Implemented | [Switch local models](#l32-local-model-switching) between replies in either workspace while keeping the conversation on this device. | Switch from Local to Uncensored and back. Verify recall, model change notices and the last saved selection after restart. |
 | L3.3 · Implemented | [Unload the idle chat model](engineering/local-chat-rollout.md#l33-automatic-model-unloading) after 5, 15, 30 or 60 minutes, or choose Never. | Check the countdown in Local settings. Keep active replies running, preserve drafts and reload the selected local model on the next Send. |
-| L3.4 · Recall verified | Improve accuracy, tone and instruction following. | The [L3.4.4 comparison](engineering/local-chat-rollout.md#l344-local-reply-comparison) exposed a regression in Gemma. After the [same-chat recall fix](engineering/local-chat-rollout.md#same-chat-recall-fix), both models recalled 6/6 codes and avoided guesses in 6/6 empty chats. Repeat these checks alongside the longer conversations in L3.5. |
-| [L3.5 · In progress](#l35-longer-local-conversations) | Keep important details in longer local conversations. | Continue past 4,096 tokens. Correct an early detail, restart and check that the reply uses the correction. If a request still cannot fit, explain the limit and preserve the draft and history. |
+| L3.4 · Recall verified | Improve accuracy, tone and instruction following. | The [L3.4.4 comparison](engineering/local-chat-rollout.md#l344-local-reply-comparison) exposed a regression in Gemma. After the [same-chat recall fix](engineering/local-chat-rollout.md#same-chat-recall-fix), both models recalled 6/6 codes and avoided guesses in 6/6 empty chats. Both repeated these results in L3.5.4. |
+| [L3.5 · Verified](#l35-longer-local-conversations) | Keep important details in longer local conversations. | Both models recalled an early correction and an unchanged fact across restarts and model switches. Both preserved the draft and saved history when the request exceeded the context window. |
 | L3.6 | Extend [Ask attachments](design/ask-redstein.md#step-819--chat-attachments) to local chats. | Compare two documents, find a phrase in a text file, check a spreadsheet total and describe an image when the model supports it. Verify that only selected content reaches the local model for that turn. Explain unsupported formats without sending files to the cloud. |
 | L3.7 | Verify the [Windows package](setup.md#windows-python-bundle) offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
 
@@ -50,7 +50,7 @@ The [local trials](engineering/local-chat-rollout.md#l35-context-window-trials) 
 | [L3.5.1 · Implemented](engineering/local-inference.md#l351-hardware-aware-context) | Choose 4,096, 8,192 or 16,384 tokens at load time using the verified weights, backend and available memory. | Exercise both defaults, manual and automatic loads, CPU, CUDA, changing memory and custom weights. Check the effective window in Settings. |
 | [L3.5.2 · Implemented](engineering/local-inference.md#l352-local-ask-token-budgeting) | Count the fully formatted local Ask request with the loaded model. Leave at least 512 tokens for a reply. Keep the ChatGPT character check separate. | Compare counts to actual usage for both models, including multilingual text and model switches. Test the last fitting request and the first overflow. |
 | [L3.5.3 · Implemented](engineering/local-inference.md#l353-local-context-limit-recovery) | Explain whether the message, saved history or reply exhausted the window. Preserve the draft, saved turns and local-only lock. | Test oversized input, a reply cut short, cancellation and text typed during generation. Save no incomplete turn. |
-| L3.5.4 · End-to-end verification | Repeat the [short recall checks](engineering/local-chat-rollout.md#same-chat-recall-fix) and exercise longer conversations in the desktop app. | Correct an early fact, keep another unchanged, restart the app, switch models in both directions and open an empty chat. Verify isolation and recovery on overflow. |
+| [L3.5.4 · Verified](engineering/local-chat-rollout.md#l354-longer-conversation-verification) | Repeat the [short recall checks](engineering/local-chat-rollout.md#same-chat-recall-fix) and exercise longer conversations in the desktop app. | Each model passed 14/14 long recall questions and 8/8 recovery cases on CUDA. All 750 synthetic exchanges across 15 local chats survived the final restart. |
 
 ### L4 Persistent memory and chat history search
 

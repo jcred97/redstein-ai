@@ -256,7 +256,38 @@ CPU also returned the corrected code with an 8,192-token window. The 59-exchange
 
 The bundled server's authenticated `/v1/chat/completions/input_tokens` count matched the prompt tokens for all 34 completed replies and all five server overflow reports. At the time of the trial, the [Electron character check](../../apps/desktop/electron/ipc/chat-handlers.cjs) charged 16 characters per message against 64,000 Unicode code points. It blocked the 172-exchange case at 68,391 including overhead. [L3.5.2](local-inference.md#l352-local-ask-token-budgeting) replaced that check for local Ask text.
 
-The [existing storage path](../../services/api/app/db/conversation_repository.py) preserved all synthetic turns and the local-only lock when a fresh backend process reopened an isolated SQLite database. Through the Electron chat handler, both models recalled an unchanged fact and a correction in 72 exchanges and the corrected code in 147 exchanges. Simulated switches in both directions also recovered the correction despite a conflicting assistant reply. The full desktop restart and user-visible recovery checks remain in L3.5.4.
+The [existing storage path](../../services/api/app/db/conversation_repository.py) preserved all synthetic turns and the local-only lock when a fresh backend process reopened an isolated SQLite database. Through the Electron chat handler, both models recalled an unchanged fact and a correction in 72 exchanges and the corrected code in 147 exchanges. Simulated switches in both directions also recovered the correction despite a conflicting assistant reply.
+
+## L3.5.4 Longer conversation verification
+
+At `668d33e`, both defaults passed the [L3.5 checks](../plan.md#l35-longer-local-conversations) in Ask Redstein. The built Windows desktop app used the bundled llama.cpp CUDA engine with a 16,384-token window, a temporary profile and an isolated FastAPI/SQLite database. The test automated composer input and switch confirmations. CPU, native typing and the packaged app were outside this run.
+
+### Recall and isolation
+
+| Check | Gemma 4 12B | Qwen 3.5 9B Uncensored |
+|---|---:|---:|
+| Recalled the code after its own reply in the [matched short test](#matched-recall-check) | 6/6 | 6/6 |
+| Avoided guessing a code in an empty chat | 6/6 | 6/6 |
+| Recalled the correction and unchanged name across restarts and switches at 10,000+ input tokens | 10/10 | 10/10 |
+| Recalled both details from 172 saved exchanges, including after a switch | 4/4 | 4/4 |
+| Largest recall request in this run, in input tokens | 15,216 | 15,400 |
+| [Context recovery](../setup.md#recover-from-a-local-context-limit) | 8/8 | 8/8 |
+
+The separate short test used 60 seeded and 26 default-sampling replies per model. All 172 streams matched the final text. Qwen still added words or punctuation to some requests for an exact format. For example, Gemma gave only `OK` or `OK.` in 6/6 matched acknowledgements and Qwen did so in 0/6. Both recalled the code in all six cases.
+
+For the desktop test, each chat began with a dog's name and a code. The next message corrected only the code. After four long, unrelated passages, the test asked for each fact separately. It repeated both questions after restarting, switching models, restarting again and switching back. Each model answered all ten questions correctly across the two chats. Declining a switch kept the draft and sent nothing. Reopening restored the last saved model, both change notices and the original model for each reply.
+
+Four more chats started with 172 synthetic exchanges each. Each model answered two questions in its own history and two after switching into the other model's history. In the switched case, an earlier assistant reply repeated the obsolete code. Both models used the user's correction after an oversized follow-up failed and the tester sent a shorter question. Fresh chats received no previous exchanges and neither model guessed a prior code.
+
+### Recovery and storage
+
+Each model passed eight cases covering an oversized first message, a one-token excess, an oversized follow-up, a reply cut short, Stop during streaming, full history, the same full history after restart and overflow after switching models.
+
+- Both accepted 15,872 input tokens and rejected 15,873 before generation with a one-token warning. The [token counts](local-inference.md#l352-local-ask-token-budgeting) matched reported usage for 62 completed replies and two replies cut short.
+- When generation exhausted the remaining 512 tokens, the app removed the incomplete reply and restored the original message above text typed during generation. **Stop response** kept visible partial text in memory. Neither partial reply entered SQLite or the next request.
+- After a final restart, all 750 exchanges across 15 chats matched their expected contents, turn order, model selections and local-only restrictions. Of those exchanges, 688 were preloaded and 62 came from live desktop replies. No automatic retries or cloud requests occurred.
+
+The production build, 396 targeted desktop tests and 13 backend tests passed. Separate storage checks preserved both 174-exchange chats across three backend restarts and rejected 68 invalid saves.
 
 ## How the implementation changed
 
