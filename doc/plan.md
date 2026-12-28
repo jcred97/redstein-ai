@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Current focus** · Investigate [local attachments in Ask Redstein](#proposed-ask-redstein-tasks) for L3.6. Both local defaults passed [longer conversation verification](engineering/local-chat-rollout.md#l354-longer-conversation-verification).
+**Current focus** · [Local attachments in Ask Redstein](#l36-local-attachments), starting with text files for a single message. Both local defaults passed [longer conversation verification](engineering/local-chat-rollout.md#l354-longer-conversation-verification).
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
@@ -29,7 +29,7 @@ L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cp
 | L3.3 · Implemented | [Unload the idle chat model](engineering/local-chat-rollout.md#l33-automatic-model-unloading) after 5, 15, 30 or 60 minutes, or choose Never. | Check the countdown in Local settings. Keep active replies running, preserve drafts and reload the selected local model on the next Send. |
 | L3.4 · Recall verified | Improve accuracy, tone and instruction following. | The [L3.4.4 comparison](engineering/local-chat-rollout.md#l344-local-reply-comparison) exposed a regression in Gemma. After the [same-chat recall fix](engineering/local-chat-rollout.md#same-chat-recall-fix), both models recalled 6/6 codes and avoided guesses in 6/6 empty chats. Both repeated these results in L3.5.4. |
 | [L3.5 · Verified](#l35-longer-local-conversations) | Keep important details in longer local conversations. | Both models recalled an early correction and an unchanged fact across restarts and model switches. Both preserved the draft and saved history when the request exceeded the context window. |
-| L3.6 | Extend [Ask attachments](design/ask-redstein.md#step-819--chat-attachments) to local chats. | Compare two documents, find a phrase in a text file, check a spreadsheet total and describe an image when the model supports it. Verify that only selected content reaches the local model for that turn. Explain unsupported formats without sending files to the cloud. |
+| [L3.6](#l36-local-attachments) | Extend [Ask attachments](design/ask-redstein.md#step-819--chat-attachments) to local chats. | Compare two documents, find a phrase in a text file, check a spreadsheet total and describe an image when the model supports it. Verify that only selected content reaches the local model for that turn. Explain unsupported formats without sending files to the cloud. |
 | L3.7 | Verify the [Windows package](setup.md#windows-python-bundle) offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
 
 ### L3.2 Local model switching
@@ -51,6 +51,18 @@ The [local trials](engineering/local-chat-rollout.md#l35-context-window-trials) 
 | [L3.5.2 · Implemented](engineering/local-inference.md#l352-local-ask-token-budgeting) | Count the fully formatted local Ask request with the loaded model. Leave at least 512 tokens for a reply. Keep the ChatGPT character check separate. | Compare counts to actual usage for both models, including multilingual text and model switches. Test the last fitting request and the first overflow. |
 | [L3.5.3 · Implemented](engineering/local-inference.md#l353-local-context-limit-recovery) | Explain whether the message, saved history or reply exhausted the window. Preserve the draft, saved turns and local-only lock. | Test oversized input, a reply cut short, cancellation and text typed during generation. Save no incomplete turn. |
 | [L3.5.4 · Verified](engineering/local-chat-rollout.md#l354-longer-conversation-verification) | Repeat the [short recall checks](engineering/local-chat-rollout.md#same-chat-recall-fix) and exercise longer conversations in the desktop app. | Each model passed 14/14 long recall questions and 8/8 recovery cases on CUDA. All 750 synthetic exchanges across 15 local chats survived the final restart. |
+
+### L3.6 Local attachments
+
+The [attachment trials](engineering/local-chat-rollout.md#l36-local-attachment-trials) support a shared approach for **Local** and **Uncensored** in Ask Redstein. Keep selected files on this device and use them only for the current request. Save the question and completed reply, which may quote a file. Require reattachment to inspect the source again. Keep OpenAI API file storage, ChatGPT restrictions and Coding repository permissions separate.
+
+| Step | Scope | Verification |
+|---|---|---|
+| L3.6.1 · Text files | Pick, drop, preview and remove UTF-8 TXT, Markdown (.md), JSON and CSV files. Treat CSV as text. Keep the draft limits of four files, 10 MiB combined and 100,000 text characters. | Find a phrase in selected files. Count the full request with the loaded model and reserve 512 reply tokens. Recover the draft and files on failure. Prevent transfer to a cloud connection. |
+| L3.6.2 · Documents | Extract DOCX body text and selectable PDF text locally with source labels. | Compare two documents. Identify unreadable pages, locked files, scans and incomplete extraction. Offer a smaller selection when needed. |
+| L3.6.3 · Spreadsheets | Let users select visible CSV or XLSX values and show locally calculated totals with the source range. | Check decimal totals independently of the model. Detect hidden cells, incomplete ranges, formulas and stale or missing cached values. |
+| L3.6.4 · Images | Investigate optional vision projectors for both verified defaults and separate local OCR for printed text. | Verify file integrity, memory use, image support and token counts with each model before enabling image descriptions. Explain unavailable capabilities locally. |
+| L3.6.5 · End-to-end verification | Exercise all supported formats in the desktop app on both models. | Check unrelated files, misleading instructions, overflow, Stop, manual retry, switching and restart. Confirm that raw uploads stay out of saved chats, follow-ups and cloud requests. |
 
 ### L4 Persistent memory and chat history search
 

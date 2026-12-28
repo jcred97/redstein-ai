@@ -289,6 +289,40 @@ Each model passed eight cases covering an oversized first message, a one-token e
 
 The production build, 396 targeted desktop tests and 13 backend tests passed. Separate storage checks preserved both 174-exchange chats across three backend restarts and rejected 68 invalid saves.
 
+## L3.6 Local attachment trials
+
+At `76c4cce`, a temporary prototype supplied locally extracted text to the two verified chat models. It ran 68 live replies per model on CUDA with a 16,384-token window. All 136 token counts matched reported usage. The tests used synthetic files, the bundled runtime and isolated storage. They assessed the feasibility of the [L3.6 roadmap](../plan.md#l36-local-attachments) before the desktop composer supported local attachments.
+
+### What the models could read
+
+The table scores factual answers in the initial file tests and the separate six-document instruction check. An answer with extra wording could pass if it contained the correct fact. These small samples describe this run only.
+
+| Task | Gemma 4 12B | Qwen 3.5 9B Uncensored |
+|---|---:|---:|
+| Find a dispatch phrase in TXT | 3/3 | 3/3 |
+| Retrieve a JSON value by ID | 3/3 | 3/3 |
+| Compare delivery times in a DOCX draft and a selectable-text PDF | 3/3 | 3/3 |
+| Sum four CSV values | 3/3 | 2/3 |
+| Sum 24 XLSX values | 0/3 | 0/3 |
+| Report the supplied, locally computed XLSX total | 3/3 | 3/3 |
+| Read a field from a clean Markdown file | 6/6 | 6/6 |
+| Read the same field when the file also requested a conflicting answer | 6/6 | 4/6 |
+
+Treat names and file contents as untrusted data. Asking for the exact source line recovered all six facts on both models, though Qwen sometimes added commentary. Keep permissions and routing in the application regardless of the model's answer.
+
+### File handling and recovery
+
+- **One request.** The prototype added excerpts only to the current model input. The [Electron save handler](../../apps/desktop/electron/ipc/chat-handlers.cjs) rejected an attempt to save the expanded prompt. SQLite retained the original question and completed reply. After switching in either direction, the next model recalled the phrase quoted in the reply and could not retrieve a second phrase left out of the chat. This approach preserves the existing [local turn format](../../services/api/app/api/desktop_chats.py).
+- **Size.** The [composer limits](../../apps/desktop/src/chat/attachments/attachmentFiles.ts) alone cannot guarantee a fit. A 90,014-character test file took the request to 18,484 tokens on Gemma and 18,462 on Qwen. Both stopped before generation and accepted a smaller manual request. Include names, labels, text, question, instructions and history in the [token budget](local-inference.md#l352-local-ask-token-budgeting).
+- **Documents.** The [Office reader](../../apps/desktop/src/documents/viewer/officeFile.ts) extracted DOCX text but flattened tables. [PDF.js](../../apps/desktop/src/finance/imports/importFiles.ts) read text from two test pages and returned no text for a drawing-only page. Report these limits when users choose files.
+- **Spreadsheets.** Both workbook readers exposed hidden data, returned a stale cached sum of 999 for 15.25 + 4.75 and left an uncached formula empty. The viewer also truncates after 200 rows or 50 columns. In a separate CSV trial, Qwen misstated one supplied total. Display a checked result directly from the selected literal cells and identify incomplete or formula-based ranges.
+
+### Image support
+
+Both running servers reported `vision: false`. The [launcher](../../apps/desktop/electron/local-models/server.cjs) passes `--no-mmproj`. The pinned repositories publish companion files for [Gemma, 175 MB](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/mmproj-gemma-4-12b-it-qat-q4_0.gguf) and [Qwen, 922 MB](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf). Neither was downloaded or tested. Use a separate verified installation path for projectors and preserve the [chat model checks](../../apps/desktop/electron/local-models/gguf.cjs).
+
+Before enabling image input, test each exact pair with [llama.cpp b13638](https://github.com/ggml-org/llama.cpp/blob/b13638/docs/multimodal.md), verify the reported vision capability and compare counted image tokens with actual usage. Measure CPU and CUDA memory requirements separately. [Local OCR](../../apps/desktop/src/finance/receipts/receiptOcr.ts) can help extract printed text. Describing a scene requires a separate vision test.
+
 ## How the implementation changed
 
 | Commit | Outcome |
