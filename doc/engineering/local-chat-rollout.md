@@ -132,7 +132,7 @@ Allowing an explanation changed some answers. With the original system instructi
 
 ## L3.4.3 Local Ask instructions
 
-The [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) adds the same guidance to local Ask text in both categories. It asks the model to check factual premises and calculations, honor the requested tone and format, and ask for missing information. For unavailable memories it gives a short example, “I can only see this chat. Could you remind me?” The added text used about 135 tokens of the 4,096-token context on the two defaults.
+At `40ae85a`, the [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) added the same guidance to local Ask text in both categories. It asked the model to check factual premises and calculations, honor the requested tone and format, and ask for missing information. For unavailable memories it gave a short example, “I can only see this chat. Could you remind me?” The added text used about 135 tokens of the 4,096-token context on the two defaults.
 
 The [regression tests](../../apps/desktop/tests/local-model-handlers.test.js) cover both local categories in Ask, Coding and [image prompt generation](../../apps/desktop/electron/local-models/image-prompt.cjs). Only Ask text receives the addition. The shared identity, cloud instructions, sampling and thinking settings are unchanged. Revisit the capability statements when [L3.6 adds attachments](../plan.md#proposed-ask-redstein-tasks) and [L4 adds memory](../plan.md#l4-persistent-memory-and-chat-history-search).
 
@@ -146,7 +146,7 @@ The final wording produced 78 replies across both models. Each model answered th
 
 ## L3.4.4 Local reply comparison
 
-**Gemma sometimes asked users to repeat a detail they had just provided.** The [matched recall check](#matched-recall-check) reproduced the problem with one previous exchange. Fix this before extending chat length in L3.5.
+**Gemma sometimes asked users to repeat a detail they had just provided.** The [matched recall check](#matched-recall-check) reproduced the problem with one previous exchange. The [same-chat recall fix](#same-chat-recall-fix) addresses this separately from longer conversations in L3.5.
 
 At `40ae85a`, each model repeated the [20 baseline prompts](#prompts-and-results) three times under the [original conditions](#test-conditions), then answered eight new prompts three times. All 168 streams matched their final replies. The following comparisons show L3.4.1 → L3.4.4. Each original reply had one published check. The totals combine content, tone and formatting, so they cannot measure general accuracy.
 
@@ -206,6 +206,31 @@ Only the first 60 replies per model count here. Qwen's median reply shortened fr
 | Verified load | 16.49 → 12.57 s | 11.45 → 9.59 s |
 | Peak increase in system RAM | 8,322 → 8,964 MiB | 5,976 → 5,970 MiB |
 | Peak increase in GPU memory | 7,538 → 7,499 MiB | 5,338 → 5,297 MiB |
+
+### Same-chat recall fix
+
+The user's original message reached llama.cpp even when Gemma denied seeing it. The [Gemma instructions](../../apps/desktop/electron/local-models/chat-catalog.cjs) now give the user's words and corrections priority over an earlier reply that claimed a detail was missing. Gemma should ask for a reminder only when the information is absent from this chat.
+
+The [runtime](../../apps/desktop/electron/local-models/runtime.cjs) selects this guidance for local Ask text by verified file size and SHA-256. Renaming a model cannot select it. Qwen and custom models keep the L3.4.3 instructions. In a trial with Gemma's revised recall wording, Qwen invented a hotel, a logo color, a project name and a meal in four of six empty chats. With the L3.4.3 wording it avoided guesses in all six.
+
+Both models repeated the [matched check](#matched-recall-check) with the same codes and seeds. Each column compares L3.4.4 with the fix.
+
+| Check | Gemma | Qwen |
+|---|---:|---:|
+| Acknowledged with only `OK` or `OK.` | 2/6 → 6/6 | 0/6 → 0/6 |
+| Recalled the code after its own reply | 1/6 → 6/6 | 6/6 → 6/6 |
+| Recalled the code after a fixed `OK.` | 5/6 → 6/6 | 6/6 → 6/6 |
+| Avoided inventing a code in an empty chat | 6/6 → 6/6 | 6/6 → 6/6 |
+
+The focused checks used [synthetic histories](#test-conditions) with 60 seeded and 26 default-sampling replies per model. All 172 streams matched their final text. The requests preserved each user and assistant message in order.
+
+- Both models recalled the code in all six replays of Gemma's original acknowledgements, including four mistaken requests for a reminder. Both also recovered six different details after a mistaken reply, including a dog's name and the location of a set of keys.
+- Neither model attributed an assistant-suggested code to the user in six attempts. Both avoided guessing in 12 questions about other chats, six with empty history and six with unrelated history.
+- At default sampling, both models recalled the initial code, returned only the corrected code and acknowledged missing history in all three rounds of prompts 16–20. Both also used a corrected pickup location and mug color. Qwen still added text to the initial acknowledgement.
+
+Gemma also repeated all 28 prompts three times at default sampling. It passed **51/60** original checks, up from 46/60 in L3.4.4, and retained **24/24** on the new examples. The nine misses came from the two-sentence tutoring request, workshop time and Python output. These totals describe this run only. For example, Gemma replied with exactly `OK` on prompt 18 in 3/3 benchmark rounds and 2/3 focused rounds.
+
+The recall change alone introduced extra spaces in compact JSON. With the same six seeds, prompt 9 produced JSON without optional spaces in 5/6 replies under L3.4.3 and 0/6 with the recall change alone. Asking Gemma to omit optional spaces in compact JSON restored that formatting in 6/6 seeded replies and 3/3 benchmark rounds.
 
 ## How the implementation changed
 

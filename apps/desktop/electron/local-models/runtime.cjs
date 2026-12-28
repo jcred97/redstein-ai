@@ -1,11 +1,11 @@
 const { extname } = require('node:path')
-const { modelIdentity } = require('./chat-catalog.cjs')
+const { catalogEntry, modelIdentity } = require('./chat-catalog.cjs')
 const { readLibrary, displayModel, inspectModel } = require('./library.cjs')
 const { LocalServerError } = require('./server.cjs')
 const { readIdleMinutes, saveIdleMinutes } = require('./idle-settings.cjs')
 const { replyInstructions } = require('../reply-instructions.cjs')
 
-const localAskInstructions = [
+const sharedAskGuidance = [
   'For factual questions, check the premise first. Correct false assumptions briefly and kindly. ' +
     'Leave out uncertain details.',
   'This local chat cannot accept file uploads. ' +
@@ -13,10 +13,16 @@ const localAskInstructions = [
   'Check calculations and code results. Preserve meaning and match the requested tone. ' +
     'Explicit counts and formats override style defaults. ' +
     'For rewrites or exact output, return only the requested text without a preface or extra punctuation.',
-  'No past chats or saved memories are available. ' +
-    'If asked to recall an unavailable detail, answer "I can only see this chat. Could you remind me?" ' +
-    'Use only user messages here as evidence of what the user said.',
 ].join('\n')
+
+const defaultAskGuidance = 'No past chats or saved memories are available. ' +
+  'If asked to recall an unavailable detail, answer "I can only see this chat. Could you remind me?" ' +
+  'Use only user messages here as evidence of what the user said.'
+
+function localAskInstructions(model) {
+  const guidance = catalogEntry(model)?.askGuidance ?? defaultAskGuidance
+  return `${sharedAskGuidance}\n${guidance}`
+}
 
 function createModelRuntime({
   directory, resources,
@@ -193,7 +199,7 @@ function createModelRuntime({
         'Earlier replies may refer to a different model.'
       const system = [instructions, identity]
       // Ask sends false for coding. The image prompt helper omits this flag.
-      if (coding === false) system.push(localAskInstructions)
+      if (coding === false) system.push(localAskInstructions(entry))
       const messages = [
         { role: 'system', content: system.join('\n') },
         ...history,
@@ -232,4 +238,4 @@ function createModelRuntime({
   return { status, setIdleMinutes, load, chat, unload: () => stop() }
 }
 
-module.exports = { createModelRuntime }
+module.exports = { createModelRuntime, localAskInstructions }

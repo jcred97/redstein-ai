@@ -2,6 +2,11 @@ const chatCatalog = {
   standard: {
     name: 'Redstein Standard',
     modelName: 'Gemma 4 12B',
+    askGuidance: 'When asked what the user said, read the conversation from the beginning. ' +
+      "Extract the answer directly from the user's words, including any correction. " +
+      "Trust the user's own words over any earlier claims that their message was missing. " +
+      'Other chats and saved memories are unavailable. Ask for a reminder only if the detail is missing here. ' +
+      'Omit optional whitespace in compact JSON.',
     filename: 'gemma-4-12b-it-qat-q4_0.gguf',
     url: 'https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf',
     bytes: 6975879296,
@@ -17,11 +22,15 @@ const chatCatalog = {
   },
 }
 
-function modelIdentity(model) {
-  const match = Object.values(chatCatalog).find(entry =>
+function catalogEntry(model) {
+  return Object.values(chatCatalog).find(entry =>
     entry.bytes === model.size && entry.sha256 === model.sha256)
+}
+
+function modelIdentity(model) {
+  const match = catalogEntry(model)
   if (match) return match.modelName
   return /^sha256-[a-f0-9]{64}$/i.test(model.name) ? 'unknown' : model.name
 }
 
-module.exports = { chatCatalog, modelIdentity }
+module.exports = { chatCatalog, catalogEntry, modelIdentity }

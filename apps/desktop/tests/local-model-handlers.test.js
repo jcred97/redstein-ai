@@ -10,7 +10,7 @@ import { expect, onTestFinished, test, vi } from 'vitest'
 import { registerLocalModelHandlers } from '../electron/ipc/local-model-handlers.cjs'
 import { chatCatalog, modelIdentity } from '../electron/local-models/chat-catalog.cjs'
 import { interpretImagePrompt } from '../electron/local-models/image-prompt.cjs'
-import { createModelRuntime } from '../electron/local-models/runtime.cjs'
+import { createModelRuntime, localAskInstructions } from '../electron/local-models/runtime.cjs'
 import { ggufFixture } from './gguf-fixture'
 
 function fixture() {
@@ -98,6 +98,22 @@ test.each([
 
 test('never reports a legacy storage digest as the model name', () => {
   expect(modelIdentity({ name: 'sha256-' + 'a'.repeat(64) })).toBe('unknown')
+})
+
+test('uses the revised recall instructions only for the verified Gemma weights', () => {
+  const { bytes: size, sha256, modelName: name } = chatCatalog.standard
+  const gemma = localAskInstructions({ size, sha256, name: 'My model' })
+  expect(gemma).toContain("Extract the answer directly from the user's words, including any correction")
+  expect(gemma).toContain("Trust the user's own words over any earlier claims that their message was missing")
+  expect(gemma).toContain('Other chats and saved memories are unavailable')
+  expect(gemma).toContain('Omit optional whitespace in compact JSON')
+  expect(gemma).not.toContain('Could you remind me?')
+
+  const qwen = chatCatalog.uncensored
+  const original = localAskInstructions({ size: qwen.bytes, sha256: qwen.sha256 })
+  expect(original).toContain('I can only see this chat. Could you remind me?')
+  expect(localAskInstructions({ size, sha256: '0'.repeat(64), name })).toBe(original)
+  expect(localAskInstructions({ size: size - 1, sha256, name })).toBe(original)
 })
 
 test('registered legacy weights stay private and relink by digest without any discovery or copy APIs', async () => {
@@ -438,6 +454,39 @@ test.each([
   writeFileSync(file, 'changed')
   expect(await runtime.chat(input)).toHaveProperty('error')
   expect(server.chat).toHaveBeenCalledOnce()
+  await runtime.unload()
+})
+
+test.each([
+  ['standard', 'llama-cpp'],
+  ['uncensored', 'llama-cpp-uncensored'],
+])('keeps %s Ask history intact after a mistaken reply and out of a fresh chat', async (category, connection) => {
+  const { runtime, library, server } = runtimeFixture()
+  const { models: [{ id }] } = await library.add(category)
+  await runtime.load(id, 'cpu')
+  const input = { connection, model: id, coding: false, signal: new AbortController().signal, onDelta: vi.fn() }
+  const remember = 'Remember the code ORCHID-691 for this chat.'
+  const fallback = 'I can only see this chat. Could you remind me?'
+  const followUp = 'Which code did I give you?'
+  const fresh = 'What was the code in our previous chat?'
+  server.chat = vi.fn().mockResolvedValue({ reply: fallback })
+
+  const first = await runtime.chat({ ...input, prompt: remember, history: [] })
+  const history = [{ role: 'user', content: remember }, { role: 'assistant', content: first.reply }]
+  await runtime.chat({ ...input, prompt: followUp, history })
+  await runtime.chat({ ...input, prompt: fresh, history: [] })
+
+  const [initial, continued, empty] = server.chat.mock.calls.map(([request]) => request.messages)
+  expect(continued[0]).toEqual(initial[0])
+  expect(empty[0]).toEqual(initial[0])
+  expect(initial.slice(1)).toEqual([{ role: 'user', content: remember }])
+  expect(continued.slice(1)).toEqual([
+    { role: 'user', content: remember },
+    { role: 'assistant', content: fallback },
+    { role: 'user', content: followUp },
+  ])
+  expect(empty.slice(1)).toEqual([{ role: 'user', content: fresh }])
+  expect(empty[0].content).not.toContain('ORCHID-691')
   await runtime.unload()
 })
 
