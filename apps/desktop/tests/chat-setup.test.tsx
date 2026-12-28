@@ -19,6 +19,10 @@ const idle: ChatManagerStatus = {
   installed: { standard: false, uncensored: false },
   downloadBytes: { standard: 6_975_879_296, uncensored: 5_627_044_224 },
 }
+const projectors = {
+  standard: { bytes: 175_115_616, filename: 'gemma.gguf', state: 'missing' },
+  uncensored: { bytes: 921_704_448, filename: 'qwen.gguf', state: 'missing' },
+} as const
 
 function bridges(initial = idle) {
   const managerStatus = vi.fn().mockResolvedValue(initial)
@@ -29,7 +33,9 @@ function bridges(initial = idle) {
     return running
   })
   const cancelInstall = vi.fn(async () => { managerStatus.mockResolvedValue(initial) })
-  vi.stubGlobal('chatModelManager', { managerStatus, install, cancelInstall })
+  const installProjector = vi.fn()
+  const verifyProjector = vi.fn()
+  vi.stubGlobal('chatModelManager', { managerStatus, install, cancelInstall, installProjector, verifyProjector })
   const imageInstall = vi.fn()
   vi.stubGlobal('localImages', {
     managerStatus: async () => ({
@@ -40,13 +46,15 @@ function bridges(initial = idle) {
     getOutputFolder: async () => ({ mode: 'database', folder: '', custom: false }),
     install: imageInstall,
   })
-  return { managerStatus, install, cancelInstall, imageInstall, user: userEvent.setup() }
+  return { managerStatus, install, cancelInstall, installProjector, verifyProjector, imageInstall, user: userEvent.setup() }
 }
 
 test('first launch shows only chat setup, then only image setup and remembers each skip', async () => {
-  const { install, imageInstall, user } = bridges()
+  const { install, imageInstall, managerStatus, user } = bridges({ ...idle, projectors })
   const view = render(<FirstLaunchSetup />)
   expect(await dialog(chatTitle)).toHaveTextContent(idle.directory)
+  expect(managerStatus).toHaveBeenCalledWith()
+  expect(screen.queryByText('Vision projectors')).toBeNull()
   expect(choice(gemma)).not.toBeChecked()
   expect(screen.getByText('6.98 GB')).toBeVisible()
   expect(choice(qwen)).not.toBeChecked()
@@ -187,4 +195,80 @@ test('Local settings separates chat from image tools and refreshes the library a
   expect(choice(gemma)).toBeEnabled()
   expect(choice(gemma)).not.toBeChecked()
   expect(button('Install selected')).toBeDisabled()
+})
+
+async function openProjectors(initial: ChatManagerStatus) {
+  const api = bridges(initial)
+  vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
+  vi.stubGlobal('chatGPTSignIn', { account: async () => null })
+  render(<AIConnections />)
+  await api.user.click(button('Local'))
+  await screen.findByRole('heading', { name: 'Vision projectors' })
+  expect(api.managerStatus).toHaveBeenCalledWith(true)
+  return api
+}
+
+test.each([
+  ['standard', gemma, '175 MB'],
+  ['uncensored', qwen, '922 MB'],
+] as const)('manages the optional %s projector separately from model and image downloads', async (id, name, size) => {
+  const initial = { ...idle, installed: { ...idle.installed, [id]: true }, projectors }
+  const { user, managerStatus, install, installProjector, verifyProjector, cancelInstall, imageInstall } = await openProjectors(initial)
+  const label = 'Install ' + name + ' projector'
+  const other = button('Install ' + (name === gemma ? qwen : gemma) + ' projector')
+  expect(other).toBeDisabled()
+  expect(other).toHaveAccessibleDescription(/Install the matching chat model first/)
+  expect(button(label)).toHaveAccessibleDescription('Not installed · ' + size)
+  expect(screen.getByText(/Image attachments are not available yet/)).toBeVisible()
+  expect(installProjector).not.toHaveBeenCalled()
+  expect(verifyProjector).not.toHaveBeenCalled()
+  const active = { target: id, projector: 'install', phase: 'Downloading projector', received: 30e6, total: projectors[id].bytes }
+  installProjector.mockResolvedValue({ ...initial, active })
+  managerStatus.mockResolvedValue({ ...initial, active })
+  await user.click(button(label))
+  expect(installProjector).toHaveBeenCalledExactlyOnceWith(id)
+  expect(await screen.findByRole('progressbar')).toHaveValue(30e6)
+  expect(screen.getByText('30 MB / ' + size)).toBeVisible()
+  expect(screen.getByText(idle.directory + '\\vision')).toBeVisible()
+  expect(choice(name === gemma ? qwen : gemma)).toBeDisabled()
+  await user.click(button('Image tools'))
+  expect(screen.queryByText('Vision projectors')).toBeNull()
+  await user.click(button('Chat models'))
+  await user.click(await screen.findByRole('button', { name: 'Cancel installation' }))
+  expect(cancelInstall).toHaveBeenCalledOnce()
+  expect(await screen.findByRole('button', { name: label })).toBeEnabled()
+  managerStatus.mockResolvedValue({ ...initial, projectors: { ...projectors, [id]: { ...projectors[id], state: 'verified' } } })
+  await user.click(button(label))
+  const verify = await screen.findByRole('button', { name: 'Verify ' + name + ' projector' })
+  expect(verify).toHaveAccessibleDescription('Verified · ' + size)
+  expect(installProjector).toHaveBeenCalledTimes(2)
+  const checking = { ...initial, active: { target: id, projector: 'verify', phase: 'Verifying projector', received: 0, total: 0 } }
+  verifyProjector.mockResolvedValue(checking)
+  managerStatus.mockResolvedValue(checking)
+  await user.click(verify)
+  expect(verifyProjector).toHaveBeenCalledExactlyOnceWith(id)
+  expect(await screen.findByRole('progressbar', { name: 'Verification progress' })).toBeVisible()
+  await user.click(button('Cancel verification'))
+  expect(cancelInstall).toHaveBeenCalledTimes(2)
+  expect(install).not.toHaveBeenCalled()
+  expect(imageInstall).not.toHaveBeenCalled()
+})
+
+test('a conflicting projector can be checked locally again after moving the file', async () => {
+  const initial = { ...idle, directory: 'D:\\Redstein\\chat-models', installed: { standard: false, uncensored: true } }
+  const bad = { ...projectors.uncensored, state: 'invalid' as const }
+  const { user, managerStatus, installProjector, verifyProjector } = await openProjectors({
+    ...initial, projectors: { ...projectors, uncensored: bad },
+  })
+  const verify = button('Verify ' + qwen + ' projector')
+  expect(verify).toHaveAccessibleDescription(/Verification failed/)
+  expect(screen.getByRole('alert')).toHaveTextContent('D:\\Redstein\\chat-models\\vision\\qwen.gguf')
+  const moved = { ...initial, projectors }
+  verifyProjector.mockResolvedValue(moved)
+  managerStatus.mockResolvedValue(moved)
+  await user.click(verify)
+  expect(verifyProjector).toHaveBeenCalledExactlyOnceWith('uncensored')
+  expect(await screen.findByRole('button', { name: 'Install ' + qwen + ' projector' })).toBeEnabled()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(installProjector).not.toHaveBeenCalled()
 })

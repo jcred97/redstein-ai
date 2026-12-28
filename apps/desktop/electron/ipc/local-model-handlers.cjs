@@ -95,16 +95,21 @@ function registerLocalModelHandlers({
   const wait = () => ({ ...runtime.status(), error: 'Wait for the current library change to finish.' })
   const busy = () => ({ ...runtime.status(), error: 'Wait for the loaded model to finish its current reply.' })
   const changing = () => pending || switching || manager?.isBusy()
-  ipcMain.handle('local-chat-manager', (event, action, target) => {
+  ipcMain.handle('local-chat-manager', (event, action, target, ...extra) => {
     if (!trusted(event) || !manager) return denied
-    if (action === 'status') return manager.status()
-    if (action === 'cancel') return manager.cancel()
-    if (action !== 'install' || !['standard', 'uncensored', 'all'].includes(target)) {
-      throw new Error('Invalid chat model manager request')
+    if (extra.length) throw new Error('Invalid chat model manager request')
+    if (action === 'status' && (target === undefined || typeof target === 'boolean')) {
+      return target === true ? manager.status(true) : manager.status()
     }
-    if (pending || switching || runtime.status().phase === 'loading') {
+    if (action === 'cancel' && target === undefined) return manager.cancel()
+    const model = action === 'install' && (target === 'all' || validCategory(target))
+    const projector = (action === 'install-projector' || action === 'verify-projector') && validCategory(target)
+    if (!model && !projector) throw new Error('Invalid chat model manager request')
+    if (changing() || runtime.status().phase === 'loading') {
       throw new Error('Wait for the current model change to finish.')
     }
+    if (action === 'install-projector') return manager.installProjector(target)
+    if (action === 'verify-projector') return manager.verifyProjector(target)
     return manager.install(target)
   })
   ipcMain.handle('local-model-runtime-status', event => trusted(event) ? runtime.status() : runtimeDenied)

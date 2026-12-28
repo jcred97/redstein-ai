@@ -42,3 +42,31 @@
 .app-dialog.chat-models progress { margin: 10px 0; }
 .app-dialog.chat-models .provider-save { background: #b92334; color: white; }
 .app-dialog.chat-models .provider-save:enabled:hover { background: #973543; }
+
+.chat-projectors {
+  display: grid;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.chat-projectors h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.chat-projector-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.chat-projector-row .provider-details div { color: var(--muted); font-size: 13px; }
+.chat-projector-row small { margin-top: 4px; }
+.chat-projector-row [data-state="verified"] { color: #8cd9ac; }
+.chat-projector-row [data-state="invalid"] { color: #ffbe8a; }
+.chat-projector-row [role="alert"] { grid-column: 1 / -1; }
+.chat-projector-row bdi { display: block; }
+.chat-projector-row button { min-width: 80px; }
+
+@container (width < 350px) {
+  .chat-projector-row { grid-template-columns: minmax(0, 1fr); }
+  .chat-projector-row .provider-actions { justify-content: flex-start; }
+}

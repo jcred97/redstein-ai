@@ -13,8 +13,10 @@ contextBridge.exposeInMainWorld('localImages', {
 })
 
 contextBridge.exposeInMainWorld('chatModelManager', {
-  managerStatus: () => ipcRenderer.invoke('local-chat-manager', 'status'),
+  managerStatus: includeProjectors => ipcRenderer.invoke('local-chat-manager', 'status', includeProjectors),
   install: target => ipcRenderer.invoke('local-chat-manager', 'install', target),
+  installProjector: category => ipcRenderer.invoke('local-chat-manager', 'install-projector', category),
+  verifyProjector: category => ipcRenderer.invoke('local-chat-manager', 'verify-projector', category),
   cancelInstall: () => ipcRenderer.invoke('local-chat-manager', 'cancel'),
 })
 

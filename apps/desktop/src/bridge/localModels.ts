@@ -1,16 +1,31 @@
 export type LocalModelCategory = 'standard' | 'uncensored'
 
+export type ProjectorStatus = {
+  bytes: number
+  filename: string
+  state: 'missing' | 'verified' | 'invalid'
+}
+
 export type ChatManagerStatus = {
   directory: string
   installed: Record<LocalModelCategory, boolean>
   downloadBytes: Record<LocalModelCategory, number>
-  active?: { target: LocalModelCategory | 'all'; phase: string; received: number; total: number }
+  projectors?: Record<LocalModelCategory, ProjectorStatus>
+  active?: {
+    target: LocalModelCategory | 'all'
+    projector?: 'install' | 'verify'
+    phase: string
+    received: number
+    total: number
+  }
   error?: string
 }
 
 export interface ChatModelManagerBridge {
-  managerStatus(): Promise<ChatManagerStatus>
+  managerStatus(includeProjectors?: boolean): Promise<ChatManagerStatus>
   install(target: LocalModelCategory | 'all'): Promise<ChatManagerStatus>
+  installProjector(category: LocalModelCategory): Promise<ChatManagerStatus>
+  verifyProjector(category: LocalModelCategory): Promise<ChatManagerStatus>
   cancelInstall(): Promise<void>
 }
 

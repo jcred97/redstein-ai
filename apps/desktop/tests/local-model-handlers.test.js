@@ -218,6 +218,79 @@ test('chat manager IPC accepts only trusted catalog actions and serializes libra
   expect(manager.install).toHaveBeenCalledOnce()
 })
 
+function projectorFixture() {
+  const { open, file } = fixture()
+  const manager = {
+    status: vi.fn(), install: vi.fn(), installProjector: vi.fn(), verifyProjector: vi.fn(),
+    isBusy: vi.fn(() => false), cancel: vi.fn(), stop: vi.fn(),
+  }
+  return { ...open(undefined, manager), manager, file }
+}
+
+test('only an explicit status request checks projectors and only one category is sent for each action', async () => {
+  const { downloads, manager } = projectorFixture()
+  const status = { projectors: { standard: { state: 'verified' }, uncensored: { state: 'missing' } } }
+  manager.status.mockReturnValue(status)
+  await downloads.managerStatus()
+  await downloads.managerStatus(false)
+  expect(await downloads.managerStatus(true)).toBe(status)
+  expect(manager.status.mock.calls).toEqual([[], [], [true]])
+  for (const category of ['standard', 'uncensored']) {
+    const active = { active: { projector: 'install', target: category } }
+    manager.installProjector.mockReturnValueOnce(active)
+    manager.verifyProjector.mockReturnValueOnce(status)
+    expect(await downloads.installProjector(category)).toBe(active)
+    expect(await downloads.verifyProjector(category)).toBe(status)
+  }
+  expect(manager.installProjector.mock.calls).toEqual([['standard'], ['uncensored']])
+  expect(manager.verifyProjector.mock.calls).toEqual([['standard'], ['uncensored']])
+  expect(manager.install).not.toHaveBeenCalled()
+})
+
+test('projector actions reject foreign frames, unknown targets, paths and requests after quit', async () => {
+  const { downloads, manager, handlers, event, file, stop } = projectorFixture()
+  const handle = handlers.get('local-chat-manager')
+  for (const action of ['install-projector', 'verify-projector']) {
+    expect(handle({ ...event, sender: {} }, action, 'standard')).toHaveProperty('error')
+    expect(handle({ ...event, senderFrame: {} }, action, 'uncensored')).toHaveProperty('error')
+    expect(() => handle(event, action, 'standard', file)).toThrow(/Invalid/)
+  }
+  for (const value of ['all', undefined, file, 'https://example.org/file.gguf', { category: 'standard' }]) {
+    await expect(downloads.installProjector(value)).rejects.toThrow(/Invalid/)
+    await expect(downloads.verifyProjector(value)).rejects.toThrow(/Invalid/)
+  }
+  await expect(downloads.managerStatus('true')).rejects.toThrow(/Invalid/)
+  expect(() => handle(event, 'remove-projector', 'standard')).toThrow(/Invalid/)
+  expect(() => handle(event, 'cancel', file)).toThrow(/Invalid/)
+  await stop()
+  expect(await downloads.installProjector('standard')).toHaveProperty('error')
+  expect(await downloads.verifyProjector('uncensored')).toHaveProperty('error')
+  expect(manager.status).not.toHaveBeenCalled()
+  expect(manager.installProjector).not.toHaveBeenCalled()
+  expect(manager.verifyProjector).not.toHaveBeenCalled()
+  expect(manager.cancel).not.toHaveBeenCalled()
+})
+
+test('projector work shares model change guards while polling and cancellation stay available', async () => {
+  const { downloads, manager, runtime, library } = projectorFixture()
+  const editing = library.add('standard')
+  await expect(downloads.installProjector('standard')).rejects.toThrow(/Wait/)
+  await editing
+  const switching = library.switchModel('old', 'new', 'cpu')
+  await expect(downloads.verifyProjector('standard')).rejects.toThrow(/Wait/)
+  await switching
+  vi.spyOn(runtime, 'status').mockReturnValueOnce({ phase: 'loading' })
+  await expect(downloads.installProjector('uncensored')).rejects.toThrow(/Wait/)
+  manager.isBusy.mockReturnValue(true)
+  await expect(downloads.verifyProjector('uncensored')).rejects.toThrow(/Wait/)
+  expect(manager.installProjector).not.toHaveBeenCalled()
+  expect(manager.verifyProjector).not.toHaveBeenCalled()
+  await downloads.managerStatus(true)
+  expect(manager.status).toHaveBeenCalledExactlyOnceWith(true)
+  await downloads.cancelInstall()
+  expect(manager.cancel).toHaveBeenCalledOnce()
+})
+
 test('cancellation, missing or malformed files and bad edits leave the registry intact', async () => {
   const { library, dialog, index, file, select, directory } = fixture()
   const { models } = await library.add('standard')

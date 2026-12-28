@@ -356,6 +356,14 @@ GPU figures are peak increases over the system baseline from NVIDIA samples. CPU
 
 Redstein already bundles an [English Tesseract worker](../../apps/desktop/src/finance/receipts/receiptOcr.ts). In an isolated Electron check it read four clean text samples offline after whitespace normalization. A picture of shapes yielded no text. In a separate comparison, OCR recovered 3 of 6 exact screenshot IDs at original size and 6 of 6 after scaling by 2× in Electron. Bound the output pixel count and let users check the text. Both models used reviewed text alone for a follow-up trial. Treat extracted instructions as untrusted, even when OCR transcribes them perfectly.
 
+## L3.6.4.1 Projector installation
+
+[Local settings](../setup.md#install-or-verify-a-vision-projector) offer a separate download for each available default. The [chat manager](../../apps/desktop/electron/local-models/chat-manager.cjs) checks the registered model's category, digest, size and current file information before downloading. It stages the matching projector in `chat-models/vision`, checks its size and SHA-256 digest and publishes it without overwriting an existing file. Projectors stay outside the chat library.
+
+Startup skips projector checks. Opening **Chat models** [checks the files](../../apps/desktop/electron/local-models/projector-files.cjs) and reuses the result for an unchanged file during that session. **Verify** forces a fresh offline check. Installation leaves the text server configuration unchanged. [L3.6.4.2](../plan.md#l364-local-images) will check the model and projector again before loading vision.
+
+An isolated Windows Electron check used the built Settings screen, preload bridge and installer with a temporary profile and folder. Both real downloads matched the pinned sizes and independent SHA-256 checks. Simulated cancellation and a truncated response left no partial files, and retry succeeded. Both files verified offline after restart. Changing one byte of the Gemma test copy failed verification while Qwen stayed verified. Restoring the byte cleared the failure. The check sent no chat requests and left the model library unchanged.
+
 ## How the implementation changed
 
 | Commit | Outcome |

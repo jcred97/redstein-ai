@@ -280,6 +280,15 @@ The library and chat picker shorten **Qwen 3.5 35B A3B Uncensored HauhauCS Aggre
 
 **File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). To start a chat, [load a library model](#test-a-local-model).
 
+#### Install or verify a vision projector
+
+A vision projector is a companion file that lets a particular model process images. Both projectors are optional. You can keep using text chat without them. **Verified** means the file passed its integrity check. [Loading a model with vision and attaching an image](plan.md#l364-local-images) are still in development.
+
+1. Open **Settings → AI connections → Local → Chat models**. Check that the matching default chat model shows **Available**. An exact copy registered in the correct category works too.
+2. Under **Vision projectors**, choose **Install** beside **Gemma 4 12B IT QAT** (175 MB) or **Qwen 3.5 9B Uncensored** (922 MB). The first-launch wizard skips these downloads. Each installation downloads only the selected [projector from Hugging Face](engineering/local-chat-rollout.md#verified-vision-projectors) into `chat-models/vision`. You can cancel and restart an unfinished download.
+3. Look for **Verified**. Choose **Verify** to check the file size and SHA-256 digest again offline. This works after a restart and leaves chat model registrations unchanged.
+4. If **Verification failed** appears, move the file shown out of the vision folder. Choose **Verify** again, then **Install** once the file shows **Not installed**. Redstein leaves conflicting files untouched.
+
 #### Test a local model
 
 1. In **Settings → AI connections → Local**, find an entry marked **File available**. Choose **Load model**. In development, [stage the engine](#windows-local-inference-bundle) first.
