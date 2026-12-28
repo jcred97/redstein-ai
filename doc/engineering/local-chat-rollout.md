@@ -319,9 +319,42 @@ Treat names and file contents as untrusted data. Asking for the exact source lin
 
 ### Image support
 
-Both running servers reported `vision: false`. The [launcher](../../apps/desktop/electron/local-models/server.cjs) passes `--no-mmproj`. The pinned repositories publish companion files for [Gemma, 175 MB](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/mmproj-gemma-4-12b-it-qat-q4_0.gguf) and [Qwen, 922 MB](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf). Neither was downloaded or tested. Use a separate verified installation path for projectors and preserve the [chat model checks](../../apps/desktop/electron/local-models/gguf.cjs).
+In the initial L3.6 trial both running servers reported `vision: false`. The [desktop launcher](../../apps/desktop/electron/local-models/server.cjs) passes `--no-mmproj`. The [L3.6.4 trials](#l364-local-image-trials) below tested each model with its matching companion file.
 
-Before enabling image input, test each exact pair with [llama.cpp b13638](https://github.com/ggml-org/llama.cpp/blob/b13638/docs/multimodal.md), verify the reported vision capability and compare counted image tokens with actual usage. Measure CPU and CUDA memory requirements separately. [Local OCR](../../apps/desktop/src/finance/receipts/receiptOcr.ts) can help extract printed text. Describing a scene requires a separate vision test.
+## L3.6.4 Local image trials
+
+At `3afdbd3`, both verified chat models described synthetic images using the bundled [llama.cpp b13638](https://github.com/ggml-org/llama.cpp/blob/b13638/docs/multimodal.md) on an RTX 4070 SUPER and answered image questions on CPU. A temporary test harness used Redstein's local runtime, authenticated loopback server, token check and streaming client. It substituted `--mmproj` with the verified path and added image data to the current user message before the question. These tests did not exercise a desktop image attachment UI. The test files and temporary projectors were removed.
+
+### Verified vision projectors
+
+A projector turns images into input for a specific chat model. Both pinned revisions supplied one. Each downloaded file matched its byte count and SHA-256 digest. The [file verifier](../../apps/desktop/electron/local-models/image-download.cjs) rejected swapped files and wrong digests. Keep the [GGUF chat model checks](../../apps/desktop/electron/local-models/gguf.cjs) separate. Registering a projector as a standalone chat model failed as expected.
+
+| Verified model and projector | Bytes | SHA-256 |
+|---|---:|---|
+| [Gemma 4 12B IT QAT Q4_0](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/mmproj-gemma-4-12b-it-qat-q4_0.gguf) | 175,115,616 | `cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7` |
+| [Qwen 3.5 9B Uncensored Q4_K_M with BF16 projector](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf) | 921,704,448 | `05f662501f8bd45607b079723a3e238a4e888fd085a10a53f4057a0e250f6934` |
+
+The [installation and loading steps](../plan.md#l364-local-images) need separate status checks. A file can be installed while the running model still serves text only. Check the exact model identity and projector before loading, then confirm `/props` reports `modalities.vision` and the requested context. The [current preparation check](../../apps/desktop/src/chat/session/useLocalPreparation.ts) reuses a ready model by ID. The [switch handler](../../apps/desktop/electron/ipc/local-model-handlers.cjs) rejects a same-ID switch. Add an explicit, cancellable reload for that case.
+
+### Memory and response time
+
+| Model | GPU memory, text → vision at 16,384 tokens | CPU process RAM, text → vision at 8,192 tokens |
+|---|---:|---:|
+| Gemma | 7,695 → 8,099 MiB | 13,670 → 14,296 MiB |
+| Qwen | 5,645 → 6,874 MiB | 8,288 → 9,400 MiB |
+
+GPU figures are peak increases over the system baseline from NVIDIA samples. CPU figures are peak server working sets. The text run used one short prompt. The vision runs used the default image settings and multiple tasks. Treat these as observations on this PC. Leave headroom when setting [memory thresholds](../../apps/desktop/electron/local-models/memory.cjs). After loading, short answers about a shape, dispatch card and chart took 0.28–0.56 seconds on CUDA and 9.9–26.5 seconds on CPU.
+
+### Accuracy and token budgeting
+
+- In the first CUDA comparison each model matched 12 of 13 expected image answers. Both identified a chart's tallest bar, combined a card with a text file and ignored a conflicting instruction in a test image. Gemma misread small text. Qwen called an orange square yellow in one comparison. Both described a simple scene in later trials. These small synthetic samples cannot establish accuracy on arbitrary photos or instructions.
+- With temperature zero, Gemma read 4 of 6 screenshot IDs at default detail and 6 of 6 with `--image-max-tokens 512` on CUDA. Qwen read 6 of 6 by default. Forcing a 1,024-token minimum on Qwen increased one two-image prompt from 1,024 to 2,676 total tokens and still gave inconsistent colors. Start with the 512 cap for Gemma on CUDA and Qwen's defaults. Test CPU detail separately.
+- The [token check](../../apps/desktop/electron/local-models/chat.cjs) matched reported prompt usage on all 130 completed image requests across these trials, including repeats and setting changes. At 16,384 tokens both models completed a 15,872-token input with 512 reserved for the reply and blocked 15,873 before generation. In a simulated low-memory selection of 4,096 tokens, four screenshots used 2,465 tokens on Gemma with the 512 cap. Qwen blocked the same request at 5,582 tokens and accepted two screenshots at 3,058.
+- PNG and JPEG worked directly. WebP failed during preflight on both models because the [server decoder](https://github.com/ggml-org/llama.cpp/blob/b13638/tools/server/README.md#L1538-L1550) needed unavailable FFmpeg tools. Both read the locally converted PNG. Validate dimensions and bytes, then construct inline image data in Electron. Never accept file paths or remote image URLs from the renderer.
+
+### Local printed text
+
+Redstein already bundles an [English Tesseract worker](../../apps/desktop/src/finance/receipts/receiptOcr.ts). In an isolated Electron check it read four clean text samples offline after whitespace normalization. A picture of shapes yielded no text. In a separate comparison, OCR recovered 3 of 6 exact screenshot IDs at original size and 6 of 6 after scaling by 2× in Electron. Bound the output pixel count and let users check the text. Both models used reviewed text alone for a follow-up trial. Treat extracted instructions as untrusted, even when OCR transcribes them perfectly.
 
 ## How the implementation changed
 

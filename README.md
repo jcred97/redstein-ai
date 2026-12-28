@@ -22,6 +22,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Ask Redstein local defaults.** On first launch, [choose chat models](doc/setup.md#local-model-library) before setting up image tools. Install Gemma 4 12B IT QAT for **Local**, Qwen 3.5 9B Uncensored for **Uncensored**, or both. Redstein verifies the downloads and installs them beside the app. Ask loads the selected model on **Send**. You can skip either step. See the [model files and rollout](doc/engineering/local-chat-rollout.md).
 
+**Local image attachments.** [Vision and printed-text trials](doc/engineering/local-chat-rollout.md#l364-local-image-trials) succeeded on both default models. See the [image attachment roadmap](doc/plan.md#l364-local-images) for the remaining work before you can attach an image in local chat.
+
 **Reply length.** Ask Redstein defaults to brief answers across connections. Ask for a walkthrough when you want more detail. The [live comparisons](doc/engineering/ask-verbosity.md) show how much reply length varies by model.
 
 **Windows requirements.** The Windows package includes Codex for OpenAI-powered Coding and legacy Codex chats. Ordinary Ask Redstein chats run without Codex. The preview now bundles [llama.cpp for CPU and NVIDIA CUDA](doc/setup.md#windows-local-inference-bundle) for desktop chat. [Older local chats](doc/setup.md#legacy-local-chats) remain readable. See the [local inference trials](doc/engineering/local-inference.md) for performance and memory results.

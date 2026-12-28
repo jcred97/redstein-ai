@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Current focus** · [Local attachments in Ask Redstein](#l36-local-attachments), starting with text files for a single message. Both local defaults passed [longer conversation verification](engineering/local-chat-rollout.md#l354-longer-conversation-verification).
+**Current focus** · [Local image attachments](#l364-local-images) in Ask Redstein. Both local defaults already support [text, documents and spreadsheet ranges](#l36-local-attachments) for a single message.
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
@@ -61,8 +61,21 @@ The [attachment trials](engineering/local-chat-rollout.md#l36-local-attachment-t
 | [L3.6.1 · Complete](engineering/local-inference.md#l361-local-text-attachments) | [Pick, drop, paste, preview and remove](setup.md#attach-text-to-a-local-message) UTF-8 TXT, Markdown (.md) and JSON files. CSV now uses the range picker in L3.6.3. Keep the draft limits of four files, 10 MiB combined and 100,000 text characters. | Find a phrase in selected files. Count the full request with the loaded model and reserve 512 reply tokens. Recover the draft and files on failure. Prevent transfer to a cloud connection. |
 | [L3.6.2 · Complete](engineering/local-inference.md#l362-local-document-attachments) | [Preview and compare](setup.md#compare-local-documents) DOCX body text and selectable PDF text locally with source labels. | Both models compared a Word table with a two-page PDF. Unreadable pages, locked files and unsupported content stop the selection with recovery guidance. |
 | [L3.6.3 · Complete](engineering/local-inference.md#l363-local-spreadsheet-ranges) | [Choose a visible CSV or XLSX range](setup.md#total-a-local-spreadsheet-range) and show its exact decimal sum alongside the source. | Both models reported the correct totals for 24 values, a refund and a second sheet. Hidden cells, incomplete ranges and formulas with or without cached results block attachment. |
-| L3.6.4 · Images | Investigate optional vision projectors for both verified defaults and separate local OCR for printed text. | Verify file integrity, memory use, image support and token counts with each model before enabling image descriptions. Explain unavailable capabilities locally. |
+| [L3.6.4 · Images](#l364-local-images) | Add optional image understanding and a separate local option to read printed text. | [Feasibility verified](engineering/local-chat-rollout.md#l364-local-image-trials) on CPU and CUDA. Verify the desktop flow before enabling image descriptions. |
 | L3.6.5 · End-to-end verification | Exercise all supported formats in the desktop app on both models. | Check unrelated files, misleading instructions, overflow, Stop, manual retry, switching and restart. Confirm that raw uploads stay out of saved chats, follow-ups and cloud requests. |
+
+#### L3.6.4 Local images
+
+Offer **Understand image** for scenes, charts and screenshots and **Read printed text** for reviewed English text. The first uses the selected model's matching vision projector. The second uses bundled optical character recognition (OCR) without a projector. Explain an unavailable option and preserve the draft. Never switch modes or send files to a cloud provider automatically. Keep [ComfyUI image generation](setup.md#local-image-generation) separate.
+
+| Step | Scope | Verification |
+|---|---|---|
+| L3.6.4.1 · Optional installation | Let users install and verify the [matching companion file](engineering/local-chat-rollout.md#verified-vision-projectors) for either default in Local settings. Show download size, progress and status. | Check both revisions, file sizes and SHA-256 digests. Test cancellation, failure, retry and restart. Keep ordinary text chat independent of projector installation. |
+| L3.6.4.2 · Vision loading | Check model and projector together, available memory and the running server's vision capability. Support reloading the same model with vision on Send. | Confirm before replacing an idle text server. Test busy, cancellation and low memory on CPU and CUDA. Verify the reported context even at 4,096 tokens. |
+| L3.6.4.3 · Image selection | Pick, drop, paste, preview and remove PNG, JPEG and WebP images. Normalize WebP locally. Preserve the four-file and 10 MiB limits and bound decoded dimensions. | Check orientation, transparency, malformed files and oversized images. Show the exact image selected for the request. |
+| L3.6.4.4 · Understand image | Supply validated image bytes with the current question. Count the full request, reserve 512 reply tokens and tune image detail per model. | Compare token counts with usage for single and multiple images, mixed attachments and long histories. Test the one-token boundary, small text and misleading instructions. |
+| L3.6.4.5 · Read printed text | Share the bundled English OCR worker. Scale within a pixel limit and let users review or correct extracted text. | Send only approved text. Check clean and small print, no readable text, cancellation and offline operation without a projector. |
+| L3.6.4.6 · Desktop verification | Exercise both modes on both local defaults in Ask Redstein before [L3.6.5](#l36-local-attachments). | Test Stop, retry, switching and restart. Keep original images and extracted text out of saved attachments, follow-ups and cloud requests. Replies can quote what the model read. |
 
 ### L4 Persistent memory and chat history search
 
