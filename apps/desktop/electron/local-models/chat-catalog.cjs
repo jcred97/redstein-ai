@@ -2,6 +2,13 @@ const chatCatalog = {
   standard: {
     name: 'Redstein Standard',
     modelName: 'Gemma 4 12B',
+    contextWindows: {
+      cuda: [
+        { tokens: 16384, ramGiB: 12, vramGiB: 9 },
+        { tokens: 8192, ramGiB: 11, vramGiB: 8.75 },
+      ],
+      cpu: [{ tokens: 8192, ramGiB: 16 }],
+    },
     askGuidance: 'When asked what the user said, read the conversation from the beginning. ' +
       "Extract the answer directly from the user's words, including any correction. " +
       "Trust the user's own words over any earlier claims that their message was missing. " +
@@ -15,6 +22,13 @@ const chatCatalog = {
   uncensored: {
     name: 'Redstein Uncensored',
     modelName: 'Qwen 3.5 9B Uncensored',
+    contextWindows: {
+      cuda: [
+        { tokens: 16384, ramGiB: 11, vramGiB: 8 },
+        { tokens: 8192, ramGiB: 10, vramGiB: 7.5 },
+      ],
+      cpu: [{ tokens: 8192, ramGiB: 11 }],
+    },
     filename: 'Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf',
     url: 'https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/resolve/0a41c68809d375475f954be12ba7c40efa56c2a9/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-Q4_K_M.gguf',
     bytes: 5627044224,

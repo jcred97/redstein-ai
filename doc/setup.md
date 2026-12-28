@@ -284,7 +284,7 @@ The library and chat picker shorten **Qwen 3.5 35B A3B Uncensored HauhauCS Aggre
 
 1. In **Settings → AI connections → Local**, find an entry marked **File available**. Choose **Load model**. In development, [stage the engine](#windows-local-inference-bundle) first.
 2. Choose **Load on CPU** or **Load on NVIDIA CUDA**. Redstein checks available memory, verifies the model and bundled engine, then sends a fixed sample prompt to the local engine. This can take time on large files. **Cancel load** stops the check.
-3. Look for **Local chat check passed** and the memory readings taken before startup. The sample uses no personal chats or files beyond the selected model. A successful test leaves that model in memory even when you leave Settings. You can now select this model in a new chat.
+3. Look for **Local chat check passed**, **Context window** and the memory readings taken before startup. The sample uses no personal chats or files beyond the selected model. A successful test leaves that model in memory even when you leave Settings. You can now select this model in a new chat.
 4. Choose **Unload** before loading another model. Quitting Redstein also releases the model. The next launch starts with no test model loaded.
 
 If the check fails, read the message and choose **Retry load** after correcting the problem. CUDA requires a compatible NVIDIA driver and a working `nvidia-smi.exe` in the Windows System32 directory. If memory is low, close other apps or choose a smaller model. You can choose CPU explicitly when GPU memory is insufficient. Redstein also unloads the test model if available RAM stays critically low. See [memory estimates and limits](engineering/local-inference.md#l25-model-management).
@@ -361,7 +361,9 @@ In **Select model**, each local tab lists all available library models, includin
 5. After restarting Redstein, press **Send** to reload the saved local model. If the file moved, **Relink** the original entry. Adding it again creates a different ID.
 6. In either workspace, switch from **Local** to **Uncensored** and ask for the code again. Confirm the model replacement on **Send** if prompted. Check the model change notice, switch back and repeat. Reopen the chat after restart and check both notices, the latest saved selection and the absence of cloud choices.
 
-Only one reply can run on that model at a time. If another chat is using it, wait and send again. A conversation that exceeds the 4,096-token context needs a shorter prompt, fewer file excerpts or a new chat. Redstein never silently switches engines.
+Open **Settings → AI connections → Local → Chat models** to see the loaded model's **Context window**. The verified defaults can use up to **16,384 tokens on CUDA** or **8,192 on CPU**, depending on [free memory at load time](engineering/local-inference.md#l351-hardware-aware-context). Other weights keep 4,096 tokens. This capacity includes the instructions, conversation and reply. Unload and reload the model to check memory again.
+
+Only one reply can run on that model at a time. If another chat is using it, wait and send again. A separate 64,000-character check including message overhead can still limit long chats. If a request is too large, shorten the prompt, use fewer file excerpts or start a new chat. Redstein never silently switches engines.
 
 ### Automatic model unloading
 

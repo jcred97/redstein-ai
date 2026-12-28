@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { checkMemory, watchMemory } from '../electron/local-models/memory.cjs'
+import { checkMemory, selectContext, watchMemory } from '../electron/local-models/memory.cjs'
+import { chatCatalog } from '../electron/local-models/chat-catalog.cjs'
 import { verifyBackend } from '../electron/local-models/bundle.cjs'
 import { archives } from '../scripts/llama-release.mjs'
 
@@ -29,6 +30,43 @@ test('fails closed for low, unknown or ambiguous NVIDIA memory', async () => {
   for (const report of [uuid + ', 3071', uuid + ', N/A', uuid + ', 9999\n' + uuid + ', 9999', 'invalid, 9999']) {
     gpu.mockResolvedValueOnce(report)
     expect((await checkMemory(GiB, 'cuda', memory)).error).toMatch(/NVIDIA/)
+  }
+})
+
+test.each([
+  ['standard', 'cuda', 16384, 12, 9],
+  ['standard', 'cuda', 8192, 11, 8.75],
+  ['uncensored', 'cuda', 16384, 11, 8],
+  ['uncensored', 'cuda', 8192, 10, 7.5],
+  ['standard', 'cpu', 8192, 16],
+  ['uncensored', 'cpu', 8192, 11],
+])('selects the %s %s window of %i tokens at the memory boundary', (category, backend, contextSize, ram, vram) => {
+  const { bytes: size, sha256 } = chatCatalog[category]
+  const model = { size, sha256, name: 'Renamed' }
+  const freeRam = ram * GiB
+  const memory = { freeRam, requiredRam: size + 4 * GiB }
+  if (backend === 'cuda') {
+    memory.freeVram = vram * GiB
+    memory.requiredVram = size + 2 * GiB
+  }
+  const selected = selectContext(model, backend, memory)
+  expect(selected.contextSize).toBe(contextSize)
+  expect(selected.memory.requiredRam).toBe(freeRam)
+  expect(selected.memory.requiredVram).toBe(memory.freeVram)
+  expect(selectContext(model, backend, { ...memory, freeRam: freeRam - 1 }).contextSize).toBe(contextSize / 2)
+  if (backend === 'cuda') {
+    expect(selectContext(model, backend, { ...memory, freeVram: memory.freeVram - 1 }).contextSize).toBe(contextSize / 2)
+  } else {
+    expect(selectContext(model, backend, { ...memory, freeRam: 64 * GiB }).contextSize).toBe(8192)
+  }
+})
+
+test('a model name or a partial fingerprint cannot enable a larger context', () => {
+  const memory = { freeRam: 64 * GiB, freeVram: 24 * GiB }
+  for (const { bytes: size, sha256, modelName: name } of Object.values(chatCatalog)) {
+    for (const model of [{ name, size, sha256: '0'.repeat(64) }, { name, size: size - 1, sha256 }]) {
+      expect(selectContext(model, 'cuda', memory)).toEqual({ contextSize: 4096, memory })
+    }
   }
 })
 

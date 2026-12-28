@@ -126,7 +126,7 @@ The [Electron runtime](../../apps/desktop/electron/local-models/runtime.cjs) own
 
 The [memory checks](../../apps/desktop/electron/local-models/memory.cjs) run before verification and again before launch. Both backends require free system RAM of at least the weight file size plus 4 GiB. CUDA also requires free VRAM of at least the file size plus 2 GiB on NVIDIA device 0. The server sees only that device. These estimates leave startup headroom but cannot guarantee a fit. They can exclude models that would work with partial GPU placement. Hybrid placement is outside this step. Three consecutive samples below 1 GiB of available RAM, taken 200 ms apart, trigger shutdown.
 
-The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh loopback port and key, one slot, a 4,096-token context, offline mode and no web UI. Startup has a three-minute timeout. The check confirms that an unauthenticated chat request is rejected, then requests a short reply to a fixed sample prompt. A nonempty reply confirms basic text generation only. CUDA also requires observed GPU offload. Unload, cancellation, renderer loss and app shutdown wait for the server to exit before reuse. Opening the app starts no model.
+The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh loopback port and key, one slot, a [context window chosen at load time](#l351-hardware-aware-context), offline mode and no web UI. Startup has a three-minute timeout. The check confirms that an unauthenticated chat request is rejected, then requests a short reply to a fixed sample prompt. A nonempty reply confirms basic text generation only. CUDA also requires observed GPU offload. Unload, cancellation, renderer loss and app shutdown wait for the server to exit before reuse. Opening the app starts no model.
 
 **Verification.** An isolated Electron profile linked the 4.58 GiB GGUF. Cancellation during verification worked. CPU and CUDA both passed the authenticated chat check. CPU unload and shutdown with CUDA active left no test server running. An isolated Settings card using the packaged preload, handlers and engine passed CPU loading and unloading. The backend chooser fit at 400, 700 and 1,200 px. Automated tests simulated low memory and unexpected exits. The larger Qwen model was left unloaded.
 
@@ -161,6 +161,22 @@ Only **Send** triggers automatic loading of a selected local model in either wor
 Electron reuses the requested model if ready. Before replacing another model, ask for confirmation and recheck that the same model is still loaded and idle. Protect active replies in both Ask and Coding. Wait for shutdown before loading the requested model with the existing file, memory and readiness checks.
 
 Once ready, recheck the pending request, saved chat binding and local-only restrictions, then submit the original message once. If loading fails, the user cancels or the request becomes invalid, keep the draft and stop. Never retry automatically or switch to a cloud provider.
+
+## L3.5.1 Hardware-aware context
+
+After the [base memory checks](#l25-model-management) and file verification, Electron uses the last free-memory reading to choose the largest tested window that fits. The [catalog](../../apps/desktop/electron/local-models/chat-catalog.cjs) matches the file size and SHA-256, even after a rename. The following thresholds include headroom above the [trial measurements](local-chat-rollout.md#l35-context-window-trials). They are estimates for this release.
+
+| Backend and capacity | Gemma free RAM | Gemma free VRAM | Qwen free RAM | Qwen free VRAM |
+|---|---:|---:|---:|---:|
+| CUDA · 16,384 tokens | 12 GiB | 9 GiB | 11 GiB | 8 GiB |
+| CUDA · 8,192 tokens | 11 GiB | 8.75 GiB | 10 GiB | 7.5 GiB |
+| CPU · 8,192 tokens | 16 GiB | — | 11 GiB | — |
+
+Other weights and loads that meet only the base checks keep 4,096 tokens. The chosen window stays fixed while the model is loaded. Ask Redstein, Coding and the image prompt helper share that server. Manual loads, automatic loads and confirmed model switches use the same selection rule.
+
+For larger windows, Electron disables the extra RAM cache with `--cache-ram 0` and verifies `default_generation_settings.n_ctx` through the authenticated local `/props` endpoint. A mismatch stops the server and fails the load without retrying. [Settings](../setup.md#test-a-local-model) shows the active capacity. The separate character check remains until [L3.5.2](../plan.md#l35-longer-local-conversations).
+
+**Verification.** Both models reported 16,384 tokens on CUDA and 8,192 on CPU on the test PC. The CUDA runs returned the corrected code in the 59- and 147-exchange trials. CPU checks covered loading and readiness. Automated tests cover the threshold boundaries, changing free memory, unknown weights and mismatched server reports. The Settings card showed the active capacity at 400 and 1,080 px using simulated model data.
 
 ## Evaluation and proposed rollout
 

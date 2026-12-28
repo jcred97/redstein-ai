@@ -9,7 +9,7 @@ const gpuId = 'GPU-01234567-89ab-cdef-1234-56789abcdef0'
 const executable = resolve('private directory', 'llama-server.exe')
 const path = resolve('private directory', 'weights.gguf')
 
-function fixture({ backend = 'cpu', offload = true, timeoutMs, denied = 401, content = 'Ready' } = {}) {
+function fixture({ backend = 'cpu', offload = true, timeoutMs, denied = 401, content = 'Ready', contextSize, props } = {}) {
   const controller = new AbortController()
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() })
   child.kill = vi.fn(() => child.emit('close', null))
@@ -23,9 +23,10 @@ function fixture({ backend = 'cpu', offload = true, timeoutMs, denied = 401, con
       return new Response('{}')
     }
     if (!headers) return new Response('{}', { status: denied })
+    if (url.endsWith('/props')) return props ?? Response.json({ default_generation_settings: { n_ctx: contextSize } })
     return Response.json({ choices: [{ message: { role: 'assistant', content } }] })
   })
-  const start = () => startServer({ executable, path, backend, signal: controller.signal, gpuId },
+  const start = () => startServer({ executable, path, backend, signal: controller.signal, gpuId, contextSize },
     { launch, fetchRequest, getPort: async () => 45678, timeoutMs })
   return { controller, child, launch, fetchRequest, start }
 }
@@ -57,6 +58,44 @@ test.each(['cpu', 'cuda'])('isolates the %s server and checks authentication bef
   expect(body.tools).toBeUndefined()
   expect(child.kill).not.toHaveBeenCalled()
   await Promise.all([server.stop(), server.stop(), server.closed])
+  expect(child.kill).toHaveBeenCalledOnce()
+})
+
+test.each([
+  ['cpu', 8192],
+  ['cuda', 16384],
+])('verifies the requested %s context of %i tokens with the authenticated server', async (backend, contextSize) => {
+  const { launch, fetchRequest, start } = fixture({ backend, contextSize })
+  const server = await start()
+  const [, args, options] = launch.mock.calls[0]
+  expect(args[args.indexOf('-c') + 1]).toBe(String(contextSize))
+  expect(args[args.indexOf('-np') + 1]).toBe('1')
+  expect(args[args.indexOf('--cache-ram') + 1]).toBe('0')
+  expect(fetchRequest).toHaveBeenCalledTimes(4)
+  expect(fetchRequest).toHaveBeenLastCalledWith('http://127.0.0.1:45678/props', {
+    method: 'GET', redirect: 'error', signal: fetchRequest.mock.calls[0][1].signal,
+    headers: { Authorization: 'Bearer ' + options.env.LLAMA_API_KEY },
+  })
+  await server.stop()
+})
+
+test.each([0, -1, 12288, 32768, '8192', null])('rejects unsupported context %j before launch', async contextSize => {
+  const { start, launch } = fixture({ contextSize })
+  await expect(start()).rejects.toThrow()
+  expect(launch).not.toHaveBeenCalled()
+})
+
+test.each([
+  ['reduced', Response.json({ default_generation_settings: { n_ctx: 4096 } })],
+  ['missing', Response.json({})],
+  ['non-numeric', Response.json({ default_generation_settings: { n_ctx: '8192' } })],
+  ['invalid', new Response('private details')],
+  ['denied', new Response('private details', { status: 403 })],
+])('closes the server without retrying for a %s context report', async (_kind, props) => {
+  const { start, launch, child, fetchRequest } = fixture({ contextSize: 8192, props })
+  await expect(start()).rejects.toThrow(/^Could not verify the local model's 8,192-token context window\.$/)
+  expect(fetchRequest).toHaveBeenCalledTimes(4)
+  expect(launch).toHaveBeenCalledOnce()
   expect(child.kill).toHaveBeenCalledOnce()
 })
 

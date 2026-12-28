@@ -24,12 +24,13 @@ function remainingTime(deadline: number) {
 }
 
 function RuntimeDetails({ status, unload, savingIdle }: { status: RuntimeStatus; unload: () => void; savingIdle: boolean }) {
-  const { phase, backend, memory, error } = status
+  const { phase, backend, contextSize, memory, error } = status
   const device = backend === 'cuda' ? 'NVIDIA CUDA' : 'CPU'
   return (
     <>
       {phase === 'loading' && <p role="status">Checking memory, loading on {device} and testing local chat…</p>}
       {phase === 'ready' && <p role="status">Loaded on {device}. Local chat check passed.</p>}
+      {phase === 'ready' && !!contextSize && <small>Context window · {contextSize.toLocaleString('en-US')} tokens</small>}
       {phase === 'ready' && !!status.idleMinutes && status.busy && <p>The idle timer starts after this reply.</p>}
       {phase === 'ready' && !!status.idleMinutes && !status.busy && !!status.idleDeadline && (
         <p role="timer">Unloads in {remainingTime(status.idleDeadline)}</p>

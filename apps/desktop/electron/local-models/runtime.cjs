@@ -1,6 +1,7 @@
 const { extname } = require('node:path')
 const { catalogEntry, modelIdentity } = require('./chat-catalog.cjs')
 const { readLibrary, displayModel, inspectModel } = require('./library.cjs')
+const { selectContext } = require('./memory.cjs')
 const { LocalServerError } = require('./server.cjs')
 const { readIdleMinutes, saveIdleMinutes } = require('./idle-settings.cjs')
 const { replyInstructions } = require('../reply-instructions.cjs')
@@ -82,7 +83,8 @@ function createModelRuntime({
     clearIdleTimer(run)
     run.unwatch?.()
     active = undefined
-    state = error ? { ...state, phase: 'idle', error } : { phase: 'idle' }
+    const { contextSize, ...details } = state
+    state = error ? { ...details, phase: 'idle', error } : { phase: 'idle' }
     return state
   }
 
@@ -126,6 +128,7 @@ function createModelRuntime({
       throw new Error(run.failure)
     }
     const gpuId = await preflight(run, model.size)
+    const { contextSize, memory } = selectContext(model, backend, state.memory)
     run.failure = 'The model changed during verification. Locate the original file.'
     if ((await displayModel(entry)).status !== 'available') throw new Error(run.failure)
     signal.throwIfAborted()
@@ -135,14 +138,14 @@ function createModelRuntime({
       if (active === run) void stop('Unloaded the model because available RAM was too low.')
     })
     signal.throwIfAborted()
-    run.server = await startServer({ executable, path: model.path, backend, gpuId, signal })
+    run.server = await startServer({ executable, path: model.path, backend, gpuId, contextSize, signal })
     signal.throwIfAborted()
     run.failure = 'The model file changed while loading. Locate the original file.'
     if ((await displayModel(entry)).status !== 'available') throw new Error(run.failure)
     signal.throwIfAborted()
     run.entry = entry
     run.modelName = modelIdentity(model)
-    state = { ...state, phase: 'ready' }
+    state = { ...state, phase: 'ready', contextSize, memory }
     startIdleTimer(run)
     run.server.closed.then(() => {
       if (active === run && !signal.aborted) finish(run, 'The local model engine stopped unexpectedly.')
@@ -222,7 +225,8 @@ function createModelRuntime({
     if (!run) return state
     if (run.stopping) return run.stopping
     clearIdleTimer(run)
-    state = { ...state, phase: 'unloading' }
+    const { id, backend, memory } = state
+    state = { phase: 'unloading', id, backend, memory }
     run.controller.abort()
     run.stopping = (async () => {
       await run.starting.catch(() => {})

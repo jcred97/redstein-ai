@@ -49,6 +49,23 @@ test('sets an idle timeout without loading a model and keeps the prior setting o
   expect(api.unload).not.toHaveBeenCalled()
 })
 
+test('shows the context window only for the ready model and clears it when unloading starts', async () => {
+  const user = userEvent.setup()
+  const api = library([model, { ...model, id: 'other', name: 'Other' }])
+  api.runtimeStatus.mockResolvedValue({ phase: 'ready', id: model.id, backend: 'cuda', contextSize: 16384 })
+  let stop!: (result: RuntimeStatus) => void
+  api.unload.mockImplementation(() => new Promise(resolve => { stop = resolve }))
+  render(<LocalModelLibraryCard library={api} />)
+  const row = within(await screen.findByRole('region', { name: 'Qwen' }))
+  expect(row.getByText('Context window · 16,384 tokens')).toBeVisible()
+  expect(within(screen.getByRole('region', { name: 'Other' })).queryByText(/Context window/)).toBeNull()
+  await user.click(row.getByRole('button', { name: 'Unload' }))
+  expect(row.getByRole('status')).toHaveTextContent('Unloading')
+  expect(screen.queryByText(/Context window/)).toBeNull()
+  await act(async () => stop({ phase: 'idle' }))
+  expect(screen.queryByText(/Context window/)).toBeNull()
+})
+
 test('shows the runtime countdown, pauses during replies and clears it on idle unload', async () => {
   vi.useFakeTimers()
   try {
@@ -213,6 +230,7 @@ test('requires explicit backend selection, explains memory failure and allows a 
   await user.click(screen.getByRole('button', { name: 'Load on CPU' }))
   expect(api.load.mock.calls).toEqual([[model.id, 'cuda'], [model.id, 'cpu']])
   expect(screen.getByRole('status')).toHaveTextContent('Loaded on CPU. Local chat check passed.')
+  expect(screen.queryByText(/Context window/)).toBeNull()
   expect(screen.queryByRole('alert')).toBeNull()
   expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled()
   await user.click(screen.getByRole('button', { name: 'Unload' }))

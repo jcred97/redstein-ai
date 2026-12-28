@@ -98,7 +98,17 @@ async function checkChat(request, key) {
   if (typeof message?.content !== 'string' || !message.content.trim()) throw new Error()
 }
 
-async function startServer({ executable, path, backend, signal, gpuId }, {
+async function checkContext(request, key, contextSize) {
+  const response = await request('/props', { method: 'GET', headers: { Authorization: 'Bearer ' + key } })
+  if (!response.ok) {
+    await response.body?.cancel()
+    throw new Error()
+  }
+  const props = await response.json()
+  if (props?.default_generation_settings?.n_ctx !== contextSize) throw new Error()
+}
+
+async function startServer({ executable, path, backend, signal, gpuId, contextSize = 4096 }, {
   launch = spawn, fetchRequest = fetch, getPort = availablePort, timeoutMs = 180000,
 } = {}) {
   let server
@@ -106,6 +116,7 @@ async function startServer({ executable, path, backend, signal, gpuId }, {
   const timeout = AbortSignal.timeout(timeoutMs)
   try {
     signal.throwIfAborted()
+    if (![4096, 8192, 16384].includes(contextSize)) throw new Error()
     if (backend !== 'cpu' && backend !== 'cuda') throw new Error()
     if (backend === 'cuda' && !/^GPU-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(gpuId)) throw new Error()
     const port = await getPort()
@@ -114,7 +125,8 @@ async function startServer({ executable, path, backend, signal, gpuId }, {
     const { SystemRoot, TEMP, TMP } = process.env
     const cuda = backend === 'cuda'
     const child = launch(executable, [
-      '-m', path, '-a', 'local', '-ngl', cuda ? '99' : '0', '-np', '1', '-c', '4096',
+      '-m', path, '-a', 'local', '-ngl', cuda ? '99' : '0', '-np', '1', '-c', String(contextSize),
+      ...(contextSize > 4096 ? ['--cache-ram', '0'] : []),
       '--host', host, '--port', String(port), '--offline', '--no-ui', '--no-mmproj', '--reasoning', 'off', '-lv', '4',
     ], {
       cwd: dirname(executable), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
@@ -136,6 +148,10 @@ async function startServer({ executable, path, backend, signal, gpuId }, {
     }
     failure = 'The local model did not pass the authenticated chat check.'
     await checkChat(request, key)
+    if (contextSize > 4096) {
+      failure = `Could not verify the local model's ${contextSize.toLocaleString('en-US')}-token context window.`
+      await checkContext(request, key, contextSize)
+    }
     startup.throwIfAborted()
     const chat = turn => streamChat({ url, key, fetchRequest, ending: server.ending }, turn)
     return { stop: server.stop, closed: server.closed, chat }

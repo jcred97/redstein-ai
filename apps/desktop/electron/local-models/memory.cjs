@@ -2,6 +2,7 @@ const { execFile } = require('node:child_process')
 const { freemem } = require('node:os')
 const { join } = require('node:path')
 const { promisify } = require('node:util')
+const { catalogEntry } = require('./chat-catalog.cjs')
 
 const MiB = 1024 ** 2
 const GiB = 1024 ** 3
@@ -41,6 +42,22 @@ async function checkMemory(size, backend, { available = freemem, gpu = queryGpu 
   return { ...result, error: 'NVIDIA did not report free memory. Choose CPU or check the driver.' }
 }
 
+function selectContext(model, backend, memory) {
+  const windows = catalogEntry(model)?.contextWindows?.[backend] ?? []
+  const selected = windows.find(window =>
+    memory.freeRam >= window.ramGiB * GiB &&
+    (backend === 'cpu' || memory.freeVram >= window.vramGiB * GiB))
+  if (!selected) return { contextSize: 4096, memory }
+  return {
+    contextSize: selected.tokens,
+    memory: {
+      ...memory,
+      requiredRam: selected.ramGiB * GiB,
+      ...(backend === 'cuda' && { requiredVram: selected.vramGiB * GiB }),
+    },
+  }
+}
+
 function watchMemory(onLow, available = freemem) {
   let lowSamples = 0
   const timer = setInterval(() => {
@@ -54,4 +71,4 @@ function watchMemory(onLow, available = freemem) {
   return () => clearInterval(timer)
 }
 
-module.exports = { checkMemory, watchMemory }
+module.exports = { checkMemory, selectContext, watchMemory }

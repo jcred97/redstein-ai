@@ -290,12 +290,12 @@ test('loads previously registered linked weights by ID and keeps device IDs and 
   expect(await library.load(id, 'unknown')).toHaveProperty('error')
   expect(checkMemory).not.toHaveBeenCalled()
   checkMemory.mockResolvedValueOnce({ ...memory, gpuId: 'first' }).mockResolvedValueOnce({ ...memory, gpuId: 'second' })
-  const ready = { phase: 'ready', id, backend: 'cuda', memory }
+  const ready = { phase: 'ready', id, backend: 'cuda', memory, contextSize: 4096 }
   expect(await library.load(id, 'cuda')).toEqual(ready)
   expect(verifyBackend).toHaveBeenCalledWith('resources', 'cuda', expect.anything())
   expect(checkMemory).toHaveBeenCalledTimes(2)
   expect(startServer).toHaveBeenCalledWith({
-    executable: 'verified.exe', path: blob, backend: 'cuda', gpuId: 'second', signal: expect.anything(),
+    executable: 'verified.exe', path: blob, backend: 'cuda', gpuId: 'second', contextSize: 4096, signal: expect.anything(),
   })
   expect(await library.remove(id)).toHaveProperty('error')
   expect(await library.relink(id)).toHaveProperty('error')
@@ -306,6 +306,32 @@ test('loads previously registered linked weights by ID and keeps device IDs and 
   expect(server.stop).toHaveBeenCalledOnce()
   expect(unwatch).toHaveBeenCalledOnce()
   expect(await library.remove(id)).toEqual({ models: [] })
+})
+
+test.each([
+  ['standard', 'auto', 'cuda', 12, 16384],
+  ['standard', 'cuda', 'cuda', 8.75, 8192],
+  ['uncensored', 'cpu', 'cpu', undefined, 8192],
+  ['uncensored', 'cuda', 'cuda', 7.25, 4096],
+])('loads the verified %s model on %s using the final memory check', async (category, choice, backend, finalVram, contextSize) => {
+  const { library, file, checkMemory, startServer } = runtimeFixture()
+  const { models: [{ id, size }] } = await library.add(category)
+  const { chatCatalog: catalog } = createRequire(import.meta.url)('../electron/local-models/chat-catalog.cjs')
+  const original = catalog[category]
+  onTestFinished(() => { catalog[category] = original })
+  catalog[category] = { ...original, bytes: size, sha256: createHash('sha256').update(readFileSync(file)).digest('hex') }
+
+  const GiB = 2 ** 30
+  const ram = { freeRam: 20 * GiB, requiredRam: size + 4 * GiB }
+  const before = backend === 'cpu' ? ram : { ...ram, gpuId: 'gpu', freeVram: 12 * GiB, requiredVram: size + 2 * GiB }
+  const after = backend === 'cpu' ? ram : { ...before, freeVram: finalVram * GiB }
+  checkMemory.mockResolvedValueOnce(before).mockResolvedValueOnce(after)
+
+  expect(await library.load(id, choice)).toMatchObject({ phase: 'ready', backend, contextSize })
+  expect(startServer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ backend, contextSize }))
+  expect(await library.runtimeStatus()).toMatchObject({ phase: 'ready', contextSize })
+  await library.unload()
+  expect(await library.runtimeStatus()).toEqual({ phase: 'idle', idleMinutes: 15 })
 })
 
 test('rechecks the SHA-256, stamp and memory before launch and hides raw failures', async () => {
@@ -393,13 +419,18 @@ test.each(['renderer loss', 'RAM pressure', 'engine exit', 'quit'])('cleans up t
   if (cause === 'quit') quitting = stop()
   if (cause !== 'engine exit') {
     await vi.waitFor(() => expect(server.stop).toHaveBeenCalledOnce())
-    if (!quitting) expect(await library.runtimeStatus()).toMatchObject({ phase: 'unloading' })
+    if (!quitting) {
+      const unloading = await library.runtimeStatus()
+      expect(unloading.phase).toBe('unloading')
+      expect(unloading).not.toHaveProperty('contextSize')
+    }
     expect(unwatch).not.toHaveBeenCalled()
   }
   closed.resolve()
   await vi.waitFor(() => expect(unwatch).toHaveBeenCalledOnce())
   const result = await (quitting ?? library.runtimeStatus())
   expect(result.phase).toBe('idle')
+  expect(result).not.toHaveProperty('contextSize')
   if (cause === 'RAM pressure' || cause === 'engine exit') expect(result.error).toBeTruthy()
   else expect(result.error).toBeUndefined()
 })

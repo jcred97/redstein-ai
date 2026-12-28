@@ -35,6 +35,7 @@ export type RuntimeStatus = {
   phase: 'idle' | 'loading' | 'ready' | 'unloading'
   id?: string
   backend?: LocalBackend
+  contextSize?: number
   busy?: boolean
   idleMinutes?: number
   idleDeadline?: number
