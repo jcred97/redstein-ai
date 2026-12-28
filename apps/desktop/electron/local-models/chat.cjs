@@ -1,5 +1,6 @@
 const interrupted = { error: 'llama.cpp did not finish the reply. Check the loaded model and try again.' }
 const overflow = { error: 'This model cannot fit the conversation. Shorten your message or start a new chat.' }
+const minimumReplyTokens = 512
 
 function failure(error) {
   const details = [error?.type, error?.message].join(' ')
@@ -29,18 +30,31 @@ function usageStats(usage, timings) {
   return { outputTokens: count, generationNs }
 }
 
-async function streamChat({ url, key, fetchRequest, ending }, { messages, signal, onDelta }) {
+async function streamChat({ url, key, fetchRequest, ending, contextSize }, { messages, signal, onDelta, budgetContext }) {
   const request = AbortSignal.any([signal, ending, AbortSignal.timeout(600000)])
-  try {
+  const payload = {
+    model: 'local', messages, stream: true, stream_options: { include_usage: true },
+    chat_template_kwargs: { enable_thinking: false },
+  }
+  function post(suffix = '') {
     request.throwIfAborted()
-    const response = await fetchRequest(url + '/v1/chat/completions', {
+    return fetchRequest(url + '/v1/chat/completions' + suffix, {
       method: 'POST', redirect: 'error', signal: request,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify({
-        model: 'local', messages, stream: true, stream_options: { include_usage: true },
-        chat_template_kwargs: { enable_thinking: false },
-      }),
+      body: JSON.stringify(payload),
     })
+  }
+  try {
+    if (budgetContext) {
+      const count = await post('/input_tokens')
+      const { input_tokens: inputTokens, error } = await count.json()
+      if (!count.ok || error) return failure(error)
+      if (!Number.isSafeInteger(inputTokens) || inputTokens < 1) return interrupted
+      const remaining = contextSize - inputTokens
+      if (remaining < minimumReplyTokens) return overflow
+      payload.max_tokens = remaining
+    }
+    const response = await post()
     if (!response.ok) return failure((await response.json()).error)
     let reply = ''
     let stopped = false

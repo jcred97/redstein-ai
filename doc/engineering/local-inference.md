@@ -174,9 +174,27 @@ After the [base memory checks](#l25-model-management) and file verification, Ele
 
 Other weights and loads that meet only the base checks keep 4,096 tokens. The chosen window stays fixed while the model is loaded. Ask Redstein, Coding and the image prompt helper share that server. Manual loads, automatic loads and confirmed model switches use the same selection rule.
 
-For larger windows, Electron disables the extra RAM cache with `--cache-ram 0` and verifies `default_generation_settings.n_ctx` through the authenticated local `/props` endpoint. A mismatch stops the server and fails the load without retrying. [Settings](../setup.md#test-a-local-model) shows the active capacity. The separate character check remains until [L3.5.2](../plan.md#l35-longer-local-conversations).
+For larger windows, Electron disables the extra RAM cache with `--cache-ram 0` and verifies `default_generation_settings.n_ctx` through the authenticated local `/props` endpoint. A mismatch stops the server and fails the load without retrying. [Settings](../setup.md#test-a-local-model) shows the active capacity.
 
 **Verification.** Both models reported 16,384 tokens on CUDA and 8,192 on CPU on the test PC. The CUDA runs returned the corrected code in the 59- and 147-exchange trials. CPU checks covered loading and readiness. Automated tests cover the threshold boundaries, changing free memory, unknown weights and mismatched server reports. The Settings card showed the active capacity at 400 and 1,080 px using simulated model data.
+
+## L3.5.2 Local Ask token budgeting
+
+For **Local** and **Uncensored** text in Ask Redstein, [Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) verifies the chat and previous turn before the [runtime](../../apps/desktop/electron/local-models/runtime.cjs) builds the full request. The loaded model applies its own chat template to the system instructions, all completed exchanges in order and the new message. Switching models triggers a fresh count on the next send. ChatGPT and local Coding retain their character checks. Image prompt handling stays separate.
+
+The [chat client](../../apps/desktop/electron/local-models/chat.cjs) first posts the request to the authenticated loopback endpoint `/v1/chat/completions/input_tokens`. It subtracts `input_tokens` from the loaded window. If fewer than 512 tokens remain, it stops before generation. Otherwise it posts the same messages and template settings to `/v1/chat/completions` with `max_tokens` set to the entire remainder. This minimum leaves room for a reply even near the end of a chat while still admitting both [84-exchange trials](local-chat-rollout.md#l35-context-window-trials) at 8,192 tokens.
+
+Counting and generation share one cancellation signal and timeout. A failed or invalid count stops the request. Redstein keeps the transcript intact and never retries automatically.
+
+**Verification.** The test ran the Electron chat handler with both verified models on the bundled CUDA engine, FastAPI and temporary SQLite storage. It lowered the reported free VRAM to select the two smaller windows. Counts matched `usage.prompt_tokens` for all 37 completed replies, including multilingual text and switches in both directions. All 13 requests with too little reply space stopped before generation and could not be saved. Both models passed each boundary below. Qwen's answer at the 8,192-token boundary differed from the requested literal `OK`, though its token count was exact.
+
+| Loaded window | Last accepted input | First rejected input |
+|---:|---:|---:|
+| 4,096 | 3,584 | 3,585 |
+| 8,192 | 7,680 | 7,681 |
+| 16,384 | 15,872 | 15,873 |
+
+Both models recalled the corrected code in the previously blocked 172-exchange chat. Gemma counted 15,166 input tokens and Qwen counted 15,351. Two exchanges later, the same follow-up left Qwen 390 tokens and Gemma 575. Qwen stopped before generation. Switching back to Gemma and sending again succeeded with all 174 saved exchanges intact.
 
 ## Evaluation and proposed rollout
 

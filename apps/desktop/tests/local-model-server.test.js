@@ -181,11 +181,93 @@ function turn() {
   return { controller, signal: controller.signal, onDelta: vi.fn(), messages: [{ role: 'user', content: 'Hi' }] }
 }
 
+test.each([
+  [4096, 3584, 512],
+  [8192, 7680, 512],
+  [16384, 15872, 512],
+  [16384, 15166, 1218],
+])('uses the %i-token window and %i input tokens to allow %i reply tokens', async (contextSize, count, remaining) => {
+  const { start, fetchRequest } = fixture({ contextSize })
+  const server = await start()
+  const [endpoint, ready] = fetchRequest.mock.calls[2]
+  const messages = [
+    { role: 'system', content: 'Answer briefly.' },
+    { role: 'user', content: '東京で会いましょう。' },
+    { role: 'assistant', content: 'はい！' },
+    { role: 'user', content: 'Où allons-nous ? 🗼' },
+  ]
+  const input = { ...turn(), budgetContext: true, messages }
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: count }))
+    .mockResolvedValueOnce(new Response(chunk({ content: 'Tokyo' }, 'stop') + 'data: [DONE]'))
+  expect(await server.chat(input)).toEqual({ reply: 'Tokyo' })
+  expect(input.onDelta).toHaveBeenCalledExactlyOnceWith('Tokyo')
+  expect(fetchRequest).toHaveBeenCalledTimes(2)
+  const [[countUrl, check], [replyUrl, reply]] = fetchRequest.mock.calls
+  expect(countUrl).toBe(endpoint + '/input_tokens')
+  expect(replyUrl).toBe(endpoint)
+  expect(check).toMatchObject({ method: 'POST', redirect: 'error', headers: ready.headers })
+  expect(check.signal).not.toBe(ready.signal)
+  expect(reply.signal).toBe(check.signal)
+  const payload = JSON.parse(check.body)
+  expect(payload).toEqual({
+    messages, model: 'local', stream: true, stream_options: { include_usage: true },
+    chat_template_kwargs: { enable_thinking: false },
+  })
+  expect(JSON.parse(reply.body)).toEqual({ ...payload, max_tokens: remaining })
+  await server.stop()
+})
+
+test.each([4096, 8192, 16384])('blocks the first Ask request short of reply space in %i tokens', async contextSize => {
+  const { start, fetchRequest } = fixture({ contextSize })
+  const server = await start()
+  const input = { ...turn(), budgetContext: true, contextSize: 32768 }
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: contextSize - 511 }))
+  expect((await server.chat(input)).error).toMatch(/Shorten/)
+  expect(fetchRequest).toHaveBeenCalledOnce()
+  expect(fetchRequest.mock.calls[0][0]).toMatch(/\/input_tokens$/)
+  expect(input.onDelta).not.toHaveBeenCalled()
+  await server.stop()
+})
+
+test('rejects invalid or failed counts without retrying, generating or exposing details', async () => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  const input = { ...turn(), budgetContext: true }
+  for (const response of [
+    ...[undefined, '1', 0, -1, 2.5, 2 ** 53].map(input_tokens => Response.json({ input_tokens })),
+    new Response('private'),
+    Response.json({ input_tokens: 1 }, { status: 403 }),
+    Response.json({ input_tokens: 1, error: { message: 'private' } }),
+  ]) {
+    fetchRequest.mockClear().mockResolvedValueOnce(response)
+    expect((await server.chat(input)).error).toMatch(/^llama\.cpp did not finish the reply\./)
+    expect(fetchRequest).toHaveBeenCalledOnce()
+  }
+  expect(input.onDelta).not.toHaveBeenCalled()
+  await server.stop()
+})
+
+test.each(['Stop', 'exit'])('never generates when %s interrupts the Ask token check', async cause => {
+  const { start, fetchRequest, child } = fixture()
+  const server = await start()
+  const input = { ...turn(), budgetContext: true }
+  fetchRequest.mockClear().mockImplementationOnce(async () => {
+    if (cause === 'Stop') input.controller.abort()
+    else child.emit('close', 1)
+    return Response.json({ input_tokens: 1 })
+  })
+  expect(await server.chat(input)).toHaveProperty('error')
+  expect(fetchRequest).toHaveBeenCalledOnce()
+  expect(fetchRequest.mock.calls[0][1].signal.aborted).toBe(true)
+  expect(input.onDelta).not.toHaveBeenCalled()
+  await server.stop()
+})
+
 test('uses the same private endpoint after startup and decodes split UTF-8, content and final timings', async () => {
   const { start, fetchRequest } = fixture({ timeoutMs: 25 })
   const server = await start()
   await delay(35)
-  const input = turn()
+  const input = { ...turn(), budgetContext: false }
   const bytes = new TextEncoder().encode(
     chunk({ reasoning_content: 'hidden' }) + chunk({ content: 'hé' }) + chunk({ content: 'llo' }) + chunk({}, 'stop') +
     'data: {"choices":[],"usage":{"completion_tokens":3},"timings":{"predicted_n":3,"predicted_ms":25.125}}\n\ndata: [DONE]\n\n')
@@ -200,6 +282,7 @@ test('uses the same private endpoint after startup and decodes split UTF-8, cont
   fetchRequest.mockResolvedValueOnce(response)
   expect(await server.chat(input)).toEqual({ reply: 'héllo', outputTokens: 3, generationNs: 25125000 })
   expect(input.onDelta.mock.calls).toEqual([['hé'], ['llo']])
+  expect(fetchRequest).toHaveBeenCalledTimes(4)
   const [url, options] = fetchRequest.mock.calls[3]
   expect(url).toBe(fetchRequest.mock.calls[2][0])
   expect(options.headers).toEqual(fetchRequest.mock.calls[2][1].headers)

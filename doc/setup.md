@@ -363,7 +363,9 @@ In **Select model**, each local tab lists all available library models, includin
 
 Open **Settings → AI connections → Local → Chat models** to see the loaded model's **Context window**. The verified defaults can use up to **16,384 tokens on CUDA** or **8,192 on CPU**, depending on [free memory at load time](engineering/local-inference.md#l351-hardware-aware-context). Other weights keep 4,096 tokens. This capacity includes the instructions, conversation and reply. Unload and reload the model to check memory again.
 
-Only one reply can run on that model at a time. If another chat is using it, wait and send again. A separate 64,000-character check including message overhead can still limit long chats. If a request is too large, shorten the prompt, use fewer file excerpts or start a new chat. Redstein never silently switches engines.
+In **Ask Redstein**, the selected local model [counts the tokens](engineering/local-inference.md#l352-local-ask-token-budgeting) in the instructions, saved exchanges and new message on every send. Different models can count the same text differently. The request must leave at least **512 tokens** for a reply. Longer replies can use all the remaining space. If the request is too large, shorten your message or start a new chat. Your draft and saved history stay intact.
+
+Only one reply can run on that model at a time. If another chat is using it, wait and send again. **Coding** keeps its separate 64,000-character check including message overhead and reviewed file excerpts. Redstein never silently switches engines.
 
 ### Automatic model unloading
 

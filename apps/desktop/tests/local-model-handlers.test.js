@@ -459,7 +459,8 @@ test.each([
   expect(server.chat).not.toHaveBeenCalled()
   expect(await runtime.chat(input)).toEqual({ reply: 'Hello', outputTokens: 1 })
   expect(input.onDelta).toHaveBeenCalledWith('Hello')
-  const [{ messages }] = server.chat.mock.calls[0]
+  const [{ messages, budgetContext }] = server.chat.mock.calls[0]
+  expect(budgetContext).toBe(workspace === 'Ask')
   expect(messages[0].role).toBe('system')
   const instructions = messages[0].content
   if (coding) {
@@ -524,7 +525,7 @@ test.each([
 test.each([
   ['standard', 'llama-cpp'],
   ['uncensored', 'llama-cpp-uncensored'],
-])('keeps local Ask text guidance out of %s image prompts', async (category, connection) => {
+])('keeps Ask text guidance and token budgeting out of %s image prompts', async (category, connection) => {
   const { runtime, library, server } = runtimeFixture()
   const { models: [{ id }] } = await library.add(category)
   await runtime.load(id, 'cpu')
@@ -534,7 +535,8 @@ test.each([
   expect(await interpretImagePrompt({
     runtime, connection, model: id, subject, signal: new AbortController().signal,
   })).toBe(reply)
-  const [{ messages }] = server.chat.mock.calls[0]
+  const [{ messages, budgetContext }] = server.chat.mock.calls[0]
+  expect(budgetContext).toBe(false)
   expect(messages).toEqual([
     { role: 'system', content: expect.stringContaining('Answer directly and concisely') },
     { role: 'user', content: expect.stringContaining(JSON.stringify({ subject })) },
@@ -554,6 +556,33 @@ async function pairFixture() {
   await library.load(id, 'cpu')
   return { ...context, id, next }
 }
+
+test('budgets the full Ask history on the replacement model and releases it after overflow', async () => {
+  const { id, next, runtime, library, startServer } = await pairFixture()
+  const closed = Promise.withResolvers()
+  const overflow = { error: 'This model cannot fit the conversation.' }
+  const chat = vi.fn().mockResolvedValue(overflow)
+  startServer.mockResolvedValueOnce({ chat, stop: () => closed.resolve(), closed: closed.promise })
+  await library.switchModel(id, next, 'cpu')
+
+  const history = [{ role: 'user', content: '東京 🗼' }, { role: 'assistant', content: 'Tóquio' }]
+  const prompt = '¿Qué ciudad es?'
+  const result = await runtime.chat({
+    connection: 'llama-cpp-uncensored', model: next, coding: false, history, prompt,
+    signal: new AbortController().signal, onDelta: vi.fn(), budgetContext: false, contextSize: 65536,
+  })
+  expect(result).toEqual(overflow)
+  expect(chat).toHaveBeenCalledOnce()
+  const [turn] = chat.mock.calls[0]
+  expect(turn.budgetContext).toBe(true)
+  expect(turn).not.toHaveProperty('contextSize')
+  expect(turn.messages).toEqual([
+    { role: 'system', content: expect.stringContaining('Second model') },
+    ...history, { role: 'user', content: prompt },
+  ])
+  expect(runtime.status()).toMatchObject({ phase: 'ready', id: next, idleDeadline: expect.any(Number) })
+  expect(await library.unload()).toEqual({ phase: 'idle' })
+})
 
 test('auto selects a backend before launch and never retries an engine failure', async () => {
   const { library, checkMemory, verifyBackend, startServer, memory } = runtimeFixture()

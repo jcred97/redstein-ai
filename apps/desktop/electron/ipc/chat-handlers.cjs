@@ -737,8 +737,10 @@ function registerChatHandlers({
         })
         return { reply, replyImage: true }
       }
-      const contextError = chatGPTContextError(message, history)
-      if (contextError) return { error: contextError }
+      if (!llama || coding) {
+        const contextError = chatGPTContextError(message, history)
+        if (contextError) return { error: contextError }
+      }
       function onDelta(delta) {
         turn.update({ delta })
       }

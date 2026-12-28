@@ -202,14 +202,15 @@ function createModelRuntime({
         'Earlier replies may refer to a different model.'
       const system = [instructions, identity]
       // Ask sends false for coding. The image prompt helper omits this flag.
-      if (coding === false) system.push(localAskInstructions(entry))
+      const askText = coding === false
+      if (askText) system.push(localAskInstructions(entry))
       const messages = [
         { role: 'system', content: system.join('\n') },
         ...history,
         { role: 'user', content: prompt },
       ]
       const result = await run.server.chat({
-        messages, signal, onDelta: text => { if (current()) onDelta(text) },
+        messages, budgetContext: askText, signal, onDelta: text => { if (current()) onDelta(text) },
       })
       return current() ? result : unavailable
     } catch {

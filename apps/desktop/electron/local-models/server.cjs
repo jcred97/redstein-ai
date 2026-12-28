@@ -153,7 +153,7 @@ async function startServer({ executable, path, backend, signal, gpuId, contextSi
       await checkContext(request, key, contextSize)
     }
     startup.throwIfAborted()
-    const chat = turn => streamChat({ url, key, fetchRequest, ending: server.ending }, turn)
+    const chat = turn => streamChat({ url, key, fetchRequest, ending: server.ending, contextSize }, turn)
     return { stop: server.stop, closed: server.closed, chat }
   } catch {
     await server?.stop()

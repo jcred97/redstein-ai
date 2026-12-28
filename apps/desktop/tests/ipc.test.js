@@ -1784,6 +1784,44 @@ test.each([false, true])('only a locked chat can switch llama.cpp models and reu
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
 })
 
+test.each([
+  ['llama-cpp', 'llama-cpp-uncensored'],
+  ['llama-cpp-uncensored', 'llama-cpp'],
+])('Ask sends the full verified history from %s to %s even past 64,000 characters', async (previous, connection) => {
+  const { bridge, runtime, apiRequest, chatGPTSignIn } = setupBridge()
+  const question = 'Remember the code 青.'
+  const reply = 'Yesterday '.repeat(6_500) + '青'
+  const saved = { id: documentId, connection: previous, model: projectId, question, reply }
+  apiRequest.mockResolvedValueOnce({ data: {
+    provider: 'llama.cpp', mode: 'chat', localOnly: true, connection: previous, model: saved.model, exchanges: [saved],
+  } })
+  const prompt = 'Which code?'
+  runtime.chat.mockResolvedValueOnce({ reply: '青' })
+  expect(await bridge.askLlama(turn, { chatId: chat, connection, model: fileId, previousTurnId: saved.id, prompt }))
+    .toEqual({ reply: '青' })
+  expect(runtime.chat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    coding: false, model: fileId, connection, prompt,
+    history: [{ role: 'user', content: question }, { role: 'assistant', content: reply }],
+  }))
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('Ask leaves long first prompts to llama.cpp while local Coding retains the character limit', async () => {
+  const { bridge, runtime, routeRequest, apiRequest } = setupBridge()
+  const input = { chatId: chat, connection: 'llama-cpp', model: fileId, prompt: '🌏'.repeat(64_000) }
+  routeRequest.mockResolvedValueOnce({ data: { exists: false, localOnly: true, projectId } })
+  expect(await bridge.askLlama(turn, { ...input, workspace: 'coding', projectId })).toEqual({
+    error: 'Shorten your message to 63,984 characters or fewer.',
+  })
+  const overflow = { error: 'This model cannot fit the conversation.' }
+  runtime.chat.mockResolvedValueOnce(overflow)
+  expect(await bridge.askLlama(turn, input)).toEqual(overflow)
+  expect(runtime.chat).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ coding: false, prompt: input.prompt }))
+  expect(await bridge.desktopChats.save(chat, turn, input.prompt, 'Partial', fileId, undefined, undefined, input))
+    .toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
 test('llama.cpp Stop waits for cleanup and rejects late output and incomplete saves', async () => {
   const { bridge, runtime } = setupBridge()
   const input = { connection: 'llama-cpp', model: fileId, chatId: chat, prompt: 'Hello' }

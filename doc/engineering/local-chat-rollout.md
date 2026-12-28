@@ -254,7 +254,7 @@ CPU also returned the corrected code with an 8,192-token window. The 59-exchange
 
 ### Two limits and saved history
 
-The bundled server's authenticated `/v1/chat/completions/input_tokens` count matched the prompt tokens for all 34 completed replies and all five server overflow reports. Count the actual system instructions, chat template, verified history and new message for the selected model. The [Electron character check](../../apps/desktop/electron/ipc/chat-handlers.cjs) separately charges 16 characters per message against 64,000 Unicode code points. It blocked the 172-exchange case at 68,391 including overhead.
+The bundled server's authenticated `/v1/chat/completions/input_tokens` count matched the prompt tokens for all 34 completed replies and all five server overflow reports. At the time of the trial, the [Electron character check](../../apps/desktop/electron/ipc/chat-handlers.cjs) charged 16 characters per message against 64,000 Unicode code points. It blocked the 172-exchange case at 68,391 including overhead. [L3.5.2](local-inference.md#l352-local-ask-token-budgeting) replaced that check for local Ask text.
 
 The [existing storage path](../../services/api/app/db/conversation_repository.py) preserved all synthetic turns and the local-only lock when a fresh backend process reopened an isolated SQLite database. Through the Electron chat handler, both models recalled an unchanged fact and a correction in 72 exchanges and the corrected code in 147 exchanges. Simulated switches in both directions also recovered the correction despite a conflicting assistant reply. The full desktop restart and user-visible recovery checks remain in L3.5.4.
 
