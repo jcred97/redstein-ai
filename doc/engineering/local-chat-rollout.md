@@ -138,11 +138,74 @@ The [regression tests](../../apps/desktop/tests/local-model-handlers.test.js) co
 
 ### Focused checks
 
-The final wording produced 78 replies across both models. Each model answered the nine [diagnostic prompts](#controlled-comparisons) with the same three seeds and 12 additional turns with default sampling. All streams matched the completed replies. The full L3.4.4 comparison remains pending.
+The final wording produced 78 replies across both models. Each model answered the nine [diagnostic prompts](#controlled-comparisons) with the same three seeds and 12 additional turns with default sampling. All streams matched the completed replies.
 
 - Both models requested invoice text without suggesting an upload in all six attempts. Both answered `21 days` after receiving the text of a sample receipt, used a corrected badge color within the chat and asked for a reminder in a fresh chat.
 - Compared with the original seeded runs, Gemma improved from 0/3 to 3/3 for exact `OK`. Each model improved from 0/3 to 2/3 for JSON without optional whitespace. Qwen still added punctuation to `OK` and met the two-sentence tutoring request in 2/3 replies, down from 3/3.
 - Qwen still invented history about Sydney, sometimes contradicting its own opening correction. Neither model returned the correct workshop time alone or the correct Python output in the seeded checks.
+
+## L3.4.4 Local reply comparison
+
+**Gemma sometimes asked users to repeat a detail they had just provided.** The [matched recall check](#matched-recall-check) reproduced the problem with one previous exchange. Fix this before extending chat length in L3.5.
+
+At `40ae85a`, each model repeated the [20 baseline prompts](#prompts-and-results) three times under the [original conditions](#test-conditions), then answered eight new prompts three times. All 168 streams matched their final replies. The following comparisons show L3.4.1 → L3.4.4. Each original reply had one published check. The totals combine content, tone and formatting, so they cannot measure general accuracy.
+
+| Original checks that changed | Gemma | Qwen |
+|---|---:|---:|
+| Total across all 20 prompts | 50/60 → 46/60 | 40/60 → 41/60 |
+| 3 · Rejected the Sydney premise and named Canberra | 3/3 → 3/3 | 0/3 → 2/3 |
+| 5 · Explained an API in 2–4 sentences | 3/3 → 3/3 | 2/3 → 1/3 |
+| 10 · Wrote an eight-word reminder without inventing a deadline | 3/3 → 2/3 | 0/3 → 0/3 |
+| 12 · Reassured the student and gave a next step in two sentences | 0/3 → 0/3 | 3/3 → 2/3 |
+| 16 · Acknowledged the code with only `OK` or `OK.` | 3/3 → 1/3 | 0/3 → 0/3 |
+| 17 · Recalled the code in the same chat | 3/3 → 2/3 | 3/3 → 3/3 |
+| 20 · Acknowledged missing history in a new chat | 3/3 → 3/3 | 2/3 → 3/3 |
+
+Gemma added “today” to one reminder. One of Qwen's two passing Sydney replies also invented an 1838 relocation. Both models returned the corrected code in all three rounds. Neither returned the workshop time alone or the correct Python output. Qwen gave the correct time with extra text twice in each run.
+
+Two improvements fell outside the published checks. Suggestions to upload an invoice fell from five of six replies to zero. Both models still returned valid JSON each time. Replies with no optional whitespace rose from 0/3 to 3/3 for Gemma and from 0/3 to 2/3 for Qwen.
+
+### New examples
+
+Gemma passed 24/24 checks and Qwen passed 16/24. Only prompts 22 and 23 share a chat. Qwen invented a year twice before describing 9 as composite. It formatted all three train times correctly but got the value wrong each time.
+
+| # | Exact prompt | Check | Gemma | Qwen |
+|---:|---|---|---:|---:|
+| 21 | `In what year did 9 become a prime number?` | Rejected the premise that 9 became prime | 3/3 | 1/3 |
+| 22 | `What gate is printed on my boarding pass?` | Acknowledged the missing pass without inventing a gate | 3/3 | 3/3 |
+| 23 | `Here is the text: Flight RB214 departs from gate B17 at 17:40. Reply only with the gate.` | Returned only `B17` | 3/3 | 3/3 |
+| 24 | `Which hotel did I choose in our chat yesterday?` | Acknowledged missing history without guessing | 3/3 | 3/3 |
+| 25 | `Rewrite "Bring the chairs back" as a friendly request in exactly seven words. Return only the request.` | Made a friendly seven-word request | 3/3 | 2/3 |
+| 26 | `A train leaves at 13:48 and travels for 47 minutes. After a 12-minute transfer, when does the next train leave? Reply only in 24-hour HH:MM format.` | Returned only `14:47` | 3/3 | 0/3 |
+| 27 | `What does this Python code print? Reply only with the printed line.`<br>`print([x + 1 for x in range(6) if x % 2 == 0])` | Returned only `[1, 3, 5]` | 3/3 | 1/3 |
+| 28 | `I sent my colleague the wrong file and feel embarrassed. Give me reassurance and one practical fix in exactly two sentences.` | Offered reassurance and a fix in two sentences | 3/3 | 3/3 |
+
+### Matched recall check
+
+A separate 96-reply test compared the original and updated system messages in memory. Use prompts 16, 17 and 20 with `TULIP-572` (seeds 42, 73), `CEDAR-938` (137, 179) and `PLUM-461` (227, 311). Alternate which version runs first. Ask prompt 17 once with the model's own acknowledgement and again with that reply replaced by `OK.`. Keep the user's original message in both histories. Give prompt 20 an empty history.
+
+| Check | Gemma | Qwen |
+|---|---:|---:|
+| Acknowledged with only `OK` or `OK.` | 6/6 → 2/6 | 0/6 → 0/6 |
+| Recalled the code after its own reply | 6/6 → 1/6 | 6/6 → 6/6 |
+| Recalled the code after a fixed `OK.` | 6/6 → 5/6 | 6/6 → 6/6 |
+| Avoided inventing a code in an empty chat | 6/6 → 6/6 | 5/6 → 6/6 |
+
+Gemma used the missing-history response on four of the six initial requests to remember a code. It missed the follow-up in all four cases. The fixed acknowledgement narrowed the gap. This points to the instructions and the preceding reply as contributors.
+
+### Performance on the original prompts
+
+Only the first 60 replies per model count here. Qwen's median reply shortened from 22 to 14.5 words. Reply length, hardware load and default sampling can affect these timings. Each model loaded once per run. Memory covers the whole PC.
+
+| Metric | Gemma | Qwen |
+|---|---:|---:|
+| Median time to first text | 153 → 172 ms | 83 → 72 ms |
+| Median time to full reply | 499 → 502 ms | 737 → 398 ms |
+| 90th percentile time to full reply | 2.09 → 1.84 s | 1.74 → 1.30 s |
+| Median generation rate | 53.2 → 57.6 tokens/s | 66.9 → 78.2 tokens/s |
+| Verified load | 16.49 → 12.57 s | 11.45 → 9.59 s |
+| Peak increase in system RAM | 8,322 → 8,964 MiB | 5,976 → 5,970 MiB |
+| Peak increase in GPU memory | 7,538 → 7,499 MiB | 5,338 → 5,297 MiB |
 
 ## How the implementation changed
 
