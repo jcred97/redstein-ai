@@ -171,6 +171,31 @@
 .attachment-preview img { display: block; margin: 12px auto 0; max-width: 100%; max-height: 62vh; }
 .attachment-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .attachment-preview p { color: var(--muted); font-size: 14px; }
+.attachment-preview p:has(+ .selected-cells) { overflow-wrap: anywhere; }
+
+.selected-cells {
+  max-height: 48vh;
+  overflow: auto;
+  user-select: text;
+}
+
+.selected-cells table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.selected-cells :is(td, th) {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+  vertical-align: top;
+}
+
+.selected-cells td { min-width: 5rem; overflow-wrap: anywhere; }
+.selected-cells th { background: var(--pane-background); color: var(--muted); }
+.selected-cells thead th { position: sticky; top: 0; }
 
 @container (width <= 400px) {
   .file-picker button { width: 30px; padding: 4px; }

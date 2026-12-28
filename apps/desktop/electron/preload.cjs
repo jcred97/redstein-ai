@@ -132,6 +132,7 @@ contextBridge.exposeInMainWorld('onOpenAIModelsChanged', callback => {
 contextBridge.exposeInMainWorld('generateOpenAIImage', (requestId, input) =>
   ipcRenderer.invoke('generate-openai-image', requestId, input))
 contextBridge.exposeInMainWorld('askLlama', (requestId, input) => ipcRenderer.invoke('ask-llama', requestId, input))
+contextBridge.exposeInMainWorld('previewLocalSheet', file => ipcRenderer.invoke('preview-local-sheet', file))
 contextBridge.exposeInMainWorld('askChatGPT', (requestId, input) => ipcRenderer.invoke('ask-chatgpt', requestId, input))
 contextBridge.exposeInMainWorld('askRedstein', (question, chatId, requestId, model, reasoningEffort, accountKey, speed) =>
   ipcRenderer.invoke('ask-redstein', question, chatId, requestId, model, reasoningEffort, accountKey, speed))

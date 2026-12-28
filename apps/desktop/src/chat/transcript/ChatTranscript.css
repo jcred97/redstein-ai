@@ -47,6 +47,21 @@
   background: var(--surface);
 }
 
+.local-sheet-summary {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0 4px 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.local-sheet-summary span { color: var(--muted); }
+.local-sheet-summary strong { font-variant-numeric: tabular-nums; }
+
 .model-change {
   anchor-scope: --model-info;
   display: flex;

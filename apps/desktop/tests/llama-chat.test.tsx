@@ -229,9 +229,20 @@ test.each([false, true])('Ask sends selected files once and reopens a text-only 
   const pdf = await makePdf({ content: ['Schedule', { text: 'Approved 14:00', pageBreak: 'before' }] })
   const { user, bridge, chats, planRequests, remount } = await selectLoaded(false, uncensored)
   const input = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+  const csv = new File(['id,value\nprivate,15.25\nother,4.75'], 'rows.csv')
+  const selection = { sheet: 'CSV', range: 'B2:B3', rows: [[{ number: '15.25' }], [{ number: '4.75' }]] }
+  bridge.previewLocalSheet.mockResolvedValue({ text: 'Local total: 20.00', total: '20.00' })
   await user.upload(screen.getByLabelText('Choose attachments'), [
-    new File(['private'], 'notes.md'), new File(['id,value\n1,17'], 'rows.csv'), word, pdf,
+    new File(['private'], 'notes.md'), csv, word, pdf,
   ])
+  await user.type(await screen.findByRole('textbox', { name: 'Range' }), 'B2:B3')
+  await waitFor(() => expect(button('Attach range')).toBeEnabled())
+  await user.click(button('Attach range'))
+  expect(bridge.previewLocalSheet).toHaveBeenLastCalledWith({ name: csv.name, mime: 'text/csv', size: csv.size, selection })
+  await user.click(await screen.findByRole('button', { name: 'Preview rows.csv' }))
+  expect(screen.getByRole('table')).toHaveTextContent('15.25')
+  expect(screen.getByRole('table')).not.toHaveTextContent('private')
+  await user.click(button('Close preview'))
   await user.click(await screen.findByRole('button', { name: 'Preview local.pdf' }))
   const preview = screen.getByRole('dialog')
   expect(preview).toHaveTextContent('Selectable text only')
@@ -248,20 +259,23 @@ test.each([false, true])('Ask sends selected files once and reopens a text-only 
     connection, model: id, prompt: 'Review files',
     localFiles: [
       { name: 'notes.md', mime: 'text/markdown', size: 7, data: btoa('private') },
-      { name: 'rows.csv', mime: 'text/csv', data: btoa('id,value\n1,17') },
+      { name: 'rows.csv', mime: 'text/csv', selection },
       { name: 'plan.docx', size: word.size, extractedText: '[DOCX body]\nProposal 12:30' },
       { name: 'local.pdf', size: pdf.size, mime: 'application/pdf', extractedText: '[PDF page 1]\nSchedule\n\n[PDF page 2]\nApproved 14:00' },
     ],
   })
-  expect(request.localFiles?.slice(2).some(file => 'data' in file)).toBe(false)
+  expect(request.localFiles?.[1]).toEqual({ name: 'rows.csv', mime: 'text/csv', size: csv.size, selection })
+  expect(request.localFiles?.slice(1).some(file => 'data' in file)).toBe(false)
   expect(screen.queryByText('notes.md')).toBeNull()
   await act(async () => planRequests[0].resolve({ reply: 'Reviewed.' }))
   await waitFor(() => expect(chats.get(request.chatId)?.exchanges).toHaveLength(1))
   expect(bridge.desktopChats.save.mock.calls[0].slice(2, 6)).toEqual(['Review files', 'Reviewed.', id, undefined])
+  expect(screen.getByText('Local total 20.00').parentElement).toHaveTextContent('CSV!B2:B3')
   expect(JSON.stringify(chats.get(request.chatId))).not.toMatch(/notes\.md|rows\.csv|private|cHJpdmF0ZQ==|plan\.docx|local\.pdf|Proposal|Approved/)
   remount()
   await user.click(await screen.findByRole('button', { name: 'Review files' }))
   await screen.findByText('Reviewed.')
+  expect(screen.queryByText('Local total 20.00')).toBeNull()
   await user.type(input(), 'Follow up{Enter}')
   await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
   expect(bridge.askLlama.mock.calls[1][1]).toEqual({

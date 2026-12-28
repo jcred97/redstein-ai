@@ -168,13 +168,13 @@ Archiving keeps the conversation available in **Archived chats**. The open chat 
 
 Choose **+** beside the model picker, drop files into the composer or paste files. Select a file to preview it and use **×** to remove it. Add a question before sending. A message can include up to four files totaling 10 MiB. Text files share a limit of 100,000 characters.
 
-**Local and Uncensored** accept UTF-8 TXT, Markdown (.md), JSON and CSV, plus [PDF and DOCX](../setup.md#compare-local-documents) in Ask Redstein. Preview a document to see exactly which text will go to the model. PDFs show selectable text by page. Word files show body text with tabs between table cells. Extraction can change the reading order. Check important details against the original.
+**Local and Uncensored** accept UTF-8 TXT, Markdown (.md) and JSON, [PDF and DOCX](../setup.md#compare-local-documents) and [CSV and XLSX ranges](../setup.md#total-a-local-spreadsheet-range) in Ask Redstein. Preview a document to see exactly which text will go to the model. PDFs show selectable text by page. Word files show body text with tabs between table cells. Extraction can change the reading order. Check important details against the original.
 
-The 100,000-character limit includes extracted text and page or body labels. The 10 MiB limit uses the original file sizes. CSV and JSON are read as text. Spreadsheet calculations and image input are [later local steps](../plan.md#l36-local-attachments).
+Choose one visible range per spreadsheet attachment. When every cell contains a plain number, Redstein shows the **Local total** with the sheet and range before sending and above the question. Text and blanks allow a values-only preview. A hidden cell or formula blocks the range. The 100,000-character limit includes document labels, extracted text, formatted rows and totals. The 10 MiB limit uses the original file sizes.
 
 Local files stay on this PC for one message. Redstein saves the question and completed reply. A reply may quote the file, and those quotes remain in the chat. Reattach the file to read it again. If you switch a draft between a local model and the API, switch back or remove the files and choose them again. A [context warning](../setup.md#recover-from-a-local-context-limit) restores the files with the draft.
 
-**OpenAI API** also accepts PNG, JPEG and WebP. You can paste screenshots and preview images or UTF-8 text. In API chats, PDF and DOCX cards show the name and size only. **ChatGPT** does not accept attachments.
+**OpenAI API** accepts PNG, JPEG, WebP, PDF, DOCX, TXT, Markdown (.md), JSON and whole CSV files. XLSX and the range picker are available only for local models. You can paste screenshots and preview images or UTF-8 text. In API chats, PDF and DOCX cards show the name and size only. **ChatGPT** does not accept attachments.
 
 API drafts stay in memory while you switch chats. Sending saves a copy of each file with the question in local SQLite and shares those files with the selected OpenAI model. Images appear above the message, including when you reopen the chat. Select an image for a larger local preview. Documents and unavailable images show their file names and sizes.
 

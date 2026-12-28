@@ -1819,6 +1819,54 @@ const localDocx = {
   name: 'Plan.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   size: 4056, extractedText: '[DOCX body]\nUpdated schedule\tThursday',
 }
+const localCsv = {
+  name: 'items.csv', mime: 'text/csv', size: 27,
+  selection: { sheet: 'CSV', range: 'A1:B2', rows: [['Item', 'Count'], ['Apples', { number: '4' }]] },
+}
+const localBook = {
+  name: 'Prices.XLSX', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 5840,
+  selection: { sheet: 'Costs', range: 'B2:B3', rows: [[{ number: '15.25' }], [{ number: '4.75' }]] },
+}
+const priceText = '[Sheet "Costs" · B2:B3]\nLocal total: 20.00\nSelected rows: [["15.25"],["4.75"]]'
+
+test('spreadsheet preview checks its caller and prepares only the chosen cells without a model or storage request', async () => {
+  const { bridge, webContents, event, runtime, routeRequest, apiRequest } = setupBridge()
+  event.senderFrame = {}
+  expect(await bridge.previewLocalSheet(localBook)).toHaveProperty('error')
+  event.senderFrame = webContents.mainFrame
+  expect(await bridge.previewLocalSheet(localBook)).toEqual({ text: priceText, total: '20.00' })
+  expect(await bridge.previewLocalSheet(localCsv)).toEqual({
+    text: '[Sheet "CSV" · A1:B2]\nNo local total. Select only numeric cells without blanks.\nSelected rows: [["Item","Count"],["Apples","4"]]',
+  })
+  expect(await bridge.previewLocalSheet(localPdf)).toHaveProperty('error')
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(routeRequest).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('both preview and send reject raw spreadsheet data, modified shapes, totals and incomplete ranges', async () => {
+  const { bridge, runtime, routeRequest, apiRequest } = setupBridge()
+  const selection = localBook.selection
+  const invalid = [
+    localAttachment('A,B', localCsv.name, localCsv.mime),
+    localAttachment('PK', localBook.name, localBook.mime),
+    { ...localBook, name: 'other.csv' }, { ...localBook, path: 'secret' },
+    { ...localBook, preview: { total: '999', text: 'wrong' } },
+    { ...localBook, selection: { ...selection, total: '999' } },
+    { ...localBook, selection: { ...selection, range: 'B2:B4' } },
+    { ...localBook, selection: { ...selection, rows: [[{ number: '15.25' }], [{ formula: 'SUM(B2)', cached: '999' }]] } },
+    { ...localCsv, selection: { ...localCsv.selection, sheet: 'hidden' } },
+  ]
+  for (const file of invalid) {
+    expect(await bridge.previewLocalSheet(file)).toHaveProperty('error')
+    expect(await bridge.askLlama(turn, {
+      chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Total', localFiles: [file],
+    })).toHaveProperty('error')
+  }
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(routeRequest).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+})
 
 test.each([
   ['llama-cpp', 'llama-cpp-uncensored', 'text'],
@@ -1827,10 +1875,10 @@ test.each([
   ['llama-cpp-uncensored', 'llama-cpp', 'documents'],
 ])('Ask sends to %s once and restores only saved conversation text for %s with %s', async (connection, next, kind) => {
   const { bridge, runtime, routeRequest, apiRequest, chatGPTSignIn } = setupBridge()
-  const files = kind === 'documents' ? [localPdf, localDocx, localAttachment('Compare')] : [
+  const files = kind === 'documents' ? [localPdf, localDocx, localAttachment('Compare'), localBook] : [
     localAttachment('\uFEFFCode 青\nHidden 42', 'memo.TXT'),
     localAttachment('# Notes', 'notes.md', 'text/markdown'),
-    localAttachment('Item,Count\r\nApples,4', 'items.csv', 'text/csv'),
+    localCsv,
     localAttachment('{"id":5}', 'list.json', 'application/json'),
   ]
   const question = 'Which code?'
@@ -1844,10 +1892,11 @@ test.each([
     { name: localPdf.name, text: localPdf.extractedText },
     { name: localDocx.name, text: localDocx.extractedText },
     { name: 'note.txt', text: 'Compare' },
+    { name: localBook.name, text: priceText },
   ] : [
     { name: 'memo.TXT', text: 'Code 青\nHidden 42' },
     { name: 'notes.md', text: '# Notes' },
-    { name: 'items.csv', text: 'Item,Count\r\nApples,4' },
+    { name: localCsv.name, text: (await bridge.previewLocalSheet(localCsv)).text },
     { name: 'list.json', text: '{"id":5}' },
   ])
   expect(runtime.chat.mock.lastCall[0]).toMatchObject({ connection, prompt: question, history: [] })
@@ -1875,7 +1924,7 @@ test.each([
 test('local attachments require locked Ask text and cannot enter image, Coding or cloud turns', async () => {
   const { bridge, runtime, routeRequest, apiRequest, generate, chatGPTSignIn, sendCodexTurn } = imageBridge()
   const input = {
-    chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles: [localAttachment('Hi'), localPdf, localDocx],
+    chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles: [localCsv, localPdf, localDocx, localBook],
   }
   for (const extra of [{ workspace: 'coding', projectId }, { contextFiles: [] }, { accessId: fileId },
     { imageCheckpoint: 'studio.safetensors' }, { imageSubject: 'Read', previousTurnId: documentId }]) {

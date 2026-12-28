@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Attachment, DraftAttachment } from '../../bridge/attachments'
+import type { Attachment, DraftAttachment, LocalAttachment } from '../../bridge/attachments'
 import type { RepositoryContext } from '../../bridge/projects'
 import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, LocalImageRequest, MessageTimes, LocalUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
@@ -43,6 +43,12 @@ function composePrompt(question: string, document: boolean) {
   ].join('\n\n')
 }
 
+function localPayload(file: DraftAttachment): LocalAttachment {
+  if (!('selection' in file)) return file
+  const { name, mime, size, selection } = file
+  return { name, mime, size, selection }
+}
+
 async function askPlan(id: string, request: SessionRequest, input: Partial<LocalImageRequest> & {
   chatId: string; prompt: string; model: string; previousTurnId?: string
 }, localFiles?: DraftAttachment[]): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
@@ -52,7 +58,7 @@ async function askPlan(id: string, request: SessionRequest, input: Partial<Local
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
     const local = request.projectId
       ? { ...input, ...context, workspace: 'coding' as const, projectId: request.projectId }
-      : localFiles ? { ...input, localFiles } : input
+      : localFiles ? { ...input, localFiles: localFiles.map(localPayload) } : input
     if (request.accessId) return { error: 'Review files before sending to llama.cpp.' }
     return window.askLlama(id, { ...local, connection: request.connection })
       .catch(() => ({ error: 'Could not reach llama.cpp. Check the loaded model in Local settings.' }))
@@ -257,6 +263,11 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       id: requestId, question: submitted, reply: '', model, connection,
       attachments: saved?.attachments,
       activity: reply.activity,
+    }
+    if (isLlama(connection) && draftFiles?.destination === 'local') {
+      exchange.localSheets = draftFiles.files.flatMap(file => 'selection' in file
+        ? [{ name: file.name, sheet: file.selection.sheet, range: file.selection.range, total: file.preview.total }]
+        : [])
     }
     setExchanges(previous => saved
       ? previous.map(item => item.id === requestId ? { ...exchange, questionAt: item.questionAt } : item)

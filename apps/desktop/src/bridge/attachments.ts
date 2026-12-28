@@ -1,3 +1,16 @@
 export type Attachment = { name: string; mime: string; size: number; data: string }
 export type AttachmentInfo = Omit<Attachment, 'data'>
-export type DraftAttachment = Attachment | (AttachmentInfo & { extractedText: string })
+
+export type SheetSelection = {
+  sheet: string
+  range: string
+  rows: (string | null | { number: string })[][]
+}
+export type SheetAttachment = AttachmentInfo & { selection: SheetSelection }
+export type SheetPreview = { text: string; total?: string }
+export type SheetDraft = SheetAttachment & { preview: SheetPreview }
+export type SheetSummary = { name: string; sheet: string; range: string; total?: string }
+
+type FileAttachment = Attachment | (AttachmentInfo & { extractedText: string })
+export type LocalAttachment = FileAttachment | SheetAttachment
+export type DraftAttachment = FileAttachment | SheetDraft

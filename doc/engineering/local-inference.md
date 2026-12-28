@@ -225,6 +225,18 @@ In Ask Redstein, [selecting a PDF or DOCX](../setup.md#compare-local-documents) 
 
 Four oversized requests stopped before generation. Switching local models with both files restored cleared the old warning. Sending again measured a different shortfall. Removing the large file allowed a manual retry. Both seven-turn conversations reopened with the correct model, saved exchanges and local-only restriction. The models recalled quoted times but had no access to unquoted document details until reattachment. A locked PDF, a PDF with a drawing-only second page and a damaged DOCX failed during selection without model requests. No cloud requests ran.
 
+## L3.6.3 Local spreadsheet ranges
+
+In Ask Redstein, **Local** and **Uncensored** share a [range picker](../setup.md#total-a-local-spreadsheet-range). The [reader](../../apps/desktop/src/chat/attachments/spreadsheets/readWorkbook.ts) parses comma-separated UTF-8 CSV or reads [XLSX worksheets](../../apps/desktop/src/chat/attachments/spreadsheets/readXlsx.ts) through the same Office archive limits as DOCX. It accepts up to 10,000 rows and 256 columns per sheet. The rectangles from A1 to each visible sheet's last row and column can contain up to 100,000 cells combined. Oversized workbooks fail before selection.
+
+The [picker](../../apps/desktop/src/chat/attachments/spreadsheets/SpreadsheetDialog.tsx) excludes hidden sheets. A range with a hidden row or column, an unsupported cell or a formula fails as a whole. Redstein never executes formulas or trusts their saved results. The draft keeps the selected rectangle of up to 2,000 cells, the file details and a preview. Only the file details and selection cross the Electron bridge. The four-file and 10 MiB limits use the originals. The 100,000-character limit includes the formatted ranges, labels and totals.
+
+[Electron](../../apps/desktop/electron/ipc/local-sheet.cjs) verifies the range dimensions and cell types for preview and again on send. For a fully numeric rectangle it scales the decimal strings to a common number of fractional digits, sums them with `BigInt` and restores that precision. This avoids binary floating-point rounding. Text and blanks disable the sum. The [runtime](../../apps/desktop/electron/local-models/runtime.cjs) includes the labelled rows and result in the current request and counts the full prompt. The chat shows the local result separately from the generated reply. Saved history contains only the normal question and reply text, which can quote values.
+
+**Desktop verification.** Gemma 4 12B and Qwen 3.5 9B Uncensored ran on CUDA with 16,384 tokens in the built Electron app using simulated input, synthetic files and isolated FastAPI/SQLite storage. Both returned `258.98` for 24 XLSX values, `10.31` for a CSV range including a refund and `20.00` from a second sheet. Both found an item in a mixed range without a local sum. All 18 completed replies matched the expected answers and all 18 input counts matched reported usage.
+
+The picker blocked hidden rows and columns, an out-of-bounds range, formulas with stale or absent results and a damaged workbook. Both oversized requests stopped before generation and restored the draft. Both shorter manual retries succeeded. After restart and a model switch in each direction, both models recalled a quoted total and reported an unquoted value as unavailable. They returned both totals after reattachment. A final restart restored both nine-turn chats and their latest models without loading weights or restoring any spreadsheet data. No cloud requests ran.
+
 ## Evaluation and proposed rollout
 
 | Step | Scope | Evidence before proceeding |

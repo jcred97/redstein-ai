@@ -1,5 +1,5 @@
 const { isLegacyConnection, validLegacyTurn, inheritedCount } = require('./legacy-history.cjs')
-const { decodeLocalFiles } = require('./local-attachments.cjs')
+const { decodeLocalFiles, previewLocalSheet } = require('./local-attachments.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
 const { createTurnCoordinator } = require('../agent-harness/turn-coordinator.cjs')
@@ -612,6 +612,10 @@ function registerChatHandlers({
   })
   ipcMain.handle('ask-chatgpt', (event, requestId, input) => askText(event, requestId, input, 'chatgpt'))
   ipcMain.handle('ask-llama', (event, requestId, input) => askText(event, requestId, input, 'llama.cpp'))
+  ipcMain.handle('preview-local-sheet', (event, file) => {
+    if (event.senderFrame !== window.webContents.mainFrame) return { error: 'Cannot preview this spreadsheet.' }
+    return previewLocalSheet(file)
+  })
   async function askText(event, requestId, input, provider) {
     const llama = provider === 'llama.cpp'
     const { accountKey, model, effort, speed, prompt, chatId, previousTurnId, workspace, projectId } = input ?? {}

@@ -3,6 +3,7 @@ import type { DraftAttachment } from '../../bridge/attachments'
 import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, acceptedLocalFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
+import { useSpreadsheetSelection } from '../attachments/spreadsheets/useSpreadsheetSelection'
 import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
 import { canSendLocal } from '../models/localConnections'
 import { SpeedPicker } from '../models/SpeedPicker'
@@ -95,6 +96,7 @@ export function ChatComposer({
   isChatGPT, planMode, localChoice, localOnly, allowLlama, apiAllowed, onLocalModelChange,
 }: ChatComposerProps) {
   const picker = useRef<HTMLInputElement>(null)
+  const { selectRange, dialog } = useSpreadsheetSelection()
   const [reading, setReading] = useState(false)
   const [dragging, setDragging] = useState(false)
   const [fileError, setFileError] = useState('')
@@ -132,8 +134,8 @@ export function ChatComposer({
     setReading(true)
     setFileError('')
     try {
-      const next = await addFiles(attachments, files, localFiles ? 'local' : 'api', request.signal)
-      if (!request.signal.aborted) onAttachmentsChange(next)
+      const next = await addFiles(attachments, files, localFiles ? 'local' : 'api', { signal: request.signal, selectRange })
+      if (!request.signal.aborted && next !== attachments) onAttachmentsChange(next)
     } catch (failure) {
       if (!request.signal.aborted) setFileError(failure instanceof Error ? failure.message : 'Could not read the files.')
     } finally {
@@ -151,12 +153,14 @@ export function ChatComposer({
     fileNotice = isChatGPT ? 'Remove attachments to send with ChatGPT or switch back to the original connection.'
       : 'These files were selected for a different connection. Switch back or remove them and attach them again.'
   } else if (!canvasCommand && attachments.length) {
-    if (localFiles && attachments.some(file => 'extractedText' in file)) {
+    if (localFiles && attachments.some(file => 'selection' in file)) {
+      fileNotice = 'Only selected spreadsheet ranges go to the local model for this message. Saved replies may quote them.'
+    } else if (localFiles && attachments.some(file => 'extractedText' in file)) {
       fileNotice = 'Only file names and text go to the local model for one message. Preview the text before sending. Saved replies may quote it.'
     } else if (localFiles) fileNotice = 'Files stay on this PC for one message. Redstein saves only your question and reply. Reattach the files to use them again.'
     else if (!plan) fileNotice = 'Sending saves these files locally and shares them with OpenAI.'
   }
-  const attachTitle = localFiles ? 'Attach PDF, DOCX, TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
+  const attachTitle = localFiles ? 'Attach PDF, DOCX, XLSX, TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
     : plan ? `Attachments are unavailable with ${connectionLabel}.` : 'Attach files · Up to 4 files, 10 MB total'
   const planMessage = planNotice || (attachments.length && !localFiles ? `Remove attachments to send with ${connectionLabel}.`
     : codex ? 'Codex uses this chat’s saved messages. Text only.'
@@ -253,6 +257,7 @@ export function ChatComposer({
   return (
     <div className="composer-area">
       {form}
+      {dialog}
       <div className="composer-notices">
         {!canvasCommand && !fileDestinationMismatch && !localOnly && !pending && localChoice?.model && (
           <span role="status">Sending with this model will permanently limit this chat to Local and Uncensored models.</span>
@@ -265,7 +270,7 @@ export function ChatComposer({
           </div>
         )}
         {keepOriginalFiles && <span>Sending this edit shares the original files with OpenAI again.</span>}
-        {reading && <span role="status">Reading files…</span>}
+        {reading && !dialog && <span role="status">Reading files…</span>}
         {fileError && <span role="alert">{fileError}</span>}
         {(error || onRetrySave) && (
           <div className="composer-notice">

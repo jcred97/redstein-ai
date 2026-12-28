@@ -1,4 +1,4 @@
-import type { Attachment, AttachmentInfo, DraftAttachment } from './attachments'
+import type { Attachment, AttachmentInfo, LocalAttachment, SheetAttachment, SheetPreview, SheetSummary } from './attachments'
 import type { Speed } from './models'
 import type { CanvasBridge } from './canvas'
 import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace, RepositoryContext } from './projects'
@@ -33,6 +33,7 @@ export type Exchange = MessageTimes & {
   model?: string | null
   effort?: string | null
   attachments?: AttachmentInfo[]
+  localSheets?: SheetSummary[]
   activity?: ActivityEvent[]
   statistics?: ReplyStatistics
 }
@@ -96,12 +97,13 @@ type LocalRequest = Partial<LocalImageRequest> & {
   model: string
   prompt: string
 } & ((CodingScope & RepositoryContext & { localFiles?: never }) |
-  { workspace?: never; projectId?: never; localFiles?: DraftAttachment[] })
+  { workspace?: never; projectId?: never; localFiles?: LocalAttachment[] })
 
 export interface ChatBridge {
   generateOpenAIImage(requestId: string, input: {
     chatId: string; prompt: string; model: string; previousTurnId?: string
   }): Result<{ reply: string; replyImage: true }>
+  previewLocalSheet(file: SheetAttachment): Result<SheetPreview>
   askLlama(requestId: string, input: LocalRequest): Result<{ reply: string; replyImage?: boolean } & LocalUsage>
   askChatGPT(requestId: string, input: {
     chatId: string

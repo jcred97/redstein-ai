@@ -226,6 +226,7 @@ export function setupDesktop() {
       return () => listeners.delete(listener)
     },
     generateOpenAIImage: vi.fn<Window['generateOpenAIImage']>(),
+    previewLocalSheet: vi.fn<Window['previewLocalSheet']>(),
     askLlama: vi.fn<Window['askLlama']>(id =>
       new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
     askChatGPT: vi.fn<Window['askChatGPT']>(id =>

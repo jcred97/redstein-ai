@@ -1,4 +1,5 @@
 import type { Attachment, DraftAttachment } from '../../bridge/attachments'
+import type { SelectRange } from './spreadsheets/useSpreadsheetSelection'
 
 const textFormats = new Map([
   ['txt', 'text/plain'], ['md', 'text/markdown'], ['csv', 'text/csv'], ['json', 'application/json'],
@@ -6,7 +7,10 @@ const textFormats = new Map([
 const documentFormats = new Map([
   ['pdf', 'application/pdf'], ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
 ])
-const localFormats = new Map([...textFormats, ...documentFormats])
+const localFormats = new Map([
+  ...textFormats, ...documentFormats,
+  ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+])
 const formats = new Map([
   ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp'],
   ...documentFormats, ...textFormats,
@@ -15,6 +19,7 @@ const formats = new Map([
 export const acceptedFiles = Array.from(formats.keys(), extension => '.' + extension).join(',')
 export const acceptedLocalFiles = Array.from(localFormats.keys(), extension => '.' + extension).join(',')
 type Destination = 'api' | 'local'
+type FileReview = { signal: AbortSignal; selectRange: SelectRange }
 
 export function bytes(file: Attachment) {
   const binary = atob(file.data)
@@ -24,6 +29,7 @@ export function bytes(file: Attachment) {
 }
 
 export function previewText(file: DraftAttachment) {
+  if ('selection' in file) return file.preview.text
   if ('extractedText' in file) return file.extractedText
   if (!file.mime.startsWith('text/') && file.mime !== 'application/json') return null
   try {
@@ -33,7 +39,8 @@ export function previewText(file: DraftAttachment) {
   }
 }
 
-async function readFile(file: File, destination: Destination, signal?: AbortSignal): Promise<DraftAttachment> {
+async function readFile(file: File, destination: Destination, review?: FileReview): Promise<DraftAttachment | null> {
+  const signal = review?.signal
   if (Array.from(file.name).length > 255) throw new Error('File names must be 255 characters or fewer.')
   if (destination === 'local' && /[\\/:\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(file.name)) {
     throw new Error('Remove path separators, colons and control characters from the file name.')
@@ -42,12 +49,20 @@ async function readFile(file: File, destination: Destination, signal?: AbortSign
   const allowed = destination === 'local' ? localFormats : formats
   const mime = allowed.get(extension)
   if (!mime || !file.name.includes('.')) {
-    if (destination === 'local') throw new Error('Choose PDF, DOCX, TXT, MD, CSV or JSON files for local chat.')
+    if (destination === 'local') throw new Error('Choose PDF, DOCX, XLSX, TXT, MD, CSV or JSON files for local chat.')
     throw new Error('Choose PNG, JPEG, WebP, PDF, DOCX, TXT, MD, CSV or JSON files.')
   }
   if (!file.size) throw new Error(file.name + ' is empty.')
-  if (destination === 'local' && documentFormats.has(extension)) {
+  const spreadsheet = extension === 'csv' || extension === 'xlsx'
+  if (destination === 'local' && (documentFormats.has(extension) || spreadsheet)) {
     try {
+      if (spreadsheet) {
+        const { readWorkbook } = await import('./spreadsheets/readWorkbook')
+        signal?.throwIfAborted()
+        const workbook = await readWorkbook(file, signal)
+        if (!review) throw new Error('Choose a spreadsheet range before attaching.')
+        return await review.selectRange({ name: file.name, mime, size: file.size }, workbook, review.signal)
+      }
       const extract = extension === 'pdf'
         ? (await import('./localPdf')).readLocalPdf
         : (await import('./localDocx')).readLocalDocx
@@ -76,16 +91,18 @@ export function attachmentLimit(all: { size: number }[]) {
 }
 
 export function addFiles(previous: Attachment[], files: File[]): Promise<Attachment[]>
-export function addFiles(previous: DraftAttachment[], files: File[], destination: Destination, signal?: AbortSignal): Promise<DraftAttachment[]>
-export async function addFiles(previous: DraftAttachment[], files: File[], destination: Destination = 'api', signal?: AbortSignal) {
+export function addFiles(previous: DraftAttachment[], files: File[], destination: Destination, review?: FileReview): Promise<DraftAttachment[]>
+export async function addFiles(previous: DraftAttachment[], files: File[], destination: Destination = 'api', review?: FileReview) {
   const limit = attachmentLimit([...previous, ...files])
   if (limit) throw new Error(limit)
   const additions = []
   for (const file of files) {
-    signal?.throwIfAborted()
-    additions.push(await readFile(file, destination, signal))
+    review?.signal.throwIfAborted()
+    const addition = await readFile(file, destination, review)
+    if (!addition) return previous
+    additions.push(addition)
   }
-  signal?.throwIfAborted()
+  review?.signal.throwIfAborted()
   return combineAttachments(previous, additions, destination)
 }
 

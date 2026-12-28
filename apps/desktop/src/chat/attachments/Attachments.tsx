@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Attachment, AttachmentInfo, DraftAttachment } from '../../bridge/attachments'
+import type { Attachment, AttachmentInfo, DraftAttachment, SheetDraft } from '../../bridge/attachments'
 import { bytes, previewText } from './attachmentFiles'
+import { columnLabel, point } from './spreadsheets/sheetRange'
 import './Attachments.css'
 
 export function sizeLabel(size: number) {
@@ -20,7 +21,7 @@ function ImagePreview({ file }: { file: Attachment }) {
   return url ? <img src={url} alt={file.name} /> : null
 }
 
-export function FileLabel({ file }: { file: AttachmentInfo }) {
+export function FileLabel({ file }: { file: AttachmentInfo | SheetDraft }) {
   return (
     <>
       <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" stroke="currentColor" fill="none" strokeWidth="1.4">
@@ -28,7 +29,9 @@ export function FileLabel({ file }: { file: AttachmentInfo }) {
       </svg>
       <span className="file-label">
         <b dir="auto">{file.name}</b>
-        <small>{file.name.split('.').pop()?.toUpperCase()} · {sizeLabel(file.size)}</small>
+        {'selection' in file ? <small>{file.selection.range} · {file.preview.total === undefined
+          ? 'Values only' : 'Total ' + file.preview.total}</small>
+          : <small>{file.name.split('.').pop()?.toUpperCase()} · {sizeLabel(file.size)}</small>}
       </span>
     </>
   )
@@ -119,7 +122,28 @@ function PreviewDialog({ file, children, close }: { file: AttachmentInfo; childr
   )
 }
 
+function SelectedCells({ file }: { file: SheetDraft }) {
+  const { sheet, range, rows } = file.selection
+  const start = point(range.split(':')[0])!
+  return <>
+    <p><bdi>{sheet}</bdi>!{range} · {file.preview.total === undefined
+      ? 'No total for text or blank cells' : 'Local total ' + file.preview.total}</p>
+    <div className="selected-cells" tabIndex={0}>
+      <table aria-label="Selected spreadsheet cells">
+        <thead><tr><th />{rows[0].map((_, i) => <th key={i} scope="col">{columnLabel(start.column + i)}</th>)}</tr></thead>
+        <tbody>{rows.map((row, index) => (
+          <tr key={index}>
+            <th scope="row">{start.row + index}</th>
+            {row.map((cell, i) => <td key={i}>{typeof cell === 'string' ? cell : cell?.number}</td>)}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  </>
+}
+
 export function AttachmentPreview({ file, close }: { file: DraftAttachment; close: () => void }) {
+  if ('selection' in file) return <PreviewDialog file={file} close={close}><SelectedCells file={file} /></PreviewDialog>
   const text = previewText(file)
   return (
     <PreviewDialog file={file} close={close}>

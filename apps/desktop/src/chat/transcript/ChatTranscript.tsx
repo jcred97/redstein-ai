@@ -89,6 +89,12 @@ export function ChatTranscript({
                 to={toLocal ? ollamaModelName(to) : modelName(to)} />}
             <div className="message-block">
               {exchange.attachments && <AttachmentList chatId={chatId} turnId={exchange.id} files={exchange.attachments} />}
+              {exchange.localSheets?.map(({ name, sheet, range, total }, index) => (
+                <div className="local-sheet-summary" key={index}>
+                  <span><bdi>{name}</bdi> · <bdi>{sheet}</bdi>!{range}</span>
+                  <strong>{total === undefined ? 'No local total' : 'Local total ' + total}</strong>
+                </div>
+              ))}
               <article className="user-message" aria-label="Your message">{exchange.question}</article>
               <MessageActions kind="question" text={exchange.question} timestamp={exchange.questionAt}
                 hasFiles={!!exchange.attachments?.length}
