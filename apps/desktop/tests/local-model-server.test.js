@@ -225,7 +225,12 @@ test('counts the same file text, labels and question it generates from, leaving 
   const { start, fetchRequest } = fixture()
   const server = await start()
   const input = { ...askFollowUp(), hasFiles: true }
-  input.messages.at(-1).content = 'Attached files\n[{"name":"note.txt","text":"東京 🗼"}]\n\nUser request\nWhere?'
+  const files = [
+    { name: 'note.txt', text: '東京 🗼' },
+    { name: 'map.pdf', text: '[PDF page 1]\nJapan' },
+    { name: 'trip.docx', text: '[DOCX body]\nTravel plans' },
+  ]
+  input.messages.at(-1).content = 'Attached files\n' + JSON.stringify(files) + '\n\nUser request\nWhere?'
   fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: 3584 }))
     .mockResolvedValueOnce(new Response(chunk({ content: 'Tokyo' }, 'stop') + 'data: [DONE]'))
   expect(await server.chat(input)).toEqual({ reply: 'Tokyo' })
@@ -236,7 +241,7 @@ test('counts the same file text, labels and question it generates from, leaving 
   await server.stop()
 })
 
-const fileWarning = 'Your message and files are too long for this chat. Remove files or shorten the text by at least 1,234 tokens.'
+const fileWarning = 'Your message and files are too long for this chat. Remove files, choose a smaller file or shorten the text by at least 1,234 tokens.'
 
 test.each([
   [undefined, fileWarning],

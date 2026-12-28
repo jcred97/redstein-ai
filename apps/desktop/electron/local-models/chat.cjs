@@ -16,7 +16,7 @@ function isContextError(error) {
 function messageOverflow(excess, hasFiles) {
   const amount = excess ? ` by at least ${excess.toLocaleString('en-US')} ${excess === 1 ? 'token' : 'tokens'}` : ''
   if (hasFiles) {
-    return { error: `Your message and files are too long for this chat. Remove files or shorten the text${amount}.` }
+    return { error: `Your message and files are too long for this chat. Remove files, choose a smaller file or shorten the text${amount}.` }
   }
   return { error: `Your message is too long for this chat. Shorten it${amount} to leave room for a reply.` }
 }

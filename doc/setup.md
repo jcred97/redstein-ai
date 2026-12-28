@@ -369,9 +369,17 @@ Only one reply can run on that model at a time. If another chat is using it, wai
 
 #### Attach text to a local message
 
-1. Choose **Local** or **Uncensored** in Ask Redstein. Press **+** to select up to four UTF-8 files ending in `.txt`, `.md`, `.csv` or `.json`. You can also drop or paste files. The [attachment limits](design/ask-redstein.md#step-819--chat-attachments) apply across the selection.
+1. Choose **Local** or **Uncensored** in Ask Redstein. Press **+** to select up to four files. You can mix UTF-8 text (`.txt`, `.md`, `.csv` or `.json`) with PDF and DOCX documents. You can also drop or paste files. The [attachment limits](design/ask-redstein.md#step-819--chat-attachments) apply across the selection.
 2. Preview the files, type a question and press **Send**. Only the selected files go to the local model for this message. The saved reply may contain excerpts. Attach a file again to inspect other details.
 3. If you cancel loading, stop before text appears or encounter an error before completion, check the restored question and files before sending again. Stopping after text appears keeps the partial reply in memory and clears the attachments.
+
+#### Compare local documents
+
+Attach a Word draft and a revised PDF. Select each file in the composer to preview its extracted text. Try asking “Which delivery time changed between the draft and the final version? Include the PDF page number.” Check the reply against the original documents.
+
+- **PDF** reads selectable text on up to 100 pages. The preview labels each page. Images, scanned text without a text layer and page layout are unavailable. A blank or unreadable page stops the whole selection and the warning identifies the page. Export just the readable pages or paste the relevant text.
+- **DOCX** reads body paragraphs and simple tables. Check row and column order in the preview. Headers, footers, images and notes are omitted. For unsupported content or hidden text styles, paste the visible passage or save a simpler copy.
+- **Locked or oversized files** need an unlocked, readable copy or a smaller selection. If one file fails, previously attached files and your draft stay in place. Choose the new files again after resolving the problem. Redstein never sends an incomplete selection automatically.
 
 #### Recover from a local context limit
 

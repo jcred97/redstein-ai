@@ -1,4 +1,4 @@
-import type { Attachment, AttachmentInfo } from './attachments'
+import type { Attachment, AttachmentInfo, DraftAttachment } from './attachments'
 import type { Speed } from './models'
 import type { CanvasBridge } from './canvas'
 import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace, RepositoryContext } from './projects'
@@ -96,7 +96,7 @@ type LocalRequest = Partial<LocalImageRequest> & {
   model: string
   prompt: string
 } & ((CodingScope & RepositoryContext & { localFiles?: never }) |
-  { workspace?: never; projectId?: never; localFiles?: Attachment[] })
+  { workspace?: never; projectId?: never; localFiles?: DraftAttachment[] })
 
 export interface ChatBridge {
   generateOpenAIImage(requestId: string, input: {

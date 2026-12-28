@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
-import type { Attachment } from '../../bridge/attachments'
+import type { DraftAttachment } from '../../bridge/attachments'
 import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, acceptedLocalFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
@@ -55,8 +55,8 @@ type ChatComposerProps = PlanPickerProps & {
   apiImage?: boolean
   canvasCommand?: boolean
   canvasDisabled: boolean
-  attachments: Attachment[]
-  onAttachmentsChange: (files: Attachment[]) => void
+  attachments: DraftAttachment[]
+  onAttachmentsChange: (files: DraftAttachment[]) => void
   allowLocalFiles?: boolean
   fileDestinationMismatch?: boolean
   keepOriginalFiles?: boolean
@@ -114,26 +114,33 @@ export function ChatComposer({
   const ready = plan ? textReady && (!attachments.length || localFiles) && !editing : !!model
   const canSubmit = hasDraft && !reading && !fileDestinationMismatch && !pending && !historyBusy && !onRetrySave
   const canSend = canSubmit && !imageNotice && (canvasCommand ? !canvasDisabled : ready)
-  const generation = useRef(0)
+  const fileRead = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
     setReading(false)
     setFileError('')
     setDragging(false)
-    return () => { generation.current++ }
+    return () => {
+      fileRead.current?.abort()
+      fileRead.current = null
+    }
   }, [editing, attachmentsBlocked, attachments.length, localFiles, localChoice?.connection])
 
   async function attach(files: File[]) {
-    if (attachmentsBlocked || reading || !files.length) return
-    const request = ++generation.current
+    if (attachmentsBlocked || fileRead.current || !files.length) return
+    const request = new AbortController()
+    fileRead.current = request
     setReading(true)
     setFileError('')
     try {
-      const next = await addFiles(attachments, files, localFiles ? 'local' : 'api')
-      if (generation.current === request) onAttachmentsChange(next)
+      const next = await addFiles(attachments, files, localFiles ? 'local' : 'api', request.signal)
+      if (!request.signal.aborted) onAttachmentsChange(next)
     } catch (failure) {
-      if (generation.current === request) setFileError(failure instanceof Error ? failure.message : 'Could not read the files.')
+      if (!request.signal.aborted) setFileError(failure instanceof Error ? failure.message : 'Could not read the files.')
     } finally {
-      if (generation.current === request) setReading(false)
+      if (!request.signal.aborted) {
+        fileRead.current = null
+        setReading(false)
+      }
     }
   }
   const efforts = plan ? planModel?.reasoningEfforts ?? [] : selection.list?.reasoning_efforts[model] ?? []
@@ -144,10 +151,12 @@ export function ChatComposer({
     fileNotice = isChatGPT ? 'Remove attachments to send with ChatGPT or switch back to the original connection.'
       : 'These files were selected for a different connection. Switch back or remove them and attach them again.'
   } else if (!canvasCommand && attachments.length) {
-    if (localFiles) fileNotice = 'Files stay on this PC for one message. Redstein saves only your question and reply. Reattach the files to use them again.'
+    if (localFiles && attachments.some(file => 'extractedText' in file)) {
+      fileNotice = 'Only file names and text go to the local model for one message. Preview the text before sending. Saved replies may quote it.'
+    } else if (localFiles) fileNotice = 'Files stay on this PC for one message. Redstein saves only your question and reply. Reattach the files to use them again.'
     else if (!plan) fileNotice = 'Sending saves these files locally and shares them with OpenAI.'
   }
-  const attachTitle = localFiles ? 'Attach TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
+  const attachTitle = localFiles ? 'Attach PDF, DOCX, TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
     : plan ? `Attachments are unavailable with ${connectionLabel}.` : 'Attach files · Up to 4 files, 10 MB total'
   const planMessage = planNotice || (attachments.length && !localFiles ? `Remove attachments to send with ${connectionLabel}.`
     : codex ? 'Codex uses this chat’s saved messages. Text only.'

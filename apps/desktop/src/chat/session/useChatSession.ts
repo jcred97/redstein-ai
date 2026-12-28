@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Attachment } from '../../bridge/attachments'
+import type { Attachment, DraftAttachment } from '../../bridge/attachments'
 import type { RepositoryContext } from '../../bridge/projects'
 import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, LocalImageRequest, MessageTimes, LocalUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
@@ -10,11 +10,11 @@ import { CHARACTER_DELAY_MS } from '../../shared/motion'
 const MAX_DISPLAY_LAG_MS = 120
 
 export type SavedTurn = Exchange & ChatSaveOptions & { chatId: string; model: string; files?: Attachment[]; completed?: boolean }
-type DraftFiles = { destination: 'local' | 'api'; files: Attachment[] }
+type DraftFiles = { destination: 'local' | 'api'; files: DraftAttachment[] }
 type IncomingReply = {
   activity: ActivityEvent[]
   documentDraft?: string
-  localFiles?: Attachment[]
+  localFiles?: DraftAttachment[]
   id: string
   chatId: string
   question: string
@@ -45,7 +45,7 @@ function composePrompt(question: string, document: boolean) {
 
 async function askPlan(id: string, request: SessionRequest, input: Partial<LocalImageRequest> & {
   chatId: string; prompt: string; model: string; previousTurnId?: string
-}, localFiles?: Attachment[]): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
+}, localFiles?: DraftAttachment[]): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
   const context: RepositoryContext = !request.projectId ? {}
     : request.accessId ? { accessId: request.accessId }
     : request.contextFiles?.length ? { contextFiles: request.contextFiles } : {}
@@ -283,7 +283,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     return statistics
   }
 
-  function restorePrompt(original: string, localFiles?: Attachment[]) {
+  function restorePrompt(original: string, localFiles?: DraftAttachment[]) {
     if (localFiles) setDraftFiles({ destination: 'local', files: localFiles })
     setQuestion(draft => draft ? `${original}\n\n${draft}` : original)
   }
@@ -489,18 +489,22 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     }
   }
 
-  function changeQuestion(value: string) {
-    setQuestion(value)
+  function clearDraftError() {
     if (unsavedTurn) return
     setFailedActivity(undefined)
     setError('')
     setUsageLimit(false)
   }
 
-  function changeDraftFiles(files: Attachment[], destination: DraftFiles['destination']) {
+  function changeQuestion(value: string) {
+    setQuestion(value)
+    clearDraftError()
+  }
+
+  function changeDraftFiles(files: DraftAttachment[], destination: DraftFiles['destination']) {
     const target = draftFiles?.destination ?? destination
     setDraftFiles(files.length ? { files, destination: target } : undefined)
-    if (target === 'local' && !unsavedTurn) setError('')
+    if (target === 'local') clearDraftError()
   }
 
   function retrySave() {
@@ -511,7 +515,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
 
   return {
     connection, accountKey, localOnly,
-    question, changeQuestion, draftFiles, changeDraftFiles, exchanges, pending, historyBusy, error, usageLimit,
+    question, changeQuestion, draftFiles, changeDraftFiles, exchanges, pending, historyBusy, error, clearDraftError, usageLimit,
     failedActivity,
     send, sendPlan, sendAPIImage, stop, savedRetryForDraft, retrySave: unsavedTurn ? retrySave : undefined,
   }

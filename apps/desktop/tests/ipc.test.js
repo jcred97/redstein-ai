@@ -1811,12 +1811,23 @@ function localAttachment(text, name = 'note.txt', mime = 'text/plain') {
   return { name, mime, size: bytes.length, data: bytes.toString('base64') }
 }
 
+const localPdf = {
+  name: 'Schedule.PDF', mime: 'application/pdf', size: 2504,
+  extractedText: '[PDF page 1]\nMonday\n\n[PDF page 2]\nCode 青\nHidden 42',
+}
+const localDocx = {
+  name: 'Plan.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  size: 4056, extractedText: '[DOCX body]\nUpdated schedule\tThursday',
+}
+
 test.each([
-  ['llama-cpp', 'llama-cpp-uncensored'],
-  ['llama-cpp-uncensored', 'llama-cpp'],
-])('Ask sends files to %s once and restores only saved conversation text for %s', async (connection, next) => {
+  ['llama-cpp', 'llama-cpp-uncensored', 'text'],
+  ['llama-cpp-uncensored', 'llama-cpp', 'text'],
+  ['llama-cpp', 'llama-cpp-uncensored', 'documents'],
+  ['llama-cpp-uncensored', 'llama-cpp', 'documents'],
+])('Ask sends to %s once and restores only saved conversation text for %s with %s', async (connection, next, kind) => {
   const { bridge, runtime, routeRequest, apiRequest, chatGPTSignIn } = setupBridge()
-  const files = [
+  const files = kind === 'documents' ? [localPdf, localDocx, localAttachment('Compare')] : [
     localAttachment('\uFEFFCode 青\nHidden 42', 'memo.TXT'),
     localAttachment('# Notes', 'notes.md', 'text/markdown'),
     localAttachment('Item,Count\r\nApples,4', 'items.csv', 'text/csv'),
@@ -1829,7 +1840,11 @@ test.each([
   expect(await bridge.askLlama(turn, {
     chatId: chat, connection, model: fileId, prompt: question, localFiles: files,
   })).toEqual({ reply })
-  expect(runtime.chat.mock.lastCall[0].localFiles).toEqual([
+  expect(runtime.chat.mock.lastCall[0].localFiles).toEqual(kind === 'documents' ? [
+    { name: localPdf.name, text: localPdf.extractedText },
+    { name: localDocx.name, text: localDocx.extractedText },
+    { name: 'note.txt', text: 'Compare' },
+  ] : [
     { name: 'memo.TXT', text: 'Code 青\nHidden 42' },
     { name: 'notes.md', text: '# Notes' },
     { name: 'items.csv', text: 'Item,Count\r\nApples,4' },
@@ -1859,7 +1874,9 @@ test.each([
 
 test('local attachments require locked Ask text and cannot enter image, Coding or cloud turns', async () => {
   const { bridge, runtime, routeRequest, apiRequest, generate, chatGPTSignIn, sendCodexTurn } = imageBridge()
-  const input = { chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles: [localAttachment('Hi')] }
+  const input = {
+    chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles: [localAttachment('Hi'), localPdf, localDocx],
+  }
   for (const extra of [{ workspace: 'coding', projectId }, { contextFiles: [] }, { accessId: fileId },
     { imageCheckpoint: 'studio.safetensors' }, { imageSubject: 'Read', previousTurnId: documentId }]) {
     expect(await bridge.askLlama(turn, { ...input, ...extra })).toHaveProperty('error')
@@ -1899,6 +1916,33 @@ test('local file IPC independently checks format, name, canonical bytes, UTF-8 a
   routeRequest.mockResolvedValueOnce({ data: { exists: false, localOnly: true } })
   runtime.chat.mockResolvedValueOnce({ reply: 'Done' })
   expect(await send([file, full])).toEqual({ reply: 'Done' })
+})
+
+test('local document IPC requires labelled extracts and counts original bytes and all text across formats', async () => {
+  const { bridge, runtime, routeRequest } = setupBridge()
+  const send = localFiles => bridge.askLlama(turn, { chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles })
+  const invalid = [
+    localAttachment('PK', localDocx.name, localDocx.mime), { ...localDocx, data: 'UEs=' },
+    { ...localPdf, path: 'other.pdf' }, { ...localPdf, name: '../other.pdf' }, { ...localDocx, mime: localPdf.mime },
+    { ...localPdf, name: 'note.txt', mime: 'text/plain' }, { ...localPdf, extractedText: localDocx.extractedText },
+    { ...localDocx, extractedText: localPdf.extractedText }, { ...localPdf, size: 0 },
+    ...[null, 42, '', 'JVBERi0=', '[PDF page 1]\n  ', '[PDF page 1]\nA\0B', '[PDF page 1]\n\ud800']
+      .map(extractedText => ({ ...localPdf, extractedText })),
+  ]
+  for (const file of invalid) expect(await send([file])).toHaveProperty('error')
+  const text = localAttachment('Hi')
+  const prefix = '[DOCX body]\n'
+  const full = {
+    ...localDocx, size: 10 * 1024 * 1024 - text.size,
+    extractedText: prefix + '🌏'.repeat(100_000 - prefix.length - 2),
+  }
+  expect((await send([text, { ...full, size: full.size + 1 }])).error).toContain('10 MiB')
+  expect((await send([text, { ...full, extractedText: full.extractedText + 'a' }])).error).toContain('100,000')
+  expect(routeRequest).not.toHaveBeenCalled()
+  expect(runtime.chat).not.toHaveBeenCalled()
+  routeRequest.mockResolvedValueOnce({ data: { exists: false, localOnly: true } })
+  runtime.chat.mockResolvedValueOnce({ reply: 'Done' })
+  expect(await send([text, full])).toEqual({ reply: 'Done' })
 })
 
 test('Ask leaves long first prompts to llama.cpp while local Coding retains the character limit', async () => {

@@ -63,7 +63,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
 
   const {
     connection, accountKey, localOnly: locked,
-    question, changeQuestion, draftFiles, changeDraftFiles, exchanges, pending, historyBusy, error, usageLimit,
+    question, changeQuestion, draftFiles, changeDraftFiles, exchanges, pending, historyBusy, error, clearDraftError, usageLimit,
     send, sendPlan, sendAPIImage, stop, savedRetryForDraft, retrySave,
   } = useChatSession({
     chatId, initialExchanges, saveTurn, initialLocalOnly, initialConnection, initialAccountKey,
@@ -188,7 +188,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       } else sendMessage()
       return
     }
-    if (!request) return
+    if (!request || !attachments.every(file => 'data' in file)) return
     const { model, effort } = request
     const saved = exchange ?? (attachments.length ? undefined : savedRetryForDraft(wantsDocument))
     if (saved?.model && saved.model !== model) {
@@ -277,8 +277,8 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         attachments={edit?.files ?? attachments}
         keepOriginalFiles={edit?.keepOriginalFiles}
         onAttachmentsChange={files => {
-          if (edit) setEdit(current => current && { ...current, files })
-          else changeDraftFiles(files, fileDestination)
+          if (!edit) changeDraftFiles(files, fileDestination)
+          else if (files.every(file => 'data' in file)) setEdit(current => current && { ...current, files })
         }}
         placeholder={isNewChat ? 'What would you like to work on?' : undefined}
         inputRef={input}
@@ -291,6 +291,10 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         selection={selection}
         model={request?.model ?? ''}
         {...binding}
+        onLocalModelChange={binding.onLocalModelChange && (next => {
+          if (binding.localChoice && binding.localChoice.model !== next.model) clearDraftError()
+          binding.onLocalModelChange?.(next)
+        })}
         planTurn={planTurn}
         usageLimit={usageLimit && !!planRequest}
         planNotice={binding.planNotice || (planTurn && stopped && !pending && !error && !historyError

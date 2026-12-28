@@ -230,7 +230,7 @@ async function setupAttachmentDraft(local = true) {
 
 test('local Ask picks, pastes, drops and previews text files without sending a draft', async () => {
   const { user, bridge } = await setupAttachmentDraft()
-  expect(picker()).toHaveAttribute('accept', '.txt,.md,.csv,.json')
+  expect(picker()).toHaveAttribute('accept', '.txt,.md,.csv,.json,.pdf,.docx')
   expect(button('Attach files')).toBeEnabled()
   await user.upload(picker(), notes())
   await user.click(await screen.findByRole('button', { name: 'Preview notes.md' }))
@@ -251,6 +251,55 @@ test('local Ask picks, pastes, drops and previews text files without sending a d
   expect(await screen.findByRole('alert')).toHaveTextContent('TXT, MD, CSV or JSON')
   expect(button('Remove notes.md')).toBeEnabled()
   expect(composer()).toHaveValue('Compare')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+})
+
+test('a local document is previewed as text and cannot follow a draft to the API', async () => {
+  const { user, bridge, switchTo } = await setupAttachmentDraft()
+  const { strToU8, zipSync } = await import('fflate')
+  const xml = '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    '<w:body><w:p><w:r><w:t>Delivery at 14:30</w:t></w:r></w:p></w:body></w:document>'
+  const data = new Uint8Array(zipSync({ 'word/document.xml': strToU8(xml) }))
+  const file = new File([data], 'Delivery.DOCX')
+  await user.type(composer(), 'Read this')
+  fireEvent.drop(composer(), { dataTransfer: { files: [file] } })
+  await user.click(await screen.findByRole('button', { name: 'Preview Delivery.DOCX' }))
+  const preview = screen.getByRole('dialog')
+  expect(preview).toHaveTextContent('Body text only')
+  expect(preview.querySelector('pre')?.textContent).toBe('[DOCX body]\nDelivery at 14:30')
+  await user.click(button('Close preview'))
+  expect(composer()).toHaveAccessibleDescription(/local model for one message/)
+  await switchTo(false)
+  expect(button('Send message')).toBeDisabled()
+  fireEvent.submit(composer().closest('form')!)
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  await user.click(button('Remove Delivery.DOCX'))
+  await user.upload(picker(), file)
+  await user.click(await screen.findByRole('button', { name: 'Preview Delivery.DOCX' }))
+  expect(screen.getByRole('dialog')).toHaveTextContent('Content preview is unavailable')
+  await user.click(button('Close preview'))
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.askRedstein).toHaveBeenCalledOnce())
+  expect(bridge.desktopChats.save.mock.calls[0][5]).toEqual([{
+    name: file.name, size: file.size, mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    data: btoa(String.fromCharCode(...data)),
+  }])
+})
+
+test('an unreadable document names the failed file and preserves the previous draft without a partial selection', async () => {
+  const { user, bridge } = await setupAttachmentDraft()
+  await user.type(composer(), 'Read this')
+  await user.upload(picker(), notes())
+  await screen.findByText('notes.md')
+  fireEvent.paste(composer(), { clipboardData: { files: [
+    new File(['draft'], 'addition.txt'), new File(['broken'], 'report.docx'),
+  ] } })
+  expect(await screen.findByRole('alert')).toHaveTextContent('report.docx')
+  expect(composer()).toHaveValue('Read this')
+  expect(button('Preview notes.md')).toBeEnabled()
+  expect(screen.queryByText('addition.txt')).toBeNull()
   expect(bridge.askLlama).not.toHaveBeenCalled()
   expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
 })
@@ -288,15 +337,19 @@ test.each(['switch to Local', 'switch to API', 'remove', 'navigate'])('a stale f
   }
   await user.type(composer(), 'Review')
   let finish!: () => void
+  const reads: string[] = []
   vi.stubGlobal('FileReader', class extends FileReader {
-    readAsDataURL() {
+    readAsDataURL(file: File) {
+      reads.push(file.name)
       finish = () => {
         Object.defineProperty(this, 'result', { value: 'data:text/plain;base64,' + btoa('sample') })
         this.dispatchEvent(new ProgressEvent('load'))
       }
     }
   })
-  fireEvent.drop(composer(), { dataTransfer: { files: [new File(['sample'], 'late.txt')] } })
+  fireEvent.drop(composer(), { dataTransfer: { files: [
+    new File(['sample'], 'late.txt'), new File(['more'], 'next.txt'),
+  ] } })
   expect(screen.getByText('Reading files…')).toBeVisible()
   expect(button('Send message')).toBeDisabled()
   if (action === 'switch to Local') await switchTo(true)
@@ -304,6 +357,7 @@ test.each(['switch to Local', 'switch to API', 'remove', 'navigate'])('a stale f
   if (action === 'remove') await user.click(button('Remove notes.md'))
   if (action === 'navigate') await user.click(button('New chat'))
   await act(async () => finish())
+  expect(reads).toEqual(['late.txt'])
   if (action === 'navigate') await user.click(button('Draft · Review'))
   expect(screen.queryByText('Reading files…')).toBeNull()
   expect(screen.queryByText('late.txt')).toBeNull()
@@ -324,7 +378,7 @@ test('local file validation enforces UTF-8 content and aggregate limits across s
   await expect(addFiles(previous, Array.from({ length: 4 }, notes), 'local')).rejects.toThrow('4 files')
   const large = new File([new Uint8Array(10 * 1024 * 1024)], 'large.txt')
   await expect(addFiles(previous, [large], 'local')).rejects.toThrow('10 MB')
-  await expect(addFiles([], [new File(['%PDF-'], 'report.pdf')], 'local')).rejects.toThrow('TXT, MD, CSV or JSON')
+  await expect(addFiles([], [new File(['x'], 'image.png')], 'local')).rejects.toThrow('PDF, DOCX, TXT, MD, CSV or JSON')
   await expect(addFiles([], [new File(['x'], 'dir\\note.txt')], 'local')).rejects.toThrow('file name')
   await expect(addFiles([], [new File(['x'], 'bad\nname.md')], 'local')).rejects.toThrow('file name')
   await expect(addFiles([], [new File(['\ufeff \n'], 'empty.csv')], 'local')).rejects.toThrow('no text')

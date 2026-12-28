@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import type { RuntimeStatus } from '../src/bridge/localModels'
 import { setupDesktop } from './desktop'
+import { makePdf } from './pdfFile'
 
 const id = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
 const homeLabel = (uncensored: boolean) => uncensored ? 'Home model Uncensored' : 'Home model'
@@ -222,12 +223,20 @@ async function selectLoaded(coding: boolean, uncensored: boolean) {
 }
 
 test.each([false, true])('Ask sends selected files once and reopens a text-only local exchange, uncensored=%s', async uncensored => {
+  const { Document, Packer, Paragraph } = await import('docx')
+  const proposal = new Document({ sections: [{ children: [new Paragraph('Proposal 12:30')] }] })
+  const word = new File([await Packer.toArrayBuffer(proposal)], 'plan.docx')
+  const pdf = await makePdf({ content: ['Schedule', { text: 'Approved 14:00', pageBreak: 'before' }] })
   const { user, bridge, chats, planRequests, remount } = await selectLoaded(false, uncensored)
   const input = () => screen.getByRole('textbox', { name: 'Message Redstein' })
   await user.upload(screen.getByLabelText('Choose attachments'), [
-    new File(['private'], 'notes.md'), new File(['id,value\n1,17'], 'rows.csv'),
+    new File(['private'], 'notes.md'), new File(['id,value\n1,17'], 'rows.csv'), word, pdf,
   ])
-  await screen.findByText('rows.csv')
+  await user.click(await screen.findByRole('button', { name: 'Preview local.pdf' }))
+  const preview = screen.getByRole('dialog')
+  expect(preview).toHaveTextContent('Selectable text only')
+  expect(preview.querySelector('pre')?.textContent).toBe('[PDF page 1]\nSchedule\n\n[PDF page 2]\nApproved 14:00')
+  await user.click(button('Close preview'))
   expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
   await user.type(input(), 'Review files{Enter}')
@@ -240,13 +249,16 @@ test.each([false, true])('Ask sends selected files once and reopens a text-only 
     localFiles: [
       { name: 'notes.md', mime: 'text/markdown', size: 7, data: btoa('private') },
       { name: 'rows.csv', mime: 'text/csv', data: btoa('id,value\n1,17') },
+      { name: 'plan.docx', size: word.size, extractedText: '[DOCX body]\nProposal 12:30' },
+      { name: 'local.pdf', size: pdf.size, mime: 'application/pdf', extractedText: '[PDF page 1]\nSchedule\n\n[PDF page 2]\nApproved 14:00' },
     ],
   })
+  expect(request.localFiles?.slice(2).some(file => 'data' in file)).toBe(false)
   expect(screen.queryByText('notes.md')).toBeNull()
   await act(async () => planRequests[0].resolve({ reply: 'Reviewed.' }))
   await waitFor(() => expect(chats.get(request.chatId)?.exchanges).toHaveLength(1))
   expect(bridge.desktopChats.save.mock.calls[0].slice(2, 6)).toEqual(['Review files', 'Reviewed.', id, undefined])
-  expect(JSON.stringify(chats.get(request.chatId))).not.toMatch(/notes\.md|rows\.csv|private|cHJpdmF0ZQ==/)
+  expect(JSON.stringify(chats.get(request.chatId))).not.toMatch(/notes\.md|rows\.csv|private|cHJpdmF0ZQ==|plan\.docx|local\.pdf|Proposal|Approved/)
   remount()
   await user.click(await screen.findByRole('button', { name: 'Review files' }))
   await screen.findByText('Reviewed.')
@@ -395,6 +407,35 @@ test.each([
   })
   await act(async () => planRequests[2].resolve({ reply: 'Red.' }))
   expect(chats.get(chatId)?.exchanges.map(turn => turn.reply)).toEqual(['Saved red', 'Red.'])
+})
+
+test('switching local models keeps the extracted PDF and dismisses the previous token shortfall', async () => {
+  const other = { ...homeModel(true), id: 'ec56e004-48bc-4b18-8830-b150541b40b9' }
+  vi.stubGlobal('localModelLibrary', {
+    runtimeStatus: async () => ({ phase: 'ready', id }),
+    list: async () => ({ models: [homeModel(false), other] }),
+  })
+  localStorage.setItem('chat.connection', 'llama-cpp')
+  localStorage.setItem('llama-cpp.chatModel', id)
+  const { user, bridge } = setupDesktop()
+  await screen.findByRole('button', { name: 'Select model, current model Home model' })
+  await user.upload(screen.getByLabelText('Choose attachments'), await makePdf({ content: 'Trip plan' }))
+  await screen.findByText('local.pdf')
+  const error = 'Your message and files are too long for this chat. Shorten the text by at least 531 tokens.'
+  bridge.askLlama.mockResolvedValueOnce({ error })
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input, 'Review{Enter}')
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
+  await user.click(await trigger())
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  await user.click(menu.getByRole('button', { name: 'Uncensored' }))
+  await user.click(await menu.findByRole('button', { name: homeLabel(true) }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(input).toHaveValue('Review')
+  await user.click(button('Preview local.pdf'))
+  expect(screen.getByRole('dialog')).toHaveTextContent('Trip plan')
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
 
 test('an older Ask chat stays local and reopens on its last saved model after a switch exceeds context', async () => {

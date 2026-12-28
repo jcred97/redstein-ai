@@ -1,16 +1,19 @@
-import type { Attachment } from '../../bridge/attachments'
+import type { Attachment, DraftAttachment } from '../../bridge/attachments'
 
 const textFormats = new Map([
   ['txt', 'text/plain'], ['md', 'text/markdown'], ['csv', 'text/csv'], ['json', 'application/json'],
 ])
+const documentFormats = new Map([
+  ['pdf', 'application/pdf'], ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+])
+const localFormats = new Map([...textFormats, ...documentFormats])
 const formats = new Map([
   ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp'],
-  ['pdf', 'application/pdf'], ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
-  ...textFormats,
+  ...documentFormats, ...textFormats,
 ])
 
 export const acceptedFiles = Array.from(formats.keys(), extension => '.' + extension).join(',')
-export const acceptedLocalFiles = Array.from(textFormats.keys(), extension => '.' + extension).join(',')
+export const acceptedLocalFiles = Array.from(localFormats.keys(), extension => '.' + extension).join(',')
 type Destination = 'api' | 'local'
 
 export function bytes(file: Attachment) {
@@ -20,7 +23,8 @@ export function bytes(file: Attachment) {
   return result
 }
 
-export function previewText(file: Attachment) {
+export function previewText(file: DraftAttachment) {
+  if ('extractedText' in file) return file.extractedText
   if (!file.mime.startsWith('text/') && file.mime !== 'application/json') return null
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes(file))
@@ -29,20 +33,33 @@ export function previewText(file: Attachment) {
   }
 }
 
-function readFile(file: File, destination: Destination) {
+async function readFile(file: File, destination: Destination, signal?: AbortSignal): Promise<DraftAttachment> {
+  if (Array.from(file.name).length > 255) throw new Error('File names must be 255 characters or fewer.')
+  if (destination === 'local' && /[\\/:\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(file.name)) {
+    throw new Error('Remove path separators, colons and control characters from the file name.')
+  }
+  const extension = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()
+  const allowed = destination === 'local' ? localFormats : formats
+  const mime = allowed.get(extension)
+  if (!mime || !file.name.includes('.')) {
+    if (destination === 'local') throw new Error('Choose PDF, DOCX, TXT, MD, CSV or JSON files for local chat.')
+    throw new Error('Choose PNG, JPEG, WebP, PDF, DOCX, TXT, MD, CSV or JSON files.')
+  }
+  if (!file.size) throw new Error(file.name + ' is empty.')
+  if (destination === 'local' && documentFormats.has(extension)) {
+    try {
+      const extract = extension === 'pdf'
+        ? (await import('./localPdf')).readLocalPdf
+        : (await import('./localDocx')).readLocalDocx
+      signal?.throwIfAborted()
+      return { name: file.name, mime, size: file.size, extractedText: await extract(file, signal) }
+    } catch (error) {
+      signal?.throwIfAborted()
+      const message = error instanceof Error ? error.message : 'Could not read this document.'
+      throw new Error(file.name + ' — ' + message)
+    }
+  }
   return new Promise<Attachment>((resolve, reject) => {
-    if (Array.from(file.name).length > 255) throw new Error('File names must be 255 characters or fewer.')
-    if (destination === 'local' && /[\\/:\x00-\x1f\x7f-\x9f\u2028\u2029]/.test(file.name)) {
-      throw new Error('Remove path separators, colons and control characters from the file name.')
-    }
-    const extension = file.name.split('.').pop()?.toLowerCase()
-    const allowed = destination === 'local' ? textFormats : formats
-    const mime = extension && allowed.get(extension)
-    if (!mime || !file.name.includes('.')) {
-      if (destination === 'local') throw new Error('Choose a UTF-8 TXT, MD, CSV or JSON file for local chat.')
-      throw new Error('Choose PNG, JPEG, WebP, PDF, DOCX, TXT, MD, CSV or JSON files.')
-    }
-    if (!file.size) throw new Error(`${file.name} is empty.`)
     const reader = new FileReader()
     reader.onerror = () => reject(new Error(`Could not read ${file.name}.`))
     reader.onload = () => resolve({ name: file.name, mime, size: file.size, data: String(reader.result).split(',')[1] })
@@ -58,14 +75,21 @@ export function attachmentLimit(all: { size: number }[]) {
   return ''
 }
 
-export async function addFiles(previous: Attachment[], files: File[], destination: Destination = 'api') {
+export function addFiles(previous: Attachment[], files: File[]): Promise<Attachment[]>
+export function addFiles(previous: DraftAttachment[], files: File[], destination: Destination, signal?: AbortSignal): Promise<DraftAttachment[]>
+export async function addFiles(previous: DraftAttachment[], files: File[], destination: Destination = 'api', signal?: AbortSignal) {
   const limit = attachmentLimit([...previous, ...files])
   if (limit) throw new Error(limit)
-  const additions = await Promise.all(files.map(file => readFile(file, destination)))
+  const additions = []
+  for (const file of files) {
+    signal?.throwIfAborted()
+    additions.push(await readFile(file, destination, signal))
+  }
+  signal?.throwIfAborted()
   return combineAttachments(previous, additions, destination)
 }
 
-export function combineAttachments(previous: Attachment[], files: Attachment[], destination: Destination = 'api') {
+export function combineAttachments<T extends DraftAttachment>(previous: T[], files: T[], destination: Destination = 'api') {
   const attachments = [...previous, ...files]
   const limit = attachmentLimit(attachments)
   if (limit) throw new Error(limit)
@@ -78,7 +102,7 @@ export function combineAttachments(previous: Attachment[], files: Attachment[], 
     }
     if (text !== null) {
       for (const _ of text) {
-        if (++characters > 100_000) throw new Error('Text files must total 100,000 characters or fewer.')
+        if (++characters > 100_000) throw new Error('Choose fewer files or shorten the text to 100,000 characters or fewer.')
       }
     }
   }

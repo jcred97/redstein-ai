@@ -214,6 +214,17 @@ In Ask Redstein, **Local** and **Uncensored** share the [text file picker](../se
 
 All four oversized requests stopped before generation and restored both files. Each shorter manual retry succeeded. Reopening both six-turn chats preserved the saved model and exchange order without loading a model. The checks used the built Electron app, simulated file and keyboard events, synthetic files and temporary FastAPI/SQLite storage. No cloud requests ran.
 
+## L3.6.2 Local document attachments
+
+In Ask Redstein, [selecting a PDF or DOCX](../setup.md#compare-local-documents) loads its reader in the renderer. [The composer](../../apps/desktop/src/chat/attachments/attachmentFiles.ts) keeps only the file name, type, original size and labelled text in the draft. Preview shows that text. If any new file fails, the previous draft stays intact. Switching away invalidates the pending selection. [Electron](../../apps/desktop/electron/ipc/local-attachments.cjs) checks the declared sizes, labels, types and combined text limit and rejects raw document payloads. The existing one-turn prompt and token checks apply to the file names and extracted text.
+
+- [PDF.js](../../apps/desktop/src/chat/attachments/localPdf.ts) streams text locally and labels each page. Processing stops at 100 pages, 100,000 text items or the combined character limit. Password protection, copying restrictions or a page without readable text block the selection. A page with a text layer can still contain images the model cannot see.
+- [The Word reader](../../apps/desktop/src/chat/attachments/localDocx.ts) reads body paragraphs and table cells. It skips directly hidden runs and tracked deletions. A hidden text style, even an unused one, or unsupported body content can require a simpler copy. The [shared Office reader](../../apps/desktop/src/shared/officeArchive.ts) limits ZIPs to 2,000 entries, 32 MiB overall and 4 MiB per selected XML part.
+
+**Desktop verification.** The built app used Gemma 4 12B and Qwen 3.5 9B Uncensored on CUDA with 16,384 tokens, synthetic files, simulated input and isolated FastAPI/SQLite storage. Both found the change from 14:30 in a Word table to 16:15 on PDF page 2. All 15 completed replies returned the expected information. Fourteen matched the requested format exactly. Qwen added an explanation to one comparison. Every input count matched reported usage.
+
+Four oversized requests stopped before generation. Switching local models with both files restored cleared the old warning. Sending again measured a different shortfall. Removing the large file allowed a manual retry. Both seven-turn conversations reopened with the correct model, saved exchanges and local-only restriction. The models recalled quoted times but had no access to unquoted document details until reattachment. A locked PDF, a PDF with a drawing-only second page and a damaged DOCX failed during selection without model requests. No cloud requests ran.
+
 ## Evaluation and proposed rollout
 
 | Step | Scope | Evidence before proceeding |

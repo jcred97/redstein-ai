@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Attachment, AttachmentInfo } from '../../bridge/attachments'
+import type { Attachment, AttachmentInfo, DraftAttachment } from '../../bridge/attachments'
 import { bytes, previewText } from './attachmentFiles'
 import './Attachments.css'
 
@@ -119,28 +119,31 @@ function PreviewDialog({ file, children, close }: { file: AttachmentInfo; childr
   )
 }
 
-export function AttachmentPreview({ file, close }: { file: Attachment; close: () => void }) {
+export function AttachmentPreview({ file, close }: { file: DraftAttachment; close: () => void }) {
   const text = previewText(file)
   return (
     <PreviewDialog file={file} close={close}>
-      {file.mime.startsWith('image/') ? <ImagePreview file={file} /> :
+      {'extractedText' in file && <p>{file.mime === 'application/pdf'
+        ? 'Selectable text only. Check the reading order. Images and layout are omitted.'
+        : 'Body text only. Check the table order. Images, headers, footers and notes are omitted.'}</p>}
+      {'data' in file && file.mime.startsWith('image/') ? <ImagePreview file={file} /> :
         text !== null ? <pre>{text}</pre> : <p>Content preview is unavailable for this file type.</p>}
     </PreviewDialog>
   )
 }
 
 export function DraftFiles({ files, disabled, onRemove }: {
-  files: Attachment[]
+  files: DraftAttachment[]
   disabled: boolean
   onRemove: (index: number) => void
 }) {
-  const [preview, setPreview] = useState<Attachment | null>(null)
+  const [preview, setPreview] = useState<DraftAttachment | null>(null)
   return (
     <div className="attachment-strip draft-files">
       {files.map((file, index) => (
         <div className="file-chip" key={index}>
           <button type="button" aria-label={`Preview ${file.name}`} title={file.name} onClick={() => setPreview(file)}>
-            {file.mime.startsWith('image/') && <ImagePreview file={file} />}
+            {'data' in file && file.mime.startsWith('image/') && <ImagePreview file={file} />}
             <FileLabel file={file} />
           </button>
           <button type="button" disabled={disabled} aria-label={`Remove ${file.name}`} onClick={() => onRemove(index)}>×</button>

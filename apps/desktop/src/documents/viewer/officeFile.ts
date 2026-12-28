@@ -1,34 +1,9 @@
-import { unzipSync, type Unzipped } from 'fflate'
+import type { Unzipped } from 'fflate'
+import { OfficeLimit as PreviewLimit, readOfficeParts, xml } from '../../shared/officeArchive'
 
-const mib = 1024 * 1024
 export const maxRows = 200
 export const maxColumns = 50
-export class PreviewLimit extends Error {}
-
-function extract(bytes: Uint8Array, format: 'docx' | 'xlsx') {
-  let total = 0
-  let entries = 0
-  return unzipSync(bytes, {
-    filter({ name, originalSize, size }) {
-      total += Math.max(size, originalSize)
-      const needed = format === 'docx' ? name === 'word/document.xml'
-        : /^xl\/(?:workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(name)
-      if (++entries > 2000 || total > 32 * mib || (needed && originalSize > 4 * mib)) {
-        throw new PreviewLimit('This Office file is too large to preview after decompression.')
-      }
-      return needed
-    },
-  })
-}
-
-function xml(files: Unzipped, name: string, root: string) {
-  if (!files[name]) throw new Error()
-  const source = new TextDecoder('utf-8', { fatal: true }).decode(files[name])
-  if (/<!DOCTYPE/i.test(source)) throw new Error()
-  const document = new DOMParser().parseFromString(source, 'application/xml')
-  if (document.documentElement.localName !== root || document.querySelector('parsererror')) throw new Error()
-  return document
-}
+export { PreviewLimit }
 
 function wordText(files: Unzipped) {
   const document = xml(files, 'word/document.xml', 'document')
@@ -95,12 +70,7 @@ function readSheet(sheet: Document, strings: string[]) {
 }
 
 export async function readOffice(file: File, format: 'docx' | 'xlsx') {
-  const bytes = await new Promise<Uint8Array>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(new Uint8Array(reader.result as ArrayBuffer))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsArrayBuffer(file)
-  })
-  const files = extract(bytes, format)
+  const files = await readOfficeParts(file, name => format === 'docx' ? name === 'word/document.xml'
+    : /^xl\/(?:workbook\.xml|_rels\/workbook\.xml\.rels|sharedStrings\.xml|worksheets\/[^/]+\.xml)$/.test(name))
   return format === 'docx' ? wordText(files) : workbook(files)
 }
