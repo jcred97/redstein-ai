@@ -232,6 +232,32 @@ Gemma also repeated all 28 prompts three times at default sampling. It passed **
 
 The recall change alone introduced extra spaces in compact JSON. With the same six seeds, prompt 9 produced JSON without optional spaces in 5/6 replies under L3.4.3 and 0/6 with the recall change alone. Asking Gemma to omit optional spaces in compact JSON restored that formatting in 6/6 seeded replies and 3/3 benchmark rounds.
 
+## L3.5 Context window trials
+
+At `7c04ce5`, both verified defaults recalled an early correction in a 147-exchange chat with a 16,384-token window on the test GPU. The [server](../../apps/desktop/electron/local-models/server.cjs) still launched with one 4,096-token slot. The investigation varied the launch arguments in a test process only. See the [L3.5 roadmap](../plan.md#l35-longer-local-conversations).
+
+### Capacity and latency
+
+On the [baseline PC](#test-conditions), each synthetic chat began with a code, corrected it and continued with unrelated postcard edits. Each exchange contained a user message and an assistant reply. The final question asked for only the latest code. The exchange counts below describe these messages. Longer messages fill a window sooner.
+
+| CUDA window | Saved exchanges | Gemma input tokens | Qwen input tokens | Result |
+|---:|---:|---:|---:|---|
+| 4,096 | 59 | 5,378 | 5,426 | Both rejected the request. |
+| 8,192 | 59 | 5,377–5,378 | 5,425–5,426 | Both returned the corrected code in all three variants. |
+| 8,192 | 84 | 7,527 | 7,604 | Both returned the corrected code. Both rejected a 98-exchange version. |
+| 16,384 | 147 | 12,991–12,992 | 13,147–13,148 | Both returned the corrected code in all three variants. |
+| 16,384 | 172 | 15,166 | 15,351 | Both succeeded through the runtime. Electron blocked the same history before generation. |
+
+With the model loaded, the 147-exchange test took 6.7–6.8 seconds to first text on Gemma and 2.9–3.0 seconds on Qwen, including the token check. Peak additional GPU memory was 7,726 MiB and 5,778 MiB respectively. These 16,384-token runs used `--cache-ram 0`. In a separate 8,192-token Gemma comparison, disabling that cache reduced the observed increase in system RAM from 11,613 to 8,992 MiB. Other processes may affect these whole-PC measurements.
+
+CPU also returned the corrected code with an 8,192-token window. The 59-exchange prompt took about 230 seconds to first text on Gemma and 103 seconds on Qwen. Gemma exceeded an initial three-minute test cutoff and completed with the normal application timeout. Peak additional system RAM was 14,249 MiB for Gemma and 8,386 MiB for Qwen in the successful CPU runs.
+
+### Two limits and saved history
+
+The bundled server's authenticated `/v1/chat/completions/input_tokens` count matched the prompt tokens for all 34 completed replies and all five server overflow reports. Count the actual system instructions, chat template, verified history and new message for the selected model. The [Electron character check](../../apps/desktop/electron/ipc/chat-handlers.cjs) separately charges 16 characters per message against 64,000 Unicode code points. It blocked the 172-exchange case at 68,391 including overhead.
+
+The [existing storage path](../../services/api/app/db/conversation_repository.py) preserved all synthetic turns and the local-only lock when a fresh backend process reopened an isolated SQLite database. Through the Electron chat handler, both models recalled an unchanged fact and a correction in 72 exchanges and the corrected code in 147 exchanges. Simulated switches in both directions also recovered the correction despite a conflicting assistant reply. The full desktop restart and user-visible recovery checks remain in L3.5.4.
+
 ## How the implementation changed
 
 | Commit | Outcome |
