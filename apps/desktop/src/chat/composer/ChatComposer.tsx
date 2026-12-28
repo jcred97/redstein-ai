@@ -63,6 +63,7 @@ type ChatComposerProps = PlanPickerProps & {
   inputRef: Ref<HTMLTextAreaElement>
   question: string
   pending: boolean
+  allowDraftWhileReplying: boolean
   preparationPhase?: 'idle' | 'checking' | 'loading'
   historyBusy: boolean
   error: string
@@ -85,7 +86,7 @@ export function ChatComposer({
   canvasCommand = false, canvasDisabled, imageNotice, apiImage,
   attachments, onAttachmentsChange, keepOriginalFiles,
   placeholder, assistantName = 'Redstein', inputRef, question, pending: responding, historyBusy, error,
-  preparationPhase = 'idle',
+  allowDraftWhileReplying, preparationPhase = 'idle',
   selection, model, effort, onQuestionChange, onModelChange, onEffortChange, onSend, onStop, onRetrySave, onCancelEdit,
   speeds, speed, chooseSpeed,
   checkingConnection, planTurn, planRecovery, usageLimit, onBindAccount, planModel, planAccountKey, linkedAccountKey, planNotice, onPlanModelChange, onPlanCatalogChange,
@@ -186,7 +187,7 @@ export function ChatComposer({
         aria-description={fileNotice}
         placeholder={placeholder ?? `${label}…`}
         ref={inputRef}
-        readOnly={pending || historyBusy}
+        readOnly={preparing || historyBusy || (responding && !allowDraftWhileReplying)}
         value={question}
         onKeyDown={event => {
           if (event.key === 'Escape' && !historyBusy && !event.nativeEvent.isComposing) onCancelEdit?.()

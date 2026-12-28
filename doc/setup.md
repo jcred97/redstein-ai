@@ -363,9 +363,21 @@ In **Select model**, each local tab lists all available library models, includin
 
 Open **Settings → AI connections → Local → Chat models** to see the loaded model's **Context window**. The verified defaults can use up to **16,384 tokens on CUDA** or **8,192 on CPU**, depending on [free memory at load time](engineering/local-inference.md#l351-hardware-aware-context). Other weights keep 4,096 tokens. This capacity includes the instructions, conversation and reply. Unload and reload the model to check memory again.
 
-In **Ask Redstein**, the selected local model [counts the tokens](engineering/local-inference.md#l352-local-ask-token-budgeting) in the instructions, saved exchanges and new message on every send. Different models can count the same text differently. The request must leave at least **512 tokens** for a reply. Longer replies can use all the remaining space. If the request is too large, shorten your message or start a new chat. Your draft and saved history stay intact.
+In **Ask Redstein**, the selected local model [counts the tokens](engineering/local-inference.md#l352-local-ask-token-budgeting) in the instructions, saved exchanges and new message on every send. Different models can count the same text differently. The request must leave at least **512 tokens** for a reply. Longer replies can use all the remaining space.
 
 Only one reply can run on that model at a time. If another chat is using it, wait and send again. **Coding** keeps its separate 64,000-character check including message overhead and reviewed file excerpts. Redstein never silently switches engines.
+
+#### Recover from a local context limit
+
+In Ask Redstein, check the warning below the message box. Both **Local** and **Uncensored** keep your saved messages and the chat's local-only restriction.
+
+| Warning | What to do |
+|---|---|
+| Your message is too long | Shorten the restored draft. When the model reports a count, the warning shows how many tokens to remove. |
+| The saved history leaves too little room | Choose **New chat**, select a local model and include the details you need from the original chat. |
+| The reply reached the model's limit | Ask for a shorter answer or request one part at a time. Redstein removes the incomplete reply and restores your message. |
+
+You can type your next draft while a local text reply is in progress. Enter won't queue a send. If a [context limit](engineering/local-inference.md#l353-local-context-limit-recovery) interrupts the turn, your original message appears above the new text. Review both before sending again. If you choose **Stop response** after text appears, the visible part stays in memory marked **Stopped** and the new draft stays in the message box.
 
 ### Automatic model unloading
 

@@ -95,8 +95,9 @@ Your messages appear on the right and replies stream on the left. You can [switc
 
 ### Warnings and recovery
 
-In both ChatGPT and OpenAI API chats, warnings appear directly below the message box. On narrow screens the action can wrap onto the next line. Redstein saves completed replies locally without showing a success message.
+Warnings appear directly below the message box. On narrow screens the action can wrap onto the next line. Redstein saves completed replies locally without showing a success message.
 
+- If a [local chat reaches its context limit](../setup.md#recover-from-a-local-context-limit), the warning explains whether to shorten the message, start a new local chat or ask for a shorter reply. Redstein restores the original message above any text typed during the reply.
 - If a reply is visible but failed to save, choose **Retry saving reply**. This retries the local write without sending the question again.
 - If a ChatGPT model is unavailable, choose **Refresh models**. If the list failed to load, choose **Retry**. Neither action sends your draft.
 - If ChatGPT reports a usage limit, choose **Manage usage** to open [ChatGPT usage settings](https://chatgpt.com/settings/usage) in your browser.

@@ -37,6 +37,7 @@ test.each([false, true])('local image requests bypass text model loading and ope
   expect(load).not.toHaveBeenCalled()
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
   expect(screen.getByRole('log')).toHaveTextContent('Creating image')
+  expect(input).toHaveAttribute('readonly')
   expect(read).not.toHaveBeenCalled()
   await act(async () => planRequests[0].resolve({ reply: 'Created an image locally.', replyImage: true }))
   await waitFor(() => expect(read).toHaveBeenCalledWith(request.chatId, turnId))

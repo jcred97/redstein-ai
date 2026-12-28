@@ -78,6 +78,8 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
     active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )
   const last = exchanges.at(-1)
+  const localTextPending = last?.id === pending && isLlama(last.connection)
+    && !last.activity?.some(event => event.stage === 'creatingImage')
   const imageSubject = localImageSubject(question, last, binding.localChoice)
   const imageRequest = !edit && (!!imageSubject || wantsImage(question))
   const intent = edit || imageRequest ? null : canvasIntent(question)
@@ -277,6 +279,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         inputRef={input}
         question={loadingModel ? '' : edit?.text ?? question}
         pending={!!pending}
+        allowDraftWhileReplying={localTextPending}
         historyBusy={historyBusy || branching}
         preparationPhase={preparation.phase}
         error={preparation.error || branchError || (edit || preparing ? '' : error) || historyError}

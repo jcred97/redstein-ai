@@ -47,6 +47,7 @@ test('ChatGPT saves the completed turn once with its model and effort, without c
     chatId: expect.any(String), accountKey: 'account-a', model: 'gpt-6.2-sol', effort: 'high', prompt: 'My question',
   })
   expect(stop()).toBeEnabled()
+  expect(composer()).toHaveAttribute('readonly')
   const later = Date.now() + 2000
   const clock = vi.spyOn(Date, 'now').mockReturnValue(later)
   try {

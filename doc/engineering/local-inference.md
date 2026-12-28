@@ -196,6 +196,14 @@ Counting and generation share one cancellation signal and timeout. A failed or i
 
 Both models recalled the corrected code in the previously blocked 172-exchange chat. Gemma counted 15,166 input tokens and Qwen counted 15,351. Two exchanges later, the same follow-up left Qwen 390 tokens and Gemma 575. Qwen stopped before generation. Switching back to Gemma and sending again succeeded with all 174 saved exchanges intact.
 
+## L3.5.3 Local context limit recovery
+
+When a local Ask request leaves fewer than 512 reply tokens, the [chat client](../../apps/desktop/electron/local-models/chat.cjs) reports the shortfall. For a follow-up, it first counts the same instructions and saved turns with `?` in place of the new message. If that short question also leaves too little room, the warning recommends a new local chat. This extra count uses the original cancellation signal and never starts generation. If the diagnostic count fails, the warning offers both options.
+
+If generation ends with `finish_reason: length` or a context error after text appears, Electron returns a reply-limit warning and refuses to save the incomplete turn. The [session](../../apps/desktop/src/chat/session/useChatSession.ts) removes the failed exchange and restores the original draft above any newer text. The [composer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) accepts typing during a local Ask text reply and waits for a manual send. [Stop response](../setup.md#recover-from-a-local-context-limit) keeps visible partial text in memory. Neither path adds partial text to the next request.
+
+**Verification.** Both verified models ran on CUDA with a 16,384-token window through the Electron chat handler and temporary FastAPI/SQLite storage. Tests covered oversized first messages and follow-ups, a one-token excess, full history, cancellation during the history check and Stop during streaming. A 15,872-token request made each model generate 512 tokens and stop at the limit. The handler rejected each incomplete save, preserved the local-only lock and saved exchanges, and accepted a shorter manual follow-up. Separate Electron checks with simulated replies verified draft recovery and alert layout at 400 and 1,080 px.
+
 ## Evaluation and proposed rollout
 
 | Step | Scope | Evidence before proceeding |

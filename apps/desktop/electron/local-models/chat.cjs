@@ -1,10 +1,21 @@
 const interrupted = { error: 'llama.cpp did not finish the reply. Check the loaded model and try again.' }
 const overflow = { error: 'This model cannot fit the conversation. Shorten your message or start a new chat.' }
+const historyOverflow = {
+  error: 'The saved history leaves too little room for a reply. Start a new local chat with the details you need.',
+}
+const replyOverflow = {
+  error: 'The reply reached the model’s context limit and wasn’t saved. Ask for a shorter answer or one part at a time.',
+}
 const minimumReplyTokens = 512
 
-function failure(error) {
+function isContextError(error) {
   const details = [error?.type, error?.message].join(' ')
-  return /exceed_context_size|context (size|length|window)|too many tokens/i.test(details) ? overflow : interrupted
+  return /context[ _](size|length|window)|too many tokens/i.test(details)
+}
+
+function messageOverflow(excess) {
+  const amount = excess ? ` by at least ${excess.toLocaleString('en-US')} ${excess === 1 ? 'token' : 'tokens'}` : ''
+  return { error: `Your message is too long for this chat. Shorten it${amount} to leave room for a reply.` }
 }
 
 async function* dataLines(body) {
@@ -36,25 +47,56 @@ async function streamChat({ url, key, fetchRequest, ending, contextSize }, { mes
     model: 'local', messages, stream: true, stream_options: { include_usage: true },
     chat_template_kwargs: { enable_thinking: false },
   }
-  function post(suffix = '') {
+
+  function post(suffix, body) {
     request.throwIfAborted()
     return fetchRequest(url + '/v1/chat/completions' + suffix, {
       method: 'POST', redirect: 'error', signal: request,
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body),
     })
   }
-  try {
-    if (budgetContext) {
-      const count = await post('/input_tokens')
-      const { input_tokens: inputTokens, error } = await count.json()
-      if (!count.ok || error) return failure(error)
-      if (!Number.isSafeInteger(inputTokens) || inputTokens < 1) return interrupted
-      const remaining = contextSize - inputTokens
-      if (remaining < minimumReplyTokens) return overflow
-      payload.max_tokens = remaining
+
+  async function checkInput(input) {
+    const count = await post('/input_tokens', { ...payload, messages: input })
+    const { input_tokens: inputTokens, error } = await count.json()
+    request.throwIfAborted()
+    if (!count.ok || error) {
+      if (isContextError(error)) return { tooLong: true }
+      throw new Error()
     }
-    const response = await post()
+    if (!Number.isSafeInteger(inputTokens) || inputTokens < 1) throw new Error()
+    const remaining = contextSize - inputTokens
+    if (remaining < minimumReplyTokens) return { tooLong: true, excess: minimumReplyTokens - remaining }
+    return { remaining }
+  }
+
+  async function inputOverflow(excess) {
+    if (messages.at(-2)?.role === 'assistant') {
+      const shortFollowUp = [...messages.slice(0, -1), { role: 'user', content: '?' }]
+      try {
+        if ((await checkInput(shortFollowUp)).tooLong) return historyOverflow
+      } catch {
+        return request.aborted ? interrupted : overflow
+      }
+    }
+    return messageOverflow(excess)
+  }
+
+  function failure(error, hasReply = false) {
+    if (request.aborted || !isContextError(error)) return interrupted
+    if (!budgetContext) return overflow
+    return hasReply ? replyOverflow : inputOverflow()
+  }
+
+  try {
+    let completion = payload
+    if (budgetContext) {
+      const budget = await checkInput(messages)
+      if (budget.tooLong) return inputOverflow(budget.excess)
+      completion = { ...payload, max_tokens: budget.remaining }
+    }
+    const response = await post('', completion)
     if (!response.ok) return failure((await response.json()).error)
     let reply = ''
     let stopped = false
@@ -66,14 +108,14 @@ async function streamChat({ url, key, fetchRequest, ending, contextSize }, { mes
         return stopped && reply.trim() ? { reply, ...usageStats(usage, timings) } : interrupted
       }
       const record = JSON.parse(data)
-      if (record.error) return failure(record.error)
+      if (record.error) return failure(record.error, !!reply)
       if (record.usage) usage = record.usage
       if (record.timings) timings = record.timings
       if (!Array.isArray(record.choices)) return interrupted
       if (!record.choices.length && record.usage) continue
       if (stopped || record.choices.length !== 1) return interrupted
       const { delta, finish_reason: finish } = record.choices[0]
-      if (finish === 'length') return overflow
+      if (finish === 'length') return budgetContext ? replyOverflow : overflow
       if ((finish != null && finish !== 'stop') || delta?.tool_calls?.length) return interrupted
       if (delta?.content != null && typeof delta.content !== 'string') return interrupted
       if (delta?.content) {

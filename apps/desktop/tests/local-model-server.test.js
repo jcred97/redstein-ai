@@ -181,6 +181,16 @@ function turn() {
   return { controller, signal: controller.signal, onDelta: vi.fn(), messages: [{ role: 'user', content: 'Hi' }] }
 }
 
+function askFollowUp() {
+  const messages = [
+    { role: 'system', content: 'Answer briefly.' },
+    { role: 'user', content: '東京で会いましょう。' },
+    { role: 'assistant', content: 'はい！' },
+    { role: 'user', content: 'Où allons-nous ? 🗼' },
+  ]
+  return { ...turn(), budgetContext: true, messages }
+}
+
 test.each([
   [4096, 3584, 512],
   [8192, 7680, 512],
@@ -190,13 +200,7 @@ test.each([
   const { start, fetchRequest } = fixture({ contextSize })
   const server = await start()
   const [endpoint, ready] = fetchRequest.mock.calls[2]
-  const messages = [
-    { role: 'system', content: 'Answer briefly.' },
-    { role: 'user', content: '東京で会いましょう。' },
-    { role: 'assistant', content: 'はい！' },
-    { role: 'user', content: 'Où allons-nous ? 🗼' },
-  ]
-  const input = { ...turn(), budgetContext: true, messages }
+  const input = askFollowUp()
   fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: count }))
     .mockResolvedValueOnce(new Response(chunk({ content: 'Tokyo' }, 'stop') + 'data: [DONE]'))
   expect(await server.chat(input)).toEqual({ reply: 'Tokyo' })
@@ -210,7 +214,7 @@ test.each([
   expect(reply.signal).toBe(check.signal)
   const payload = JSON.parse(check.body)
   expect(payload).toEqual({
-    messages, model: 'local', stream: true, stream_options: { include_usage: true },
+    messages: input.messages, model: 'local', stream: true, stream_options: { include_usage: true },
     chat_template_kwargs: { enable_thinking: false },
   })
   expect(JSON.parse(reply.body)).toEqual({ ...payload, max_tokens: remaining })
@@ -222,10 +226,93 @@ test.each([4096, 8192, 16384])('blocks the first Ask request short of reply spac
   const server = await start()
   const input = { ...turn(), budgetContext: true, contextSize: 32768 }
   fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: contextSize - 511 }))
-  expect((await server.chat(input)).error).toMatch(/Shorten/)
+  expect(await server.chat(input)).toEqual({
+    error: 'Your message is too long for this chat. Shorten it by at least 1 token to leave room for a reply.',
+  })
   expect(fetchRequest).toHaveBeenCalledOnce()
   expect(fetchRequest.mock.calls[0][0]).toMatch(/\/input_tokens$/)
   expect(input.onDelta).not.toHaveBeenCalled()
+  await server.stop()
+})
+
+test.each([
+  [3584, 'Your message is too long for this chat. Shorten it by at least 1,234 tokens to leave room for a reply.'],
+  [3585, 'The saved history leaves too little room for a reply. Start a new local chat with the details you need.'],
+])('distinguishes the message from saved history when a minimal follow-up needs %i tokens', async (count, error) => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  const input = askFollowUp()
+  const original = structuredClone(input.messages)
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: 4818 }))
+    .mockResolvedValueOnce(Response.json({ input_tokens: count }))
+  expect(await server.chat(input)).toEqual({ error })
+  expect(input.onDelta).not.toHaveBeenCalled()
+  expect(input.messages).toEqual(original)
+  expect(fetchRequest).toHaveBeenCalledTimes(2)
+  const [[url, full], [checkUrl, check]] = fetchRequest.mock.calls
+  expect(url).toMatch(/\/input_tokens$/)
+  expect(checkUrl).toBe(url)
+  expect(check).toMatchObject({ method: 'POST', redirect: 'error', headers: full.headers })
+  expect(check.signal).toBe(full.signal)
+  const payload = JSON.parse(full.body)
+  expect(payload.messages).toEqual(original)
+  expect(JSON.parse(check.body)).toEqual({
+    ...payload, messages: [...original.slice(0, -1), { role: 'user', content: '?' }],
+  })
+  await server.stop()
+})
+
+test.each(['invalid', 'unavailable', 'cancelled'])('stops safely when the history check is %s', async cause => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  const input = askFollowUp()
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: 4000 }))
+    .mockImplementationOnce(async () => {
+      if (cause === 'unavailable') throw new Error('private')
+      if (cause === 'invalid') return Response.json({ input_tokens: '1' })
+      input.controller.abort()
+      return Response.json({ input_tokens: 1 })
+    })
+  const result = await server.chat(input)
+  expect(result.error).toMatch(cause === 'cancelled' ? /did not finish/ : /Shorten your message or start a new chat/)
+  expect(result.error).not.toContain('private')
+  expect(result.reply).toBeUndefined()
+  expect(fetchRequest.mock.calls.map(([url]) => url.split('/').at(-1))).toEqual(['input_tokens', 'input_tokens'])
+  expect(input.onDelta).not.toHaveBeenCalled()
+  await server.stop()
+})
+
+test.each(['count', 'generation'])('checks history after a context rejection during %s without retrying', async stage => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  const input = askFollowUp()
+  fetchRequest.mockClear()
+  if (stage === 'generation') fetchRequest.mockResolvedValueOnce(Response.json({ input_tokens: 3400 }))
+  const error = { type: 'exceed_context_size_error', message: 'private' }
+  fetchRequest.mockResolvedValueOnce(Response.json({ error }, { status: 400 }))
+    .mockResolvedValueOnce(Response.json({ input_tokens: 3000 }))
+  expect(await server.chat(input)).toEqual({
+    error: 'Your message is too long for this chat. Shorten it to leave room for a reply.',
+  })
+  const calls = fetchRequest.mock.calls.map(([url]) => url.split('/').at(-1))
+  expect(calls).toEqual(stage === 'generation' ? ['input_tokens', 'completions', 'input_tokens'] : ['input_tokens', 'input_tokens'])
+  expect(input.onDelta).not.toHaveBeenCalled()
+  await server.stop()
+})
+
+test.each(['length', 'context error'])('discards a partial Ask reply cut off by %s without resending', async cause => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  const input = askFollowUp()
+  const end = cause === 'length' ? chunk({}, 'length')
+    : 'data: {"error":{"type":"exceed_context_size_error","message":"private"}}\n\n'
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: 3584 }))
+    .mockResolvedValueOnce(new Response(chunk({ content: 'partial' }) + end + 'data: [DONE]'))
+  expect(await server.chat(input)).toEqual({
+    error: 'The reply reached the model’s context limit and wasn’t saved. Ask for a shorter answer or one part at a time.',
+  })
+  expect(input.onDelta).toHaveBeenCalledExactlyOnceWith('partial')
+  expect(fetchRequest).toHaveBeenCalledTimes(2)
   await server.stop()
 })
 
@@ -330,11 +417,11 @@ test('discards incomplete streams, invalid tool output and context overflows wit
     Response.json({ error: { type: 'exceed_context_size_error', message: 'private' } }, { status: 400 }),
     new Response(chunk({ content: 'partial' }, 'length') + 'data: [DONE]'),
   ]) {
-    fetchRequest.mockResolvedValueOnce(response)
-    const result = await server.chat(turn())
-    expect(result.error).toMatch(/Shorten/)
-    expect(result.error).not.toContain('private')
-    expect(result.reply).toBeUndefined()
+    fetchRequest.mockClear().mockResolvedValueOnce(response)
+    expect(await server.chat({ ...askFollowUp(), budgetContext: false })).toEqual({
+      error: 'This model cannot fit the conversation. Shorten your message or start a new chat.',
+    })
+    expect(fetchRequest).toHaveBeenCalledOnce()
   }
   await server.stop()
 })

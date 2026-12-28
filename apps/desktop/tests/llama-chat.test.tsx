@@ -264,6 +264,53 @@ test.each([false, true])('Ask streams and restores the bound model only after co
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
+test.each([
+  {
+    uncensored: false, partial: '',
+    error: 'Your message is too long for this chat. Shorten it by at least 1 token to leave room for a reply.',
+  },
+  {
+    uncensored: true, partial: 'Partial text',
+    error: 'The reply reached the model’s context limit and wasn’t saved. Ask for a shorter answer or one part at a time.',
+  },
+])('Ask restores both drafts after a context limit and waits for Send, uncensored=$uncensored', async ({ uncensored, partial, error }) => {
+  const { user, bridge, chats, planRequests, emitPlan } = await selectLoaded(false, uncensored)
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input, 'Remember red{Enter}')
+  const { chatId, connection } = bridge.askLlama.mock.calls[0][1]
+  await act(async () => planRequests[0].resolve({ reply: 'Saved red' }))
+  await waitFor(() => expect(chats.get(chatId)?.exchanges).toHaveLength(1))
+
+  await user.type(input, '  Explain colors  {Enter}')
+  const log = screen.getByRole('log')
+  if (partial) {
+    act(() => emitPlan(1, partial))
+    await waitFor(() => expect(log).toHaveTextContent(partial))
+  }
+  await user.type(input, 'Next draft{Enter}')
+  expect(input).toHaveValue('Next draft')
+  expect(button('Stop response')).toBeEnabled()
+  await act(async () => planRequests[1].resolve({ error }))
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
+  expect(input).toHaveValue('  Explain colors  \n\nNext draft')
+  expect(log).toHaveTextContent('Saved red')
+  expect(log).not.toHaveTextContent(/Explain colors|Partial text/)
+  expect(chats.get(chatId)).toMatchObject({ localOnly: true, exchanges: [{ id: planRequests[0].id, reply: 'Saved red' }] })
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(bridge.askLlama).toHaveBeenCalledTimes(2)
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+
+  await user.clear(input)
+  expect(screen.queryByRole('alert')).toBeNull()
+  await user.type(input, 'One color?{Enter}')
+  expect(bridge.askLlama.mock.calls[2][1]).toEqual({
+    chatId, connection, model: id, previousTurnId: planRequests[0].id, prompt: 'One color?',
+  })
+  await act(async () => planRequests[2].resolve({ reply: 'Red.' }))
+  expect(chats.get(chatId)?.exchanges.map(turn => turn.reply)).toEqual(['Saved red', 'Red.'])
+})
+
 test('an older Ask chat stays local and reopens on its last saved model after a switch exceeds context', async () => {
   const other = { ...homeModel(true), id: 'ec56e004-48bc-4b18-8830-b150541b40b9' }
   vi.stubGlobal('localModelLibrary', {
@@ -283,10 +330,11 @@ test('an older Ask chat stays local and reopens on its last saved model after a 
   expect(menu.queryByRole('button', { name: /ChatGPT|API/ })).toBeNull()
   await user.click(menu.getByRole('button', { name: 'Uncensored' }))
   await user.click(await menu.findByRole('button', { name: homeLabel(true) }))
-  bridge.askLlama.mockResolvedValueOnce({ error: 'This conversation is too long for this model.' })
+  const error = 'The saved history leaves too little room for a reply. Start a new local chat with the details you need.'
+  bridge.askLlama.mockResolvedValueOnce({ error })
   const input = screen.getByRole('textbox', { name: 'Message Redstein' })
   await user.type(input, 'Color?{Enter}')
-  await screen.findByText('This conversation is too long for this model.')
+  expect(await screen.findByRole('alert')).toHaveTextContent(error)
   expect(input).toHaveValue('Color?')
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledWith('previous', first.id)
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
@@ -294,6 +342,7 @@ test('an older Ask chat stays local and reopens on its last saved model after a 
     chatId: 'previous', model: other.id, connection: 'llama-cpp-uncensored', previousTurnId: first.id, prompt: 'Color?',
   })
   expect(chats.get('previous')).toMatchObject({ localOnly: true, exchanges: [first] })
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   await user.clear(input)
   await user.click(button('New chat'))
   await user.click(button('Older thread'))
@@ -305,17 +354,37 @@ test('an older Ask chat stays local and reopens on its last saved model after a 
 })
 
 test('stopping the first Standard generation keeps both local categories available and cloud hidden', async () => {
-  const { user, bridge } = await selectLoaded(false, false)
+  const { user, bridge, planRequests } = await selectLoaded(false, false)
   const input = screen.getByRole('textbox', { name: 'Message Redstein' })
   await user.type(input, 'Stay private{Enter}')
   expect(await trigger()).toBeDisabled()
+  await user.type(input, 'Next draft')
   await user.click(button('Stop response'))
-  expect(input).toHaveValue('Stay private')
+  await act(async () => planRequests[0].resolve({ error: 'Late context limit' }))
+  expect(input).toHaveValue('Stay private\n\nNext draft')
+  expect(screen.queryByRole('alert')).toBeNull()
   await user.click(await trigger())
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   expect(menu.getByRole('button', { name: 'Local' })).toBeEnabled()
   expect(menu.getByRole('button', { name: 'Uncensored' })).toBeEnabled()
   expect(menu.queryByRole('button', { name: /ChatGPT|API/ })).toBeNull()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('Stop keeps visible local text and the next draft even if a context error arrives late', async () => {
+  const { user, bridge, emitPlan, planRequests } = await selectLoaded(false, true)
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(input, 'Explain colors{Enter}')
+  act(() => emitPlan(0, 'Partial reply'))
+  await screen.findByText('Partial reply')
+  await user.type(input, 'Next draft{Enter}')
+  await user.click(button('Stop response'))
+  await act(async () => planRequests[0].resolve({ error: 'Late context limit' }))
+  expect(screen.getByText('Partial reply')).toBeVisible()
+  expect(button('Stopped')).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(input).toHaveValue('Next draft')
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
 
