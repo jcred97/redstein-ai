@@ -40,9 +40,13 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-Both local models passed [longer conversation checks](doc/engineering/local-chat-rollout.md#l354-longer-conversation-verification) across restarts, model switches and context limits. [Desktop attachment checks](doc/engineering/local-chat-rollout.md#l365-local-attachment-verification) covered all ten formats on both models. The next step is [offline Windows package verification](doc/plan.md#proposed-ask-redstein-tasks). Before [L4 memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search), [M1–M3](doc/plan.md#maintainability-and-performance) would speed up chat lists, defer image loading and make save rules easier to follow. L4 would lead into [L5 recovery and backups](doc/plan.md#l5-draft-recovery-and-local-backups) and a [30-day trial](doc/plan.md#l6-30-day-trial) to help decide when to resume Coding.
+Both local models passed [longer conversation checks](doc/engineering/local-chat-rollout.md#l354-longer-conversation-verification) across restarts, model switches and context limits. [Desktop attachment checks](doc/engineering/local-chat-rollout.md#l365-local-attachment-verification) covered all ten formats on both models.
 
-The [M1–M8 engineering roadmap](doc/plan.md#maintainability-and-performance) schedules the remaining refactors, performance checks and formatting work alongside those features. See the [SQLite experiment](doc/engineering/backend.md#chat-list-query-experiment) and [sidebar measurements](doc/engineering/architecture.md#chat-history-rendering) for the initial findings.
+**M1 is complete.** The [SQLite chat list query](doc/engineering/backend.md#chat-list-query-experiment) now uses an index to find each chat’s latest model. [Tests on fresh and upgraded databases](doc/engineering/backend.md#m1-on-disk-verification) returned identical chat lists in both workspaces.
+
+**M2 is next.** Limit how many [sidebar rows and image previews](doc/engineering/architecture.md#chat-history-rendering) load at once. M3 will clarify which replies Redstein saves. The [engineering roadmap](doc/plan.md#maintainability-and-performance) schedules M4–M8 alongside the related changes.
+
+The [Ask Redstein roadmap](doc/plan.md#proposed-ask-redstein-tasks) then continues with [L4 memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search), [L5 recovery and backups](doc/plan.md#l5-draft-recovery-and-local-backups) and the [L6 30-day trial](doc/plan.md#l6-30-day-trial). The trial review will help decide when to resume Coding. [L3.7 offline Windows package verification](doc/plan.md#l37-offline-windows-package-verification) comes last.
 
 **Complete · [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat).** Redstein retries a stalled shutdown once and lets you retry manually if Codex stays open. If the server stops unexpectedly, Redstein [restores your draft](doc/setup.md#recover-an-interrupted-codex-reply) and waits for you to send again.
 

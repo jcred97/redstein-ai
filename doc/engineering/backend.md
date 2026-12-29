@@ -14,17 +14,37 @@ Three findings informed the decision.
 
 ## Chat list query experiment
 
-The [M1 and M7 proposals](../plan.md#maintainability-and-performance) build on a local experiment at `49e7a9f`. [`list_chats`](../../services/api/app/db/conversation_repository.py) looks up the latest model for each llama.cpp or Codex conversation. With 1,000 synthetic llama.cpp chats, `EXPLAIN QUERY PLAN` showed a scan of `messages` for that lookup. A temporary index on `messages(conversation_id, role, id DESC)` let SQLite look up messages by conversation and role.
+[M1](../plan.md#maintainability-and-performance) added `messages_by_conversation` on `messages(conversation_id)`. [`list_chats`](../../services/api/app/db/conversation_repository.py) looks up the latest eligible user message for each llama.cpp or Codex chat. SQLite can now start at the end of that chat's index entries and work backward. The message `id` is an `INTEGER PRIMARY KEY`, so SQLite already stores it as the row ID in each index entry.
 
-| Synthetic local chats | Median with existing schema | Median with candidate index |
+The single column also helps when opening a chat and loading attachment metadata for both questions and replies. An index limited to user messages left that lookup scanning the whole table. The chat list still sorts by last update and then conversation ID, newest first.
+
+### M1 on-disk verification
+
+The Windows check used bundled Python 3.14.11 and SQLite 3.50.4. Each temporary database held 1,000 synthetic chats with ten exchanges each, split evenly between Ask Redstein and Coding. The data included llama.cpp model switches, Codex, ChatGPT, OpenAI API and legacy Ollama chats.
+
+| Database | Ask Redstein list | Coding list | File size |
+|---|---:|---:|---:|
+| Version 14 without the index | 119.70 ms | 292.18 ms | 4,096 KiB |
+| Same database after startup added the index | 4.36 ms | 5.02 ms | 4,296 KiB |
+| Fresh database with the index | 4.33 ms | 5.05 ms | 4,324 KiB |
+
+Each round timed five `list_chats` calls per workspace after a warm-up, opening a connection for each call. The table shows the median of five round medians. These measurements exclude HTTP, rendering and inference. Both indexed cases replaced `SCAN messages` with `SEARCH messages USING INDEX messages_by_conversation`. Every summary and its position matched across runs and restarts.
+
+Inserting the full sample in one transaction took a median 61.69 ms without the index and 72.89 ms with it. Startup took 11.96 ms to open and index the populated database. Subsequent initialization took 0.70 ms. Separate interruption checks on versions 11, 13 and 14 confirmed that an interrupted index build rolled back and a retry preserved the existing records.
+
+The [chat list regression tests](../../services/api/tests/test_chat_list.py) inspect the actual query plan and compare both workspaces before and after startup. They check the lookup strategy without setting a machine-specific time limit.
+
+### Earlier in-memory comparison
+
+At `49e7a9f`, a temporary index on `messages(conversation_id, role, id DESC)` let SQLite look up messages by conversation and role.
+
+| Synthetic local chats | Median without the index | Median with the three-column index |
 |---:|---:|---:|
 | 100 | 6.73 ms | 0.62 ms |
 | 500 | 106.86 ms | 2.92 ms |
 | 1,000 | 448.75 ms | 6.73 ms |
 
 The test called `list_chats` directly with Python 3.14.4 and SQLite 3.50.4 in memory. Each chat contained ten completed exchanges with alternating local models. Each median covers five timed calls after a warm-up. Both configurations returned identical chat summaries in the same order. The timings exclude disk access, HTTP, UI rendering and model inference.
-
-The index existed only in the test database. Before adopting it, compare [fresh and upgraded databases](#sqlite-ownership-and-migrations) on disk. Check insert time and database size as well as list speed. Include both workspaces and a mix of connections.
 
 ## Request boundaries
 
@@ -108,6 +128,8 @@ History returns the flag `replyImage: true`. The desktop fetches `image` or `ima
 | 12 | Adds `conversations.desktop_workspace` and `desktop_projects.workspace`. Existing desktop chats and projects belong to `chat`. Browser rows retain a null workspace. Project names are unique within each workspace. |
 | 13 | Adds `deleted_desktop_chats.workspace`. Existing deletion markers belong to `chat`. |
 | 14 | Adds `desktop_local_only.workspace`. Existing locks belong to `chat`. |
+
+Startup creates the [chat list index](#chat-list-query-experiment) if it is missing, inside the same transaction as the migrations. This applies to fresh and existing databases without changing the schema version or the unique `desktop_turn_role` index.
 
 Startup also ensures `desktop_canvas_documents`, `memories`, `provider_credentials`, `desktop_attachments`, `desktop_chat_summaries`, `desktop_repositories`, `coding_project_organization`, `coding_repository_trust` and `desktop_codex_threads` exist. These tables are created independently of the numbered migrations.
 

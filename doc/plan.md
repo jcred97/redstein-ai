@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Current focus** · L3.7, [offline Windows package verification](setup.md#windows-python-bundle) on a clean Windows x64 PC without Python or Ollama. [Local attachment verification](engineering/local-chat-rollout.md#l365-local-attachment-verification) is complete.
+**Current focus** · [M2](#maintainability-and-performance) is next. Limit how many [chat rows and image previews](engineering/architecture.md#chat-history-rendering) load at once. [M1 database verification](engineering/backend.md#m1-on-disk-verification) and [local attachment verification](engineering/local-chat-rollout.md#l365-local-attachment-verification) are complete.
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
@@ -12,7 +12,7 @@
 
 Focus development on the Windows app in `apps/desktop`. The legacy browser app has been removed. Preserve its existing conversations and saved memories when changing [local storage](engineering/backend.md#sqlite-ownership-and-migrations).
 
-The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#why-redstein-keeps-python). The [Windows x64 preview](setup.md#windows-python-bundle) now includes its own runtime. The packaged API passed startup, persistence and shutdown checks on the development PC. Clean Windows verification remains part of L3.7. macOS and Linux packages and migration between preview data folders remain future work.
+The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#why-redstein-keeps-python). The [Windows x64 preview](setup.md#windows-python-bundle) now includes its own runtime. The packaged API passed startup, persistence and shutdown checks on the development PC. [L3.7](#l37-offline-windows-package-verification) covers the remaining offline test on a clean PC. macOS and Linux packages and migration between preview data folders remain future work.
 
 ## Proposed Ask Redstein tasks
 
@@ -20,7 +20,7 @@ The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#
 
 L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. L3.4–L3.6 verified reply quality, longer conversations and local attachments in Ask Redstein. Coding stays on hold.
 
-**Proposed order** · L3.7 → [M1–M3 maintenance](#maintainability-and-performance) → [L4 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial](#l6-30-day-trial). Schedule M4–M8 alongside the related work below.
+**Remaining order** · [M2–M3 maintenance](#maintainability-and-performance) → [L4 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial and review](#l6-30-day-trial) → [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). Schedule M4–M8 alongside the related work below.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
@@ -30,7 +30,6 @@ L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cp
 | L3.4 · Recall verified | Improve accuracy, tone and instruction following. | The [L3.4.4 comparison](engineering/local-chat-rollout.md#l344-local-reply-comparison) exposed a regression in Gemma. After the [same-chat recall fix](engineering/local-chat-rollout.md#same-chat-recall-fix), both models recalled 6/6 codes and avoided guesses in 6/6 empty chats. Both repeated these results in L3.5.4. |
 | [L3.5 · Verified](#l35-longer-local-conversations) | Keep important details in longer local conversations. | Both models recalled an early correction and an unchanged fact across restarts and model switches. Both preserved the draft and saved history when the request exceeded the context window. |
 | [L3.6 · Complete](#l36-local-attachments) | Use [attachments](design/ask-redstein.md#step-819--chat-attachments) in local Ask Redstein chats for one message. | [Gemma and Qwen handled all ten formats](engineering/local-chat-rollout.md#l365-local-attachment-verification). Redstein saves the question and completed reply, which can quote file content. Reattach a file to read it again. |
-| L3.7 | Verify the [Windows package](setup.md#windows-python-bundle) offline. | On a clean Windows x64 PC without Python or Ollama, disconnect external networking. Open the package from a writable folder. Save and reopen a Canvas document, select both GGUFs using the native picker, load each in turn, chat, restart and reopen history. |
 
 ### L3.2 Local model switching
 
@@ -79,7 +78,7 @@ Offer **Understand image** for scenes, charts and screenshots and **Read printed
 
 ### L4 Persistent memory and chat history search
 
-Start L4 after L3.7 and [M1–M3](#maintainability-and-performance). First check how the chat list handles large histories and clarify which replies Redstein saves as complete exchanges.
+Start L4 after [M2 and M3](#maintainability-and-performance). First check how the sidebar handles large histories and clarify which replies Redstein saves as complete exchanges.
 
 Saved memories are facts and preferences the user wants Redstein to remember. History search finds earlier messages and links back to their source. Users can search manually even when both forms of automatic recall are off.
 
@@ -119,14 +118,24 @@ Keep a private log of the date, task, problem and workaround. Leave out conversa
 
 Voice, specialist agents, autonomous tasks, calendar and email integrations, advanced media generation, additional providers and cross-device sync can wait until after this review.
 
+### L3.7 Offline Windows package verification
+
+Run this final check after the [L6 trial and review](#l6-30-day-trial). On a clean Windows x64 PC without Python or Ollama, copy the full [Windows package](setup.md#windows-python-bundle) to a writable folder. Copy the [Gemma and Qwen GGUF files](setup.md#chat-with-llamacpp) separately.
+
+1. Disconnect external networking and open `Redstein.exe`.
+2. Save a Canvas document and reopen it.
+3. Use [Add GGUF](setup.md#local-model-library) and the native Windows file picker to register Gemma as **Standard** and Qwen as **Uncensored**.
+4. Load one model at a time and complete a chat exchange with each.
+5. Restart Redstein while still offline. Reopen chat history and verify that both questions and replies are saved.
+
 ## Maintainability and performance
 
-**Proposed M1–M8** · Complete M1–M3 in order before L4. Schedule M4–M8 when the related code changes. Review each refactor separately from feature work and follow the [verification steps for code moves](engineering/architecture.md#architecture-cleanup). The A1–A11 cleanup remains complete.
+**M1–M8** · M1 is complete. Finish M2 and M3 in order before L4. Schedule M4–M8 when the related code changes. Review each refactor separately from feature work and follow the [verification steps for code moves](engineering/architecture.md#architecture-cleanup). The A1–A11 cleanup remains complete.
 
 | Step · Priority | When | Change | How to verify it |
 |---|---|---|---|
-| M1 · High | After L3.7 | Optimize the [SQLite chat list query and indexes](engineering/backend.md#chat-list-query-experiment) so finding each chat’s latest model avoids repeated scans of unrelated messages. | Compare query plans and timings on fresh and upgraded test databases. Check ordering, model changes, legacy chats and workspace isolation. |
-| M2 · High | After M1 | Limit the number of [chat rows rendered at once](engineering/architecture.md#chat-history-rendering). Create menus on demand and load generated image previews as they approach the visible area. | Count rendered rows, menus and initial image reads. Check both layouts, keyboard navigation, filters, matches outside the visible list and opening images in Canvas. |
+| M1 · High | Complete | [Index messages by conversation](engineering/backend.md#chat-list-query-experiment) so SQLite can find the latest model without scanning unrelated messages. | [Fresh and upgraded databases](engineering/backend.md#m1-on-disk-verification) used the index and returned identical summaries in both workspaces, including model changes, legacy chats and tied timestamps. |
+| M2 · High | Next | Limit the number of [chat rows rendered at once](engineering/architecture.md#chat-history-rendering). Create menus on demand and load generated image previews as they approach the visible area. | Count rendered rows, menus and initial image reads. Check both layouts, keyboard navigation, filters, matches outside the visible list and opening images in Canvas. |
 | M3 · High | After M2, before L4 | Give the [session](../apps/desktop/src/chat/session/useChatSession.ts) an explicit save policy in place of `plan`. Use named fields for saves through one typed wrapper around the existing [preload API](engineering/architecture.md#electron-and-the-renderer). | Check that direct API text replies still save partial progress. ChatGPT, Codex, llama.cpp and generated images save completed exchanges only. Verify account, project and previous turn IDs in both workspaces. |
 | M4 · High | Alongside L4.1 explicit memory saves | Split [Electron chat handlers](../apps/desktop/electron/ipc/chat-handlers.cjs) by responsibility, one group at a time. Keep caller checks in Electron and preserve the preload interface. | Run the [IPC tests](../apps/desktop/tests/ipc.test.js) before and after each move. Verify rejected callers, cancellation and retries. |
 | M5 · High | Alongside L4.2 memory suggestions | Simplify Python’s [`save_turn`](../services/api/app/db/conversation_repository.py). Extract input validation first. Keep checks against saved data and the write in one transaction. | Retry the same save and confirm one exchange. Check that stale turns, invalid history, account mismatches and attempts to cross workspace or local-only boundaries leave stored data unchanged. |
@@ -209,7 +218,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Ask Redstein to write a draft in Canvas or open an existing reply in the editor. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **[8.1.13.4 · File viewer and editor](design/file-viewer.md) · Complete** | Open external files in My desk. Edit copies of text, code, Markdown and delimited data. Preview Word, Excel, PDFs and images. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
-| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · Proposed | Complete L3.7 and [M1–M3](#maintainability-and-performance) before L4. Add memory and search in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. |
+| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · In progress | Finish [M2 and M3](#maintainability-and-performance) before L4. Add memory and search in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [L6 30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. Finish with [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). |
 | **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents) · Paused** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
 | **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |

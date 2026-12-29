@@ -189,6 +189,9 @@ def init_db():
             )
             connection.execute("PRAGMA user_version = 14")
         connection.execute(
+            "CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(conversation_id)"
+        )
+        connection.execute(
             """CREATE TABLE IF NOT EXISTS desktop_canvas_documents (
                 id TEXT PRIMARY KEY NOT NULL,
                 title TEXT NOT NULL,

@@ -92,7 +92,7 @@ npm.cmd run check:python -- build\Redstein-win-x64-XXXXXX
 
 The [isolated check](../apps/desktop/scripts/check-python.mjs) copies the packaged launcher, runtime, backend and shared instructions into a temporary directory. With an empty `PATH`, it starts FastAPI on a temporary loopback port, verifies the watcher, saves a Canvas document, restarts, reopens the document and checks port release. It uses no existing database, account or model.
 
-**Verified on the development PC.** The isolated check passed. A separate hidden copy of `Redstein.exe` with a temporary profile and empty `PATH` started the bundled API and released port 8000 on quit. The bundled encryption helper created and reopened a temporary configuration. A [clean Windows offline test](plan.md#proposed-ask-redstein-tasks) is still pending.
+**Verified on the development PC.** The isolated check passed. A separate hidden copy of `Redstein.exe` with a temporary profile and empty `PATH` started the bundled API and released port 8000 on quit. The bundled encryption helper created and reopened a temporary configuration. The [L3.7 offline test on a clean Windows PC](plan.md#l37-offline-windows-package-verification) is scheduled after the L6 trial and review.
 
 **Release checks.** The combined Python and local image build passed 1,265 desktop tests across 98 files, 155 backend tests and the Windows production build. The private runtime and its 26 dependencies added about 48 MiB unpacked. The generated package contained no development virtual environment, environment file, SQLite database or GGUF weights. Keep downloaded archives, staged dependencies and generated packages out of Git.
 
@@ -903,10 +903,11 @@ Set-Location services\api
 ..\..\.venv\Scripts\python.exe -m unittest discover -s tests
 ```
 
-To check [workspace isolation](engineering/backend.md#desktop-workspace-ownership) separately, run the following from the repository root. These tests use in-memory SQLite databases and need no live account.
+To check the [M1 chat list index](engineering/backend.md#chat-list-query-experiment) and [workspace isolation](engineering/backend.md#desktop-workspace-ownership) separately, run the following from the repository root. These tests use in-memory SQLite databases and need no live account.
 
 ```powershell
 Set-Location services\api
+..\..\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_chat_list.py"
 ..\..\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_*workspace*.py"
 ..\..\.venv\Scripts\python.exe -m unittest discover -s tests -p "test_desktop_projects.py"
 ```
