@@ -4,7 +4,31 @@ The [desktop plan](../plan.md) tracks active development. Entries about the reti
 
 ## Open
 
-No open bugs are currently listed.
+The [code health audit](../engineering/code-health.md) reproduced these four issues with simulated providers and temporary data. Each check below describes what to verify when fixing it.
+
+### BUG-031
+
+**H1 · An OpenAI API reply can arrive after disconnect.** Start a simulated API text request, disconnect the key while the request is pending, then release the response. Repeat with image generation. The request stayed active, the late result reached the save operation and the draft stayed empty.
+
+**Expected** · [Disconnect](../../apps/desktop/electron/ipc/provider-handlers.cjs) should cancel affected requests. The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) should discard late output, restore the draft and skip saving the reply. Reconnecting should leave the draft ready for a manual send.
+
+### BUG-032
+
+**H2 · Stop can miss the first local Coding request.** Delay the write that locks a new Coding chat to local processing. Press **Stop** during that write, then let it complete. The simulation recorded one model request, one reply save and no cancellation.
+
+**Expected** · Keep the local-only restriction. The [Coding composer](../../apps/desktop/src/coding/CodingComposer.tsx) and [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) should honor Stop before generation, restore the draft and make zero model requests or reply saves.
+
+### BUG-033
+
+**H3 · An unsaved first Coding reply can disappear from navigation.** Make the first local reply fail to save. Confirm that retry is available, then open another chat. Repeat with a stopped partial reply. The session remained in memory, but neither the chat list nor Drafts offered a way back.
+
+**Expected** · Keep the [session](../../apps/desktop/src/coding/useCodingSession.ts) reachable through [Coding history](../../apps/desktop/src/coding/useCodingHistory.ts) while the app is open. Returning should preserve the partial reply or let the user retry a failed save without another model request.
+
+### BUG-034
+
+**H4 · Coding can show stale OpenAI API models after Refresh in Ask Redstein.** Load model A in both workspaces. Change the simulated list to model B and refresh in Ask. Electron and [Ask](../../apps/desktop/src/chat/models/useChatModel.ts) showed B while [Coding](../../apps/desktop/src/chat/models/useCodingApiModels.tsx) still showed A.
+
+**Expected** · Refresh from either workspace should update both lists and their available options while preserving each chat’s selection rules. Disconnect should clear stale entries in both. This issue concerns the OpenAI API list. The [local GGUF catalog](../engineering/local-chat-rollout.md#catalog-verification) uses a separate installer.
 
 ## Deferred
 

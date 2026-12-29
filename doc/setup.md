@@ -262,7 +262,9 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 On first launch, **Set up local chat models** appears before the separate [image generation setup](#local-image-generation). Choose Gemma 4 12B IT QAT for **Local** (7.15 GB), Qwen 3.5 9B Uncensored for **Uncensored** (6.55 GB), or both (13.70 GB). Each total includes the [matching vision projector](#vision-projectors). Check the folder and choose **Install selected**. Nothing downloads until you confirm. Choose **Next** after installation or **Skip for now** to continue without installing. Redstein remembers each step separately for the profile. It skips the chat step when both models and their projectors are ready.
 
-To install later, open **JR → Settings → AI connections → Local → Chat models**. Settings lists the full catalog. Select the models you want and check the combined download size. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face and verifies their byte counts and SHA-256 digests. It also checks the chat model's GGUF structure before registering it. Choose an installed model in a new Ask Redstein chat and send a message to load it. Sending with any local model permanently limits that chat to local models.
+To install later, open **JR → Settings → AI connections → Local → Chat models**. Settings lists the full catalog. You can select multiple models in the same category. Check **Maximum download** and choose **Install selected**. If you already have a GGUF file, use **Add GGUF** below.
+
+Redstein downloads the [selected files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face and verifies their byte counts and SHA-256 digests. It also checks the chat model's GGUF structure before registering it. Choose an installed model in Ask Redstein or Coding and send a message to load it. Sending with any local model permanently limits that chat to local models.
 
 **Switching to Gemma.** Install Gemma in **Chat models**, then choose **Local → Gemma 4 12B** in Ask Redstein or Coding. You can [switch between replies](engineering/local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) in an existing llama.cpp chat. Earlier replies keep their original model IDs.
 
@@ -282,7 +284,7 @@ The library and chat picker shorten **Qwen 3.5 35B A3B Uncensored HauhauCS Aggre
 
 #### Vision projectors
 
-A vision projector lets a particular model process images. The first-launch wizard and **Chat models** automatically include the [matching file](engineering/local-chat-rollout.md#verified-vision-projectors) for each selected default. Gemma's projector is 175 MB and Qwen's is 922 MB. Redstein stores them in `chat-models/vision`. Text chat works without loading a projector.
+A vision projector lets a particular model process images. The installer includes the [matching file](engineering/local-chat-rollout.md#verified-vision-projectors) for each selected vision model. Gemma's projector is 175 MB and Qwen's is 922 MB. Redstein stores them in `chat-models/vision`. Entries marked **Text only** have no projector. You can still [read and correct printed text](#read-printed-text) locally in Ask Redstein.
 
 - **Existing or interrupted installation.** Select the model in **Settings → AI connections → Local → Chat models** and choose **Install selected**. If the verified model is already registered, Redstein downloads only its missing projector. Your model ID, display name and chats stay intact.
 - **Offline check.** Choose **Verify projector** beside the model in Settings to check the projector's size and SHA-256 digest again. [Test vision loading](#test-vision-loading) separately to check the running model.

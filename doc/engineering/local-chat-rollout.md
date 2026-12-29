@@ -9,7 +9,9 @@ Ask Redstein and Coding share two local defaults. Both run through bundled llama
 | Local | Redstein Standard · Gemma 4 12B IT QAT Q4_0 | A full text load needs about 10.5 GiB of free RAM and, for CUDA, 8.5 GiB of free VRAM. Both defaults support [automatic CPU and GPU splitting](local-inference.md#automatic-cpu-and-gpu-splitting) when RAM is low. |
 | Uncensored | Redstein Uncensored · Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M | Fits the test GPU with room to spare. The [earlier 35B hybrid trial](local-inference.md#l23-qwen-hybrid-inference) left just 312 MiB of free system RAM. |
 
-The [chat setup wizard and manager](../setup.md#local-model-library) install either or both defaults from the [pinned catalog](../../apps/desktop/electron/local-models/chat-catalog.cjs). Each download includes its [matching vision projector](#l3641-projector-installation). Chat setup precedes optional image generation setup. The [installer](../../apps/desktop/electron/local-models/chat-manager.cjs) stages downloads under `chat-models` beside the executable, checks each file's size and SHA-256, and inspects the chat model's GGUF structure before registration. The Windows profile keeps the library in `%APPDATA%\Redstein\local-models.json`. Available matching registrations stay in place and repairing a missing file preserves its existing ID. Manual GGUF registration remains available.
+The [first-launch wizard](../setup.md#local-model-library) offers the two defaults before optional image generation setup. **Settings → AI connections → Local → Chat models** lists the full [catalog](../../apps/desktop/electron/local-models/chat-catalog.cjs). Select any combination, including multiple models in one category. Vision models include their [matching projector](#l3641-projector-installation). Text-only models need just the GGUF file.
+
+The [installer](../../apps/desktop/electron/local-models/chat-manager.cjs) stages downloads under `chat-models` beside the executable, checks each file's size and SHA-256, and inspects the chat model's GGUF structure before registration. The Windows profile keeps the library in `%APPDATA%\Redstein\local-models.json`. Available matching registrations stay in place and repairing a missing file preserves its existing ID. Manual GGUF registration remains available.
 
 The [library](../../apps/desktop/electron/local-models/library.cjs) identifies defaults by category, file availability, byte count and registered SHA-256. Renaming another model cannot make it a default. Google's GGUF stores the name `Hf`. Redstein displays it as **Gemma 4 12B** after verification. Qwen's embedded name says BF16 despite the Q4_K_M quantization.
 
@@ -38,13 +40,26 @@ For a personal GGUF, use [Add GGUF](../setup.md#local-model-library). To offer a
 },
 ```
 
-- Choose a unique lowercase catalog ID. The installer uses that ID to select a download. Chats keep their existing library UUIDs. Use `standard` for **Local** or `uncensored` for **Uncensored**.
+- Choose a unique lowercase catalog ID such as `example-3b-q4`. Reserve `all` for installing the defaults. Use category `standard` for **Local** or `uncensored` for **Uncensored**. A second model in the same category gets its own ID.
 - Use `name` for the initial library label and `modelName` for the picker and model identity. An optional `setupName` can describe the exact variant in Settings. An optional `namePattern` recognizes an embedded GGUF label after fingerprint verification. Custom names remain editable.
 - Pin the URL to a 40-character commit and record the exact byte count and SHA-256. Use unique filenames within each download folder. For image understanding, add a matching `projector` with its own name, filename, URL, bytes and SHA-256. Omit it for text-only models.
 - Leave `isDefault` unset for additions. First launch offers one default per category. Settings lists every entry. Both workspaces show installed models with the default first.
 - New entries use 4,096 tokens and no automatic CPU/GPU split. Add `contextWindows`, `allowSplit: true`, `imageMaxTokens` or `askGuidance` only after checking that model's behavior.
 
 Run `npm.cmd test -- tests/chat-catalog.test.js tests/chat-manager.test.js tests/chat-setup.test.tsx --maxWorkers=3` from `apps/desktop`. These offline checks verify catalog metadata and simulated installations. For real weights, [test the model](../setup.md#test-a-local-model), verify any projector, then reopen a saved chat to confirm the selection.
+
+## Catalog verification
+
+[Commit bf96615](https://github.com/jcred97/redstein-ai/commit/bf96615b3d8b6fe7b17b784f6f7c919634ea0bc2) separated the catalog ID used for downloads from the category used in the picker. Saved turns still refer to the installed model by its library UUID. Adding a compatible entry requires no changes to the picker, installer or database schema.
+
+| Offline check | Result |
+|---|---|
+| [Catalog metadata](../../apps/desktop/tests/chat-catalog.test.js) | The two shipping entries each have a pinned URL, size and checksum. The checks run for every entry and require one default per category. |
+| [Setup and Settings](../../apps/desktop/tests/chat-setup.test.tsx) | With one extra simulated model, first launch still showed two defaults. The built renderer in jsdom showed three choices in Settings. Selecting Qwen and the 1 GB test model showed 7.55 GB and passed exactly those two IDs to the installer. |
+| [Installation and repair](../../apps/desktop/tests/chat-manager.test.js) | Two selections in one category skipped the other category. Repairing a missing text model kept its library ID. |
+| [Vision](../../apps/desktop/tests/local-vision-runtime.test.js) and reopening | A temporary library retained both extra models’ IDs after reopening. The extra Local model stayed text-only. The extra Uncensored model verified its own projector. Neither became a default. |
+
+The production desktop build and all 1,867 tests across 129 files passed, including the 16 architecture checks. The additional models used synthetic GGUF files and mocked downloads. Gemma and Qwen remain the only shipped catalog entries. A new release still needs a real load and chat check with the bundled llama.cpp.
 
 ## L3.1 automatic loading on Send
 

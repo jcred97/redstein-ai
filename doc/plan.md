@@ -1,6 +1,8 @@
 # Redstein desktop plan
 
-**Current focus** · [L4.1](#l4-persistent-memory-and-chat-history-search) is next. Save an explicit preference locally and recall it in a new local chat when memory is enabled. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
+**Next planned feature** · [L4.1](#l4-persistent-memory-and-chat-history-search) will let you save a preference locally and recall it in a new local chat when memory is enabled. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
+
+**Code health** · The [audit](engineering/code-health.md) reproduced four open issues. It recommends starting with [H1 · API disconnect during a request](bugs/README.md#bug-031) before adding personal memory. The [local model catalog](engineering/local-chat-rollout.md#catalog-verification) shipped separately.
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
@@ -34,6 +36,8 @@ L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cp
 ### L3.2 Local model switching
 
 The [live Coding check](setup.md#live-coding-model-switching) passed with Gemma → Qwen → Gemma. After a restart, Gemma recalled all four details from the earlier turns.
+
+**Multiple downloads per category · Complete.** Each compatible model needs [one catalog entry](engineering/local-chat-rollout.md#add-a-local-chat-model). First launch keeps Gemma and Qwen as defaults. Settings lists every entry and installs only the selected models. [Offline checks](engineering/local-chat-rollout.md#catalog-verification) covered additional text and vision models, repair and reopening the library.
 
 - Let users choose another llama.cpp model within or across **Local** and **Uncensored** between saved replies. Apply the choice on the next **Send** and include the completed exchanges. Keep legacy Ollama chats read-only.
 - Keep local chats permanently on this device. Block switches between local and cloud in both directions in the picker and backend. Verify the restriction survives Stop, failure, switching back to Standard and restart. Preserve existing ChatGPT and API switching rules.
@@ -84,6 +88,8 @@ Saved memories are facts and preferences the user wants Redstein to remember. Hi
 
 Keep storage and retrieval local from the first step. Scope results to the current desktop profile and Ask workspace. Exclude Coding and legacy browser data. Give local models only the relevant saved facts or excerpts within the context budget. Never send them to a cloud connection or give the model direct database access.
 
+For L4.1, [check storage ownership and model instructions](engineering/code-health.md#before-adding-memory). The legacy browser memory table has no desktop profile owner. The current local instructions tell models that saved memories are unavailable.
+
 | Step | User-visible goal | How to check it |
 |---|---|---|
 | L4.1 | Save a fact or preference explicitly in SQLite and recall it in a new local chat when memory is enabled. | Save a preferred name, restart and ask for it in a new chat. Disable memory and check the next request omits it. |
@@ -132,6 +138,8 @@ Run this final check after the [L6 trial and review](#l6-30-day-trial). On a cle
 
 **M1–M8** · M1–M3 are complete. Schedule M4–M8 when the related code changes. Review each refactor separately from feature work and follow the [verification steps for code moves](engineering/architecture.md#architecture-cleanup). The A1–A11 cleanup remains complete.
 
+The [code health audit](engineering/code-health.md) records H1–H12, [synthetic performance measurements](engineering/code-health.md#performance-baseline) for M7 and [proposed follow-ups](engineering/code-health.md#proposed-follow-ups) M9–M13. The proposals have no scheduled phase yet.
+
 | Step · Priority | When | Change | How to verify it |
 |---|---|---|---|
 | M1 · High | Complete | [Index messages by conversation](engineering/backend.md#chat-list-query-experiment) so SQLite can find the latest model without scanning unrelated messages. | [Fresh and upgraded databases](engineering/backend.md#m1-on-disk-verification) used the index and returned identical summaries in both workspaces, including model changes, legacy chats and tied timestamps. |
@@ -148,7 +156,7 @@ Run this final check after the [L6 trial and review](#l6-30-day-trial). On a cle
 
 ## Chat reliability
 
-All four checks passed at the time. The Ollama save path and Ask Redstein project controls have since been retired.
+The [open issues from the audit](bugs/README.md#open) cover disconnects, Stop, unsaved Coding replies and API model refresh. The four earlier checks below passed at the time. The Ollama save path and Ask Redstein project controls have since been retired.
 
 | Order | Issue | Regression check |
 |---|---|---|

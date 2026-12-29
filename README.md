@@ -41,9 +41,9 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
-**[Add a local chat model](doc/engineering/local-chat-rollout.md#add-a-local-chat-model)** · Register a personal GGUF in Settings or add a verified download to the Local or Uncensored catalog.
+**[Add a local chat model](doc/engineering/local-chat-rollout.md#add-a-local-chat-model)** · Use **Add GGUF** for a file already on your PC. To offer a compatible download in Settings, add one catalog entry under **Local** or **Uncensored**. [Offline checks](doc/engineering/local-chat-rollout.md#catalog-verification) verified multiple models per category while preserving the first-launch defaults.
 
-Both local models passed [longer conversation checks](doc/engineering/local-chat-rollout.md#l354-longer-conversation-verification) across restarts, model switches and context limits. [Desktop attachment checks](doc/engineering/local-chat-rollout.md#l365-local-attachment-verification) covered all ten formats on both models.
+Both defaults passed [longer conversation checks](doc/engineering/local-chat-rollout.md#l354-longer-conversation-verification) across restarts, model switches and context limits. [Desktop attachment checks](doc/engineering/local-chat-rollout.md#l365-local-attachment-verification) covered all ten formats on Gemma and Qwen.
 
 **M1 is complete.** The [SQLite chat list query](doc/engineering/backend.md#chat-list-query-experiment) now uses an index to find each chat’s latest model. [Tests on fresh and upgraded databases](doc/engineering/backend.md#m1-on-disk-verification) returned identical chat lists in both workspaces.
 
@@ -56,6 +56,8 @@ Both local models passed [longer conversation checks](doc/engineering/local-chat
 **M2.4 is complete.** [Both layouts passed the combined checks](doc/engineering/architecture.md#m24-combined-verification) with 2,000 sample chats and 100 image replies. In narrow windows, [Search chats](doc/bugs/README.md#bug-030) keeps the latest reply visible or preserves your place in an earlier reply.
 
 **M3 is complete.** [Every connection saves completed replies only](doc/engineering/architecture.md#m3-reply-saving). Stop keeps visible text in memory until exit. A failed save can be retried without another model request.
+
+The [desktop code health audit](doc/engineering/code-health.md) records performance measurements and [four open issues](doc/bugs/README.md#open) affecting API disconnects, Stop in Coding, unsaved Coding replies and OpenAI API model refresh. It recommends addressing disconnects first.
 
 The [Ask Redstein roadmap](doc/plan.md#proposed-ask-redstein-tasks) then continues with [L4 memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search), [L5 recovery and backups](doc/plan.md#l5-draft-recovery-and-local-backups) and the [L6 30-day trial](doc/plan.md#l6-30-day-trial). The trial review will help decide when to resume Coding. [L3.7 offline Windows package verification](doc/plan.md#l37-offline-windows-package-verification) comes last.
 

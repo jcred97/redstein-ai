@@ -59,6 +59,20 @@ flowchart LR
 | AI connections | Electron streams ChatGPT replies using plan access. FastAPI saves completed ChatGPT turns alongside OpenAI API chats. FastAPI stores the encrypted key in SQLite and uses the [OpenAI client](../../services/api/app/ai/openai_client.py) for replies. Manual Finance uses sample data and works without a provider key. |
 | Local inference | The [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) runs llama.cpp on an authenticated loopback connection for Local and Uncensored chat. |
 
+### Local chat models
+
+The [catalog](../../apps/desktop/electron/local-models/chat-catalog.cjs) describes downloadable models. The [library](local-inference.md#l251-local-model-library) records files registered on this PC, including manually added GGUF files. Three values serve different purposes.
+
+| Value | Where Redstein uses it |
+|---|---|
+| Catalog ID | Settings sends the selected IDs through [the bridge](../../apps/desktop/src/bridge/localModels.ts). [Electron](../../apps/desktop/electron/ipc/local-model-handlers.cjs) validates the caller and selections. The [installer](../../apps/desktop/electron/local-models/chat-manager.cjs) resolves pinned files and verifies them locally. The legacy `all` selection means the defaults only. |
+| Category | `standard` places a model under **Local** and `uncensored` under **Uncensored**. Each category has one first-launch default and can contain several models. |
+| Library UUID | Saved turns refer to this registration. Repairing a missing catalog file keeps its UUID. Removing the registration and adding the file again creates a new one. Editing a category leaves existing chat bindings and local-only restrictions intact. |
+
+The [library](../../apps/desktop/electron/local-models/library.cjs) checks file availability and returns the filename and display metadata through `window.localModelLibrary`. The original category, GGUF extension, byte count and SHA-256 identify a matching catalog registration. Settings offers **Load with vision** for matching registrations with a listed projector, including models other than the defaults. Electron [verifies the projector](../../apps/desktop/electron/local-models/projector-files.cjs) before loading it. Browsing starts no inference. Users can load manually or press **Send** to load on demand.
+
+See [how to add a model](local-chat-rollout.md#add-a-local-chat-model) and the [offline verification](local-chat-rollout.md#catalog-verification).
+
 ### Local image requests
 
 [Settings](../../apps/desktop/src/settings/providers/LocalImagesCard.tsx) remembers a selected checkpoint locally. The user initiates discovery with **Check connection**. [Ask Redstein](../../apps/desktop/src/chat/session/imageIntent.ts) recognizes explicit `/image` requests and common creation phrases. Ordinary messages stay on the selected text model.
@@ -80,8 +94,6 @@ The [launcher](../../apps/desktop/electron/local-api.cjs) runs both `app.desktop
 [SettingsScreen](../../apps/desktop/src/screens/SettingsScreen.tsx) manages section navigation and heading focus. It mounts only the selected section. Leaving the OpenAI tab in **AI connections** cancels a pending browser sign-in and clears unsaved key input. The [API key row](../../apps/desktop/src/settings/providers/OpenAIAPICard.tsx) manages key changes independently of ChatGPT sign-in.
 
 [AI connections](../../apps/desktop/src/settings/providers/AIConnections.tsx) and the chat model picker share the animated [provider tabs](../../apps/desktop/src/shared/ui/ProviderStrip.tsx). Each keeps its own selection. Browsing providers in Settings leaves the active chat unchanged.
-
-The [local model library](local-inference.md#l251-local-model-library) registers local GGUF files. Its [Electron handlers](../../apps/desktop/electron/ipc/local-model-handlers.cjs) own file selection, verification and the per-profile index. React receives a filename and display metadata through [`window.localModelLibrary`](../../apps/desktop/src/bridge/localModels.ts). Editing a library category does not change a saved chat’s provider or local-only restrictions. Loading is explicit.
 
 The [ChatGPT row](../../apps/desktop/src/settings/providers/ChatGPTConnectionCard.tsx) uses [`window.chatGPTSignIn`](../../apps/desktop/src/bridge/providers.ts) to start or cancel sign-in, read the saved account and disconnect locally. Electron accepts these calls only from the main frame. React receives status, name, email and a plan permission flag. Tokens stay in Electron’s main process and encrypted local storage.
 
