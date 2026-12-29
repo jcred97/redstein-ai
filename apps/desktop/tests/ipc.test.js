@@ -57,14 +57,15 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
 
   const dialog = { showOpenDialog: vi.fn() }
   const runtime = { chat: vi.fn(), status: vi.fn(() => ({ phase: 'idle' })) }
+  const nativeImage = { createFromBuffer: vi.fn(() => ({ isEmpty: () => false, getSize: () => ({ width: 2, height: 2 }) })) }
   registerChatHandlers({ ipcMain, window, dialog, shell, runtime, directory, safeStorage, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
-    supportsRepositoryTools })
+    supportsRepositoryTools, nativeImage })
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
   ipcRenderer.invoke = async (name, ...args) => handlers.get(name)(event, ...args)
   runInNewContext(preload, { require: () => ({ ipcRenderer, contextBridge }) })
-  return { bridge, handlers, event, webContents, window, dialog, runtime, apiRequest, routeRequest, shell, chatGPTSignIn,
+  return { bridge, handlers, event, webContents, window, dialog, runtime, nativeImage, apiRequest, routeRequest, shell, chatGPTSignIn,
     detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn }
 }
 
@@ -1811,6 +1812,7 @@ function localAttachment(text, name = 'note.txt', mime = 'text/plain') {
   return { name, mime, size: bytes.length, data: bytes.toString('base64') }
 }
 
+const localPicture = { name: 'Chart.WebP', mime: 'image/webp', size: 110, image: new Uint8Array(png(false, 2)) }
 const localPdf = {
   name: 'Schedule.PDF', mime: 'application/pdf', size: 2504,
   extractedText: '[PDF page 1]\nMonday\n\n[PDF page 2]\nCode 青\nHidden 42',
@@ -1873,9 +1875,12 @@ test.each([
   ['llama-cpp-uncensored', 'llama-cpp', 'text'],
   ['llama-cpp', 'llama-cpp-uncensored', 'documents'],
   ['llama-cpp-uncensored', 'llama-cpp', 'documents'],
+  ['llama-cpp', 'llama-cpp-uncensored', 'images'],
+  ['llama-cpp-uncensored', 'llama-cpp', 'images'],
 ])('Ask sends to %s once and restores only saved conversation text for %s with %s', async (connection, next, kind) => {
-  const { bridge, runtime, routeRequest, apiRequest, chatGPTSignIn } = setupBridge()
-  const files = kind === 'documents' ? [localPdf, localDocx, localAttachment('Compare'), localBook] : [
+  const { bridge, runtime, routeRequest, apiRequest, chatGPTSignIn, nativeImage } = setupBridge()
+  const withImage = kind === 'images'
+  const files = kind !== 'text' ? [localPdf, localDocx, withImage ? localPicture : localAttachment('Compare'), localBook] : [
     localAttachment('\uFEFFCode 青\nHidden 42', 'memo.TXT'),
     localAttachment('# Notes', 'notes.md', 'text/markdown'),
     localCsv,
@@ -1888,10 +1893,12 @@ test.each([
   expect(await bridge.askLlama(turn, {
     chatId: chat, connection, model: fileId, prompt: question, localFiles: files,
   })).toEqual({ reply })
-  expect(runtime.chat.mock.lastCall[0].localFiles).toEqual(kind === 'documents' ? [
+  expect(nativeImage.createFromBuffer).toHaveBeenCalledTimes(withImage ? 1 : 0)
+  expect(runtime.chat.mock.lastCall[0].localFiles).toEqual(kind !== 'text' ? [
     { name: localPdf.name, text: localPdf.extractedText },
     { name: localDocx.name, text: localDocx.extractedText },
-    { name: 'note.txt', text: 'Compare' },
+    withImage ? { name: localPicture.name, mime: 'image/png', image: Buffer.from(localPicture.image) }
+      : { name: 'note.txt', text: 'Compare' },
     { name: localBook.name, text: priceText },
   ] : [
     { name: 'memo.TXT', text: 'Code 青\nHidden 42' },
@@ -1921,11 +1928,15 @@ test.each([
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
 })
 
-test('local attachments require locked Ask text and cannot enter image, Coding or cloud turns', async () => {
-  const { bridge, runtime, routeRequest, apiRequest, generate, chatGPTSignIn, sendCodexTurn } = imageBridge()
+test('mixed local attachments require a locked Ask chat and cannot enter image generation, Coding or cloud turns', async () => {
+  const { bridge, event, webContents, runtime, nativeImage, routeRequest, apiRequest, generate, chatGPTSignIn, sendCodexTurn } = imageBridge()
   const input = {
-    chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles: [localCsv, localPdf, localDocx, localBook],
+    chatId: chat, connection: 'llama-cpp', model: fileId, prompt: 'Read', localFiles: [localCsv, localPdf, localPicture, localBook],
   }
+  event.senderFrame = {}
+  expect(await bridge.askLlama(turn, input)).toHaveProperty('error')
+  event.senderFrame = webContents.mainFrame
+  expect(await bridge.previewLocalSheet(localPicture)).toHaveProperty('error')
   for (const extra of [{ workspace: 'coding', projectId }, { contextFiles: [] }, { accessId: fileId },
     { imageCheckpoint: 'studio.safetensors' }, { imageSubject: 'Read', previousTurnId: documentId }]) {
     expect(await bridge.askLlama(turn, { ...input, ...extra })).toHaveProperty('error')
@@ -1934,6 +1945,7 @@ test('local attachments require locked Ask text and cannot enter image, Coding o
   expect(await bridge.askChatGPT(turn, { ...cloud, accountKey: projectId })).toHaveProperty('error')
   expect(await bridge.sendCodexMessage(turn, { ...cloud, accountKey: projectId })).toEqual({ status: 'invalid' })
   expect(await bridge.generateOpenAIImage(turn, cloud)).toHaveProperty('error')
+  expect(nativeImage.createFromBuffer).not.toHaveBeenCalled()
   expect(routeRequest).not.toHaveBeenCalled()
   for (const connection of ['llama-cpp', 'llama-cpp-uncensored']) {
     expect(await bridge.askLlama(turn, { ...input, connection })).toEqual({ error: expect.stringMatching(/local only/) })

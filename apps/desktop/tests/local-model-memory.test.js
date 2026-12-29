@@ -34,30 +34,59 @@ test('fails closed for low, unknown or ambiguous NVIDIA memory', async () => {
 })
 
 test.each([
+  ['standard', 0.75],
+  ['uncensored', 1.5],
+])('reserves RAM and VRAM for %s vision even at 4096 tokens', async (category, extraGiB) => {
+  const { bytes: size, sha256, projector } = chatCatalog[category]
+  const requiredRam = size + (4 + extraGiB) * GiB
+  const requiredVram = size + (2 + extraGiB) * GiB
+  const gpuMiB = Math.ceil(requiredVram / (1024 ** 2))
+  const gpu = vi.fn().mockResolvedValueOnce(uuid + ', ' + (gpuMiB - 1)).mockResolvedValue(uuid + ', ' + gpuMiB)
+  const options = { projectorBytes: projector.bytes, available: () => requiredRam, gpu }
+  for (const backend of ['cpu', 'cuda']) {
+    const low = await checkMemory(size, backend, { ...options, available: () => requiredRam - 1 })
+    expect(low.error).toMatch(/RAM/)
+    expect(gpu).not.toHaveBeenCalled()
+    if (backend === 'cuda') expect((await checkMemory(size, backend, options)).error).toMatch(/NVIDIA/)
+    const memory = await checkMemory(size, backend, options)
+    expect(memory.error).toBeUndefined()
+    expect(memory.requiredRam).toBe(requiredRam)
+    expect(memory.requiredVram).toBe(backend === 'cuda' ? requiredVram : undefined)
+    expect(selectContext({ size, sha256 }, backend, memory, projector.bytes)).toEqual({ contextSize: 4096, memory })
+  }
+})
+
+test.each([
   ['standard', 'cuda', 16384, 12, 9],
   ['standard', 'cuda', 8192, 11, 8.75],
   ['uncensored', 'cuda', 16384, 11, 8],
   ['uncensored', 'cuda', 8192, 10, 7.5],
   ['standard', 'cpu', 8192, 16],
   ['uncensored', 'cpu', 8192, 11],
-])('selects the %s %s window of %i tokens at the memory boundary', (category, backend, contextSize, ram, vram) => {
-  const { bytes: size, sha256 } = chatCatalog[category]
+  ['standard', 'cuda', 16384, 12.75, 9.75, true],
+  ['standard', 'cuda', 8192, 11.75, 9.5, true],
+  ['uncensored', 'cuda', 16384, 12.5, 9.5, true],
+  ['uncensored', 'cuda', 8192, 11.5, 9, true],
+  ['standard', 'cpu', 8192, 16.75, undefined, true],
+  ['uncensored', 'cpu', 8192, 12.5, undefined, true],
+])('selects the %s %s window of %i tokens at %f GiB RAM', async (category, backend, contextSize, ram, vram, vision) => {
+  const { bytes: size, sha256, projector } = chatCatalog[category]
+  const projectorBytes = vision ? projector.bytes : undefined
   const model = { size, sha256, name: 'Renamed' }
-  const freeRam = ram * GiB
-  const memory = { freeRam, requiredRam: size + 4 * GiB }
-  if (backend === 'cuda') {
-    memory.freeVram = vram * GiB
-    memory.requiredVram = size + 2 * GiB
-  }
-  const selected = selectContext(model, backend, memory)
+  const memory = await checkMemory(size, backend, {
+    available: () => ram * GiB, gpu: () => uuid + ', ' + (vram * 1024), projectorBytes,
+  })
+  expect(memory.error).toBeUndefined()
+  const select = overrides => selectContext(model, backend, { ...memory, ...overrides }, projectorBytes)
+  const selected = select()
   expect(selected.contextSize).toBe(contextSize)
-  expect(selected.memory.requiredRam).toBe(freeRam)
+  expect(selected.memory.requiredRam).toBe(memory.freeRam)
   expect(selected.memory.requiredVram).toBe(memory.freeVram)
-  expect(selectContext(model, backend, { ...memory, freeRam: freeRam - 1 }).contextSize).toBe(contextSize / 2)
+  expect(select({ freeRam: memory.freeRam - 1 }).contextSize).toBe(contextSize / 2)
   if (backend === 'cuda') {
-    expect(selectContext(model, backend, { ...memory, freeVram: memory.freeVram - 1 }).contextSize).toBe(contextSize / 2)
+    expect(select({ freeVram: memory.freeVram - 1 }).contextSize).toBe(contextSize / 2)
   } else {
-    expect(selectContext(model, backend, { ...memory, freeRam: 64 * GiB }).contextSize).toBe(8192)
+    expect(select({ freeRam: 64 * GiB }).contextSize).toBe(8192)
   }
 })
 

@@ -10,25 +10,21 @@ const models = [
   ['uncensored', 'Qwen 3.5 9B Uncensored', 'Redstein Uncensored · Local only'],
 ] as const
 
-function size(bytes: number, projector = false) {
-  if (projector) return Math.round(bytes / 1e6) + ' MB'
+function size(bytes: number) {
+  if (bytes < 1e9) return Math.round(bytes / 1e6) + ' MB'
   return (bytes / 1e9).toFixed(2) + ' GB'
 }
 
-function useChatInstall(manager: ChatModelManagerBridge, includeProjectors: boolean) {
+function useChatInstall(manager: ChatModelManagerBridge) {
   const [status, setStatus] = useState<ChatManagerStatus>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const previous = useRef<ChatManagerStatus>(undefined)
 
-  function readStatus() {
-    return includeProjectors ? manager.managerStatus(true) : manager.managerStatus()
-  }
-
   function update(next: ChatManagerStatus) {
     const last = previous.current
-    if (last && models.some(([id]) => next.installed[id] && !last.installed[id])) {
+    if (last && models.some(([id]) => next.registered[id] !== last.registered[id])) {
       window.dispatchEvent(new Event('local-model-library-changed'))
     }
     previous.current = next
@@ -51,7 +47,7 @@ function useChatInstall(manager: ChatModelManagerBridge, includeProjectors: bool
     let timer: ReturnType<typeof setTimeout>
     async function poll() {
       try {
-        const next = await readStatus()
+        const next = await manager.managerStatus()
         if (disposed) return
         update(next)
         if (next.active) timer = setTimeout(poll, 750)
@@ -61,14 +57,14 @@ function useChatInstall(manager: ChatModelManagerBridge, includeProjectors: bool
     }
     void poll()
     return () => { disposed = true; clearTimeout(timer) }
-  }, [manager, includeProjectors, busy, error, revision])
+  }, [manager, busy, error, revision])
 
   async function run(action: () => Promise<ChatManagerStatus | void>) {
     setBusy(true)
     setError('')
     try {
       const next = await action()
-      update(next ?? await readStatus())
+      update(next ?? await manager.managerStatus())
       refresh()
     } catch {
       setError('Could not update the installation. Check the Redstein folder and try again.')
@@ -80,59 +76,54 @@ function useChatInstall(manager: ChatModelManagerBridge, includeProjectors: bool
   return { status, busy, error, refresh, run }
 }
 
-const projectorLabels = { missing: 'Not installed', verified: 'Verified', invalid: 'Verification failed' }
-
-function VisionProjectors({ status, busy, onInstall, onVerify }: {
+function ModelChoice({ model, status, busy, selected, toggle, verify }: {
+  model: typeof models[number]
   status: ChatManagerStatus
   busy: boolean
-  onInstall: (id: LocalModelCategory) => void
-  onVerify: (id: LocalModelCategory) => void
+  selected: boolean
+  toggle: () => void
+  verify?: () => void
 }) {
-  const { projectors, directory } = status
-  if (!projectors) return null
+  const [id, name, detail] = model
+  const { state, filename } = status.projectors[id]
+  const invalid = state === 'invalid'
+  const installed = status.installed[id]
+  const description = 'chat-model-' + id
+  const note = invalid ? 'Vision projector failed verification'
+    : state === 'verified' ? 'Vision projector verified'
+    : status.registered[id] ? 'Model installed. Only the vision projector is missing.' : undefined
   return (
-    <section className="chat-projectors" aria-labelledby="vision-projectors-title">
-      <h3 id="vision-projectors-title">Vision projectors</h3>
-      <p>These optional files prepare local models to read images. Image attachments are not available yet.</p>
-      {models.map(([id, name]) => {
-        const { state, filename, bytes } = projectors[id]
-        const missing = state === 'missing'
-        const action = missing ? 'Install' : 'Verify'
-        const details = 'projector-' + id
-        return (
-          <div className="chat-projector-row" key={id}>
-            <div className="provider-details">
-              <strong>{name}</strong>
-              <div id={details}>
-                <span data-state={state}>{projectorLabels[state]}</span> · {size(bytes, true)}
-                {!status.installed[id] && <small>Install the matching chat model first.</small>}
-              </div>
-            </div>
-            <div className="provider-actions">
-              <button type="button" aria-label={action + ' ' + name + ' projector'} aria-describedby={details}
-                disabled={busy || (missing && !status.installed[id])}
-                onClick={() => missing ? onInstall(id) : onVerify(id)}>{action}</button>
-            </div>
-            {state === 'invalid' && <p role="alert">
-              Move the existing file out of the vision folder, then select Verify to check again.
-              <bdi>{directory}\vision\{filename}</bdi>
-            </p>}
-          </div>
-        )
-      })}
-    </section>
+    <div className="chat-model-choice">
+      <label>
+        <input type="checkbox" aria-label={name} aria-describedby={description}
+          disabled={busy || invalid || installed} checked={selected || installed} onChange={toggle} />
+        <span>
+          <strong>{name}</strong>
+          <small id={description}>{detail}{note && <span data-state={state}>{note}</span>}</small>
+        </span>
+        {!invalid && <span>{installed ? 'Available' : size(status.downloadBytes[id])}</span>}
+      </label>
+      {verify && state !== 'missing' && <div className="provider-actions">
+        <button type="button" aria-label={'Verify ' + name + ' projector'} aria-describedby={description}
+          disabled={busy} onClick={verify}>Verify projector</button>
+      </div>}
+      {invalid && <p role="alert">
+        Move this file out of the vision folder and choose Verify projector. Then select the model and choose Install selected.
+        <bdi>{status.directory}\vision\{filename}</bdi>
+      </p>}
+    </div>
   )
 }
 
 function ChatModels({ manager, onNext }: Props & { onNext?: () => void }) {
-  const { status, busy, error, refresh, run } = useChatInstall(manager, !onNext)
+  const { status, busy, error, refresh, run } = useChatInstall(manager)
   const [selected, setSelected] = useState<LocalModelCategory[]>([])
   const active = status?.active
   const verifying = active?.projector === 'verify'
-  const pending = selected.filter(id => !status?.installed[id])
+  const pending = selected.filter(id => !status?.installed[id] && status?.projectors[id].state !== 'invalid')
   const total = pending.reduce((sum, id) => sum + (status?.downloadBytes[id] ?? 0), 0)
   const installed = status && models.every(([id]) => status.installed[id])
-  const finished = !!selected.length && !pending.length && !active && !busy
+  const finished = !!selected.length && selected.every(id => status?.installed[id]) && !active && !busy
   const skip = installed && !active && !selected.length
 
   useEffect(() => {
@@ -151,35 +142,32 @@ function ChatModels({ manager, onNext }: Props & { onNext?: () => void }) {
     <div role="status">{active.phase}…</div>
     <progress aria-label={verifying ? 'Verification progress' : 'Installation progress'} max={active.total || 1}
       value={active.total ? active.received : undefined} />
-    {active.total > 0 && <p>{size(active.received, !!active.projector)} / {size(active.total, !!active.projector)}</p>}
+    {active.total > 0 && <p>{size(active.received)} / {size(active.total)}</p>}
   </>
   const body = <>
     <h2 id="chat-models-title">{title}</h2>
     {!status && !error && <div role="status">Checking local chat models and vision projectors…</div>}
-    {active && !active.projector ? progress : finished && onNext ? (
+    {active ? progress : finished && onNext ? (
       <p role="status">Installation complete. Select a model in a new chat. Redstein loads it when you send a message.</p>
     ) : status && <>
-      <p>Redstein reuses matching library files and verifies new downloads from Hugging Face. Select a model in a new chat to load it on your first message.</p>
+      <p>Each model includes its matching vision projector. Redstein reuses matching files and verifies new downloads from Hugging Face.</p>
       <div className="chat-model-choices">
-        {models.map(([id, name, detail]) => (
-          <label key={id}>
-            <input type="checkbox" aria-label={name} aria-describedby={'chat-model-' + id}
-              disabled={busy || !!active || status.installed[id]} checked={selected.includes(id) || status.installed[id]}
-              onChange={() => setSelected(current => current.includes(id)
-                ? current.filter(item => item !== id) : [...current, id])} />
-            <span><strong>{name}</strong><small id={'chat-model-' + id}>{detail}</small></span>
-            <span>{status.installed[id] ? 'Available' : size(status.downloadBytes[id])}</span>
-          </label>
-        ))}
+        {models.map(model => {
+          const [id] = model
+          return <ModelChoice key={id} model={model} status={status} busy={busy} selected={pending.includes(id)}
+            toggle={() => setSelected(current => current.includes(id)
+              ? current.filter(item => item !== id) : [...current, id])}
+            verify={!onNext || status.projectors[id].state === 'invalid'
+              ? () => void run(() => manager.verifyProjector(id)) : undefined} />
+        })}
       </div>
       {!installed && <div className="chat-model-total"><span>Maximum download</span><strong>{size(total)}</strong></div>}
       <p>Sending a message with Redstein Uncensored permanently limits that chat to local models.</p>
     </>}
     {status && <div className="chat-model-folder">
-      <strong>Download folder</strong>
-      <p>{status.directory}{active?.projector && '\\vision'}</p>
+      <strong>{verifying ? 'Vision folder' : 'Download folder'}</strong>
+      <p>{status.directory}{verifying && '\\vision'}</p>
     </div>}
-    {active?.projector && <div className="chat-projectors">{progress}</div>}
     {(error || status?.error) && <p role="alert">{error || status?.error}</p>}
     <footer className={onNext ? undefined : 'provider-actions'}>
       {error && <button type="button" disabled={busy} onClick={refresh}>Retry</button>}
@@ -193,9 +181,6 @@ function ChatModels({ manager, onNext }: Props & { onNext?: () => void }) {
             onClick={() => void run(() => manager.install(pending.length === 2 ? 'all' : pending[0]))}>Install selected</button>}
         </>}
     </footer>
-    {!onNext && status && !active && <VisionProjectors status={status} busy={busy}
-      onInstall={id => void run(() => manager.installProjector(id))}
-      onVerify={id => void run(() => manager.verifyProjector(id))} />}
   </>
 
   if (onNext) return (

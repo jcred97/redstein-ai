@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import type { Attachment, AttachmentInfo, DraftAttachment, SheetDraft } from '../../bridge/attachments'
+import type { Attachment, AttachmentInfo, DraftAttachment, LocalImageDraft, SheetDraft } from '../../bridge/attachments'
 import { bytes, previewText } from './attachmentFiles'
 import { columnLabel, point } from './spreadsheets/sheetRange'
 import './Attachments.css'
@@ -10,15 +10,17 @@ export function sizeLabel(size: number) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function ImagePreview({ file }: { file: Attachment }) {
-  const [url, setUrl] = useState('')
+function ImagePreview({ file }: { file: Attachment | LocalImageDraft }) {
+  const [preview, setPreview] = useState<{ file: Attachment | LocalImageDraft; url: string }>()
   useEffect(() => {
     if (!URL.createObjectURL) return
-    const src = URL.createObjectURL(new Blob([bytes(file)], { type: file.mime }))
-    setUrl(src)
-    return () => URL.revokeObjectURL(src)
+    const image = 'image' in file ? file.image : new Blob([bytes(file)], { type: file.mime })
+    const url = URL.createObjectURL(image)
+    setPreview({ file, url })
+    return () => URL.revokeObjectURL(url)
   }, [file])
-  return url ? <img src={url} alt={file.name} /> : null
+  if (preview?.file !== file) return null
+  return <img className={'image' in file ? 'local-draft-image' : undefined} src={preview.url} alt={file.name} />
 }
 
 export function FileLabel({ file }: { file: AttachmentInfo | SheetDraft }) {
@@ -144,6 +146,15 @@ function SelectedCells({ file }: { file: SheetDraft }) {
 
 export function AttachmentPreview({ file, close }: { file: DraftAttachment; close: () => void }) {
   if ('selection' in file) return <PreviewDialog file={file} close={close}><SelectedCells file={file} /></PreviewDialog>
+  if ('image' in file) return (
+    <PreviewDialog file={file} close={close}>
+      <ImagePreview file={file} />
+      <p className="local-image-details">
+        {file.width} × {file.height} px · {file.image.type !== file.mime && 'Converted to '}
+        {file.image.type.slice(6).toUpperCase()} · {sizeLabel(file.image.size)}
+      </p>
+    </PreviewDialog>
+  )
   const text = previewText(file)
   return (
     <PreviewDialog file={file} close={close}>
@@ -167,13 +178,13 @@ export function DraftFiles({ files, disabled, onRemove }: {
       {files.map((file, index) => (
         <div className="file-chip" key={index}>
           <button type="button" aria-label={`Preview ${file.name}`} title={file.name} onClick={() => setPreview(file)}>
-            {'data' in file && file.mime.startsWith('image/') && <ImagePreview file={file} />}
+            {('image' in file || ('data' in file && file.mime.startsWith('image/'))) && <ImagePreview file={file} />}
             <FileLabel file={file} />
           </button>
           <button type="button" disabled={disabled} aria-label={`Remove ${file.name}`} onClick={() => onRemove(index)}>×</button>
         </div>
       ))}
-      {preview && <AttachmentPreview file={preview} close={() => setPreview(null)} />}
+      {preview && files.includes(preview) && <AttachmentPreview file={preview} close={() => setPreview(null)} />}
     </div>
   )
 }

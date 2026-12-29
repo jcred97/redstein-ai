@@ -131,6 +131,13 @@
 .file-chip img + svg { display: none; }
 .file-chip svg, .attachment-preview svg { flex: none; color: var(--focus); }
 
+.local-draft-image {
+  background: repeating-conic-gradient(#696b73 0 25%, #94969e 0 50%) 0 0 / 16px 16px;
+}
+
+.file-chip .local-draft-image { object-fit: contain; flex: none; }
+.local-image-details { text-align: center; margin: 10px 0 0; font-variant-numeric: tabular-nums; }
+
 .file-label {
   min-width: 0;
   text-align: left;

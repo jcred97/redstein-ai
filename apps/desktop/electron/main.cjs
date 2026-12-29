@@ -116,11 +116,9 @@ function openDesktop() {
   registerImageManager(ipcMain, window, imageManager)
   comfy = createComfyRuntime({ directory, root: imageManager.root })
   const comfyReady = comfy.start()
-  const runtime = createModelRuntime({ directory, resources: codexOptions.resourcesPath })
-  const manager = createChatManager({
-    directory: installLocation(app.isPackaged, process.execPath, desktop, 'chat'),
-    profile: directory, runtime,
-  })
+  const chatDirectory = installLocation(app.isPackaged, process.execPath, desktop, 'chat')
+  const runtime = createModelRuntime({ directory, chatDirectory, resources: codexOptions.resourcesPath })
+  const manager = createChatManager({ directory: chatDirectory, profile: directory, runtime })
   stopLocalModels = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime, manager })
   const runCodexTurn = registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,

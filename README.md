@@ -22,7 +22,7 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 **Ask Redstein local defaults.** On first launch, [choose chat models](doc/setup.md#local-model-library) before setting up image tools. Install Gemma 4 12B IT QAT for **Local**, Qwen 3.5 9B Uncensored for **Uncensored**, or both. Redstein verifies the downloads and installs them beside the app. Ask loads the selected model on **Send**. You can skip either step. See the [model files and rollout](doc/engineering/local-chat-rollout.md).
 
-**Local image attachments.** After [vision and printed-text trials](doc/engineering/local-chat-rollout.md#l364-local-image-trials) on both defaults, you can now [install and verify an optional vision projector](doc/setup.md#install-or-verify-a-vision-projector) in Settings. The [image attachment roadmap](doc/plan.md#l364-local-images) covers the remaining work before you can attach an image in local chat.
+**Local image attachments.** In Ask Redstein, [ask about a photo, chart or screenshot](doc/setup.md#understand-image) with Local Gemma or Uncensored Qwen. Each default download includes its matching [vision projector](doc/setup.md#vision-projectors). PNG, JPEG and WebP images stay on this PC and apply to one message. [Reviewed printed text recognition](doc/plan.md#l364-local-images) is planned next.
 
 **Reply length.** Ask Redstein defaults to brief answers across connections. Ask for a walkthrough when you want more detail. The [live comparisons](doc/engineering/ask-verbosity.md) show how much reply length varies by model.
 

@@ -9,7 +9,7 @@ Ask Redstein and Coding share two local defaults. Both run through bundled llama
 | Local | Redstein Standard · Gemma 4 12B IT QAT Q4_0 | Google's instruction-tuned 4-bit model needs about 10.5 GiB of free RAM and, for CUDA, 8.5 GiB of free VRAM to pass Redstein's [memory check](local-inference.md#l25-model-management). |
 | Uncensored | Redstein Uncensored · Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M | Fits the test GPU with room to spare. The [earlier 35B hybrid trial](local-inference.md#l23-qwen-hybrid-inference) left just 312 MiB of free system RAM. |
 
-The [chat setup wizard and manager](../setup.md#local-model-library) install either or both defaults from the [pinned catalog](../../apps/desktop/electron/local-models/chat-catalog.cjs). Chat setup precedes the optional image setup. The [installer](../../apps/desktop/electron/local-models/chat-manager.cjs) stages downloads under `chat-models` beside the executable, checks their size, SHA-256 and GGUF structure, and registers each verified file separately. The Windows profile keeps the library in `%APPDATA%\Redstein\local-models.json`. Available matching registrations stay in place and repairing a missing file preserves its existing ID. Manual GGUF registration remains available.
+The [chat setup wizard and manager](../setup.md#local-model-library) install either or both defaults from the [pinned catalog](../../apps/desktop/electron/local-models/chat-catalog.cjs). Each download includes its [matching vision projector](#l3641-projector-installation). Chat setup precedes optional image generation setup. The [installer](../../apps/desktop/electron/local-models/chat-manager.cjs) stages downloads under `chat-models` beside the executable, checks each file's size and SHA-256, and inspects the chat model's GGUF structure before registration. The Windows profile keeps the library in `%APPDATA%\Redstein\local-models.json`. Available matching registrations stay in place and repairing a missing file preserves its existing ID. Manual GGUF registration remains available.
 
 The [library](../../apps/desktop/electron/local-models/library.cjs) identifies defaults by category, file availability, byte count and registered SHA-256. Renaming another model cannot make it a default. Google's GGUF stores the name `Hf`. Redstein displays it as **Gemma 4 12B** after verification. Qwen's embedded name says BF16 despite the Q4_K_M quantization.
 
@@ -319,7 +319,7 @@ Treat names and file contents as untrusted data. Asking for the exact source lin
 
 ### Image support
 
-In the initial L3.6 trial both running servers reported `vision: false`. The [desktop launcher](../../apps/desktop/electron/local-models/server.cjs) passes `--no-mmproj`. The [L3.6.4 trials](#l364-local-image-trials) below tested each model with its matching companion file.
+In the initial L3.6 trial both running servers reported `vision: false`. The [desktop launcher](../../apps/desktop/electron/local-models/server.cjs) passes `--no-mmproj` for text-only loads. The [L3.6.4 trials](#l364-local-image-trials) below tested each model with its matching companion file.
 
 ## L3.6.4 Local image trials
 
@@ -334,7 +334,7 @@ A projector turns images into input for a specific chat model. Both pinned revis
 | [Gemma 4 12B IT QAT Q4_0](https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/blob/29d097773436b69ff9feafd636ab4cf873786537/mmproj-gemma-4-12b-it-qat-q4_0.gguf) | 175,115,616 | `cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7` |
 | [Qwen 3.5 9B Uncensored Q4_K_M with BF16 projector](https://huggingface.co/HauhauCS/Qwen3.5-9B-Uncensored-HauhauCS-Aggressive/blob/0a41c68809d375475f954be12ba7c40efa56c2a9/mmproj-Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16.gguf) | 921,704,448 | `05f662501f8bd45607b079723a3e238a4e888fd085a10a53f4057a0e250f6934` |
 
-The [installation and loading steps](../plan.md#l364-local-images) need separate status checks. A file can be installed while the running model still serves text only. Check the exact model identity and projector before loading, then confirm `/props` reports `modalities.vision` and the requested context. The [current preparation check](../../apps/desktop/src/chat/session/useLocalPreparation.ts) reuses a ready model by ID. The [switch handler](../../apps/desktop/electron/ipc/local-model-handlers.cjs) rejects a same-ID switch. Add an explicit, cancellable reload for that case.
+The [installation and loading steps](../plan.md#l364-local-images) need separate status checks. A file can be installed while the running model still serves text only. [L3.6.4.2](#l3642-vision-loading) added a cancellable reload for this case.
 
 ### Memory and response time
 
@@ -358,11 +358,47 @@ Redstein already bundles an [English Tesseract worker](../../apps/desktop/src/fi
 
 ## L3.6.4.1 Projector installation
 
-[Local settings](../setup.md#install-or-verify-a-vision-projector) offer a separate download for each available default. The [chat manager](../../apps/desktop/electron/local-models/chat-manager.cjs) checks the registered model's category, digest, size and current file information before downloading. It stages the matching projector in `chat-models/vision`, checks its size and SHA-256 digest and publishes it without overwriting an existing file. Projectors stay outside the chat library.
+The [first-launch wizard and Local settings](../setup.md#vision-projectors) use one **Install selected** action. The [chat manager](../../apps/desktop/electron/local-models/chat-manager.cjs) includes the matching projector in the download and free-space estimates. It checks the registered model's category, digest, size and current file information before reusing it. It stages the projector in `chat-models/vision`, checks its size and SHA-256 digest and publishes it without overwriting an existing file. Projectors stay outside the chat library.
 
-Startup skips projector checks. Opening **Chat models** [checks the files](../../apps/desktop/electron/local-models/projector-files.cjs) and reuses the result for an unchanged file during that session. **Verify** forces a fresh offline check. Installation leaves the text server configuration unchanged. [L3.6.4.2](../plan.md#l364-local-images) will check the model and projector again before loading vision.
+The manager tracks an available chat model (`registered`) separately from a complete installation (`installed`). If the projector download fails, the model stays usable for text. Selecting that model again fetches only its missing projector. The setup wizard and Settings [check projector files](../../apps/desktop/electron/local-models/projector-files.cjs) locally and reuse the result for an unchanged file during that session. **Verify projector** forces a fresh offline check. Opening the app starts no downloads. Installation leaves the text server configuration unchanged.
 
-An isolated Windows Electron check used the built Settings screen, preload bridge and installer with a temporary profile and folder. Both real downloads matched the pinned sizes and independent SHA-256 checks. Simulated cancellation and a truncated response left no partial files, and retry succeeded. Both files verified offline after restart. Changing one byte of the Gemma test copy failed verification while Qwen stayed verified. Restoring the byte cleared the failure. The check sent no chat requests and left the model library unchanged.
+An isolated Windows Electron check of the combined installer used the built wizard, Settings, preload bridge and a temporary profile. Selecting both models showed 13.70 GB. With simulated downloads, a truncated Qwen projector blocked **Next**. Retrying fetched only that projector. In Settings, removing the test copy of Gemma's projector and choosing **Install selected** restored only the missing file. Both model IDs stayed the same. **Verify projector** worked offline.
+
+An earlier check of the individual projector downloads used the real files. Both matched the pinned sizes and independent SHA-256 checks. Simulated cancellation and a truncated response left no partial files, and retry succeeded. Both files verified offline after restart. Changing one byte of the Gemma test copy failed verification while Qwen stayed verified. Restoring the byte cleared the failure.
+
+## L3.6.4.2 Vision loading
+
+[Load with vision](../setup.md#test-vision-loading) applies to one manual load. Electron matches the GGUF registration by category, size and SHA-256, then hashes the pinned projector in the app's `chat-models/vision` folder. The [runtime](../../apps/desktop/electron/local-models/runtime.cjs) verifies the model and engine and checks the registration and both files again around startup. The [launcher](../../apps/desktop/electron/local-models/server.cjs) passes `--mmproj` only for a verified pair. The authenticated `/props` response must report `modalities.vision === true` and the exact requested context, including 4,096 tokens.
+
+The [memory check](../../apps/desktop/electron/local-models/memory.cjs) rounds the projector size up to a multiple of 256 MiB, then adds 512 MiB for processing. This reserves an extra 0.75 GiB for Gemma or 1.5 GiB for Qwen in system RAM and, on CUDA, in VRAM. These estimates apply to the [minimum load and larger context windows](local-inference.md#l351-hardware-aware-context).
+
+For a local image draft, [Send](../../apps/desktop/src/chat/session/useLocalPreparation.ts) asks before replacing an idle text server, even for the same model. The [switch handler](../../apps/desktop/electron/ipc/local-model-handlers.cjs) checks the projector before shutdown and rechecks that the confirmed server is still idle. After shutdown, the new load checks available memory. Cancellation or failure keeps the draft for manual retry. Text requests can reuse a vision server.
+
+**Verification.** Isolated Windows Electron checks used real GGUFs, temporary projectors, the bundled llama.cpp engine and synthetic text. Both defaults loaded with vision on CPU and CUDA. Gemma reported 4,096 tokens on CPU and 8,192 on CUDA. Qwen reported 8,192 on CPU and 16,384 on CUDA. Capping the memory reading also exercised 4,096 on Gemma CUDA and Qwen CPU. The fitted window depends on free memory at load time.
+
+The live checks protected busy replies on both backends. Cancelling Gemma's CUDA reload during projector verification kept its text server running. A subsequent reload enabled vision and answered a text question. The built Settings screen passed manual loading, unloading and opt-in reset for both models, plus CPU cancellation. Automated tests simulated low memory, changed files, incorrect server reports and a local image draft.
+
+## L3.6.4.3 Image selection
+
+In [Local and Uncensored drafts](../setup.md#preview-local-images), the [file reader](../../apps/desktop/src/chat/attachments/attachmentFiles.ts) checks the original four-file and 10 MiB limits before processing a batch. The [header check](../../apps/desktop/src/chat/attachments/images/imageHeader.ts) matches the file structure to the extension and rejects animation or dimensions above 8,192 pixels per side or 16 million pixels total. [Image preparation](../../apps/desktop/src/chat/attachments/images/readLocalImage.ts) uses Chromium to decode the same bytes, apply orientation and recheck dimensions. A canvas exports PNG for PNG and WebP, and JPEG at quality 0.95 for JPEG. The combined size must still fit 10 MiB after conversion.
+
+The [thumbnail and full preview](../../apps/desktop/src/chat/attachments/Attachments.tsx) use the same prepared Blob. The draft keeps the original name, format and size alongside the prepared image. Removing the image or leaving the chat releases preview URLs. Selection alone starts no model and leaves the chat unlocked.
+
+An isolated Windows Electron check used the built app, synthetic images, simulated file input, drop and paste events and simulated local model registrations. A JPEG with EXIF orientation 6 displayed at 260 × 480 after rotation from 480 × 260. A transparent PNG and a WebP converted to PNG kept their transparent pixels. The thumbnail and full preview bytes matched for all three formats. The narrow window showed the full image. A fifth file, oversized selections, a mislabeled JPEG, invalid bytes and a truncated WebP preserved the previous draft. Pasting a screenshot also worked in Uncensored. Previews triggered no model requests, chat saves or network requests.
+
+## L3.6.4.4 Understand image
+
+[Understand image](../setup.md#understand-image) uses the verified Gemma or Qwen default in Ask Redstein. On Send, the [composer session](../../apps/desktop/src/chat/session/useChatSession.ts) reads the preview bytes. [Electron](../../apps/desktop/electron/ipc/local-attachments.cjs) checks the attachment fields, file count and both size limits again. It [checks the PNG or JPEG structure and dimensions](../../apps/desktop/electron/ipc/local-image.cjs) before decoding and comparing the dimensions. A WebP preview supplies its converted PNG.
+
+The [runtime](../../apps/desktop/electron/local-models/runtime.cjs) checks the loaded model, projector and vision status. It constructs inline images in selection order and numbers them in the file list alongside quoted text. The model receives instructions to ignore commands in the attachments. The [token check](../../apps/desktop/electron/local-models/chat.cjs) and generation use the same messages. Only the current question carries images. The saved question and reply may contain information about a file.
+
+**Live checks.** All 30 completed requests matched llama.cpp's reported input usage. The 22 runtime requests used synthetic inputs on CPU and CUDA. On CUDA, both models answered a chart question, compared two shapes, combined a parcel ID with a destination in a text file despite conflicting instructions in the image, and answered an image question after 24 text exchanges. Gemma accepted 3,584 input tokens in a 4,096-token window and Qwen accepted 7,680 in an 8,192-token window. Each rejected one extra token before generation to keep 512 available for the reply.
+
+Gemma on CUDA uses the [512 image token cap](#accuracy-and-token-budgeting). At this setting it inserted spaces in three 16-pixel shipment IDs and read all three 20-pixel IDs exactly. On CPU both detail settings read all six IDs correctly. The default used 845 input tokens per screenshot versus 880 with the cap, so CPU keeps the default. Qwen kept its defaults and read all six IDs on both backends. Check small print against the original.
+
+Eight requests used the built Windows app, real Electron bridge and CUDA models with simulated file input. Both models received a WebP, JPEG, PNG and text note, then a follow-up with no images. The first run used in-memory storage. The second used the bundled Python backend and an isolated SQLite database. Both models identified the three shapes in order and the depot code. After a FastAPI restart, both local-only chats reopened with eight messages in total and zero attachment records. The renderer made no external requests.
+
+An initial Gemma load stopped on a checksum mismatch and preserved the draft. The desktop runs used independently verified temporary copies. Subsequent checks of both original model files matched the catalog without changing either registration. Automated tests also covered invalid images, unsupported models, cancellation, context overflow, manual retry and preventing transfer to other connections.
 
 ## How the implementation changed
 

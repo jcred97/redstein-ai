@@ -8,8 +8,11 @@ import { startServer } from '../electron/local-models/server.cjs'
 const gpuId = 'GPU-01234567-89ab-cdef-1234-56789abcdef0'
 const executable = resolve('private directory', 'llama-server.exe')
 const path = resolve('private directory', 'weights.gguf')
+const projectorPath = resolve('private directory', 'vision', 'mmproj.gguf')
 
-function fixture({ backend = 'cpu', offload = true, timeoutMs, denied = 401, content = 'Ready', contextSize, props } = {}) {
+function fixture({
+  backend = 'cpu', offload = true, timeoutMs, denied = 401, content = 'Ready', contextSize, props, projectorPath, imageMaxTokens,
+} = {}) {
   const controller = new AbortController()
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() })
   child.kill = vi.fn(() => child.emit('close', null))
@@ -26,8 +29,9 @@ function fixture({ backend = 'cpu', offload = true, timeoutMs, denied = 401, con
     if (url.endsWith('/props')) return props ?? Response.json({ default_generation_settings: { n_ctx: contextSize } })
     return Response.json({ choices: [{ message: { role: 'assistant', content } }] })
   })
-  const start = () => startServer({ executable, path, backend, signal: controller.signal, gpuId, contextSize },
-    { launch, fetchRequest, getPort: async () => 45678, timeoutMs })
+  const start = () => startServer({
+    executable, path, backend, signal: controller.signal, gpuId, contextSize, projectorPath, imageMaxTokens,
+  }, { launch, fetchRequest, getPort: async () => 45678, timeoutMs })
   return { controller, child, launch, fetchRequest, start }
 }
 
@@ -35,6 +39,7 @@ test.each(['cpu', 'cuda'])('isolates the %s server and checks authentication bef
   const { child, launch, fetchRequest, start } = fixture({ backend })
   const server = await start()
   const [file, args, options] = launch.mock.calls[0]
+  expect(server.vision).toBe(false)
   expect(server).not.toHaveProperty('key')
   expect(server).not.toHaveProperty('port')
   expect(file).toBe(executable)
@@ -77,6 +82,73 @@ test.each([
     headers: { Authorization: 'Bearer ' + options.env.LLAMA_API_KEY },
   })
   await server.stop()
+})
+
+test.each([
+  ['cpu', 4096], ['cuda', 4096], ['cpu', 8192], ['cuda', 16384],
+])('checks the %s vision server and its %i-token window before use', async (backend, contextSize) => {
+  const props = Response.json({ default_generation_settings: { n_ctx: contextSize }, modalities: { vision: true } })
+  const { launch, fetchRequest, start } = fixture({ backend, contextSize, projectorPath, props })
+  const server = await start()
+  const [, args, options] = launch.mock.calls[0]
+  expect(args).not.toContain('--no-mmproj')
+  expect(args[args.indexOf('--mmproj') + 1]).toBe(projectorPath)
+  expect(args).not.toContain('--image-max-tokens')
+  expect(fetchRequest).toHaveBeenCalledTimes(4)
+  expect(fetchRequest).toHaveBeenLastCalledWith('http://127.0.0.1:45678/props', expect.objectContaining({
+    method: 'GET', redirect: 'error', headers: { Authorization: 'Bearer ' + options.env.LLAMA_API_KEY },
+  }))
+  expect(server.vision).toBe(true)
+  expect(server).not.toHaveProperty('projectorPath')
+  await server.stop()
+})
+
+test('passes the selected vision detail cap only when configured and refuses malformed limits', async () => {
+  const props = Response.json({ default_generation_settings: { n_ctx: 4096 }, modalities: { vision: true } })
+  const { launch, start } = fixture({ backend: 'cuda', imageMaxTokens: 512, projectorPath, props })
+  const server = await start()
+  const [, args] = launch.mock.calls[0]
+  expect(args[args.indexOf('--image-max-tokens') + 1]).toBe('512')
+  expect(args).not.toContain('--image-min-tokens')
+  await server.stop()
+  for (const options of [{ imageMaxTokens: 512 }, { projectorPath, imageMaxTokens: '--flag' }]) {
+    const invalid = fixture(options)
+    await expect(invalid.start()).rejects.toThrow()
+    expect(invalid.launch).not.toHaveBeenCalled()
+  }
+})
+
+test.each([
+  [4096, false, /vision support/],
+  [4096, 'true', /vision support/],
+  [4096, undefined, /vision support/],
+  [8192, true, /4,096-token context window/],
+  [undefined, true, /4,096-token context window/],
+])('closes a 4096-token vision load reporting n_ctx %j and vision %j', async (n_ctx, vision, error) => {
+  const props = Response.json({ default_generation_settings: { n_ctx }, modalities: { vision } })
+  const { start, launch, child } = fixture({ projectorPath, props })
+  await expect(start()).rejects.toThrow(error)
+  expect(launch).toHaveBeenCalledOnce()
+  expect(child.kill).toHaveBeenCalledOnce()
+})
+
+test.each([null, '', 'relative.gguf', 'https://example.com/mmproj.gguf'])(
+  'rejects an invalid projector path %j without starting a text server', async projectorPath => {
+    const { start, launch } = fixture({ projectorPath })
+    await expect(start()).rejects.toThrow(/Could not start/)
+    expect(launch).not.toHaveBeenCalled()
+  })
+
+test.each(['cpu', 'cuda'])('cancels a %s vision load during the capability check', async backend => {
+  const props = Response.json({ default_generation_settings: { n_ctx: 4096 }, modalities: { vision: true } })
+  const { start, controller, child } = fixture({ backend, projectorPath, props })
+  const read = props.json.bind(props)
+  props.json = async () => {
+    controller.abort()
+    return read()
+  }
+  await expect(start()).rejects.toThrow(/cancelled/)
+  expect(child.kill).toHaveBeenCalledOnce()
 })
 
 test.each([0, -1, 12288, 32768, '8192', null])('rejects unsupported context %j before launch', async contextSize => {
@@ -239,6 +311,79 @@ test('counts the same file text, labels and question it generates from, leaving 
   expect(count).not.toHaveProperty('hasFiles')
   expect(reply).toEqual({ ...count, max_tokens: 512 })
   await server.stop()
+})
+
+function imageTurn(multiple) {
+  const input = multiple ? askFollowUp() : turn()
+  const content = [{ type: 'image_url', image_url: { url: 'data:image/png;base64,UE5H' } }]
+  if (multiple) content.push({ type: 'image_url', image_url: { url: 'data:image/jpeg;base64,SlBFRw==' } })
+  content.push({ type: 'text', text: multiple ? 'Attached files\n[{"name":"note.txt","text":"Tokyo"}]\n\nCompare.' : 'Where?' })
+  input.messages.at(-1).content = content
+  return { ...input, budgetContext: true, hasFiles: true }
+}
+
+test.each([
+  [4096, false], [8192, true], [16384, true],
+])('counts the exact image payload at both sides of the %i-token boundary', async (contextSize, multiple) => {
+  const props = Response.json({ default_generation_settings: { n_ctx: contextSize }, modalities: { vision: true } })
+  const { start, fetchRequest } = fixture({ contextSize, projectorPath, props })
+  const server = await start()
+  const input = imageTurn(multiple)
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: contextSize - 512 }))
+    .mockResolvedValueOnce(new Response(chunk({ content: 'Tokyo' }, 'stop') + 'data: [DONE]'))
+  expect(await server.chat(input)).toEqual({ reply: 'Tokyo' })
+  expect(fetchRequest.mock.calls[0][0]).toBe(fetchRequest.mock.calls[1][0] + '/input_tokens')
+  const [count, reply] = fetchRequest.mock.calls.map(([, options]) => JSON.parse(options.body))
+  expect(count.messages).toEqual(input.messages)
+  expect(reply).toEqual({ ...count, max_tokens: 512 })
+
+  input.onDelta.mockClear()
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: contextSize - 511 }))
+  if (multiple) fetchRequest.mockResolvedValueOnce(Response.json({ input_tokens: contextSize - 512 }))
+  expect((await server.chat(input)).error).toMatch(/files.*by at least 1 token\./)
+  expect(input.onDelta).not.toHaveBeenCalled()
+  expect(fetchRequest).toHaveBeenCalledTimes(multiple ? 2 : 1)
+  expect(fetchRequest.mock.calls.every(([url]) => url.endsWith('/input_tokens'))).toBe(true)
+  expect(JSON.parse(fetchRequest.mock.calls[0][1].body)).toEqual(count)
+  if (multiple) {
+    const minimal = JSON.parse(fetchRequest.mock.calls[1][1].body)
+    expect(minimal.messages).toEqual([...input.messages.slice(0, -1), { role: 'user', content: '?' }])
+    expect(JSON.stringify(minimal)).not.toMatch(/base64|note\.txt/)
+  }
+  await server.stop()
+})
+
+test('reports a full saved history when even removing the images cannot make a reply fit', async () => {
+  const props = Response.json({ default_generation_settings: { n_ctx: 4096 }, modalities: { vision: true } })
+  const { start, fetchRequest } = fixture({ projectorPath, props })
+  const server = await start()
+  const input = imageTurn(true)
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: 5500 }))
+    .mockResolvedValueOnce(Response.json({ input_tokens: 3585 }))
+  expect((await server.chat(input)).error).toMatch(/saved history/)
+  expect(fetchRequest).toHaveBeenCalledTimes(2)
+  expect(fetchRequest.mock.calls.every(([url]) => url.endsWith('/input_tokens'))).toBe(true)
+  expect(fetchRequest.mock.calls[1][1].body).not.toContain('base64')
+  expect(input.onDelta).not.toHaveBeenCalled()
+  await server.stop()
+})
+
+test('limits images to the current, budgeted request on a vision server', async () => {
+  for (const vision of [false, true]) {
+    const props = Response.json({ default_generation_settings: { n_ctx: 4096 }, modalities: { vision } })
+    const { start, fetchRequest } = fixture(vision ? { projectorPath, props } : {})
+    const server = await start()
+    fetchRequest.mockClear()
+    const input = imageTurn(true)
+    if (vision) input.budgetContext = false
+    expect(await server.chat(input)).toHaveProperty('error')
+    input.budgetContext = true
+    input.messages[1].content = input.messages.at(-1).content
+    input.messages.at(-1).content = 'Recall?'
+    expect(await server.chat(input)).toHaveProperty('error')
+    expect(fetchRequest).not.toHaveBeenCalled()
+    await server.stop()
+  }
 })
 
 const fileWarning = 'Your message and files are too long for this chat. Remove files, choose a smaller file or shorten the text by at least 1,234 tokens.'

@@ -170,7 +170,11 @@ Choose **+** beside the model picker, drop files into the composer or paste file
 
 **Local and Uncensored** accept UTF-8 TXT, Markdown (.md) and JSON, [PDF and DOCX](../setup.md#compare-local-documents) and [CSV and XLSX ranges](../setup.md#total-a-local-spreadsheet-range) in Ask Redstein. Preview a document to see exactly which text will go to the model. PDFs show selectable text by page. Word files show body text with tabs between table cells. Extraction can change the reading order. Check important details against the original.
 
-Choose one visible range per spreadsheet attachment. When every cell contains a plain number, Redstein shows the **Local total** with the sheet and range before sending and above the question. Text and blanks allow a values-only preview. A hidden cell or formula blocks the range. The 100,000-character limit includes document labels, extracted text, formatted rows and totals. The 10 MiB limit uses the original file sizes.
+Choose one visible range per spreadsheet attachment. When every cell contains a plain number, Redstein shows the **Local total** with the sheet and range before sending and above the question. Text and blanks allow a values-only preview. A hidden cell or formula blocks the range. The 100,000-character limit includes document labels, extracted text, formatted rows and totals.
+
+Local drafts also support [still image previews](../setup.md#preview-local-images). PNG, JPEG and WebP share the four-file limit with other attachments. The 10 MiB limit applies to the original files and again after image preparation. Select a thumbnail to check the orientation, transparent areas and prepared image details.
+
+With a verified default model, the composer shows [Understand image](../setup.md#understand-image) when you attach an image. Add a question and send it with the images and any other selected files. If the current model needs to reload with vision, confirm the reload to continue. Declining keeps the draft. Image generation and Canvas commands remain separate.
 
 Local files stay on this PC for one message. Redstein saves the question and completed reply. A reply may quote the file, and those quotes remain in the chat. Reattach the file to read it again. If you switch a draft between a local model and the API, switch back or remove the files and choose them again. A [context warning](../setup.md#recover-from-a-local-context-limit) restores the files with the draft.
 

@@ -637,7 +637,7 @@ function registerChatHandlers({
         || typeof model !== 'string' || !model.trim() || typeof prompt !== 'string' || !prompt.trim()) {
       return { error: llama ? 'Invalid local model request.' : 'Invalid ChatGPT request.' }
     }
-    const attachments = input.localFiles === undefined ? undefined : decodeLocalFiles(input.localFiles)
+    const attachments = input.localFiles === undefined ? undefined : decodeLocalFiles(input.localFiles, nativeImage)
     if (attachments?.error) return attachments
     const turn = beginTurn(event, requestId, chatId)
     if (turn.error) return turn

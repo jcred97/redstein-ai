@@ -1,6 +1,9 @@
 import type { Attachment, DraftAttachment } from '../../bridge/attachments'
 import type { SelectRange } from './spreadsheets/useSpreadsheetSelection'
 
+const imageFormats = new Map([
+  ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp'],
+])
 const textFormats = new Map([
   ['txt', 'text/plain'], ['md', 'text/markdown'], ['csv', 'text/csv'], ['json', 'application/json'],
 ])
@@ -10,11 +13,9 @@ const documentFormats = new Map([
 const localFormats = new Map([
   ...textFormats, ...documentFormats,
   ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+  ...imageFormats,
 ])
-const formats = new Map([
-  ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp'],
-  ...documentFormats, ...textFormats,
-])
+const formats = new Map([...imageFormats, ...documentFormats, ...textFormats])
 
 export const acceptedFiles = Array.from(formats.keys(), extension => '.' + extension).join(',')
 export const acceptedLocalFiles = Array.from(localFormats.keys(), extension => '.' + extension).join(',')
@@ -29,6 +30,7 @@ export function bytes(file: Attachment) {
 }
 
 export function previewText(file: DraftAttachment) {
+  if ('image' in file) return null
   if ('selection' in file) return file.preview.text
   if ('extractedText' in file) return file.extractedText
   if (!file.mime.startsWith('text/') && file.mime !== 'application/json') return null
@@ -49,13 +51,18 @@ async function readFile(file: File, destination: Destination, review?: FileRevie
   const allowed = destination === 'local' ? localFormats : formats
   const mime = allowed.get(extension)
   if (!mime || !file.name.includes('.')) {
-    if (destination === 'local') throw new Error('Choose PDF, DOCX, XLSX, TXT, MD, CSV or JSON files for local chat.')
+    if (destination === 'local') throw new Error('Choose PNG, JPEG, WebP, PDF, DOCX, XLSX, TXT, MD, CSV or JSON files for local chat.')
     throw new Error('Choose PNG, JPEG, WebP, PDF, DOCX, TXT, MD, CSV or JSON files.')
   }
   if (!file.size) throw new Error(file.name + ' is empty.')
   const spreadsheet = extension === 'csv' || extension === 'xlsx'
-  if (destination === 'local' && (documentFormats.has(extension) || spreadsheet)) {
+  if (destination === 'local' && (imageFormats.has(extension) || documentFormats.has(extension) || spreadsheet)) {
     try {
+      if (imageFormats.has(extension)) {
+        const { readLocalImage } = await import('./images/readLocalImage')
+        signal?.throwIfAborted()
+        return await readLocalImage(file, mime, signal)
+      }
       if (spreadsheet) {
         const { readWorkbook } = await import('./spreadsheets/readWorkbook')
         signal?.throwIfAborted()
@@ -70,7 +77,7 @@ async function readFile(file: File, destination: Destination, review?: FileRevie
       return { name: file.name, mime, size: file.size, extractedText: await extract(file, signal) }
     } catch (error) {
       signal?.throwIfAborted()
-      const message = error instanceof Error ? error.message : 'Could not read this document.'
+      const message = error instanceof Error ? error.message : 'Could not read this file.'
       throw new Error(file.name + ' — ' + message)
     }
   }
@@ -82,10 +89,12 @@ async function readFile(file: File, destination: Destination, review?: FileRevie
   })
 }
 
-export function attachmentLimit(all: { size: number }[]) {
+const maxAttachmentBytes = 10 * 1024 * 1024
+
+export function attachmentLimit(all: { size: number }[], destination: Destination = 'api') {
   if (all.length > 4) return 'Attach up to 4 files per message.'
-  if (all.reduce((size, file) => size + file.size, 0) > 10 * 1024 * 1024) {
-    return 'Attachments must total 10 MB or less.'
+  if (all.reduce((size, file) => size + file.size, 0) > maxAttachmentBytes) {
+    return destination === 'local' ? 'Attachments must total 10 MiB or less.' : 'Attachments must total 10 MB or less.'
   }
   return ''
 }
@@ -93,7 +102,7 @@ export function attachmentLimit(all: { size: number }[]) {
 export function addFiles(previous: Attachment[], files: File[]): Promise<Attachment[]>
 export function addFiles(previous: DraftAttachment[], files: File[], destination: Destination, review?: FileReview): Promise<DraftAttachment[]>
 export async function addFiles(previous: DraftAttachment[], files: File[], destination: Destination = 'api', review?: FileReview) {
-  const limit = attachmentLimit([...previous, ...files])
+  const limit = attachmentLimit([...previous, ...files], destination)
   if (limit) throw new Error(limit)
   const additions = []
   for (const file of files) {
@@ -108,10 +117,18 @@ export async function addFiles(previous: DraftAttachment[], files: File[], desti
 
 export function combineAttachments<T extends DraftAttachment>(previous: T[], files: T[], destination: Destination = 'api') {
   const attachments = [...previous, ...files]
-  const limit = attachmentLimit(attachments)
+  const limit = attachmentLimit(attachments, destination)
   if (limit) throw new Error(limit)
+  const preparedBytes = attachments.reduce((sum, file) => sum + ('image' in file ? file.image.size : file.size), 0)
+  if (preparedBytes > maxAttachmentBytes) {
+    throw new Error('Preparing the images brings the attachments over 10 MiB. Choose smaller images or remove a file.')
+  }
   let characters = 0
   for (const file of attachments) {
+    if ('image' in file) {
+      if (destination !== 'local') throw new Error('Remove local image previews before attaching files for another connection.')
+      continue
+    }
     const text = previewText(file)
     if (destination === 'local') {
       if (text === null || text.includes('\0')) throw new Error('Choose UTF-8 text files without NUL characters.')

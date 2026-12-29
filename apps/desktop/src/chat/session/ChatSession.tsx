@@ -153,6 +153,8 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
 
   function submit(exchange?: Exchange) {
     if (preparing || fileDestinationMismatch) return
+    const requireVision = attachments.some(file => 'image' in file)
+    if (requireVision && (exchange || intent === 'open' || draftFiles?.destination !== 'local' || !binding.localChoice?.visionSupported)) return
     setBranchError('')
     if (!exchange && intent === 'open') {
       if (canvasDisabled) return
@@ -183,8 +185,8 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         return
       }
       const sendMessage = () => void sendPlan(planRequest, onPlanFailure, openDraft)
-      if (planRequest.connection !== 'chatgpt' && planRequest.autoLoad) {
-        void preparation.prepare(planRequest, sendMessage, refreshLocalChoice)
+      if (planRequest.connection !== 'chatgpt' && (planRequest.autoLoad || requireVision)) {
+        void preparation.prepare(planRequest, sendMessage, refreshLocalChoice, requireVision)
       } else sendMessage()
       return
     }

@@ -10,9 +10,13 @@ export function isAvailableInCategory(model: LocalModel, category: LocalModelCat
   return model.category === category && model.status === 'available'
 }
 
+export function isLocalDefault(model: LocalModel, category: LocalModelCategory) {
+  return isAvailableInCategory(model, category) &&
+    (category === 'standard' ? model.redsteinStandard : model.redsteinUncensored) === true
+}
+
 export function findLocalDefault(models: LocalModel[], category: LocalModelCategory) {
-  return models.find(model => isAvailableInCategory(model, category) &&
-    (category === 'standard' ? model.redsteinStandard : model.redsteinUncensored) === true)
+  return models.find(model => isLocalDefault(model, category))
 }
 
 function useLibrary(active: boolean, selected?: string, revision = 0, includeLibrary = false) {
@@ -79,7 +83,8 @@ export function useLocalChoice(active: boolean, choice?: LocalChoice, includeLib
     notice = includeLibrary ? 'Choose another local model or check the selected model in Settings → Local.'
       : 'Load the original model in Settings → Local with the same category to continue.'
   }
-  return { ...choice, displayName: model ? localModelName(model) : 'Library model', notice, autoLoad, checking }
+  const visionSupported = !!model && isLocalDefault(model, category)
+  return { ...choice, displayName: model ? localModelName(model) : 'Library model', notice, autoLoad, checking, visionSupported }
 }
 
 export function localLabel(choice: LocalChoice) {

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { linkSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { chatCatalog } from '../electron/local-models/chat-catalog.cjs'
 import { createChatManager } from '../electron/local-models/chat-manager.cjs'
-import { readLibrary, saveLibrary } from '../electron/local-models/library.cjs'
+import { inspectModel, readLibrary, saveLibrary } from '../electron/local-models/library.cjs'
 import { ggufFixture } from './gguf-fixture'
 
 const signal = new AbortController().signal
@@ -14,7 +14,7 @@ const downloads = createRequire(import.meta.url)('../electron/local-models/image
 
 async function finish(manager) {
   await vi.waitFor(() => expect(manager.isBusy()).toBe(false))
-  return manager.status(true)
+  return manager.status()
 }
 
 async function fixture(base = 'all') {
@@ -45,20 +45,26 @@ async function fixture(base = 'all') {
     vi.restoreAllMocks()
     rmSync(root, { recursive: true, force: true })
   })
-  if (base) {
-    await manager.install(base)
-    await vi.waitFor(() => expect(manager.isBusy()).toBe(false))
-    fetch.mockClear()
+  const modelData = key => payloads.get(catalog[key].url)
+  if (base !== 'none') {
+    mkdirSync(directory)
+    const models = []
+    for (const category of base === 'all' ? Object.keys(catalog) : [base]) {
+      const path = join(directory, catalog[category].filename)
+      writeFileSync(path, modelData(category))
+      models.push({ ...await inspectModel(path, signal), id: randomUUID(), category })
+    }
+    await saveLibrary(profile, models, signal)
   }
   const file = key => join(folder, catalog[key].projector.filename)
   const data = key => payloads.get(catalog[key].projector.url)
-  return { root, directory, profile, folder, file, data, manager, fetch, open }
+  return { root, directory, profile, folder, file, data, modelData, manager, fetch, open }
 }
 
 test.each([
   ['standard', 175115616, 'cb018338a7538a9814d994bfe54644c71eb7ed54e31eae2f721e45fd3c260da7'],
   ['uncensored', 921704448, '05f662501f8bd45607b079723a3e238a4e888fd085a10a53f4057a0e250f6934'],
-])('installs only the pinned %s companion and preserves chat IDs and files', async (key, bytes, sha256) => {
+])('upgrades an existing %s registration by downloading only the pinned projector', async (key, bytes, sha256) => {
   const { directory, profile, manager, fetch, folder, file, data, open } = await fixture()
   const model = chatCatalog[key]
   const entry = model.projector
@@ -66,11 +72,20 @@ test.each([
   expect(entry.filename).toMatch(/^mmproj-[\w.-]+\.gguf$/)
   expect(readdirSync(directory)).not.toContain('vision')
   const before = await readLibrary(profile)
-  expect(await manager.status()).not.toHaveProperty('projectors')
-  expect((await manager.status(true)).projectors[key].state).toBe('missing')
+  expect(manager.installProjector).toBeUndefined()
+  const initial = await manager.status()
+  expect(initial.registered[key]).toBe(true)
+  expect(initial.installed[key]).toBe(false)
+  expect(initial.downloadBytes[key]).toBe(data(key).length)
+  expect(initial.projectors[key].state).toBe('missing')
   expect(fetch).not.toHaveBeenCalled()
-  expect((await manager.installProjector(key)).active).toMatchObject({ target: key, projector: 'install' })
-  expect((await finish(manager)).projectors[key]).toEqual({
+  const { active } = await manager.install(key)
+  expect(active.target).toBe(key)
+  expect(active.projector).toBeUndefined()
+  const complete = await finish(manager)
+  expect(complete.installed[key]).toBe(true)
+  expect(complete.downloadBytes[key]).toBe(0)
+  expect(complete.projectors[key]).toEqual({
     bytes: data(key).length, filename: entry.filename, state: 'verified',
   })
   expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL(entry.url), expect.objectContaining({ credentials: 'omit' }))
@@ -78,31 +93,32 @@ test.each([
   expect(readFileSync(file(key))).toEqual(data(key))
   expect(await readLibrary(profile)).toEqual(before)
   const next = open()
-  await next.installProjector(key)
+  await next.install(key)
   expect((await finish(next)).error).toBeUndefined()
   expect(fetch).toHaveBeenCalledOnce()
 })
 
-test('settings share checks by stamp, restart and Verify rehash, and startup skips projectors', async () => {
+test('status shares checks by stamp, restart and Verify rehash, and changed projectors invalidate the pair', async () => {
   const { manager, folder, file, data, fetch, open } = await fixture('standard')
   mkdirSync(folder)
   writeFileSync(file('standard'), data('standard'))
   const verify = vi.spyOn(downloads, 'verifyFile')
-  await manager.status()
-  expect(verify).not.toHaveBeenCalled()
-  await Promise.all([manager.status(true), manager.status(true)])
-  expect((await manager.status(true)).projectors.standard.state).toBe('verified')
+  await Promise.all([manager.status(), manager.status()])
+  expect((await manager.status()).installed.standard).toBe(true)
   expect(verify).toHaveBeenCalledOnce()
   const next = open()
-  expect((await next.status(true)).projectors.standard.state).toBe('verified')
+  expect((await next.status()).projectors.standard.state).toBe('verified')
   expect(verify).toHaveBeenCalledTimes(2)
   await next.verifyProjector('standard')
   expect((await finish(next)).projectors.standard.state).toBe('verified')
   expect(verify).toHaveBeenCalledTimes(3)
   const changed = Buffer.alloc(data('standard').length)
   writeFileSync(file('standard'), changed)
-  expect((await next.status(true)).projectors.standard.state).toBe('invalid')
-  await next.installProjector('standard')
+  const invalid = await next.status()
+  expect(invalid.projectors.standard.state).toBe('invalid')
+  expect(invalid.registered.standard).toBe(true)
+  expect(invalid.installed.standard).toBe(false)
+  await next.install('standard')
   expect((await finish(next)).error).toMatch(/unchanged/)
   expect(readFileSync(file('standard'))).toEqual(changed)
   rmSync(file('standard'))
@@ -135,15 +151,17 @@ test('an earlier settings read cannot replace a finished install with stale stat
   writeFileSync(file('uncensored'), data('uncensored'))
   const slowCheck = Promise.withResolvers()
   const verify = vi.spyOn(downloads, 'verifyFile').mockReturnValueOnce(slowCheck.promise)
-  const initial = manager.status(true)
+  const initial = manager.status()
   try {
     await vi.waitFor(() => expect(verify).toHaveBeenCalledOnce())
-    await manager.installProjector('standard')
+    await manager.install('standard')
     await vi.waitFor(() => expect(manager.isBusy()).toBe(false))
   } finally {
     slowCheck.resolve(true)
   }
-  expect((await initial).projectors.standard.state).toBe('verified')
+  expect(await initial).toMatchObject({
+    projectors: { standard: { state: 'verified' } }, installed: { standard: true }, downloadBytes: { standard: 0 },
+  })
 })
 
 test('cancel interrupts an offline check without removing the existing file', async () => {
@@ -154,7 +172,7 @@ test('cancel interrupts an offline check without removing the existing file', as
     new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason))))
   await manager.verifyProjector('standard')
   await vi.waitFor(() => expect(verify).toHaveBeenCalledOnce())
-  expect((await manager.status(true)).active).toMatchObject({ projector: 'verify', phase: expect.stringMatching(/Verifying/) })
+  expect((await manager.status()).active).toMatchObject({ projector: 'verify', phase: expect.stringMatching(/Verifying/) })
   await manager.cancel()
   const status = await finish(manager)
   expect(status.error).toBeUndefined()
@@ -162,77 +180,126 @@ test('cancel interrupts an offline check without removing the existing file', as
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('requires an exact available base for installation, but can verify a projector separately', async () => {
+test('refuses conflicting registrations but can verify a projector offline without its model', async () => {
   const { manager, fetch, folder, file, data, profile } = await fixture('standard')
   const [row] = await readLibrary(profile)
-  await manager.installProjector('all')
+  await manager.verifyProjector('all')
   await manager.verifyProjector('../invalid')
   expect(manager.isBusy()).toBe(false)
-  await manager.installProjector('uncensored')
-  expect((await finish(manager)).error).toMatch(/Install or relink/)
   for (const change of [{ sha256: '0'.repeat(64) }, { size: 1 }, { category: 'uncensored' }]) {
     await saveLibrary(profile, [{ ...row, ...change }], signal)
-    await manager.installProjector('standard')
-    expect((await finish(manager)).error).toMatch(/Install or relink/)
+    await manager.install('standard')
+    expect(await finish(manager)).toMatchObject({
+      registered: { standard: false }, installed: { standard: false }, error: expect.any(String),
+    })
+    expect(await readLibrary(profile)).toEqual([{ ...row, ...change }])
   }
   await saveLibrary(profile, [row], signal)
   rmSync(row.path)
-  await manager.installProjector('standard')
-  expect((await finish(manager)).error).toMatch(/Install or relink/)
   mkdirSync(folder)
   writeFileSync(file('standard'), data('standard'))
   await manager.verifyProjector('standard')
-  expect((await finish(manager)).projectors.standard.state).toBe('verified')
+  expect(await finish(manager)).toMatchObject({
+    registered: { standard: false }, installed: { standard: false }, projectors: { standard: { state: 'verified' } },
+    downloadBytes: { standard: row.size },
+  })
   expect(fetch).not.toHaveBeenCalled()
 })
 
-test('bad bytes and incomplete downloads leave no partial files and permit retry', async () => {
-  const { manager, fetch, folder, data } = await fixture()
-  for (const body of [Buffer.alloc(data('standard').length), Buffer.from('truncated')]) {
-    fetch.mockResolvedValueOnce(new Response(body))
-    await manager.installProjector('standard')
-    expect((await finish(manager)).error).toMatch(/verification/)
+test('swapped projectors invalidate both pairs without modifying the files', async () => {
+  const { manager, fetch, folder, file, data } = await fixture()
+  mkdirSync(folder)
+  writeFileSync(file('standard'), data('uncensored'))
+  writeFileSync(file('uncensored'), data('standard'))
+  await manager.install('all')
+  expect(await finish(manager)).toMatchObject({
+    registered: { standard: true, uncensored: true }, installed: { standard: false, uncensored: false },
+    projectors: { standard: { state: 'invalid' }, uncensored: { state: 'invalid' } }, error: expect.any(String),
+  })
+  expect(readFileSync(file('standard'))).toEqual(data('uncensored'))
+  expect(readFileSync(file('uncensored'))).toEqual(data('standard'))
+  expect(fetch).not.toHaveBeenCalled()
+})
+
+test('failed projector downloads preserve the new model and retry only the missing file after restart', async () => {
+  const { manager, fetch, profile, folder, data, modelData, open } = await fixture('none')
+  const model = chatCatalog.standard
+  const weights = modelData('standard')
+  expect((await manager.status()).downloadBytes.standard).toBe(weights.length + data('standard').length)
+  fetch.mockResolvedValueOnce(new Response(weights))
+  let registered
+  const responses = [
+    new Response(null, { status: 503 }), new Response(Buffer.alloc(data('standard').length)), new Response('truncated'),
+  ]
+  for (const response of responses) {
+    fetch.mockResolvedValueOnce(response)
+    await manager.install('standard')
+    expect(await finish(manager)).toMatchObject({
+      registered: { standard: true }, installed: { standard: false },
+      error: expect.stringMatching(response.ok ? /verification/ : /failed/),
+      projectors: { standard: { state: 'missing' } }, downloadBytes: { standard: data('standard').length },
+    })
+    registered ??= await readLibrary(profile)
+    expect(registered).toHaveLength(1)
+    expect(await readLibrary(profile)).toEqual(registered)
+    expect(readFileSync(registered[0].path)).toEqual(weights)
     expect(readdirSync(folder)).toEqual([])
   }
-  await manager.installProjector('standard')
-  expect((await finish(manager)).projectors.standard.state).toBe('verified')
+  const next = open()
+  await next.install('standard')
+  expect(await finish(next)).toMatchObject({ installed: { standard: true }, error: undefined })
+  expect(await readLibrary(profile)).toEqual(registered)
+  expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+    model.url, model.projector.url, model.projector.url, model.projector.url, model.projector.url,
+  ])
 })
 
 test('disk and model checks prevent publishing an incomplete installation', async () => {
-  const { manager, fetch, profile, folder, data } = await fixture()
+  const { manager, fetch, profile, folder, data } = await fixture('standard')
   const [base] = await readLibrary(profile)
   const fs = createRequire(import.meta.url)('node:fs/promises')
   vi.spyOn(fs, 'statfs').mockResolvedValueOnce({ bsize: 1024, bavail: 0 })
-  await manager.installProjector('standard')
+  await manager.install('standard')
   expect((await finish(manager)).error).toMatch(/disk space/)
   expect(fetch).not.toHaveBeenCalled()
-  fetch.mockImplementationOnce(async () => {
-    rmSync(base.path)
-    return new Response(data('standard'))
-  })
-  await manager.installProjector('standard')
-  expect((await finish(manager)).error).toMatch(/model changed/)
-  expect(readdirSync(folder)).toEqual([])
+  for (const change of ['registration', 'file']) {
+    fetch.mockImplementationOnce(async () => {
+      if (change === 'registration') await saveLibrary(profile, [{ ...base, id: randomUUID() }], signal)
+      else rmSync(base.path)
+      return new Response(data('standard'))
+    })
+    await manager.install('standard')
+    expect((await finish(manager)).error).toMatch(/model changed/)
+    expect(readdirSync(folder)).toEqual([])
+  }
 })
 
-test('cancel and quit stop the shared queue without touching the chat library', async () => {
-  const { manager, fetch, profile, folder } = await fixture()
-  const before = await readLibrary(profile)
+test('cancel and quit during projector download leave the new model available for text', async () => {
+  const { manager, fetch, profile, folder, modelData } = await fixture('none')
+  fetch.mockResolvedValueOnce(new Response(modelData('standard')))
   fetch.mockImplementation((url, { signal }) => new Promise((_, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason))
   }))
+  let registered
   for (const action of ['cancel', 'stop']) {
-    await manager.installProjector('standard')
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
-    expect((await manager.install('all')).active).toMatchObject({ target: 'standard', projector: 'install' })
+    await manager.install('standard')
+    await vi.waitFor(() => expect(String(fetch.mock.lastCall?.[0])).toBe(chatCatalog.standard.projector.url))
+    registered ??= await readLibrary(profile)
+    expect(registered).toHaveLength(1)
+    const { active } = await manager.install('all')
+    expect(active.target).toBe('standard')
+    expect(active.projector).toBeUndefined()
     expect((await manager.verifyProjector('uncensored')).active.phase).toMatch(/Downloading/)
     await manager[action]()
     expect(manager.isBusy()).toBe(false)
     expect(readdirSync(folder)).toEqual([])
-    expect(await readLibrary(profile)).toEqual(before)
+    expect(await readLibrary(profile)).toEqual(registered)
+    expect(await manager.status()).toMatchObject({
+      registered: { standard: true }, installed: { standard: false }, error: undefined,
+    })
     fetch.mockClear()
   }
-  expect((await manager.installProjector('standard')).active).toBeUndefined()
+  expect((await manager.install('standard')).active).toBeUndefined()
   expect(fetch).not.toHaveBeenCalled()
 })
 
@@ -247,7 +314,9 @@ test.each(['junction', 'hardlink'])('refuses a redirected %s before network acce
     writeFileSync(other, data('standard'))
     linkSync(other, file('standard'))
   }
-  await manager.installProjector('standard')
-  expect((await finish(manager)).projectors.standard.state).toBe('invalid')
+  await manager.install('standard')
+  expect(await finish(manager)).toMatchObject({
+    projectors: { standard: { state: 'invalid' } }, installed: { standard: false }, registered: { standard: true },
+  })
   expect(fetch).not.toHaveBeenCalled()
 })

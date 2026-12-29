@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
@@ -17,22 +18,30 @@ function fixture(standard = ggufFixture()) {
   const profile = join(app, 'profile')
   const directory = installLocation(true, join(app, 'Redstein.exe'), 'ignored', 'chat')
   const data = { standard, uncensored: ggufFixture({ name: 'Other model', architecture: 'qwen35' }) }
-  const catalog = Object.fromEntries(Object.entries(chatCatalog).map(([id, entry]) =>
-    [id, { ...entry, bytes: data[id].length, sha256: hash(data[id]) }]))
+  const payloads = new Map()
+  function source(entry, bytes) {
+    payloads.set(entry.url, bytes)
+    return { ...entry, bytes: bytes.length, sha256: hash(bytes) }
+  }
+  const catalog = Object.fromEntries(Object.entries(chatCatalog).map(([id, entry]) => {
+    const projector = source(entry.projector, ggufFixture({ name: id, architecture: 'clip' }))
+    return [id, { ...source(entry, data[id]), projector }]
+  }))
   const requests = vi.fn(async url => {
-    const id = Object.keys(catalog).find(key => catalog[key].url === String(url))
-    if (!id) throw new Error('Unexpected request')
-    return new Response(data[id])
+    const payload = payloads.get(String(url))
+    if (!payload) throw new Error('Unexpected request')
+    return new Response(payload)
   })
   vi.stubGlobal('fetch', requests)
   onTestFinished(() => {
+    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     rmSync(app, { recursive: true, force: true })
   })
   const runtime = { status: vi.fn(() => ({ phase: 'idle' })) }
   const open = () => createChatManager({ directory, profile, runtime, catalog })
   const file = join(directory, catalog.standard.filename)
-  return { app, directory, profile, catalog, data, file, requests, runtime, open, manager: open() }
+  return { app, directory, profile, catalog, data, payloads, file, requests, runtime, open, manager: open() }
 }
 
 async function finish(manager) {
@@ -40,17 +49,29 @@ async function finish(manager) {
   return manager.status()
 }
 
-test('installs both verified GGUFs under Redstein and registers each once without loading either', async () => {
+test('installs both pairs under Redstein and registers only the two chat models', async () => {
   const { app, directory, profile, catalog, requests, manager, open } = fixture()
+  const entries = Object.values(catalog)
   expect(directory).toBe(join(app, 'chat-models'))
   expect(installLocation(false, 'ignored', app, 'chat')).toBe(directory)
-  expect((await manager.status()).installed).toEqual({ standard: false, uncensored: false })
+  expect(await manager.status()).toMatchObject({
+    registered: { standard: false, uncensored: false }, installed: { standard: false, uncensored: false },
+    downloadBytes: {
+      standard: catalog.standard.bytes + catalog.standard.projector.bytes,
+      uncensored: catalog.uncensored.bytes + catalog.uncensored.projector.bytes,
+    },
+  })
   expect(requests).not.toHaveBeenCalled()
   const install = manager.install('all')
   expect(manager.isBusy()).toBe(true)
   expect((await install).active.target).toBe('all')
-  expect(await finish(manager)).toMatchObject({ installed: { standard: true, uncensored: true }, error: undefined })
-  expect(readdirSync(directory).sort()).toEqual(Object.values(catalog).map(row => row.filename).sort())
+  expect(await finish(manager)).toMatchObject({
+    registered: { standard: true, uncensored: true }, installed: { standard: true, uncensored: true },
+    downloadBytes: { standard: 0, uncensored: 0 }, error: undefined,
+  })
+  expect(requests.mock.calls.map(([url]) => url.href)).toEqual(entries.flatMap(row => [row.url, row.projector.url]))
+  expect(readdirSync(directory).sort()).toEqual([...entries.map(row => row.filename), 'vision'].sort())
+  expect(readdirSync(join(directory, 'vision')).sort()).toEqual(entries.map(row => row.projector.filename).sort())
   expect(readdirSync(profile)).toEqual(['local-models.json'])
   const models = await readLibrary(profile)
   expect(models).toHaveLength(2)
@@ -63,7 +84,54 @@ test('installs both verified GGUFs under Redstein and registers each once withou
   await next.install('all')
   expect((await finish(next)).error).toBeUndefined()
   expect(await readLibrary(profile)).toEqual(models)
-  expect(requests).toHaveBeenCalledTimes(2)
+  expect(requests).toHaveBeenCalledTimes(4)
+})
+
+test.each(['standard', 'all'])('checks space for every missing part of %s before downloading', async target => {
+  const { manager, catalog, requests, profile, directory } = fixture()
+  const entries = target === 'all' ? Object.values(catalog) : [catalog[target]]
+  const bytes = entries.reduce((total, row) => total + row.bytes + row.projector.bytes, 0)
+  const fs = createRequire(import.meta.url)('node:fs/promises')
+  vi.spyOn(fs, 'statfs').mockResolvedValueOnce({ bsize: 1, bavail: bytes - 1 })
+  await manager.install(target)
+  expect((await finish(manager)).error).toMatch(/disk space/)
+  expect(requests).not.toHaveBeenCalled()
+  expect(await readLibrary(profile)).toEqual([])
+  expect(readdirSync(directory)).toEqual([])
+})
+
+test('refuses a projector location already reserved by a missing library model', async () => {
+  const { manager, catalog, requests, profile, directory, data } = fixture()
+  const folder = join(directory, 'vision')
+  const path = join(folder, catalog.standard.projector.filename)
+  mkdirSync(folder, { recursive: true })
+  writeFileSync(path, data.uncensored)
+  const row = { ...await inspectModel(path, signal), id: randomUUID(), category: 'uncensored' }
+  await saveLibrary(profile, [row], signal)
+  rmSync(path)
+  await manager.install('standard')
+  expect((await finish(manager)).error).toMatch(/unchanged/)
+  expect(requests).not.toHaveBeenCalled()
+  expect(await readLibrary(profile)).toEqual([row])
+  expect(readdirSync(folder)).toEqual([])
+})
+
+test('keeps a conflicting file that appears while the matching projector downloads', async () => {
+  const { manager, catalog, requests, profile, directory, payloads, data } = fixture()
+  const projector = catalog.standard.projector
+  const folder = join(directory, 'vision')
+  const path = join(folder, projector.filename)
+  requests.mockResolvedValueOnce(new Response(data.standard)).mockImplementationOnce(async () => {
+    writeFileSync(path, 'conflict')
+    return new Response(payloads.get(projector.url))
+  })
+  await manager.install('standard')
+  expect(await finish(manager)).toMatchObject({
+    registered: { standard: true }, installed: { standard: false }, error: expect.stringMatching(/unchanged/),
+  })
+  expect(await readLibrary(profile)).toHaveLength(1)
+  expect(readdirSync(folder)).toEqual([projector.filename])
+  expect(readFileSync(path, 'utf8')).toBe('conflict')
 })
 
 test('installs Gemma under a new ID when a previous Standard model is registered', async () => {
@@ -87,7 +155,7 @@ test('installs Gemma under a new ID when a previous Standard model is registered
 })
 
 test('reuses a valid external model and repairs a missing one without changing its identity', async () => {
-  const { app, profile, data, manager, requests, runtime, file } = fixture()
+  const { app, profile, catalog, data, manager, requests, runtime, file } = fixture()
   const manual = join(app, 'manual.gguf')
   writeFileSync(manual, data.standard)
   const row = { ...await inspectModel(manual, signal), id: randomUUID(), name: 'My model', category: 'standard' }
@@ -95,6 +163,8 @@ test('reuses a valid external model and repairs a missing one without changing i
   await manager.install('standard')
   expect((await finish(manager)).installed.standard).toBe(true)
   expect(await readLibrary(profile)).toEqual([row])
+  expect(requests).toHaveBeenCalledExactlyOnceWith(new URL(catalog.standard.projector.url), expect.anything())
+  requests.mockClear()
   rmSync(manual)
   runtime.status.mockReturnValueOnce({ phase: 'ready', id: row.id })
   await manager.install('standard')
@@ -103,19 +173,22 @@ test('reuses a valid external model and repairs a missing one without changing i
   await manager.install('standard')
   expect((await finish(manager)).installed.standard).toBe(true)
   expect((await readLibrary(profile))[0]).toMatchObject({ path: file, id: row.id, name: row.name })
-  expect(requests).toHaveBeenCalledOnce()
+  expect(requests).toHaveBeenCalledExactlyOnceWith(new URL(catalog.standard.url), expect.anything())
 })
 
 test('rechecks unregistered files and refuses conflicting files, category changes and modified weights', async () => {
-  const { directory, profile, data, file, manager, requests } = fixture()
+  const { directory, profile, catalog, data, file, manager, requests } = fixture()
   mkdirSync(directory)
   writeFileSync(file, Buffer.alloc(data.standard.length))
   await manager.install('standard')
   expect((await finish(manager)).error).toMatch(/unchanged/)
   expect(readFileSync(file).equals(Buffer.alloc(data.standard.length))).toBe(true)
+  expect(requests).not.toHaveBeenCalled()
   writeFileSync(file, data.standard)
   await manager.install('standard')
   expect((await finish(manager)).installed.standard).toBe(true)
+  expect(requests).toHaveBeenCalledExactlyOnceWith(new URL(catalog.standard.projector.url), expect.anything())
+  requests.mockClear()
   const [row] = await readLibrary(profile)
   await saveLibrary(profile, [{ ...row, category: 'uncensored' }], signal)
   await manager.install('standard')
@@ -138,19 +211,23 @@ test.each(['digest', 'format'])('invalid %s leaves neither staging files nor lib
   expect(await readLibrary(profile)).toEqual([])
 })
 
-test('retry after a second download failure keeps the already verified model and its ID', async () => {
-  const { manager, directory, profile, requests, data, catalog } = fixture()
-  requests.mockResolvedValueOnce(new Response(data.standard)).mockResolvedValueOnce(new Response('bad'))
+test('retry after a second model failure keeps the verified first pair and model ID', async () => {
+  const { manager, directory, profile, requests, data, payloads, catalog } = fixture()
+  requests.mockResolvedValueOnce(new Response(data.standard))
+    .mockResolvedValueOnce(new Response(payloads.get(catalog.standard.projector.url)))
+    .mockResolvedValueOnce(new Response('bad'))
   await manager.install('all')
   expect(await finish(manager)).toMatchObject({
     installed: { standard: true, uncensored: false }, error: expect.any(String),
   })
   const [first] = await readLibrary(profile)
-  expect(readdirSync(directory)).toEqual([catalog.standard.filename])
+  expect(readdirSync(directory).sort()).toEqual([catalog.standard.filename, 'vision'].sort())
+  expect(readdirSync(join(directory, 'vision'))).toEqual([catalog.standard.projector.filename])
+  requests.mockClear()
   await manager.install('all')
   expect((await finish(manager)).installed).toEqual({ standard: true, uncensored: true })
   expect((await readLibrary(profile))[0]).toEqual(first)
-  expect(requests).toHaveBeenCalledTimes(3)
+  expect(requests.mock.calls.map(([url]) => url.href)).toEqual([catalog.uncensored.url, catalog.uncensored.projector.url])
 })
 
 test('cancel, concurrent requests and shutdown cannot leak partial models or restart a closed manager', async () => {

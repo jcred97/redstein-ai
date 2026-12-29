@@ -13,9 +13,8 @@ contextBridge.exposeInMainWorld('localImages', {
 })
 
 contextBridge.exposeInMainWorld('chatModelManager', {
-  managerStatus: includeProjectors => ipcRenderer.invoke('local-chat-manager', 'status', includeProjectors),
+  managerStatus: () => ipcRenderer.invoke('local-chat-manager', 'status'),
   install: target => ipcRenderer.invoke('local-chat-manager', 'install', target),
-  installProjector: category => ipcRenderer.invoke('local-chat-manager', 'install-projector', category),
   verifyProjector: category => ipcRenderer.invoke('local-chat-manager', 'verify-projector', category),
   cancelInstall: () => ipcRenderer.invoke('local-chat-manager', 'cancel'),
 })
@@ -24,8 +23,9 @@ contextBridge.exposeInMainWorld('localModelLibrary', {
   list: () => ipcRenderer.invoke('local-model-list'),
   runtimeStatus: () => ipcRenderer.invoke('local-model-runtime-status'),
   setIdleMinutes: minutes => ipcRenderer.invoke('local-model-set-idle-minutes', minutes),
-  load: (id, backend) => ipcRenderer.invoke('local-model-load', id, backend),
-  switchModel: (expectedId, id, backend) => ipcRenderer.invoke('local-model-switch', expectedId, id, backend),
+  load: (id, backend, vision) => ipcRenderer.invoke('local-model-load', id, backend, vision),
+  switchModel: (expectedId, id, backend, vision) =>
+    ipcRenderer.invoke('local-model-switch', expectedId, id, backend, vision),
   cancelLoad: id => ipcRenderer.invoke('local-model-cancel-load', id),
   unload: () => ipcRenderer.invoke('local-model-unload'),
   add: category => ipcRenderer.invoke('local-model-add', category),

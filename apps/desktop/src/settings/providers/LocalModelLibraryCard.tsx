@@ -12,7 +12,8 @@ const fileStatus = { available: 'File available', missing: 'File missing', chang
 const verifying = 'Checking the file and verifying its SHA-256 hash. Large models can take a while.'
 
 type Panel = { action: 'add' }
-  | { action: 'edit' | 'remove' | 'relink' | 'load'; id: string }
+  | { action: 'edit' | 'remove' | 'relink'; id: string }
+  | { action: 'load'; id: string; vision?: boolean }
 
 function gib(bytes: number) {
   return (bytes / 2 ** 30).toFixed(1) + ' GiB'
@@ -29,7 +30,7 @@ function RuntimeDetails({ status, unload, savingIdle }: { status: RuntimeStatus;
   return (
     <>
       {phase === 'loading' && <p role="status">Checking memory, loading on {device} and testing local chat…</p>}
-      {phase === 'ready' && <p role="status">Loaded on {device}. Local chat check passed.</p>}
+      {phase === 'ready' && <p role="status">Loaded on {device}. Local chat check passed.{status.vision && ' Vision is active.'}</p>}
       {phase === 'ready' && !!contextSize && <small>Context window · {contextSize.toLocaleString('en-US')} tokens</small>}
       {phase === 'ready' && !!status.idleMinutes && status.busy && <p>The idle timer starts after this reply.</p>}
       {phase === 'ready' && !!status.idleMinutes && !status.busy && !!status.idleDeadline && (
@@ -139,8 +140,9 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
   }, [library])
 
   function testModel(id: string, backend: LocalBackend) {
+    const vision = panel?.action === 'load' && panel.vision
     show()
-    void load(id, backend)
+    void load(id, backend, vision)
   }
 
   const locked = !!pending || !!panel || savingIdle || status?.phase !== 'idle'
@@ -205,10 +207,20 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
               )}
             </div>
             {current && runtime}
-            {action === 'load' && (
+            {panel?.action === 'load' && panel.id === model.id && (
               <>
                 <p>Redstein checks memory and runs a short local chat test with a sample prompt.
                   You can unload the model here after the check.</p>
+                {(model.redsteinStandard || model.redsteinUncensored) && (
+                  <div>
+                    <label className="library-vision">
+                      <input type="checkbox" checked={!!panel.vision} aria-describedby="vision-load-hint"
+                        onChange={event => setPanel({ ...panel, vision: event.target.checked })} />
+                      Load with vision
+                    </label>
+                    <small id="vision-load-hint">Uses extra memory for this load. The projector is included in the model download.</small>
+                  </div>
+                )}
                 <div className="provider-actions">
                   <button type="button" onClick={() => show()}>Cancel</button>
                   <button type="button" disabled={savingIdle} onClick={() => testModel(model.id, 'cpu')}>Load on CPU</button>

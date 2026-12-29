@@ -2,7 +2,7 @@ const { spawn } = require('node:child_process')
 const { randomBytes } = require('node:crypto')
 const { once } = require('node:events')
 const { createServer } = require('node:net')
-const { dirname } = require('node:path')
+const { dirname, isAbsolute } = require('node:path')
 const { createInterface } = require('node:readline')
 const { setTimeout: delay } = require('node:timers/promises')
 const { streamChat } = require('./chat.cjs')
@@ -98,7 +98,7 @@ async function checkChat(request, key) {
   if (typeof message?.content !== 'string' || !message.content.trim()) throw new Error()
 }
 
-async function checkContext(request, key, contextSize) {
+async function checkCapabilities(request, key, contextSize) {
   const response = await request('/props', { method: 'GET', headers: { Authorization: 'Bearer ' + key } })
   if (!response.ok) {
     await response.body?.cancel()
@@ -106,9 +106,10 @@ async function checkContext(request, key, contextSize) {
   }
   const props = await response.json()
   if (props?.default_generation_settings?.n_ctx !== contextSize) throw new Error()
+  return props.modalities?.vision === true
 }
 
-async function startServer({ executable, path, backend, signal, gpuId, contextSize = 4096 }, {
+async function startServer({ executable, path, backend, signal, gpuId, contextSize = 4096, projectorPath, imageMaxTokens }, {
   launch = spawn, fetchRequest = fetch, getPort = availablePort, timeoutMs = 180000,
 } = {}) {
   let server
@@ -116,6 +117,9 @@ async function startServer({ executable, path, backend, signal, gpuId, contextSi
   const timeout = AbortSignal.timeout(timeoutMs)
   try {
     signal.throwIfAborted()
+    const vision = projectorPath !== undefined
+    if (vision && (typeof projectorPath !== 'string' || !isAbsolute(projectorPath))) throw new Error()
+    if (imageMaxTokens !== undefined && (!vision || !Number.isSafeInteger(imageMaxTokens) || imageMaxTokens < 1)) throw new Error()
     if (![4096, 8192, 16384].includes(contextSize)) throw new Error()
     if (backend !== 'cpu' && backend !== 'cuda') throw new Error()
     if (backend === 'cuda' && !/^GPU-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(gpuId)) throw new Error()
@@ -127,7 +131,10 @@ async function startServer({ executable, path, backend, signal, gpuId, contextSi
     const child = launch(executable, [
       '-m', path, '-a', 'local', '-ngl', cuda ? '99' : '0', '-np', '1', '-c', String(contextSize),
       ...(contextSize > 4096 ? ['--cache-ram', '0'] : []),
-      '--host', host, '--port', String(port), '--offline', '--no-ui', '--no-mmproj', '--reasoning', 'off', '-lv', '4',
+      '--host', host, '--port', String(port), '--offline', '--no-ui',
+      ...(vision ? ['--mmproj', projectorPath] : ['--no-mmproj']),
+      ...(imageMaxTokens ? ['--image-max-tokens', String(imageMaxTokens)] : []),
+      '--reasoning', 'off', '-lv', '4',
     ], {
       cwd: dirname(executable), windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
       env: { SystemRoot, WINDIR: SystemRoot, TEMP, TMP, LLAMA_API_KEY: key, ...(cuda && { CUDA_VISIBLE_DEVICES: gpuId }) },
@@ -148,13 +155,17 @@ async function startServer({ executable, path, backend, signal, gpuId, contextSi
     }
     failure = 'The local model did not pass the authenticated chat check.'
     await checkChat(request, key)
-    if (contextSize > 4096) {
+    if (vision || contextSize > 4096) {
       failure = `Could not verify the local model's ${contextSize.toLocaleString('en-US')}-token context window.`
-      await checkContext(request, key, contextSize)
+      const supportsVision = await checkCapabilities(request, key, contextSize)
+      if (vision && !supportsVision) {
+        failure = 'The local model server did not confirm vision support. Verify the projector in Local settings.'
+        throw new Error()
+      }
     }
     startup.throwIfAborted()
-    const chat = turn => streamChat({ url, key, fetchRequest, ending: server.ending, contextSize }, turn)
-    return { stop: server.stop, closed: server.closed, chat }
+    const chat = turn => streamChat({ url, key, fetchRequest, ending: server.ending, contextSize, vision }, turn)
+    return { stop: server.stop, closed: server.closed, chat, vision }
   } catch {
     await server?.stop()
     if (signal.aborted) throw new LocalServerError('Local model loading was cancelled.')

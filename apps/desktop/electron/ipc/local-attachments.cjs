@@ -1,6 +1,10 @@
+const { types } = require('node:util')
+const { validLocalImage } = require('./local-image.cjs')
 const { formatSelection } = require('./local-sheet.cjs')
 
+const maxBytes = 10 * 1024 * 1024
 const localTypes = new Map([
+  ['png', 'image/png'], ['jpg', 'image/jpeg'], ['jpeg', 'image/jpeg'], ['webp', 'image/webp'],
   ['txt', 'text/plain'], ['md', 'text/markdown'], ['csv', 'text/csv'], ['json', 'application/json'],
   ['pdf', 'application/pdf'], ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
   ['xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
@@ -9,17 +13,18 @@ const localTypes = new Map([
 const documentLabels = new Map([['pdf', '[PDF page 1]\n'], ['docx', '[DOCX body]\n']])
 
 function previewLocalSheet(file) {
-  return decodeLocalFiles([file], true)
+  return decodeLocalFiles([file], undefined, true)
 }
 
-function decodeLocalFiles(files, preview = false) {
+function decodeLocalFiles(files, nativeImage, preview = false) {
   if (!Array.isArray(files) || !files.length || files.length > 4) {
     return { error: 'Choose up to 4 files for this local message.' }
   }
   const invalid = { error: 'Check the attached files and choose them again.' }
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const localFiles = []
-  let bytes = 0
+  let sourceBytes = 0
+  let preparedBytes = 0
   let characters = 0
   for (const file of files) {
     if (!file || typeof file !== 'object' || Array.isArray(file) || Object.keys(file).length !== 4) return invalid
@@ -27,14 +32,25 @@ function decodeLocalFiles(files, preview = false) {
     if (typeof name !== 'string' || !name.isWellFormed() || !/^[^\\/:\x00-\x1f\x7f-\x9f\u2028\u2029]{1,255}$/u.test(name)) return invalid
     const extension = name.slice(name.lastIndexOf('.') + 1).toLowerCase()
     if (!name.includes('.') || typeof mime !== 'string' || localTypes.get(extension) !== mime) {
-      return { error: 'Choose PDF, DOCX, XLSX, CSV, TXT, MD or JSON files for local chat.' }
+      return { error: 'Choose PNG, JPEG, WebP, PDF, DOCX, XLSX, CSV, TXT, MD or JSON files for local chat.' }
     }
     if (!Number.isSafeInteger(size) || size < 1) return invalid
-    bytes += size
-    if (bytes > 10 * 1024 * 1024) return { error: 'Attachments must total 10 MiB or less.' }
     const label = documentLabels.get(extension)
+    const sheet = extension === 'xlsx' || extension === 'csv'
+    const image = mime.startsWith('image/')
+    const field = image ? 'image' : sheet ? 'selection' : label ? 'extractedText' : 'data'
+    if (!['name', 'mime', 'size', field].every(key => Object.hasOwn(file, key))) return invalid
+    if (image && (preview || !types.isUint8Array(file.image) || !file.image.byteLength ||
+        types.isSharedArrayBuffer(file.image.buffer))) return invalid
+    sourceBytes += size
+    preparedBytes += image ? file.image.byteLength : size
+    if (sourceBytes > maxBytes || preparedBytes > maxBytes) return { error: 'Attachments must total 10 MiB or less.' }
+    if (image) {
+      localFiles.push({ name, mime: mime === 'image/webp' ? 'image/png' : mime, image: Buffer.from(file.image) })
+      continue
+    }
     let text, selection
-    if (extension === 'xlsx' || extension === 'csv') {
+    if (sheet) {
       selection = formatSelection(file.selection, extension === 'csv')
       if (selection.error) return selection
       text = selection.text
@@ -64,6 +80,11 @@ function decodeLocalFiles(files, preview = false) {
     }
     if (preview) return selection
     localFiles.push({ name, text })
+  }
+  for (const file of localFiles) {
+    if (file.image && !validLocalImage(file, nativeImage)) {
+      return { error: 'Could not verify the prepared image. Choose the image again or export a smaller copy.' }
+    }
   }
   return { localFiles }
 }

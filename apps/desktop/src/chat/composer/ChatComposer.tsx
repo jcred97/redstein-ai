@@ -110,12 +110,15 @@ export function ChatComposer({
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const localFiles = allowLocalFiles && !!localChoice
+  const hasLocalImage = attachments.some(file => 'image' in file)
+  const understandImage = hasLocalImage && localFiles && !fileDestinationMismatch && !canvasCommand && !imageNotice
+  const imageAllowed = !hasLocalImage || (understandImage && localChoice?.visionSupported === true)
   const attachmentsBlocked = blocked || fileDestinationMismatch || (plan && !localFiles)
   const hasDraft = Boolean(question.trim())
   const textReady = localChoice ? canSendLocal(localChoice) : !!planModel && !!planAccountKey
   const ready = plan ? textReady && (!attachments.length || localFiles) && !editing : !!model
   const canSubmit = hasDraft && !reading && !fileDestinationMismatch && !pending && !historyBusy && !onRetrySave
-  const canSend = canSubmit && !imageNotice && (canvasCommand ? !canvasDisabled : ready)
+  const canSend = canSubmit && imageAllowed && !imageNotice && (canvasCommand ? !canvasDisabled : ready)
   const fileRead = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
     setReading(false)
@@ -152,6 +155,12 @@ export function ChatComposer({
   if (fileDestinationMismatch) {
     fileNotice = isChatGPT ? 'Remove attachments to send with ChatGPT or switch back to the original connection.'
       : 'These files were selected for a different connection. Switch back or remove them and attach them again.'
+  } else if (hasLocalImage) {
+    if (imageNotice) fileNotice = imageNotice
+    else if (canvasCommand) fileNotice = 'Remove the images to open Canvas, or ask a question about them.'
+    else if (localChoice?.checking) fileNotice = 'Checking the selected model…'
+    else if (!imageAllowed) fileNotice = 'This model cannot read images. Choose Gemma 4 12B or Qwen 3.5 9B Uncensored, or remove the images to send text.'
+    else fileNotice = 'The local model uses these images and other selected content for one message. Redstein saves only your question and reply, which may include details from the files.'
   } else if (!canvasCommand && attachments.length) {
     if (localFiles && attachments.some(file => 'selection' in file)) {
       fileNotice = 'Only selected spreadsheet ranges go to the local model for this message. Saved replies may quote them.'
@@ -160,7 +169,8 @@ export function ChatComposer({
     } else if (localFiles) fileNotice = 'Files stay on this PC for one message. Redstein saves only your question and reply. Reattach the files to use them again.'
     else if (!plan) fileNotice = 'Sending saves these files locally and shares them with OpenAI.'
   }
-  const attachTitle = localFiles ? 'Attach PDF, DOCX, XLSX, TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
+  const fileDescription = understandImage ? `Understand image · ${fileNotice}` : fileNotice
+  const attachTitle = localFiles ? 'Attach PNG, JPEG or WebP images, PDF, DOCX, XLSX, TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
     : plan ? `Attachments are unavailable with ${connectionLabel}.` : 'Attach files · Up to 4 files, 10 MB total'
   const planMessage = planNotice || (attachments.length && !localFiles ? `Remove attachments to send with ${connectionLabel}.`
     : codex ? 'Codex uses this chat’s saved messages. Text only.'
@@ -168,7 +178,7 @@ export function ChatComposer({
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
     : undefined
-  const notice = canvasCommand || fileDestinationMismatch ? undefined : imageNotice || (plan ? planMessage : modelMessage) ||
+  const notice = canvasCommand || fileDestinationMismatch || hasLocalImage ? undefined : imageNotice || (plan ? planMessage : modelMessage) ||
     (apiImage ? 'OpenAI API charges apply separately from ChatGPT. Only this prompt goes to GPT Image.' : undefined)
 
   const form = (
@@ -208,7 +218,7 @@ export function ChatComposer({
           }))
         }}
         aria-label={label}
-        aria-description={fileNotice}
+        aria-description={fileDescription}
         placeholder={placeholder ?? `${label}…`}
         ref={inputRef}
         readOnly={preparing || historyBusy || (responding && !allowDraftWhileReplying)}
@@ -230,7 +240,7 @@ export function ChatComposer({
                 void attach(Array.from(event.currentTarget.files ?? []))
                 event.currentTarget.value = ''
               }} />
-            <AttachButton aria-description={fileNotice} title={fileNotice ? `${attachTitle}\n${fileNotice}` : attachTitle}
+            <AttachButton aria-description={fileDescription} title={fileDescription ? `${attachTitle}\n${fileDescription}` : attachTitle}
               disabled={attachmentsBlocked || reading} onClick={() => picker.current?.click()} />
           </div>
         )}
@@ -248,7 +258,7 @@ export function ChatComposer({
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (
-          <SendButton label={sendLabel} title={canvasCommand ? 'Open Canvas locally without sending a message' : fileNotice} disabled={!canSend} />
+          <SendButton label={sendLabel} title={canvasCommand && !hasLocalImage ? 'Open Canvas locally without sending a message' : fileDescription} disabled={!canSend} />
         )}
       </div>
     </form>
@@ -259,10 +269,12 @@ export function ChatComposer({
       {form}
       {dialog}
       <div className="composer-notices">
-        {!canvasCommand && !fileDestinationMismatch && !localOnly && !pending && localChoice?.model && (
+        {!canvasCommand && !fileDestinationMismatch && imageAllowed && !localOnly && !pending && localChoice?.model && (
           <span role="status">Sending with this model will permanently limit this chat to Local and Uncensored models.</span>
         )}
-        {!pending && (localFiles || fileDestinationMismatch) && fileNotice && <span role="status">{fileNotice}</span>}
+        {!pending && (localFiles || fileDestinationMismatch) && fileNotice && (
+          <span role="status">{understandImage && <><strong>Understand image</strong> · </>}{fileNotice}</span>
+        )}
         {onCancelEdit && (
           <div className="editing-message">
             Editing message · Sends in a new chat

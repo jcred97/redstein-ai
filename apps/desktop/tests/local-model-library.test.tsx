@@ -206,6 +206,42 @@ test('refresh detects file changes and relinking preserves the entry on cancella
   expect(screen.queryByRole('alert')).toBeNull()
 })
 
+test.each([
+  ['standard', 'cpu', 'CPU'],
+  ['uncensored', 'cuda', 'NVIDIA CUDA'],
+] as const)('vision is opt-in for each manual %s load and only confirmed by the running server', async (category, backend, label) => {
+  const user = userEvent.setup()
+  const flag = category === 'standard' ? 'redsteinStandard' : 'redsteinUncensored'
+  const api = library([{ ...model, category, [flag]: true }])
+  api.load.mockResolvedValueOnce({ phase: 'idle', id: model.id, error: 'The vision projector is missing. Finish setup in Local settings.' })
+    .mockResolvedValueOnce({ phase: 'ready', id: model.id, backend, vision: true, contextSize: 4096 })
+    .mockResolvedValueOnce({ phase: 'ready', id: model.id, backend })
+  api.unload.mockResolvedValue({ phase: 'idle' })
+  render(<LocalModelLibraryCard library={api} />)
+  const button = (name: string) => screen.getByRole('button', { name })
+  const option = () => screen.getByRole('checkbox', { name: 'Load with vision' })
+  await user.click(await screen.findByRole('button', { name: 'Load model' }))
+  expect(option()).not.toBeChecked()
+  expect(option()).toHaveAccessibleDescription(/included in the model download/)
+  await user.click(option())
+  expect(api.load).not.toHaveBeenCalled()
+  await user.click(button('Load on ' + label))
+  expect(screen.getByRole('alert')).toHaveTextContent(/projector is missing/i)
+  expect(api.load).toHaveBeenCalledExactlyOnceWith(model.id, backend, true)
+  await user.click(button('Retry load'))
+  expect(option()).not.toBeChecked()
+  await user.click(option())
+  await user.click(button('Load on ' + label))
+  expect(screen.getByRole('status')).toHaveTextContent('Vision is active.')
+  expect(screen.getByText('Context window · 4,096 tokens')).toBeVisible()
+  await user.click(button('Unload'))
+  await user.click(button('Load model'))
+  expect(option()).not.toBeChecked()
+  await user.click(button('Load on ' + label))
+  expect(api.load).toHaveBeenLastCalledWith(model.id, backend)
+  expect(screen.getByRole('status')).not.toHaveTextContent(/vision/i)
+})
+
 test('requires explicit backend selection, explains memory failure and allows a manual CPU retry', async () => {
   const user = userEvent.setup()
   const api = library([model])
@@ -218,6 +254,7 @@ test('requires explicit backend selection, explains memory failure and allows a 
   render(<LocalModelLibraryCard library={api} />)
   await user.click(await screen.findByRole('button', { name: 'Load model' }))
   expect(screen.getByText(/short local chat test with a sample prompt/)).toBeVisible()
+  expect(screen.queryByRole('checkbox', { name: 'Load with vision' })).toBeNull()
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(api.load).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Load model' }))

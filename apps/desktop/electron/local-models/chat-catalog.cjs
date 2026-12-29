@@ -2,6 +2,7 @@ const chatCatalog = {
   standard: {
     name: 'Redstein Standard',
     modelName: 'Gemma 4 12B',
+    imageMaxTokens: { cuda: 512 },
     contextWindows: {
       cuda: [
         { tokens: 16384, ramGiB: 12, vramGiB: 9 },

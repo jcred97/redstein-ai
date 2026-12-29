@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment, DraftAttachment, LocalAttachment } from '../../bridge/attachments'
+import { localPayload } from '../attachments/localPayload'
 import type { RepositoryContext } from '../../bridge/projects'
 import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, LocalImageRequest, MessageTimes, LocalUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
 import type { ApiChoice, PlanRequest } from '../models/useChatBinding'
@@ -15,6 +16,7 @@ type IncomingReply = {
   activity: ActivityEvent[]
   documentDraft?: string
   localFiles?: DraftAttachment[]
+  reading?: AbortController
   id: string
   chatId: string
   question: string
@@ -43,22 +45,16 @@ function composePrompt(question: string, document: boolean) {
   ].join('\n\n')
 }
 
-function localPayload(file: DraftAttachment): LocalAttachment {
-  if (!('selection' in file)) return file
-  const { name, mime, size, selection } = file
-  return { name, mime, size, selection }
-}
-
 async function askPlan(id: string, request: SessionRequest, input: Partial<LocalImageRequest> & {
   chatId: string; prompt: string; model: string; previousTurnId?: string
-}, localFiles?: DraftAttachment[]): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
+}, localFiles?: LocalAttachment[]): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
   const context: RepositoryContext = !request.projectId ? {}
     : request.accessId ? { accessId: request.accessId }
     : request.contextFiles?.length ? { contextFiles: request.contextFiles } : {}
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
     const local = request.projectId
       ? { ...input, ...context, workspace: 'coding' as const, projectId: request.projectId }
-      : localFiles ? { ...input, localFiles: localFiles.map(localPayload) } : input
+      : localFiles ? { ...input, localFiles } : input
     if (request.accessId) return { error: 'Review files before sending to llama.cpp.' }
     return window.askLlama(id, { ...local, connection: request.connection })
       .catch(() => ({ error: 'Could not reach llama.cpp. Check the loaded model in Local settings.' }))
@@ -133,6 +129,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
   const [exchanges, setExchanges] = useState(initialExchanges)
   const [unsavedTurn, setUnsavedTurn] = useState<{ turn: SavedTurn; onDocument?: DocumentHandler } | null>(null)
   const incoming = useRef<IncomingReply | null>(null)
+  useEffect(() => () => incoming.current?.reading?.abort(), [])
   const retryTurn = useRef<Exchange | null>(null)
   const checkpoint = useRef<Promise<void> | null>(null)
   const hasUnsavedReply = useRef(false)
@@ -308,9 +305,11 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     if (localOnly && !isLlama(target)) return
     if (connection && isLlama(connection) !== isLlama(target)) return
     if (draftFiles && (draftFiles.destination !== 'local' || !isLlama(target) || request.projectId || image)) return
+    const files = draftFiles?.files
+    if (files?.some(file => 'image' in file) && !('visionSupported' in request && request.visionSupported)) return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, target, true)
-    if (draftFiles) {
-      reply.localFiles = draftFiles.files
+    if (files) {
+      reply.localFiles = files
       setDraftFiles(undefined)
     }
     if (onDocument) reply.documentDraft = question
@@ -324,6 +323,21 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     incoming.current = reply
     setQuestion('')
     const previousTurnId = lastSavedId.current
+    let localFiles: LocalAttachment[] | undefined
+    if (files) {
+      reply.reading = new AbortController()
+      try {
+        localFiles = await localPayload(files, reply.reading.signal)
+        if (incoming.current !== reply || reply.reading.signal.aborted) return
+      } catch {
+        if (incoming.current !== reply || reply.reading.signal.aborted) return
+        restoreFailedDraft()
+        setError('Could not read the prepared image. Remove it and attach it again.')
+        return
+      } finally {
+        reply.reading = undefined
+      }
+    }
     if (isLlama(target) && !localOnly) {
       setHistoryBusy(true)
       const lock = await (request.projectId
@@ -341,7 +355,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     }
     if (image) updateActivity(reply, 'creatingImage')
     const input = { model: request.model, prompt, chatId, previousTurnId, ...image }
-    const result = await askPlan(reply.id, request, input, reply.localFiles)
+    const result = await askPlan(reply.id, request, input, localFiles)
     if (incoming.current !== reply) return
     if ('error' in result) {
       restoreFailedDraft()
@@ -485,6 +499,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
         retryTurn.current = { id: reply.id, question: reply.question, model: reply.model, reply: '' }
         setQuestion(reply.documentDraft)
       }
+    }
+    if (reply.reading) {
+      reply.reading.abort()
+      return
     }
     setHistoryBusy(true)
     try {

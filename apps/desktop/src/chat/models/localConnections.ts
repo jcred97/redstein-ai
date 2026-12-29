@@ -2,7 +2,7 @@ import type { LlamaConnection, LocalConnection, OllamaConnection } from '../../b
 
 export type LocalChoice = {
   connection: LlamaConnection; model: string; effort?: undefined; accountKey?: undefined
-  displayName?: string; notice?: string; autoLoad?: boolean; checking?: boolean
+  displayName?: string; notice?: string; autoLoad?: boolean; checking?: boolean; visionSupported?: boolean
 }
 
 export function canSendLocal(choice: LocalChoice) {

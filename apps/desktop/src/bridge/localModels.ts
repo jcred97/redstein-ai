@@ -8,12 +8,13 @@ export type ProjectorStatus = {
 
 export type ChatManagerStatus = {
   directory: string
+  registered: Record<LocalModelCategory, boolean>
   installed: Record<LocalModelCategory, boolean>
   downloadBytes: Record<LocalModelCategory, number>
-  projectors?: Record<LocalModelCategory, ProjectorStatus>
+  projectors: Record<LocalModelCategory, ProjectorStatus>
   active?: {
     target: LocalModelCategory | 'all'
-    projector?: 'install' | 'verify'
+    projector?: 'verify'
     phase: string
     received: number
     total: number
@@ -22,9 +23,8 @@ export type ChatManagerStatus = {
 }
 
 export interface ChatModelManagerBridge {
-  managerStatus(includeProjectors?: boolean): Promise<ChatManagerStatus>
+  managerStatus(): Promise<ChatManagerStatus>
   install(target: LocalModelCategory | 'all'): Promise<ChatManagerStatus>
-  installProjector(category: LocalModelCategory): Promise<ChatManagerStatus>
   verifyProjector(category: LocalModelCategory): Promise<ChatManagerStatus>
   cancelInstall(): Promise<void>
 }
@@ -51,6 +51,7 @@ export type RuntimeStatus = {
   id?: string
   backend?: LocalBackend
   contextSize?: number
+  vision?: boolean
   busy?: boolean
   idleMinutes?: number
   idleDeadline?: number
@@ -62,8 +63,8 @@ export interface LocalModelLibrary {
   list(): Promise<LibraryResult>
   runtimeStatus(): Promise<RuntimeStatus>
   setIdleMinutes(minutes: number): Promise<RuntimeStatus>
-  load(id: string, backend: LocalBackend | 'auto'): Promise<RuntimeStatus>
-  switchModel?(expectedId: string, id: string, backend: LocalBackend | 'auto'): Promise<RuntimeStatus>
+  load(id: string, backend: LocalBackend | 'auto', vision?: true): Promise<RuntimeStatus>
+  switchModel?(expectedId: string, id: string, backend: LocalBackend | 'auto', vision?: true): Promise<RuntimeStatus>
   cancelLoad?(id: string): Promise<RuntimeStatus>
   unload(): Promise<RuntimeStatus>
   add(category: LocalModelCategory): Promise<LibraryResult>

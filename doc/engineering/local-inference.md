@@ -122,7 +122,7 @@ The scan checked up to 4,096 directory entries and 256 unique candidates. It ski
 
 ## L2.5 Model management
 
-The [Electron runtime](../../apps/desktop/electron/local-models/runtime.cjs) owns one manually selected model. It checks the saved identity and SHA-256 of the GGUF and verifies the selected backend against the same file hashes used for packaging. Only a library ID and backend choice cross from Settings. Model paths, GPU identifiers and credentials stay in Electron.
+The [Electron runtime](../../apps/desktop/electron/local-models/runtime.cjs) owns one loaded model. It checks the saved identity and SHA-256 of the GGUF and verifies the selected backend against the same file hashes used for packaging. Settings sends a library ID, a backend choice and an optional [vision flag](local-chat-rollout.md#l3642-vision-loading). Model paths, GPU identifiers and credentials stay in Electron.
 
 The [memory checks](../../apps/desktop/electron/local-models/memory.cjs) run before verification and again before launch. Both backends require free system RAM of at least the weight file size plus 4 GiB. CUDA also requires free VRAM of at least the file size plus 2 GiB on NVIDIA device 0. The server sees only that device. These estimates leave startup headroom but cannot guarantee a fit. They can exclude models that would work with partial GPU placement. Hybrid placement is outside this step. Three consecutive samples below 1 GiB of available RAM, taken 200 ms apart, trigger shutdown.
 
@@ -174,7 +174,7 @@ After the [base memory checks](#l25-model-management) and file verification, Ele
 
 Other weights and loads that meet only the base checks keep 4,096 tokens. The chosen window stays fixed while the model is loaded. Ask Redstein, Coding and the image prompt helper share that server. Manual loads, automatic loads and confirmed model switches use the same selection rule.
 
-For larger windows, Electron disables the extra RAM cache with `--cache-ram 0` and verifies `default_generation_settings.n_ctx` through the authenticated local `/props` endpoint. A mismatch stops the server and fails the load without retrying. [Settings](../setup.md#test-a-local-model) shows the active capacity.
+For larger windows, Electron disables the extra RAM cache with `--cache-ram 0` and verifies `default_generation_settings.n_ctx` through the authenticated local `/props` endpoint. [Vision loads](local-chat-rollout.md#l3642-vision-loading) add a memory reserve to the thresholds above and verify both context and vision support even at 4,096 tokens. A mismatch stops the server and fails the load without retrying. [Settings](../setup.md#test-a-local-model) shows the active capacity.
 
 **Verification.** Both models reported 16,384 tokens on CUDA and 8,192 on CPU on the test PC. The CUDA runs returned the corrected code in the 59- and 147-exchange trials. CPU checks covered loading and readiness. Automated tests cover the threshold boundaries, changing free memory, unknown weights and mismatched server reports. The Settings card showed the active capacity at 400 and 1,080 px using simulated model data.
 

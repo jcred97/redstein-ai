@@ -12,5 +12,6 @@ export type SheetDraft = SheetAttachment & { preview: SheetPreview }
 export type SheetSummary = { name: string; sheet: string; range: string; total?: string }
 
 type FileAttachment = Attachment | (AttachmentInfo & { extractedText: string })
-export type LocalAttachment = FileAttachment | SheetAttachment
-export type DraftAttachment = FileAttachment | SheetDraft
+export type LocalAttachment = FileAttachment | SheetAttachment | (AttachmentInfo & { image: Uint8Array })
+export type LocalImageDraft = AttachmentInfo & { image: Blob; width: number; height: number }
+export type DraftAttachment = FileAttachment | SheetDraft | LocalImageDraft

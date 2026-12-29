@@ -44,8 +44,11 @@ function usageStats(usage, timings) {
   return { outputTokens: count, generationNs }
 }
 
-async function streamChat({ url, key, fetchRequest, ending, contextSize }, turn) {
+async function streamChat({ url, key, fetchRequest, ending, contextSize, vision }, turn) {
   const { messages, signal, onDelta, budgetContext, hasFiles } = turn
+  const current = messages.at(-1)
+  if (Array.isArray(current?.content) && (!vision || !budgetContext || !hasFiles || current.role !== 'user')) return interrupted
+  if (messages.some((item, index) => index < messages.length - 1 && typeof item.content !== 'string')) return interrupted
   const request = AbortSignal.any([signal, ending, AbortSignal.timeout(600000)])
   const payload = {
     model: 'local', messages, stream: true, stream_options: { include_usage: true },

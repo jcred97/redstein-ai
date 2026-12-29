@@ -260,9 +260,9 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 ### Local model library
 
-On first launch, **Set up local chat models** appears before the separate [image setup](#local-image-generation). Choose Gemma 4 12B IT QAT for **Local** (6.98 GB), Qwen 3.5 9B Uncensored for **Uncensored** (5.63 GB), or both (12.60 GB). Check the folder and choose **Install selected**. Nothing downloads until you confirm. Choose **Next** after installation or **Skip for now** to continue without installing. Redstein remembers each step separately for the profile. It skips the chat step if both defaults are already available.
+On first launch, **Set up local chat models** appears before the separate [image generation setup](#local-image-generation). Choose Gemma 4 12B IT QAT for **Local** (7.15 GB), Qwen 3.5 9B Uncensored for **Uncensored** (6.55 GB), or both (13.70 GB). Each total includes the [matching vision projector](#vision-projectors). Check the folder and choose **Install selected**. Nothing downloads until you confirm. Choose **Next** after installation or **Skip for now** to continue without installing. Redstein remembers each step separately for the profile. It skips the chat step when both models and their projectors are ready.
 
-To install later, open **JR → Settings → AI connections → Local → Chat models**. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face, verifies their byte counts, SHA-256 digests and GGUF structure, then registers them in the correct categories. Choose a default in a new Ask Redstein chat and send a message to load it. Sending with either model permanently limits that Ask chat to local models.
+To install later, open **JR → Settings → AI connections → Local → Chat models**. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face and verifies their byte counts and SHA-256 digests. It also checks the chat model's GGUF structure before registering it. Choose a default in a new Ask Redstein chat and send a message to load it. Sending with either model permanently limits that Ask chat to local models.
 
 **Switching to Gemma.** Install Gemma in **Chat models**, then choose **Local → Gemma 4 12B** in Ask Redstein or Coding. You can [switch between replies](engineering/local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) in an existing llama.cpp chat. Earlier replies keep their original model IDs.
 
@@ -280,14 +280,20 @@ The library and chat picker shorten **Qwen 3.5 35B A3B Uncensored HauhauCS Aggre
 
 **File available** means the file still matches the saved file information. It does not certify model quality or chat support. For limits and verification details see [L2.5.1](engineering/local-inference.md#l251-local-model-library). To start a chat, [load a library model](#test-a-local-model).
 
-#### Install or verify a vision projector
+#### Vision projectors
 
-A vision projector is a companion file that lets a particular model process images. Both projectors are optional. You can keep using text chat without them. **Verified** means the file passed its integrity check. [Loading a model with vision and attaching an image](plan.md#l364-local-images) are still in development.
+A vision projector lets a particular model process images. The first-launch wizard and **Chat models** automatically include the [matching file](engineering/local-chat-rollout.md#verified-vision-projectors) for each selected default. Gemma's projector is 175 MB and Qwen's is 922 MB. Redstein stores them in `chat-models/vision`. Text chat works without loading a projector.
 
-1. Open **Settings → AI connections → Local → Chat models**. Check that the matching default chat model shows **Available**. An exact copy registered in the correct category works too.
-2. Under **Vision projectors**, choose **Install** beside **Gemma 4 12B IT QAT** (175 MB) or **Qwen 3.5 9B Uncensored** (922 MB). The first-launch wizard skips these downloads. Each installation downloads only the selected [projector from Hugging Face](engineering/local-chat-rollout.md#verified-vision-projectors) into `chat-models/vision`. You can cancel and restart an unfinished download.
-3. Look for **Verified**. Choose **Verify** to check the file size and SHA-256 digest again offline. This works after a restart and leaves chat model registrations unchanged.
-4. If **Verification failed** appears, move the file shown out of the vision folder. Choose **Verify** again, then **Install** once the file shows **Not installed**. Redstein leaves conflicting files untouched.
+- **Existing or interrupted installation.** Select the model in **Settings → AI connections → Local → Chat models** and choose **Install selected**. If the verified model is already registered, Redstein downloads only its missing projector. Your model ID, display name and chats stay intact.
+- **Offline check.** Choose **Verify projector** beside the model in Settings to check the projector's size and SHA-256 digest again. [Test vision loading](#test-vision-loading) separately to check the running model.
+- **Verification failure.** Redstein leaves conflicting files untouched. Move the file shown out of the vision folder, choose **Verify projector**, then select the model and choose **Install selected**.
+
+#### Test vision loading
+
+1. After installation, find **Gemma 4 12B** or **Qwen 3.5 9B Uncensored** under **Local model library**. If a model is already loaded, let any reply finish and choose **Unload**.
+2. Choose **Load model**, check **Load with vision**, then choose **Load on CPU** or **Load on NVIDIA CUDA**. Only the two verified defaults offer this option. The choice applies to this load only.
+3. Look for **Vision is active** and the **Context window**. Redstein checks the model and projector, runs a short local text test and verifies the server's vision support. You can [preview images](#preview-local-images) without loading a model. [Sending an image question](#understand-image) loads the model when needed.
+4. Choose **Cancel load** during startup or **Unload** afterward. To return to text-only loading, leave **Load with vision** unchecked. If verification or the [memory check](engineering/local-chat-rollout.md#l3642-vision-loading) fails, correct the problem before retrying.
 
 #### Test a local model
 
@@ -400,6 +406,24 @@ Attach a Word draft and a revised PDF. Select each file in the composer to previ
 Select up to 2,000 cells in one rectangle per attachment. A sum requires plain numbers in every cell. Redstein adds the stored decimals, including negatives. Check the preview for extra decimal places hidden by Excel rounding. Text, blanks and CSV identifiers such as `0012` give a values-only selection. Currency symbols, percentages and dates need a plain-number copy for a sum.
 
 Hidden rows and columns, formulas and unsupported cells block the range. A saved formula result can be stale or missing. Select the original numbers or paste verified values into a new sheet. If a file exceeds the [spreadsheet limits](engineering/local-inference.md#l363-local-spreadsheet-ranges), export just the rows and columns you need.
+
+#### Preview local images
+
+1. In Ask Redstein, choose **Local** or **Uncensored**. Press **+** to pick a still PNG, JPEG or WebP image. You can also drop files into the composer or paste a screenshot.
+2. Select the thumbnail to see the whole image. The header identifies the original file. Beneath the preview, check the prepared dimensions, format and size. Redstein applies photo orientation and converts WebP to PNG on this PC. The checkerboard shows transparent areas.
+3. Close the preview to keep the image in the draft. [Ask a question](#understand-image) or use **×** beside a thumbnail to remove that image.
+
+Your draft can contain up to four files totaling 10 MiB, including any documents. The total must fit both before and after image conversion. Each image can be up to 8,192 pixels wide or tall and 16 megapixels in total. If a selection fails, the existing draft stays intact. Choose a smaller still image or export a fresh copy.
+
+Previews stay in memory for the current chat. Switching chats keeps the draft until you exit. Previewing an image requires no model or network request.
+
+#### Understand image
+
+1. In Ask Redstein, choose **Local → Gemma 4 12B** or **Uncensored → Qwen 3.5 9B Uncensored**. Both default downloads include the [matching projector](#vision-projectors). For an older installation missing its projector, select the model in **Settings → AI connections → Local → Chat models** and choose **Install selected**. Redstein downloads only the missing file.
+2. [Attach a still image](#preview-local-images) and look for **Understand image**. Try a chart and ask “Which bar is tallest?” You can also compare images in attachment order or include a document with the question.
+3. Choose **Send**. If Redstein asks to reload a text model with vision or switch models, confirm to continue. Declining keeps the draft. If loading fails or the [request is too large](#recover-from-a-local-context-limit), adjust the draft or model and send again. **Stop** before the first reply text restores the question and attachments.
+
+The selected local model receives the images for this message only. Redstein saves the question and completed reply, which can include details from the images. Reattach the source to inspect it again. Check small print and identifiers against the original. The separate [Read printed text](plan.md#l364-local-images) option is planned. To create a new image, use [local image generation](#local-image-generation) separately.
 
 #### Recover from a local context limit
 

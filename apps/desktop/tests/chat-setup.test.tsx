@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
-import type { ChatManagerStatus } from '../src/bridge/localModels'
+import type { ChatManagerStatus, LocalModelCategory } from '../src/bridge/localModels'
 import { AIConnections } from '../src/settings/providers/AIConnections'
 import { FirstLaunchSetup } from '../src/settings/providers/FirstLaunchSetup'
 
@@ -14,28 +14,45 @@ const imageTitle = 'Set up local image generation'
 const button = (name: string) => screen.getByRole('button', { name })
 const choice = (name: string) => screen.getByRole('checkbox', { name })
 const dialog = (name: string) => screen.findByRole('dialog', { name })
-const idle: ChatManagerStatus = {
-  directory: 'D:/Redstein/chat-models',
-  installed: { standard: false, uncensored: false },
-  downloadBytes: { standard: 6_975_879_296, uncensored: 5_627_044_224 },
-}
+const modelBytes = { standard: 6_975_879_296, uncensored: 5_627_044_224 }
 const projectors = {
   standard: { bytes: 175_115_616, filename: 'gemma.gguf', state: 'missing' },
   uncensored: { bytes: 921_704_448, filename: 'qwen.gguf', state: 'missing' },
 } as const
+const idle: ChatManagerStatus = {
+  directory: 'D:/Redstein/chat-models',
+  registered: { standard: false, uncensored: false },
+  installed: { standard: false, uncensored: false },
+  projectors,
+  downloadBytes: {
+    standard: modelBytes.standard + projectors.standard.bytes,
+    uncensored: modelBytes.uncensored + projectors.uncensored.bytes,
+  },
+}
+
+function withModels(target: LocalModelCategory | 'all', verified = true) {
+  const status = structuredClone(idle)
+  for (const id of ['standard', 'uncensored'] as const) {
+    if (target !== 'all' && target !== id) continue
+    status.registered[id] = true
+    status.installed[id] = verified
+    status.downloadBytes[id] = verified ? 0 : projectors[id].bytes
+    if (verified) status.projectors[id].state = 'verified'
+  }
+  return status
+}
 
 function bridges(initial = idle) {
   const managerStatus = vi.fn().mockResolvedValue(initial)
-  const install = vi.fn(async target => {
+  const install = vi.fn(async (target: LocalModelCategory | 'all'): Promise<ChatManagerStatus> => {
     const active = { target, phase: 'Downloading model', received: 1e9, total: 5e9 }
     const running = { ...initial, active }
     managerStatus.mockResolvedValue(running)
     return running
   })
   const cancelInstall = vi.fn(async () => { managerStatus.mockResolvedValue(initial) })
-  const installProjector = vi.fn()
   const verifyProjector = vi.fn()
-  vi.stubGlobal('chatModelManager', { managerStatus, install, cancelInstall, installProjector, verifyProjector })
+  vi.stubGlobal('chatModelManager', { managerStatus, install, cancelInstall, verifyProjector })
   const imageInstall = vi.fn()
   vi.stubGlobal('localImages', {
     managerStatus: async () => ({
@@ -46,17 +63,20 @@ function bridges(initial = idle) {
     getOutputFolder: async () => ({ mode: 'database', folder: '', custom: false }),
     install: imageInstall,
   })
-  return { managerStatus, install, cancelInstall, installProjector, verifyProjector, imageInstall, user: userEvent.setup() }
+  return { managerStatus, install, cancelInstall, verifyProjector, imageInstall, user: userEvent.setup() }
 }
 
 test('first launch shows only chat setup, then only image setup and remembers each skip', async () => {
-  const { install, imageInstall, managerStatus, user } = bridges({ ...idle, projectors })
+  const { install, imageInstall, managerStatus, user } = bridges()
   const view = render(<FirstLaunchSetup />)
   expect(await dialog(chatTitle)).toHaveTextContent(idle.directory)
   expect(managerStatus).toHaveBeenCalledWith()
-  expect(screen.queryByText('Vision projectors')).toBeNull()
+  expect(screen.getByText(/includes its matching vision projector/)).toBeVisible()
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: /projector/i })).toBeNull()
   expect(choice(gemma)).not.toBeChecked()
-  expect(screen.getByText('6.98 GB')).toBeVisible()
+  expect(screen.getByText('7.15 GB')).toBeVisible()
+  expect(screen.getByText('6.55 GB')).toBeVisible()
   expect(choice(qwen)).not.toBeChecked()
   expect(button('Install selected')).toBeDisabled()
   expect(screen.queryByText('SDXL Base 1.0')).toBeNull()
@@ -84,27 +104,44 @@ test.each([
   render(<FirstLaunchSetup />)
   await dialog(chatTitle)
   for (const name of labels) await user.click(choice(name))
-  if (target === 'all') expect(screen.getByText('12.60 GB')).toBeVisible()
+  if (target === 'all') expect(screen.getByText('13.70 GB')).toBeVisible()
   expect(install).not.toHaveBeenCalled()
   await user.click(button('Install selected'))
   expect(install).toHaveBeenCalledExactlyOnceWith(target)
   expect(await screen.findByRole('progressbar')).toHaveValue(1e9)
   expect(localStorage.getItem(chatDone)).toBeNull()
-  managerStatus.mockResolvedValue({
-    ...idle, installed: { standard: target !== 'uncensored', uncensored: target !== 'standard' },
-  })
+  managerStatus.mockResolvedValue(withModels(target))
   await user.click(await screen.findByRole('button', { name: 'Next' }, { timeout: 2500 }))
   expect(await dialog(imageTitle)).toBeVisible()
   expect(localStorage.getItem(chatDone)).toBe('1')
   expect(imageInstall).not.toHaveBeenCalled()
 })
 
-test('both registered chat models bypass chat setup without dismissing image setup', async () => {
-  const { install } = bridges({ ...idle, installed: { standard: true, uncensored: true } })
+test('both complete pairs bypass chat setup without dismissing image setup', async () => {
+  const { install } = bridges(withModels('all'))
   render(<FirstLaunchSetup />)
   expect(await dialog(imageTitle)).toBeVisible()
   expect(localStorage.getItem(chatDone)).toBe('1')
   expect(install).not.toHaveBeenCalled()
+})
+
+test('two existing models with missing projectors can finish setup without downloading the models again', async () => {
+  const { install, user, managerStatus } = bridges(withModels('all', false))
+  render(<FirstLaunchSetup />)
+  await dialog(chatTitle)
+  expect(choice(gemma)).toHaveAccessibleDescription(/Only the vision projector is missing/)
+  expect(screen.getByText('175 MB')).toBeVisible()
+  expect(screen.getByText('922 MB')).toBeVisible()
+  await user.click(choice(gemma))
+  await user.click(choice(qwen))
+  expect(screen.getByText('1.10 GB')).toBeVisible()
+  await user.click(button('Install selected'))
+  expect(install).toHaveBeenCalledExactlyOnceWith('all')
+  managerStatus.mockResolvedValue({ ...withModels('all', false), error: 'Projector download failed.' })
+  await screen.findByRole('alert', {}, { timeout: 2500 })
+  expect(screen.queryByRole('button', { name: 'Next' })).toBeNull()
+  expect(button('Install selected')).toBeEnabled()
+  expect(localStorage.getItem(chatDone)).toBeNull()
 })
 
 test('retry after a partial install only requests the remaining model', async () => {
@@ -114,9 +151,7 @@ test('retry after a partial install only requests the remaining model', async ()
   await user.click(choice(gemma))
   await user.click(choice(qwen))
   await user.click(button('Install selected'))
-  managerStatus.mockResolvedValue({
-    ...idle, installed: { standard: true, uncensored: false }, error: 'Download failed.',
-  })
+  managerStatus.mockResolvedValue({ ...withModels('standard'), error: 'Download failed.' })
   await screen.findByRole('alert', {}, { timeout: 2500 })
   expect(choice(gemma)).toBeDisabled()
   expect(choice(qwen)).toBeChecked()
@@ -125,7 +160,7 @@ test('retry after a partial install only requests the remaining model', async ()
 })
 
 test('existing image preferences and one available chat model allow installing just the other model', async () => {
-  const { install, user } = bridges({ ...idle, installed: { standard: true, uncensored: false } })
+  const { install, user } = bridges(withModels('standard'))
   localStorage.setItem(imageDone, '1')
   localStorage.setItem('redstein.localImageCheckpoint', 'custom.safetensors')
   render(<FirstLaunchSetup />)
@@ -183,12 +218,19 @@ test('Local settings separates chat from image tools and refreshes the library a
   expect(install).toHaveBeenCalledExactlyOnceWith('standard')
   list.mockResolvedValue({ models: [{
     id: 'gemma', name: 'Redstein Standard', fileName: 'gemma-4-12b-it-qat-q4_0.gguf', category: 'standard',
-    redsteinStandard: true, architecture: 'gemma4', hasChatTemplate: true, status: 'available', size: idle.downloadBytes.standard,
+    redsteinStandard: true, architecture: 'gemma4', hasChatTemplate: true, status: 'available', size: modelBytes.standard,
   }] })
-  managerStatus.mockResolvedValue({ ...idle, installed: { standard: true, uncensored: false } })
+  managerStatus.mockResolvedValue({ ...withModels('standard', false), error: 'Projector download failed.' })
   expect(await screen.findByRole('button', { name: 'Load model' }, { timeout: 2500 })).toBeEnabled()
   expect(load).not.toHaveBeenCalled()
   expect(imageInstall).not.toHaveBeenCalled()
+  expect(choice(gemma)).toBeEnabled()
+  expect(choice(gemma)).toBeChecked()
+  expect(screen.getAllByText('175 MB')).toHaveLength(2)
+  await user.click(button('Install selected'))
+  expect(install.mock.calls).toEqual([['standard'], ['standard']])
+  managerStatus.mockResolvedValue(withModels('standard'))
+  await screen.findByRole('button', { name: 'Verify ' + gemma + ' projector' }, { timeout: 2500 })
   expect(choice(gemma)).toBeDisabled()
   managerStatus.mockResolvedValue(idle)
   await act(async () => { window.dispatchEvent(new Event('local-model-library-edited')) })
@@ -197,78 +239,87 @@ test('Local settings separates chat from image tools and refreshes the library a
   expect(button('Install selected')).toBeDisabled()
 })
 
-async function openProjectors(initial: ChatManagerStatus) {
+async function openManager(initial: ChatManagerStatus) {
   const api = bridges(initial)
   vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
   vi.stubGlobal('chatGPTSignIn', { account: async () => null })
   render(<AIConnections />)
   await api.user.click(button('Local'))
-  await screen.findByRole('heading', { name: 'Vision projectors' })
-  expect(api.managerStatus).toHaveBeenCalledWith(true)
+  await screen.findByText(initial.directory)
+  expect(api.managerStatus).toHaveBeenCalledWith()
   return api
 }
 
 test.each([
   ['standard', gemma, '175 MB'],
   ['uncensored', qwen, '922 MB'],
-] as const)('manages the optional %s projector separately from model and image downloads', async (id, name, size) => {
-  const initial = { ...idle, installed: { ...idle.installed, [id]: true }, projectors }
-  const { user, managerStatus, install, installProjector, verifyProjector, cancelInstall, imageInstall } = await openProjectors(initial)
-  const label = 'Install ' + name + ' projector'
-  const other = button('Install ' + (name === gemma ? qwen : gemma) + ' projector')
-  expect(other).toBeDisabled()
-  expect(other).toHaveAccessibleDescription(/Install the matching chat model first/)
-  expect(button(label)).toHaveAccessibleDescription('Not installed · ' + size)
-  expect(screen.getByText(/Image attachments are not available yet/)).toBeVisible()
-  expect(installProjector).not.toHaveBeenCalled()
+] as const)('Settings finishes %s setup with one model choice and supports cancellation and retry', async (id, name, size) => {
+  const initial = withModels(id, false)
+  const { user, managerStatus, install, verifyProjector, cancelInstall, imageInstall } = await openManager(initial)
+  expect(screen.getAllByRole('checkbox')).toHaveLength(2)
+  expect(screen.queryByRole('button', { name: /projector/i })).toBeNull()
+  expect(choice(name)).toHaveAccessibleDescription(/Only the vision projector is missing/)
+  expect(screen.getByText(size)).toBeVisible()
+  expect(install).not.toHaveBeenCalled()
   expect(verifyProjector).not.toHaveBeenCalled()
-  const active = { target: id, projector: 'install', phase: 'Downloading projector', received: 30e6, total: projectors[id].bytes }
-  installProjector.mockResolvedValue({ ...initial, active })
+  const active = { target: id, phase: 'Downloading vision projector', received: 30e6, total: projectors[id].bytes }
+  install.mockResolvedValueOnce({ ...initial, active })
   managerStatus.mockResolvedValue({ ...initial, active })
-  await user.click(button(label))
-  expect(installProjector).toHaveBeenCalledExactlyOnceWith(id)
-  expect(await screen.findByRole('progressbar')).toHaveValue(30e6)
+  await user.click(choice(name))
+  await user.click(button('Install selected'))
+  expect(install).toHaveBeenCalledExactlyOnceWith(id)
+  expect(await screen.findByRole('progressbar', { name: 'Installation progress' })).toHaveValue(30e6)
   expect(screen.getByText('30 MB / ' + size)).toBeVisible()
-  expect(screen.getByText(idle.directory + '\\vision')).toBeVisible()
-  expect(choice(name === gemma ? qwen : gemma)).toBeDisabled()
   await user.click(button('Image tools'))
-  expect(screen.queryByText('Vision projectors')).toBeNull()
   await user.click(button('Chat models'))
   await user.click(await screen.findByRole('button', { name: 'Cancel installation' }))
   expect(cancelInstall).toHaveBeenCalledOnce()
-  expect(await screen.findByRole('button', { name: label })).toBeEnabled()
-  managerStatus.mockResolvedValue({ ...initial, projectors: { ...projectors, [id]: { ...projectors[id], state: 'verified' } } })
-  await user.click(button(label))
-  const verify = await screen.findByRole('button', { name: 'Verify ' + name + ' projector' })
-  expect(verify).toHaveAccessibleDescription('Verified · ' + size)
-  expect(installProjector).toHaveBeenCalledTimes(2)
-  const checking = { ...initial, active: { target: id, projector: 'verify', phase: 'Verifying projector', received: 0, total: 0 } }
+  await user.click(await screen.findByRole('checkbox', { name }))
+  const done = withModels(id)
+  managerStatus.mockResolvedValue(done)
+  install.mockResolvedValueOnce(done)
+  await user.click(button('Install selected'))
+  expect(install.mock.calls).toEqual([[id], [id]])
+  expect(choice(name)).toBeDisabled()
+  expect(choice(name)).toBeChecked()
+  const verify = button('Verify ' + name + ' projector')
+  expect(verify).toHaveAccessibleDescription(/Vision projector verified/)
+  const checking = { ...done, active: { target: id, projector: 'verify', phase: 'Verifying projector', received: 0, total: 0 } }
   verifyProjector.mockResolvedValue(checking)
   managerStatus.mockResolvedValue(checking)
   await user.click(verify)
   expect(verifyProjector).toHaveBeenCalledExactlyOnceWith(id)
   expect(await screen.findByRole('progressbar', { name: 'Verification progress' })).toBeVisible()
+  expect(screen.getByText(idle.directory + '\\vision')).toBeVisible()
   await user.click(button('Cancel verification'))
   expect(cancelInstall).toHaveBeenCalledTimes(2)
-  expect(install).not.toHaveBeenCalled()
+  expect(install).toHaveBeenCalledTimes(2)
   expect(imageInstall).not.toHaveBeenCalled()
 })
 
-test('a conflicting projector can be checked locally again after moving the file', async () => {
-  const initial = { ...idle, directory: 'D:\\Redstein\\chat-models', installed: { standard: false, uncensored: true } }
-  const bad = { ...projectors.uncensored, state: 'invalid' as const }
-  const { user, managerStatus, installProjector, verifyProjector } = await openProjectors({
-    ...initial, projectors: { ...projectors, uncensored: bad },
-  })
+test.each(['wizard', 'settings'])('a conflicting projector can be rechecked and repaired in %s', async page => {
+  const initial = withModels('uncensored', false)
+  initial.directory = 'D:\\Redstein\\chat-models'
+  initial.projectors.uncensored.state = 'invalid'
+  const { user, managerStatus, install, verifyProjector } = page === 'wizard' ? bridges(initial) : await openManager(initial)
+  if (page === 'wizard') {
+    render(<FirstLaunchSetup />)
+    await dialog(chatTitle)
+  }
   const verify = button('Verify ' + qwen + ' projector')
-  expect(verify).toHaveAccessibleDescription(/Verification failed/)
+  expect(verify).toHaveAccessibleDescription(/failed verification/)
   expect(screen.getByRole('alert')).toHaveTextContent('D:\\Redstein\\chat-models\\vision\\qwen.gguf')
-  const moved = { ...initial, projectors }
+  expect(choice(qwen)).toBeDisabled()
+  expect(choice(gemma)).toBeEnabled()
+  const moved = { ...withModels('uncensored', false), error: 'Select the model and choose Install selected to finish setup.' }
   verifyProjector.mockResolvedValue(moved)
   managerStatus.mockResolvedValue(moved)
   await user.click(verify)
   expect(verifyProjector).toHaveBeenCalledExactlyOnceWith('uncensored')
-  expect(await screen.findByRole('button', { name: 'Install ' + qwen + ' projector' })).toBeEnabled()
-  expect(screen.queryByRole('alert')).toBeNull()
-  expect(installProjector).not.toHaveBeenCalled()
+  expect(choice(qwen)).toBeEnabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('Install selected')
+  expect(install).not.toHaveBeenCalled()
+  await user.click(choice(qwen))
+  await user.click(button('Install selected'))
+  expect(install).toHaveBeenCalledExactlyOnceWith('uncensored')
 })

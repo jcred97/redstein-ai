@@ -30,7 +30,7 @@ function fixture() {
     })
     const event = { sender: webContents, senderFrame: webContents.mainFrame }
     const window = { webContents, isDestroyed: () => false }
-    const runtime = createModelRuntime({ directory, resources: 'resources', ...dependencies })
+    const runtime = createModelRuntime({ directory, chatDirectory: directory, resources: 'resources', ...dependencies })
     const stop = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime, manager })
     const ipcRenderer = Object.assign(new EventEmitter(), {
       invoke: async (channel, ...args) => handlers.get(channel)(event, ...args),
@@ -221,52 +221,52 @@ test('chat manager IPC accepts only trusted catalog actions and serializes libra
 function projectorFixture() {
   const { open, file } = fixture()
   const manager = {
-    status: vi.fn(), install: vi.fn(), installProjector: vi.fn(), verifyProjector: vi.fn(),
+    status: vi.fn(), install: vi.fn(), verifyProjector: vi.fn(),
     isBusy: vi.fn(() => false), cancel: vi.fn(), stop: vi.fn(),
   }
   return { ...open(undefined, manager), manager, file }
 }
 
-test('only an explicit status request checks projectors and only one category is sent for each action', async () => {
+test('one install action covers each model and its projector, with a separate offline check', async () => {
   const { downloads, manager } = projectorFixture()
   const status = { projectors: { standard: { state: 'verified' }, uncensored: { state: 'missing' } } }
   manager.status.mockReturnValue(status)
-  await downloads.managerStatus()
-  await downloads.managerStatus(false)
-  expect(await downloads.managerStatus(true)).toBe(status)
-  expect(manager.status.mock.calls).toEqual([[], [], [true]])
+  expect(await downloads.managerStatus()).toBe(status)
+  expect(manager.status).toHaveBeenCalledExactlyOnceWith()
+  expect(downloads).not.toHaveProperty('installProjector')
   for (const category of ['standard', 'uncensored']) {
-    const active = { active: { projector: 'install', target: category } }
-    manager.installProjector.mockReturnValueOnce(active)
+    const active = { active: { target: category } }
+    manager.install.mockReturnValueOnce(active)
     manager.verifyProjector.mockReturnValueOnce(status)
-    expect(await downloads.installProjector(category)).toBe(active)
+    expect(await downloads.install(category)).toBe(active)
     expect(await downloads.verifyProjector(category)).toBe(status)
   }
-  expect(manager.installProjector.mock.calls).toEqual([['standard'], ['uncensored']])
+  await downloads.install('all')
+  expect(manager.install.mock.calls).toEqual([['standard'], ['uncensored'], ['all']])
   expect(manager.verifyProjector.mock.calls).toEqual([['standard'], ['uncensored']])
-  expect(manager.install).not.toHaveBeenCalled()
 })
 
 test('projector actions reject foreign frames, unknown targets, paths and requests after quit', async () => {
   const { downloads, manager, handlers, event, file, stop } = projectorFixture()
   const handle = handlers.get('local-chat-manager')
-  for (const action of ['install-projector', 'verify-projector']) {
+  for (const action of ['install', 'verify-projector']) {
     expect(handle({ ...event, sender: {} }, action, 'standard')).toHaveProperty('error')
     expect(handle({ ...event, senderFrame: {} }, action, 'uncensored')).toHaveProperty('error')
     expect(() => handle(event, action, 'standard', file)).toThrow(/Invalid/)
   }
   for (const value of ['all', undefined, file, 'https://example.org/file.gguf', { category: 'standard' }]) {
-    await expect(downloads.installProjector(value)).rejects.toThrow(/Invalid/)
     await expect(downloads.verifyProjector(value)).rejects.toThrow(/Invalid/)
   }
-  await expect(downloads.managerStatus('true')).rejects.toThrow(/Invalid/)
+  expect(() => handle(event, 'status', false)).toThrow(/Invalid/)
+  expect(() => handle(event, 'install-projector', 'standard')).toThrow(/Invalid/)
+  expect(() => handle(event, 'install', 'standard', false)).toThrow(/Invalid/)
   expect(() => handle(event, 'remove-projector', 'standard')).toThrow(/Invalid/)
   expect(() => handle(event, 'cancel', file)).toThrow(/Invalid/)
   await stop()
-  expect(await downloads.installProjector('standard')).toHaveProperty('error')
+  expect(await downloads.install('standard')).toHaveProperty('error')
   expect(await downloads.verifyProjector('uncensored')).toHaveProperty('error')
   expect(manager.status).not.toHaveBeenCalled()
-  expect(manager.installProjector).not.toHaveBeenCalled()
+  expect(manager.install).not.toHaveBeenCalled()
   expect(manager.verifyProjector).not.toHaveBeenCalled()
   expect(manager.cancel).not.toHaveBeenCalled()
 })
@@ -274,19 +274,19 @@ test('projector actions reject foreign frames, unknown targets, paths and reques
 test('projector work shares model change guards while polling and cancellation stay available', async () => {
   const { downloads, manager, runtime, library } = projectorFixture()
   const editing = library.add('standard')
-  await expect(downloads.installProjector('standard')).rejects.toThrow(/Wait/)
+  await expect(downloads.install('standard')).rejects.toThrow(/Wait/)
   await editing
   const switching = library.switchModel('old', 'new', 'cpu')
   await expect(downloads.verifyProjector('standard')).rejects.toThrow(/Wait/)
   await switching
   vi.spyOn(runtime, 'status').mockReturnValueOnce({ phase: 'loading' })
-  await expect(downloads.installProjector('uncensored')).rejects.toThrow(/Wait/)
+  await expect(downloads.install('uncensored')).rejects.toThrow(/Wait/)
   manager.isBusy.mockReturnValue(true)
   await expect(downloads.verifyProjector('uncensored')).rejects.toThrow(/Wait/)
-  expect(manager.installProjector).not.toHaveBeenCalled()
+  expect(manager.install).not.toHaveBeenCalled()
   expect(manager.verifyProjector).not.toHaveBeenCalled()
-  await downloads.managerStatus(true)
-  expect(manager.status).toHaveBeenCalledExactlyOnceWith(true)
+  await downloads.managerStatus()
+  expect(manager.status).toHaveBeenCalledExactlyOnceWith()
   await downloads.cancelInstall()
   expect(manager.cancel).toHaveBeenCalledOnce()
 })
@@ -726,6 +726,80 @@ test('auto selects a backend before launch and never retries an engine failure',
   await library.unload()
 })
 
+test('accepts only an explicit vision flag from the main frame and never accepts a projector path', async () => {
+  const { handlers, event, file, runtime, library, id } = await pairFixture()
+  const check = vi.spyOn(runtime, 'checkVision')
+  const load = vi.spyOn(runtime, 'load').mockResolvedValue({ phase: 'ready', id, vision: true })
+  const foreign = { ...event, senderFrame: {} }
+  const start = handlers.get('local-model-load')
+  const replace = handlers.get('local-model-switch')
+  expect(start(foreign, id, 'cpu', true)).toHaveProperty('error', expect.stringMatching(/denied/))
+  expect(await replace(foreign, id, id, 'cpu', true)).toHaveProperty('error', expect.stringMatching(/denied/))
+  for (const value of [false, null, 1, file, { path: file }]) {
+    expect(await library.load(id, 'cpu', value)).toHaveProperty('error')
+    expect(await library.switchModel(id, id, 'cpu', value)).toHaveProperty('error')
+  }
+  expect(start(event, id, 'cpu', true, file)).toHaveProperty('error')
+  expect(await replace(event, id, id, 'cpu', true, file)).toHaveProperty('error')
+  expect(check).not.toHaveBeenCalled()
+  await library.unload()
+  expect(await library.load(id, 'cuda', true)).toMatchObject({ phase: 'ready', id, vision: true })
+  expect(load).toHaveBeenCalledExactlyOnceWith(id, 'cuda', true)
+})
+
+test('replaces the same idle text model only after a successful private projector check', async () => {
+  const { id, library, directory, file, server, startServer } = await pairFixture()
+  const { chatCatalog: catalog } = createRequire(import.meta.url)('../electron/local-models/chat-catalog.cjs')
+  const original = catalog.standard
+  onTestFinished(() => { catalog.standard = original })
+  const data = Buffer.from('synthetic projector')
+  const fingerprint = bytes => ({ bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') })
+  const projector = { ...original.projector, ...fingerprint(data) }
+  catalog.standard = { ...original, ...fingerprint(readFileSync(file)), projector }
+  expect(await library.switchModel(id, id, 'cpu')).toHaveProperty('error')
+  expect(await library.switchModel(id, id, 'cpu', true)).toMatchObject({
+    phase: 'ready', id, error: expect.stringMatching(/projector/i),
+  })
+  expect(server.stop).not.toHaveBeenCalled()
+  mkdirSync(join(directory, 'vision'))
+  const projectorPath = join(directory, 'vision', projector.filename)
+  writeFileSync(projectorPath, data)
+  const closed = Promise.withResolvers()
+  startServer.mockResolvedValueOnce({ vision: true, stop: () => closed.resolve(), closed: closed.promise })
+  const result = await library.switchModel(id, id, 'cpu', true)
+  expect(result).toMatchObject({ phase: 'ready', id, vision: true })
+  expect(JSON.stringify(result)).not.toContain(projector.filename)
+  expect(await library.switchModel(id, id, 'cpu', true)).toHaveProperty('error')
+  expect(server.stop).toHaveBeenCalledOnce()
+  expect(startServer).toHaveBeenCalledTimes(2)
+  expect(startServer).toHaveBeenLastCalledWith(expect.objectContaining({ projectorPath }))
+  await library.unload()
+})
+
+test.each(['cancel', 'busy'])('keeps the text server if %s occurs while verifying a projector', async reason => {
+  const { id, next, library, runtime, server } = await pairFixture()
+  const checking = Promise.withResolvers()
+  const check = vi.spyOn(runtime, 'checkVision').mockReturnValueOnce(checking.promise)
+  const switching = library.switchModel(id, id, 'auto', true)
+  await vi.waitFor(() => expect(check).toHaveBeenCalledOnce())
+  const [entry, signal] = check.mock.calls[0]
+  expect(entry.id).toBe(id)
+  await library.cancelLoad(next)
+  expect(signal.aborted).toBe(false)
+  if (reason === 'cancel') {
+    await library.cancelLoad(id)
+    expect(signal.aborted).toBe(true)
+  } else {
+    vi.spyOn(runtime, 'status').mockReturnValueOnce({ ...runtime.status(), busy: true })
+  }
+  checking.resolve({})
+  const result = await switching
+  if (reason === 'busy') expect(result.error).toMatch(/Wait/)
+  expect(result).toMatchObject({ phase: 'ready', id })
+  expect(server.stop).not.toHaveBeenCalled()
+  await library.unload()
+})
+
 test('switch checks the confirmed model and waits for shutdown before loading the replacement', async () => {
   const { id, next, handlers, library, server, startServer, closed } = await pairFixture()
   expect(await handlers.get('local-model-switch')({}, id, next, 'cpu')).toHaveProperty('error', expect.stringMatching(/denied/))
@@ -788,6 +862,7 @@ test('reserves one generation slot and ignores replies from an unloaded model', 
   expect(await library.runtimeStatus()).toMatchObject({ phase: 'ready', busy: true })
   expect(await library.unload()).toHaveProperty('error', expect.stringMatching(/Wait/))
   expect(await library.switchModel(id, next, 'cpu')).toHaveProperty('error', expect.stringMatching(/Wait/))
+  expect(await library.switchModel(id, id, 'cpu', true)).toHaveProperty('error', expect.stringMatching(/Wait/))
   expect(server.stop).not.toHaveBeenCalled()
   await runtime.unload()
   server.chat.mock.calls[0][0].onDelta('late')

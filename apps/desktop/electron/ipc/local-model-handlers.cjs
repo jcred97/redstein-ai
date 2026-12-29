@@ -16,7 +16,7 @@ function registerLocalModelHandlers({
 
   function cancel() {
     active?.abort()
-    if (switching) switching.cancelled = true
+    switching?.controller.abort()
     return runtime.unload()
   }
 
@@ -98,19 +98,15 @@ function registerLocalModelHandlers({
   ipcMain.handle('local-chat-manager', (event, action, target, ...extra) => {
     if (!trusted(event) || !manager) return denied
     if (extra.length) throw new Error('Invalid chat model manager request')
-    if (action === 'status' && (target === undefined || typeof target === 'boolean')) {
-      return target === true ? manager.status(true) : manager.status()
-    }
+    if (action === 'status' && target === undefined) return manager.status()
     if (action === 'cancel' && target === undefined) return manager.cancel()
     const model = action === 'install' && (target === 'all' || validCategory(target))
-    const projector = (action === 'install-projector' || action === 'verify-projector') && validCategory(target)
-    if (!model && !projector) throw new Error('Invalid chat model manager request')
+    const verify = action === 'verify-projector' && validCategory(target)
+    if (!model && !verify) throw new Error('Invalid chat model manager request')
     if (changing() || runtime.status().phase === 'loading') {
       throw new Error('Wait for the current model change to finish.')
     }
-    if (action === 'install-projector') return manager.installProjector(target)
-    if (action === 'verify-projector') return manager.verifyProjector(target)
-    return manager.install(target)
+    return verify ? manager.verifyProjector(target) : manager.install(target)
   })
   ipcMain.handle('local-model-runtime-status', event => trusted(event) ? runtime.status() : runtimeDenied)
   ipcMain.handle('local-model-set-idle-minutes', (event, minutes) => {
@@ -120,47 +116,75 @@ function registerLocalModelHandlers({
   ipcMain.handle('local-model-unload', event => {
     if (!trusted(event)) return runtimeDenied
     if (runtime.status().busy) return busy()
-    if (switching) switching.cancelled = true
+    switching?.controller.abort()
     return runtime.unload()
   })
   ipcMain.handle('local-model-cancel-load', (event, id) => {
     if (!trusted(event)) return runtimeDenied
     const current = runtime.status()
-    if (switching && switching.id === id) switching.cancelled = true
+    if (switching && switching.id === id) switching.controller.abort()
     return current.phase === 'loading' && current.id === id ? runtime.unload() : current
   })
-  ipcMain.handle('local-model-load', (event, id, backend) => {
+
+  function validLoad(backend, vision, extra) {
+    return ['cpu', 'cuda', 'auto'].includes(backend) && (vision === undefined || vision === true) && !extra.length
+  }
+
+  ipcMain.handle('local-model-load', (event, id, backend, vision, ...extra) => {
     if (!trusted(event)) return runtimeDenied
     if (changing()) return wait()
-    return runtime.load(id, backend)
-  })
-  ipcMain.handle('local-model-switch', async (event, expectedId, id, backend) => {
-    if (!trusted(event)) return runtimeDenied
-    if (changing()) return wait()
-    if (expectedId === id || !['cpu', 'cuda', 'auto'].includes(backend)) {
-      return { ...runtime.status(), error: 'Choose another model and a supported backend.' }
+    if (!validLoad(backend, vision, extra)) {
+      return { ...runtime.status(), error: 'Choose a supported backend and loading mode.' }
     }
-    switching = { id, cancelled: false }
+    return vision ? runtime.load(id, backend, true) : runtime.load(id, backend)
+  })
+
+  function switchError(expectedId, id) {
+    const current = runtime.status()
+    if (current.busy) return busy()
+    if (current.phase !== 'ready' || current.id !== expectedId || (expectedId === id && current.vision)) {
+      return { ...current, error: 'The loaded model changed. Check the selection and try again.' }
+    }
+  }
+
+  ipcMain.handle('local-model-switch', (event, expectedId, id, backend, vision, ...extra) => {
+    if (!trusted(event)) return runtimeDenied
+    if (changing()) return wait()
+    if ((expectedId === id && !vision) || !validLoad(backend, vision, extra)) {
+      return { ...runtime.status(), error: 'Choose another model or enable vision with a supported backend.' }
+    }
+    const controller = new AbortController()
+    const task = switchModel(event, { expectedId, id, backend, vision, signal: controller.signal })
+      .finally(() => { switching = undefined })
+    switching = { id, controller, task }
+    return task
+  })
+
+  async function switchModel(event, { expectedId, id, backend, vision, signal }) {
     try {
       const entry = (await readLibrary(directory)).find(model => model.id === id)
       if (!entry || (await displayModel(entry)).status !== 'available') {
         return { ...runtime.status(), error: 'Model unavailable. Refresh the local library.' }
       }
-      if (!trusted(event) || switching.cancelled) return runtime.status()
-      const current = runtime.status()
-      if (current.busy) return busy()
-      if (current.phase !== 'ready' || current.id !== expectedId) {
-        return { ...current, error: 'The loaded model changed. Check the selection and try again.' }
+      if (!trusted(event) || signal.aborted) return runtime.status()
+      const error = switchError(expectedId, id)
+      if (error) return error
+      let projector
+      if (vision) {
+        projector = await runtime.checkVision(entry, signal)
+        if (!trusted(event) || signal.aborted) return runtime.status()
+        if (projector.error) return { ...runtime.status(), error: projector.error }
+        const changed = switchError(expectedId, id)
+        if (changed) return changed
       }
       const stopped = await runtime.unload()
-      if (!trusted(event) || switching.cancelled || stopped.phase !== 'idle' || stopped.error) return stopped
-      return await runtime.load(id, backend)
+      if (!trusted(event) || signal.aborted || stopped.phase !== 'idle' || stopped.error) return stopped
+      return await (vision ? runtime.load(id, backend, true, projector) : runtime.load(id, backend))
     } catch {
-      return { ...runtime.status(), ...unavailable }
-    } finally {
-      switching = undefined
+      return signal.aborted ? runtime.status() : { ...runtime.status(), ...unavailable }
     }
-  })
+  }
+
   ipcMain.handle('local-model-list', async event => {
     if (!trusted(event)) return denied
     await pending
@@ -184,7 +208,7 @@ function registerLocalModelHandlers({
   }
   return () => {
     quitting = true
-    return Promise.all([cancel(), manager?.stop()]).then(([status]) => status)
+    return Promise.all([cancel(), manager?.stop(), switching?.task]).then(([status]) => status)
   }
 }
 
