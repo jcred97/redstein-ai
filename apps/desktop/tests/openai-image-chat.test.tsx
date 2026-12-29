@@ -1,4 +1,4 @@
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
@@ -53,6 +53,54 @@ test('OpenAI API shows the charge notice before sending and opens the saved imag
   expect(bridge.desktopChats.generateTitle).not.toHaveBeenCalled()
   expect(chats.get(request.chatId)?.exchanges[0].replyImage).toBe(true)
   expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
+  expectNoFallback()
+})
+
+test('Copy and Canvas read the original PNG before the saved preview enters view', async ({ onTestFinished }) => {
+  const { user, chats, remount, read, generate, expectNoFallback } = await openAsk()
+  const observe = vi.fn()
+  vi.stubGlobal('IntersectionObserver', class {
+    observe = observe
+    disconnect() {}
+  })
+  vi.stubGlobal('ClipboardItem', class {
+    constructor(readonly data: Record<string, Blob>) {}
+    async getType(type: string) { return this.data[type] }
+  })
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => 'blob:saved'
+    static revokeObjectURL = vi.fn()
+  })
+  const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue(undefined)
+  const context = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  onTestFinished(() => {
+    write.mockRestore()
+    context.mockRestore()
+  })
+  chats.set('saved', {
+    id: 'saved', title: 'Saved artwork', connection: 'openai-api',
+    exchanges: [{ id: 'art', question: prompt, model, connection: 'openai-api', ...response }],
+  })
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Saved artwork' }))
+  const copy = await screen.findByRole('button', { name: 'Copy original image' })
+  expect(observe).toHaveBeenCalled()
+  expect(read).not.toHaveBeenCalled()
+
+  await user.click(copy)
+  await waitFor(() => expect(write).toHaveBeenCalledOnce())
+  expect(read).toHaveBeenCalledExactlyOnceWith('saved', 'art')
+  const reader = new FileReader()
+  reader.readAsDataURL(await write.mock.calls[0][0][0].getType('image/png'))
+  await waitFor(() => expect(reader.result).toBe(`data:image/png;base64,${image}`))
+
+  await user.click(screen.getByRole('button', { name: 'Open image in Canvas' }))
+  const panel = await screen.findByRole('complementary', { name: 'Image Canvas' })
+  expect(await within(panel).findByAltText('')).toHaveAttribute('src', 'blob:saved')
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenLastCalledWith('saved', 'art')
+  expect(screen.queryByAltText('Generated image preview')).toBeNull()
+  expect(generate).not.toHaveBeenCalled()
   expectNoFallback()
 })
 

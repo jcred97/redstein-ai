@@ -1,7 +1,7 @@
 import { readReplyImage, useReplyImage } from '../../shared/hooks/useReplyImage'
 import { AttachmentList } from '../attachments/Attachments'
 import { isLlama, isOllama, isUncensored } from '../models/localConnections'
-import { useRef, useState, type RefObject, type UIEventHandler } from 'react'
+import { useEffect, useRef, useState, type RefObject, type UIEventHandler } from 'react'
 import { ConversationNavigator } from './ConversationNavigator'
 import type { Exchange } from '../../bridge/chat'
 import { ReplyActivity } from './ReplyActivity'
@@ -31,9 +31,33 @@ type ChatTranscriptProps = {
   assistantName?: string
 }
 
-function ReplyImage({ chatId, turnId, open }: { chatId: string; turnId: string; open?: () => void }) {
-  const { url, error } = useReplyImage(chatId, turnId)
-  if (!url) return <span role="status">{error || 'Loading image...'}</span>
+type ReplyImageProps = {
+  chatId: string
+  turnId: string
+  transcript: RefObject<HTMLDivElement | null>
+  open?: () => void
+}
+
+function ReplyImage({ chatId, turnId, transcript, open }: ReplyImageProps) {
+  const placeholder = useRef<HTMLDivElement>(null)
+  const [requested, setRequested] = useState(typeof IntersectionObserver === 'undefined')
+  const { url, error } = useReplyImage(chatId, requested ? turnId : undefined)
+
+  useEffect(() => {
+    if (requested || !placeholder.current || !transcript.current) return
+    // The transcript clips its contents, so the preload margin must start at its edges.
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setRequested(true)
+    }, { root: transcript.current, rootMargin: '400px 0px' })
+    observer.observe(placeholder.current)
+    return () => observer.disconnect()
+  }, [requested, transcript])
+
+  if (!url) return (
+    <div ref={placeholder} className="reply-image-placeholder">
+      {requested && <span role="status">{error || 'Loading image...'}</span>}
+    </div>
+  )
   return (
     <button type="button" className="reply-image" aria-label="View generated image" disabled={!open} onClick={open}>
       <img src={url} alt="Generated image preview" />
@@ -107,7 +131,8 @@ export function ChatTranscript({
             {hasReply && (
               <div className="message-block">
                 {exchange.replyImage && (apiTurn || isLlama(exchange.connection))
-                  ? <ReplyImage chatId={chatId} turnId={exchange.id} open={onCanvas && (() => onCanvas(exchange))} />
+                  ? <ReplyImage key={chatId} chatId={chatId} turnId={exchange.id} transcript={transcript}
+                      open={onCanvas && (() => onCanvas(exchange))} />
                   : <AssistantReply text={exchange.reply} assistantName={assistantName} onOpenSource={onOpenSource} />}
                 {pending !== exchange.id && (
                   <MessageActions kind="reply" text={exchange.reply} timestamp={exchange.replyAt}

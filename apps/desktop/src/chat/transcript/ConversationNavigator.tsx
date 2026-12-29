@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import type { Exchange } from '../../bridge/chat'
 import './ConversationNavigator.css'
 
@@ -10,8 +10,11 @@ type NavigatorProps = {
 
 const edgeFade = 24
 
-function currentTurn(log: HTMLDivElement, turns: NodeListOf<HTMLElement>) {
-  if (log.scrollTop > 0 && log.scrollHeight - log.scrollTop - log.clientHeight <= 2) return turns.length - 1
+function turnOffset(log: HTMLElement, turn: Element) {
+  return turn.getBoundingClientRect().top - log.getBoundingClientRect().top
+}
+
+function turnAtTop(log: HTMLDivElement, turns: NodeListOf<HTMLElement>) {
   const top = log.getBoundingClientRect().top + edgeFade + 1
   let first = 0
   let last = turns.length - 1
@@ -30,6 +33,7 @@ export function ConversationNavigator({ exchanges, transcript, chatId }: Navigat
   const [preview, setPreview] = useState<number | null>(null)
   const tooltip = useId()
   const count = exchanges.length
+  const hasImages = useMemo(() => exchanges.some(exchange => exchange.replyImage), [exchanges])
   const turn = preview === null ? undefined : exchanges[preview]
 
   useLayoutEffect(() => {
@@ -38,10 +42,24 @@ export function ConversationNavigator({ exchanges, transcript, chatId }: Navigat
     const log = transcript.current
     if (!log || !count) return
     const turns = log.querySelectorAll<HTMLElement>(':scope > [data-turn-id]')
+    let width = log.clientWidth
+    let anchor: { turn: HTMLElement; offset: number } | undefined
     const update = () => {
+      if (hasImages && !log.clientWidth) return
+      // Docking Canvas resizes earlier images, so the same scrollTop can show a different turn.
+      if (hasImages && width !== log.clientWidth) {
+        width = log.clientWidth
+        if (anchor) log.scrollTop += turnOffset(log, anchor.turn) - anchor.offset
+        else log.scrollTop = log.scrollHeight
+      }
+      const atEnd = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
+      const index = atEnd && log.scrollTop > 0 ? turns.length - 1 : turnAtTop(log, turns)
+      if (hasImages) {
+        anchor = atEnd ? undefined : { turn: turns[index], offset: turnOffset(log, turns[index]) }
+      }
       if (log.scrollTop === jumpPosition.current) return
       jumpPosition.current = null
-      setActive(currentTurn(log, turns))
+      setActive(index)
     }
     update()
     log.addEventListener('scroll', update)
@@ -52,7 +70,7 @@ export function ConversationNavigator({ exchanges, transcript, chatId }: Navigat
       log.removeEventListener('scroll', update)
       observer?.disconnect()
     }
-  }, [chatId, count, exchanges.at(-1)?.id, transcript])
+  }, [chatId, count, exchanges.at(-1)?.id, transcript, hasImages])
 
   useLayoutEffect(() => {
     const list = markers.current
@@ -73,7 +91,7 @@ export function ConversationNavigator({ exchanges, transcript, chatId }: Navigat
     const log = transcript.current
     const target = log?.children[index]
     if (!log || !target) return
-    const offset = target.getBoundingClientRect().top - log.getBoundingClientRect().top - edgeFade
+    const offset = turnOffset(log, target) - edgeFade
     log.scrollTop = Math.max(0, log.scrollTop + offset)
     jumpPosition.current = log.scrollTop
     setActive(index)

@@ -230,7 +230,24 @@ In **Archived chats**, searching for `1999 sAMPLE` found the last archived chat,
 
 For [M7](../plan.md#maintainability-and-performance), alternate **Active chats** and **Archived chats** in the same isolated preview. After two warmups, the median of five changes fell from 53.0 ms at `2ab2aa7` to 2.5 ms with M2.2. Timing started at the filter change and ended when the first updated row could be measured. This local measurement excludes screen painting and the [SQLite query](backend.md#chat-list-query-experiment). Memory use remains unmeasured.
 
-[Generated image previews](../../apps/desktop/src/shared/hooks/useReplyImage.ts) currently read the full image when the preview mounts. [Sent images](../../apps/desktop/src/chat/attachments/Attachments.tsx) already use `IntersectionObserver` to defer reads until an image approaches the visible area. Test that approach for generated previews with a long transcript. Check initial reads, scrolling, missing files, opening Canvas, copying the original PNG and releasing image URLs when leaving the chat.
+### Generated image previews
+
+**M2.3** · [ChatTranscript](../../apps/desktop/src/chat/transcript/ChatTranscript.tsx) reserves a square for each generated image, up to 480 px wide. An `IntersectionObserver` watches the square relative to the scrollable conversation. Within 400 px above or below the visible area, the preview stops observing and requests the saved PNG. If the browser lacks this API, previews load immediately.
+
+The [image hook](../../apps/desktop/src/shared/hooks/useReplyImage.ts) keeps the preview available while the transcript stays open. It releases the object URL on unmount and ignores late results. [Copy original image](../../apps/desktop/src/chat/transcript/MessageActions.tsx) and [Image Canvas](../../apps/desktop/src/canvas/ImageCanvas.tsx) read the original independently, even while a preview is waiting. When Canvas changes the width of earlier images, the [navigator](../../apps/desktop/src/chat/transcript/ConversationNavigator.tsx) keeps the current turn in place or stays at the bottom.
+
+An isolated Electron preview used 100 synthetic image replies and simulated storage with external requests blocked. At `247e8c7`, Redstein read all 100 PNGs on opening the chat. With M2.3, it read two and opened at the newest reply. The table shows the results for both an OpenAI API chat at 1,200 × 740 px and a Local chat at 600 × 690 px.
+
+| Action | New preview reads | Total reads |
+|---|---:|---:|
+| Open at the latest reply | 2 | 2 |
+| Jump to turn 50 | 3 | 5 |
+| Jump to turn 1 | 2 | 7 |
+| Return to turn 50 | 0 | 7 |
+
+Both runs released all seven preview URLs on leaving the chat. In a separate simulated Uncensored chat, scrolling through all 100 replies in both directions read each image once and released all 100 URLs on switching chats. These counts depend on the window and message sizes. They measure requests to the image reader and exclude explicit Copy and Canvas actions.
+
+[Preview tests](../../apps/desktop/tests/reply-image-previews.test.tsx) cover scrolling, docking Canvas, chat isolation, missing files and cleanup. The [Copy and Canvas test](../../apps/desktop/tests/openai-image-chat.test.tsx) verifies the original PNG bytes and direct access before the preview loads.
 
 ## Feature ownership
 

@@ -178,9 +178,10 @@
   padding-block: 2px;
 }
 
-.reply-image, .image-progress {
+.reply-image, .reply-image-placeholder, .image-progress {
   display: block;
   width: min(100%, 480px);
+  aspect-ratio: 1;
   border: 0;
   padding: 0;
   background: transparent;
@@ -189,8 +190,18 @@
 }
 .reply-image:enabled { cursor: zoom-in; }
 .reply-image img { display: block; width: 100%; }
+.reply-image-placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--muted);
+}
+.reply-image-placeholder span {
+  margin: 16px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
 .image-progress {
-  aspect-ratio: 1;
   background: radial-gradient(#919299 1px, transparent 1.5px) 0 0 / 14px 14px;
   mask-image: radial-gradient(ellipse, black, transparent 76%);
 }
