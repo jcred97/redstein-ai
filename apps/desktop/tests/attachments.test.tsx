@@ -41,7 +41,7 @@ test('choose multiple files, inspect local text and document details, and remove
   expect(composer()).toHaveValue('Review')
 })
 
-test('stores files with the initial question and keeps bytes out of checkpoints and follow-ups', async () => {
+test('stores files with the initial question and keeps bytes out of reply saves and follow-ups', async () => {
   const { user, bridge, requests, finish } = setupDesktop()
   await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
   await user.upload(picker(), new File(['sample'], 'local.txt'))
@@ -66,27 +66,56 @@ test('stores files with the initial question and keeps bytes out of checkpoints 
   expect(save.mock.calls.slice(1).every(call => call[5] === undefined)).toBe(true)
 })
 
-test('retry targets the saved files and leaves unrelated draft files alone', async () => {
-  const { user, bridge, requests, fail } = setupDesktop()
+test.each(['Other question', ''])('Retry uses the saved files and preserves a new attachment and draft "%s"', async draft => {
+  const { user, bridge, requests, emit, fail, chats } = setupDesktop()
   await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
   await user.upload(picker(), notes())
   await screen.findByText('notes.md')
-  bridge.desktopChats.save.mockResolvedValueOnce({ title: 'Example', needs_title: false,
-    attachments: [{ name: 'notes.md', mime: 'text/markdown', size: notes().size }] })
   await user.type(composer(), 'Example{Enter}')
   await waitFor(() => expect(requests).toHaveLength(1))
+  act(() => emit(0, 'Fragment'))
+  await screen.findByText('Fragment')
   fail(0, 'Offline')
-  await screen.findByText('Offline')
-  expect(composer()).toHaveValue('')
+  await screen.findByText(/Offline/)
+  expect(screen.queryByText('Fragment')).toBeNull()
+  expect(composer()).toHaveValue('Example')
+  expect(screen.getByText(/Choose Retry to resend the saved files/)).toBeVisible()
+  expect(chats.get(requests[0].chatId)?.exchanges).toMatchObject([
+    { id: requests[0].id, reply: '', attachments: [{ name: 'notes.md' }] },
+  ])
+  await user.clear(composer())
   await user.upload(picker(), new File(['next'], 'next.txt'))
   await screen.findByText('next.txt')
-  await user.type(composer(), 'Other question')
+  expect(screen.queryByText(/Choose Retry to resend the saved files/)).toBeNull()
+  if (draft) await user.type(composer(), draft)
   await user.click(screen.getByTitle('Retry and resend files to OpenAI'))
   await waitFor(() => expect(requests).toHaveLength(2))
   expect(requests[1].id).toBe(requests[0].id)
   expect(bridge.desktopChats.save).toHaveBeenCalledTimes(1)
-  expect(composer()).toHaveValue('Other question')
+  expect(composer()).toHaveValue(draft)
   expect(button('Remove next.txt')).toBeVisible()
+  await act(async () => fail(1, 'Offline again'))
+  expect(composer()).toHaveValue(draft)
+  expect(button('Remove next.txt')).toBeEnabled()
+})
+
+test('sending the restored question after Stop does not silently resend saved files', async () => {
+  const { user, bridge, requests } = setupDesktop()
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  await user.upload(picker(), notes())
+  await screen.findByText('notes.md')
+  await user.type(composer(), 'Example{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  await user.click(button('Stop response'))
+  expect(composer()).toHaveValue('Example')
+  expect(screen.getByText(/Choose Retry to resend the saved files/)).toBeVisible()
+  expect(screen.getByTitle('Retry and resend files to OpenAI')).toBeEnabled()
+  expect(screen.queryByLabelText('Remove notes.md')).toBeNull()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1].id).not.toBe(requests[0].id)
+  expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+  expect(bridge.desktopChats.save.mock.calls[1][5]).toBeUndefined()
 })
 
 test('keeps files in the draft when the local server cannot save them', async () => {

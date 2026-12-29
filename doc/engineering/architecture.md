@@ -177,16 +177,27 @@ Electron translates HTTP and stream failures into safe messages. Only an explici
 
 [ChatComposer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) renders the message form followed by the notice area. The navigation rail switches workspaces. Keep warnings and recovery buttons together outside the form so they follow the send controls in keyboard order. Successful saves leave the notice area empty unless another issue needs attention.
 
-The session displays text updates for its own request ID. A failed stream restores the draft and removes only the provisional exchange. A stopped partial stays visible in memory and is excluded from subsequent requests. Only completed exchanges go to FastAPI for local storage. The session skips partial checkpoints, automatic title generation and API key fallback.
+ChatGPT sends only completed exchanges to FastAPI for local storage. It never falls back to the API key or requests an API-generated title.
 
-**Stop response** clears the active request in the renderer before calling `window.stopRedstein(requestId)`. Electron removes that request and aborts its stream. Late updates and completion are ignored. The session restores the draft if no text is visible, otherwise it keeps only the visible text marked **Stopped**. On successful completion, the renderer displays the final reply immediately without waiting for animation.
+The [shared saving rules](#m3-reply-saving) apply to ChatGPT, OpenAI API, Codex and llama.cpp.
 
 **OpenAI API** uses the saved conversation flow below.
 
 1. The [composer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) displays and edits the draft. [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts) owns the draft text, files, file destination and conversation turns. The [ChatSession component](../../apps/desktop/src/chat/session/ChatSession.tsx) tracks message edits and the draft's model and reasoning effort. Previewing an attachment stays local. The **+** button opens the attachment picker for eligible OpenAI API chats.
 2. On send, the desktop saves the question, model and attachments locally. Electron passes the chat and turn IDs to [FastAPI](backend.md#what-happens-when-you-send-a-desktop-message) to request a reply.
 3. Sending, retrying or regenerating can share that turn’s text and attachments with OpenAI. Web search remains available. The provider instructions ask for public search terms and omission of sensitive details.
-4. Electron forwards streamed updates to the matching request. `useChatSession` handles streaming, retries, cancellation and partial saves. `ChatScreen` coordinates turn saves, history and titles. It keeps sessions with active work mounted and keyed by chat ID so background replies and drafts stay with their chat. The [conversation tests](../../apps/desktop/tests/conversations.test.tsx) verify that a reply finishing in Finance or Settings saves once and appears in the correct chat on return.
+4. Electron forwards streamed updates to the matching request. `useChatSession` handles streaming, retries, cancellation and final saves. `ChatScreen` coordinates turn saves, history and titles. It keeps sessions with active work mounted and keyed by chat ID so background replies and drafts stay with their chat. The [conversation tests](../../apps/desktop/tests/conversations.test.tsx) verify that a reply finishing in Finance or Settings saves once and appears in the correct chat on return.
+
+### M3 reply saving
+
+[Ask Redstein](../../apps/desktop/src/screens/ChatScreen.tsx) and [Coding](../../apps/desktop/src/coding/useCodingSession.ts) use the same [session](../../apps/desktop/src/chat/session/useChatSession.ts). The [save helper](../../apps/desktop/src/chat/session/saveDesktopTurn.ts) accepts named fields and calls the existing preload method. The save stage has two possible values.
+
+- `question` is available only for direct OpenAI API text requests. FastAPI needs the saved question, model and any files to verify the request and support **Retry**. An unanswered question stays in the transcript. The [context query](backend.md#what-happens-when-you-send-a-desktop-message) skips it for follow-ups and summaries.
+- `completed` saves a successful final reply. ChatGPT, Codex, llama.cpp and image requests save the question with the answer. The direct API adds the answer to its original turn. Coding checks the project on every save. [Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) checks the result against the request, including the model, connection and applicable account, project, effort and previous turn IDs.
+
+Streamed text updates only the matching chat and request. **Stop response** clears the active request before cancellation. Late output is ignored. A visible fragment stays in memory marked **Stopped**. Stopping before any text or losing the stream restores the draft. A failed stream also discards any visible fragment. No request restarts automatically.
+
+A completed result stays available until storage acknowledges the save. **Retry saving reply** repeats that write with the same turn ID. Only completed replies waiting for storage trigger the close warning. Automatic API title requests and Canvas opening wait for the save to succeed. See the [M3 checks](../setup.md#m3-reply-saving-checks).
 
 ## Projects, Canvas and downloads
 
@@ -525,15 +536,15 @@ These regression checks cover three issues fixed in the desktop chat flow.
 
 ### Retrying a failed message can repeat the question
 
-Fail a text-only request before any reply appears. Resend the restored question with the same model and verify that the transcript and provider request contain it once. In a linked chat, check that retrying with a different API model prompts you to select the original model. Reopen the chat and retry the last unanswered API question. Verify ChatGPT skips unanswered API questions while checking the latest saved turn ID. Two intentional sends of identical text should remain distinct. Interrupt a reply after some text appears and verify the visible portion survives reopening.
+Fail a text-only request before any reply appears. Resend the restored question with the same model and verify that the transcript and provider request contain it once. In a linked chat, check that retrying with a different API model prompts you to select the original model. Reopen the chat and retry the last unanswered API question. Verify both cloud connections skip unanswered API questions in follow-ups and still check the latest saved turn ID when switching. Two intentional sends of identical text should remain distinct. Stop after text appears. Verify the fragment survives switching chats and disappears on restart.
 
 ### A delayed save can recreate a deleted chat
 
-Delete a chat, then replay its initial save, partial reply, final reply and summary. Confirm the chat stays out of Recents and its messages and summaries stay deleted. A new chat with a fresh ID must still save successfully.
+Delete a chat, then replay its initial save, completed reply and summary. Confirm the chat stays out of Recents and its messages and summaries stay deleted. A new chat with a fresh ID must still save successfully.
 
 ### The recorded model can differ from the requested model
 
-Save a turn with one model and request a reply with another. Verify that FastAPI rejects the mismatch before contacting the provider. Older turns with no recorded model should still work. Repeated saves must preserve the original model and the longest valid reply.
+Save a turn with one model and request a reply with another. Verify that FastAPI rejects the mismatch before contacting the provider. Older turns with no recorded model should still work. Repeated saves must preserve the original model and the original completed reply.
 
 ## Engineering sequence
 
@@ -543,7 +554,7 @@ Steps 1–7 are complete. Use the table to find the relevant regression checks a
 |---|---|---|
 | 2 | Add desktop regression tests using a simulated Electron bridge. | Cover retry, cancellation, background replies, reopening and independent drafts without live provider calls. |
 | 3 | Extract the composer, transcript, Markdown reply and model-change notice from `ChatScreen.tsx`. | Render the same components in a full screen and a narrow panel. Check keyboard controls, citations and model notices. |
-| 4 | Move sending, streaming, cancellation and partial saves into a chat session hook. Keep model preferences separate from each chat's draft. | Switch chats mid-reply and confirm that text, drafts and cancellation stay with the correct chat. |
+| 4 | Move sending, streaming, cancellation and reply saving into a chat session hook. Keep model preferences separate from each chat's draft. | Switch chats mid-reply and confirm that text, drafts and cancellation stay with the correct chat. |
 | 5 | Move desktop SQL into a conversation repository and coordinate replies in a chat service. Keep FastAPI request validation in the routes and OpenAI communication in the provider client. | Run the existing API tests plus the Step 1 cases. Check streamed and standard replies against the same history. |
 | 6 | Register the [chat](../../apps/desktop/electron/ipc/chat-handlers.cjs) and [provider](../../apps/desktop/electron/ipc/provider-handlers.cjs) handlers from [main.cjs](../../apps/desktop/electron/main.cjs). | Check sender validation, model caching, provider changes and cancellation through the existing preload bridge. |
 | 7 | Replicate the [Phase 3 Finance workflows](../guides/finance.md) with labeled sample data. | Verify the [Step 7 milestones](finance-review.md#step-7-milestones) with AI off. |

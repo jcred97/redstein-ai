@@ -189,7 +189,7 @@ export function ChatComposer({
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
     : undefined
-  const notice = canvasCommand || fileDestinationMismatch || hasImages ? undefined : imageNotice || (plan ? planMessage : modelMessage) ||
+  const notice = canvasCommand || fileDestinationMismatch || hasImages ? undefined : imageNotice || (plan ? planMessage : modelMessage || planNotice) ||
     (apiImage ? 'OpenAI API charges apply separately from ChatGPT. Only this prompt goes to GPT Image.' : undefined)
 
   const form = (

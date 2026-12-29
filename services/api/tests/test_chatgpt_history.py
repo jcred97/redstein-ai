@@ -1,3 +1,4 @@
+import json
 import unittest
 from contextlib import closing, contextmanager
 from pathlib import Path
@@ -5,6 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from uuid import uuid4
 
+import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -242,6 +244,12 @@ class ChatGPTHistoryTests(unittest.TestCase):
         session.init_db()
         saved = self.client.get(self.chat).json()["exchanges"]
         self.assertEqual([turn["reply"] for turn in saved], ["Reply", "", "Done", ""])
+        request = ask.AskRequest(question="Stopped", model=api["model"], chat_id=self.chat_id, turn_id=latest,
+                                 account_key=api["accountKey"])
+        self.assertEqual(ask.active_history(request, "Stopped"), [
+            {"role": "user", "content": "Plan"}, {"role": "assistant", "content": "Reply"},
+            {"role": "user", "content": "Next attempt"}, {"role": "assistant", "content": "Done"},
+        ])
         route = f"{self.chat}/turns/{uuid4()}/chatgpt"
         plan = {**self.message, "question": "Continue"}
         self.assertEqual(self.client.put(route, json={**plan, "previousTurnId": answered}).status_code, 409)
@@ -448,6 +456,28 @@ class ChatGPTHistoryTests(unittest.TestCase):
             self.assertIn(result.status_code, (400, 409, 422))
         self.assertEqual(self.client.get(self.chats).json()["chats"], [])
 
+    def test_interrupted_api_stream_leaves_only_the_question_and_no_context_after_reopening(self):
+        staged = {**self.body, "reply": ""}
+        self.assertEqual(self.client.put(self.turn, json=staged).status_code, 200)
+        original = self.client.get(self.chat).json()
+        stream = httpx.Response(200, text='data: {"type":"response.output_text.delta","delta":"Part"}\n\n')
+        request = {"question": staged["question"], "model": staged["model"],
+                   "chat_id": self.chat_id, "turn_id": self.turn_id}
+        with patch.object(ask, "read_openai_key", return_value="test-key"), \
+                patch.object(httpx.AsyncHTTPTransport, "handle_async_request", return_value=stream):
+            response = self.client.post("/api/ask", json=request, headers={"Accept": ask.STREAM_TYPE})
+        delta, error = [json.loads(line) for line in response.text.splitlines()]
+        self.assertEqual(delta, {"delta": "Part"})
+        self.assertIn("error", error)
+
+        session.init_db()
+        self.assertEqual(self.client.get(self.chat).json(), original)
+        next_id = uuid4()
+        next_turn = {**staged, "question": "Continue"}
+        self.assertEqual(self.client.put(f"{self.chat}/turns/{next_id}", json=next_turn).status_code, 200)
+        follow_up = ask.AskRequest(question="Continue", model=staged["model"], chat_id=self.chat_id, turn_id=next_id)
+        self.assertEqual(ask.active_history(follow_up, "Continue"), [])
+
     def test_api_retry_records_the_effort_used_for_the_reply(self):
         question = {**self.body, "reply": "", "effort": "low"}
         self.assertEqual(self.client.put(self.turn, json=question).status_code, 200)
@@ -455,7 +485,7 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(self.client.put(self.turn, json=question).status_code, 200)
         self.assertEqual(self.client.get(self.chat).json()["exchanges"][0]["effort"], "high")
 
-    def test_branch_final_save_records_effort_after_checkpoint(self):
+    def test_branch_final_save_records_effort_and_an_idempotent_retry_preserves_it(self):
         self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 200)
         binding = {"accountKey": self.message["accountKey"], "previousTurnId": self.turn_id}
         self.assertEqual(self.client.post(self.chat + "/bind-chatgpt", json=binding).status_code, 404)
@@ -463,6 +493,6 @@ class ChatGPTHistoryTests(unittest.TestCase):
         branch = self.client.post(self.turn + "/branch", json={"question": "Plan", "model": self.body["model"]}).json()
         path = f"{self.chats}/{branch['id']}"
         turn = f"{path}/turns/{branch['exchanges'][-1]['id']}"
-        for body in [{**self.body, "reply": "Re"}, {**self.body, "effort": "high"}, self.body]:
+        for body in [{**self.body, "effort": "high"}, self.body]:
             self.assertEqual(self.client.put(turn, json=body).status_code, 200)
         self.assertEqual(self.client.get(path).json()["exchanges"][-1]["effort"], "high")

@@ -39,8 +39,12 @@ test.each([false, true])('local image requests bypass text model loading and ope
   expect(screen.getByRole('log')).toHaveTextContent('Creating image')
   expect(input).toHaveAttribute('readonly')
   expect(read).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   await act(async () => planRequests[0].resolve({ reply: 'Created an image locally.', replyImage: true }))
   await waitFor(() => expect(read).toHaveBeenCalledWith(request.chatId, turnId))
+  expect(bridge.desktopChats.save).toHaveBeenCalledExactlyOnceWith(
+    request.chatId, turnId, prompt, 'Created an image locally.', model, undefined, undefined, { connection },
+  )
   expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
   vi.stubGlobal('ClipboardItem', class {
     constructor(readonly data: Record<string, Blob>) {}
@@ -61,6 +65,7 @@ test('a failed image request restores the draft without sending it to another pr
   await user.type(input, prompt + '{Enter}')
   await screen.findByText(/ComfyUI is unavailable/)
   expect(input).toHaveValue(prompt)
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   expect(bridge.askLlama).toHaveBeenCalledOnce()
   expect(load).not.toHaveBeenCalled()
   expect(read).not.toHaveBeenCalled()

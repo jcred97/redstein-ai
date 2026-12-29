@@ -2,6 +2,23 @@ const createRequest = /^(?:write|draft|create|make|build|compose|generate|prepar
 const canvasCommand = /^(?:open|use) (?:a |the )?(?:new |blank )?canvas\b/
 const canvasApi = /\b(?:html5? canvas|canvas (?:api|element|context)|getcontext|webgl|canvas to (?:draw|render|animate|paint))\b/
 
+const documentInstructions = [
+  '',
+  'Draft a structured Markdown document based on this conversation. Start with a single # title, then use relevant sections.',
+  'Preserve the facts discussed and flag unknowns. Return only the document without a preamble or enclosing code fence.',
+].join('\n\n')
+
+export function composePrompt(question: string, document: boolean) {
+  const text = question.trim()
+  return text && document ? text + documentInstructions : text
+}
+
+export function savedDocumentDraft(prompt: string) {
+  if (!prompt.endsWith(documentInstructions)) return
+  const draft = prompt.slice(0, -documentInstructions.length)
+  if (canvasIntent(draft) === 'draft') return draft
+}
+
 function instruction(question: string) {
   return question.trim().toLowerCase().replace(/\s+/g, ' ')
     .replace(/^(?:please,? )?(?:(?:can|could|would|will) you )?(?:please,? )?/, '')

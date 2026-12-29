@@ -92,7 +92,7 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   vi.stubGlobal('sendCodexMessage', send)
   vi.stubGlobal('openAISettings', { status: async () => ({ suffix: '1234' }) })
   vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
-  const { user, bridge, codingProjects, codingChats, remount } = setupDesktop()
+  const { user, bridge, codingProjects, codingChats, remount, emitUpdate } = setupDesktop()
   codingProjects.set('app', 'Desktop')
   await user.click(button('Coding'))
   await user.click(button('Desktop'))
@@ -124,10 +124,28 @@ test('Coding API runs through Codex and reopens on the same connection with no C
   expect(screen.queryByLabelText('Reply statistics')).toBeNull()
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
   expect(button('Intelligence level, High')).toBeEnabled()
-  send.mockResolvedValueOnce({ status: 'success', text: 'Follow-up reply' })
+  let finish!: () => void
+  send.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ status: 'success', text: 'Follow-up reply' })
+  }))
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
-  await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
-  expect(send.mock.calls[2][1]).toEqual({ ...route, previousTurnId: id, prompt: 'Continue' })
+  const [followUpId, followUp] = send.mock.calls[2]
+  expect(followUp).toEqual({ ...route, previousTurnId: id, prompt: 'Continue' })
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000)
+  try {
+    act(() => emitUpdate(followUpId, 'Follow-up'))
+    expect(await screen.findByText('Follow-up')).toBeVisible()
+    expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  } finally {
+    clock.mockRestore()
+  }
+  await act(async () => finish())
+  expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+  expect(bridge.desktopChats.save).toHaveBeenLastCalledWith(
+    chatId, followUpId, 'Continue', 'Follow-up reply', route.model, undefined, 'app',
+    { workspace: 'coding', connection: 'openai-api', mode: 'codex', previousTurnId: id, effort: 'high' },
+  )
+  expect(codingChats.get(chatId)?.exchanges).toHaveLength(2)
   await screen.findByText('Follow-up reply')
   await user.click(button('Select model, current model GPT-6.2 Sol'))
   expect(button('Local')).toBeDisabled()
@@ -322,6 +340,10 @@ test.each(['Local', 'Uncensored'] as const)('%s uses the Coding project and resu
   expect(bridge.askLlama).toHaveBeenLastCalledWith(expect.any(String), {
     ...route, previousTurnId: id, prompt: 'Continue',
   })
+  expect(bridge.desktopChats.save).toHaveBeenLastCalledWith(
+    chatId, bridge.askLlama.mock.calls[1][0], 'Continue', 'Local result', route.model, undefined, 'app',
+    { workspace: 'coding', connection: route.connection, previousTurnId: id },
+  )
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
   expect(codex).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()

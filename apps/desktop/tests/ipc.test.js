@@ -3030,17 +3030,36 @@ test('project membership is optional on save and can be assigned or cleared on u
 })
 
 test.each(['chatgpt', 'openai-api'])('history preserves %s routing and per-turn effort for the same model', async connection => {
-  const { bridge: { desktopChats }, apiRequest, chatGPTSignIn } = setupBridge()
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const { desktopChats } = bridge
   chatGPTSignIn.modelPreference.mockResolvedValue({ accountKey: fileId })
   const metadata = { provider: 'openai', connection, mode: 'chat' }
   const summary = { ...metadata, id: chat, projectId, title: 'Hi' }
   const exchange = { id: turn, question: 'Hi', reply: 'Hello', model, effort: 'medium' }
   const opened = { ...metadata, exchanges: [exchange] }
+  const binding = { accountKey: fileId, ...(connection === 'chatgpt' && { previousTurnId: documentId }) }
+  const options = { connection, effort: 'medium', ...binding }
+  if (connection === 'chatgpt') {
+    apiRequest.mockResolvedValueOnce({ data: { ...metadata, accountKey: fileId, localOnly: false,
+      exchanges: [{ ...exchange, id: documentId }] } })
+    chatGPTSignIn.requestText.mockResolvedValueOnce({ text: 'Hello' })
+    expect(await bridge.askChatGPT(turn, { ...binding, chatId: chat, prompt: 'Hi', model, effort: 'medium' }))
+      .toEqual({ reply: 'Hello' })
+  } else {
+    apiRequest.mockResolvedValueOnce({ data: { title: 'Hi' } })
+    await desktopChats.save(chat, turn, 'Hi', '', model, undefined, projectId, { ...options, previousTurnId: documentId })
+    expect(JSON.parse(apiRequest.mock.calls[0][1].body)).toMatchObject({ previousTurnId: documentId, accountKey: fileId })
+    apiRequest.mockResolvedValueOnce({ data: { reply: 'Hello' } })
+    expect(await bridge.askRedstein('Hi', chat, turn, model, 'medium', fileId)).toEqual({ reply: 'Hello' })
+  }
+  apiRequest.mockClear()
+  expect(await desktopChats.save(chat, turn, 'Hi', 'Hel', model, undefined, projectId, options)).toHaveProperty('error')
+  expect(await desktopChats.save(chat, turn, 'Hi', 'Hello', model, undefined, projectId, { ...options, effort: 'low' }))
+    .toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
   apiRequest.mockResolvedValueOnce({ data: { ...summary, needs_title: false } })
     .mockResolvedValueOnce({ data: { chats: [summary] } })
     .mockResolvedValueOnce({ data: opened })
-  const binding = { accountKey: fileId, previousTurnId: documentId }
-  const options = { connection, effort: 'medium', ...binding }
   expect(await desktopChats.save(chat, turn, 'Hi', 'Hello', model, undefined, projectId, options))
     .toEqual({ ...summary, needs_title: false })
   const [route, request] = apiRequest.mock.calls[0]
@@ -3056,7 +3075,8 @@ test.each(['chatgpt', 'openai-api'])('history preserves %s routing and per-turn 
 })
 
 test('invalid or incomplete ChatGPT saves are rejected and storage failures never fall back to an API save', async () => {
-  const { bridge: { desktopChats }, apiRequest, event } = setupBridge()
+  const { bridge, apiRequest, event, chatGPTSignIn } = setupBridge()
+  const { desktopChats } = bridge
   const plan = { connection: 'chatgpt', accountKey: fileId }
   const save = options => desktopChats.save(chat, turn, 'Hi', 'Hello', model, undefined, undefined, options)
   for (const options of [null, {}, { connection: 'other' }, { connection: 'chatgpt' }, { ...plan, previousTurnId: '' }, { ...plan, effort: 'bad' }]) {
@@ -3066,7 +3086,10 @@ test('invalid or incomplete ChatGPT saves are rejected and storage failures neve
     const [question, answer, choice, files] = args
     expect(await desktopChats.save(chat, turn, question, answer, choice, files, undefined, plan)).toHaveProperty('error')
   }
+  expect(await save(plan)).toHaveProperty('error')
   expect(apiRequest).not.toHaveBeenCalled()
+  chatGPTSignIn.requestText.mockResolvedValueOnce({ text: 'Hello' })
+  await bridge.askChatGPT(turn, { chatId: chat, prompt: 'Hi', model, accountKey: fileId })
   apiRequest.mockResolvedValueOnce({ error: 'Route unavailable.' })
   expect(await save(plan)).toEqual({ error: 'Route unavailable.' })
   event.senderFrame = {}
@@ -3172,13 +3195,17 @@ test('save and branch send only attachment name, MIME type and data to local cha
   const saved = { title: 'Read', attachments: [{ name: file.name, mime: file.mime, size: 2 }] }
   apiRequest.mockResolvedValue({ data: saved })
   expect(await bridge.desktopChats.save(chat, turn, 'Read', '', model, files)).toEqual(saved)
-  await bridge.desktopChats.save(chat, turn, 'Read', 'Partial', model)
+  expect(await bridge.desktopChats.save(chat, turn, 'Read', 'Partial', model)).toHaveProperty('error')
+  apiRequest.mockResolvedValueOnce({ data: { reply: 'Complete' } })
+  await bridge.askRedstein('Read', chat, turn, model)
+  await bridge.desktopChats.save(chat, turn, 'Read', 'Complete', model)
   await bridge.desktopChats.branch(chat, turn, 'Edited', model, files)
   await bridge.desktopChats.branch(chat, turn, 'Edited', model, [])
   const route = `desktop/chats/${chat}/turns/${turn}`
   expect(apiRequest.mock.calls.map(([path, options]) => [path, options.method, JSON.parse(options.body)])).toEqual([
     [route, 'PUT', { question: 'Read', reply: '', model, attachments: [file] }],
-    [route, 'PUT', { question: 'Read', reply: 'Partial', model }],
+    ['ask', 'POST', { question: 'Read', chat_id: chat, turn_id: turn, model }],
+    [route, 'PUT', { question: 'Read', reply: 'Complete', model }],
     [`${route}/branch`, 'POST', { question: 'Edited', model, attachments: [file] }],
     [`${route}/branch`, 'POST', { question: 'Edited', model, attachments: [] }],
   ])
@@ -3352,11 +3379,33 @@ test('a truncated HTTP 200 save acknowledgement fails and the same turn can be r
   const { apiRequest } = createApiClient({ ensureReady: async () => {} })
   const { bridge } = setupBridge(apiRequest)
   vi.stubGlobal('fetch', vi.fn()
+    .mockResolvedValueOnce(Response.json({ reply: 'Hello' }))
     .mockResolvedValueOnce(new Response('{"title":'))
     .mockResolvedValueOnce(Response.json({ title: 'Hi' })))
   const save = () => bridge.desktopChats.save(chat, turn, 'Hi', 'Hello', model)
+  expect(await bridge.askRedstein('Hi', chat, turn, model)).toEqual({ reply: 'Hello' })
   expect(await save()).toEqual({ error: expect.stringMatching(/\S/) })
   expect(await save()).toEqual({ title: 'Hi' })
+  expect(await save()).toHaveProperty('error')
+  expect(fetch).toHaveBeenCalledTimes(3)
+})
+
+test('a stopped API request cannot authorize a partial or late reply, even on the same turn as Retry', async () => {
+  const { bridge, apiRequest } = setupBridge()
+  let finish
+  apiRequest.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const pending = bridge.askRedstein('Hi', chat, turn, model)
+  const save = reply => bridge.desktopChats.save(chat, turn, 'Hi', reply, model)
+  expect(await save('Partial')).toHaveProperty('error')
+  await bridge.stopRedstein(turn)
+  apiRequest.mockResolvedValueOnce({ data: { reply: 'Retried' } })
+  expect(await bridge.askRedstein('Hi', chat, turn, model)).toEqual({ reply: 'Retried' })
+  finish({ data: { reply: 'Late' } })
+  expect(await pending).toHaveProperty('error')
+  expect(await save('Late')).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(2)
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Hi' } })
+  expect(await save('Retried')).toEqual({ title: 'Hi' })
 })
 
 test('the preload bridge forwards saved turns and streamed updates with the correct IDs', async () => {
@@ -3457,6 +3506,18 @@ test('API image results stay in Electron until a matching save and can retry sto
   expect(apiRequest).toHaveBeenCalledTimes(3)
   expect(runtime.chat).not.toHaveBeenCalled()
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
+test('Stop between image generation and saving discards the result and releases the chat', async () => {
+  const { bridge, apiRequest, input, output } = openAIImageBridge()
+  apiRequest.mockResolvedValue({ data: output })
+  const answer = await bridge.generateOpenAIImage(turn, input)
+  expect(answer).toMatchObject({ replyImage: true })
+  await bridge.stopRedstein(turn)
+  expect(await bridge.desktopChats.save(chat, turn, input.prompt, answer.reply, model,
+    undefined, undefined, { connection: 'openai-api', previousTurnId: fileId, replyImage: true })).toHaveProperty('error')
+  expect(await bridge.generateOpenAIImage(documentId, input)).toEqual(answer)
+  expect(apiRequest).toHaveBeenCalledTimes(2)
 })
 
 test('API images reject other frames and unexpected inputs, and Stop discards late output', async () => {

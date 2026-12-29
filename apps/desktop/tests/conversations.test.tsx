@@ -123,7 +123,7 @@ test('a background reply finishes in its own chat while another reply is streami
 })
 
 test('switching back to a streaming chat and stopping it leaves the other stream active', async () => {
-  const { user, requests, emit, finish, chats, bridge } = await startChat()
+  const { user, requests, emit, finish, chats, bridge, remount } = await startChat()
   act(() => emit(0, 'First part'))
   await screen.findByText('First part')
   await user.click(newChat())
@@ -150,7 +150,15 @@ test('switching back to a streaming chat and stopping it leaves the other stream
   expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'true')
   await act(async () => finish(1, 'Second part continued.'))
   await waitFor(() => expect(chats.get(requests[1].chatId)?.exchanges[0].reply).toBe('Second part continued.'))
-  expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('First part continued')
+  expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('')
+  await user.click(recents().getByRole('button', { name: 'First question' }))
+  expect(await screen.findByText('First part continued')).toBeVisible()
+  expect(screen.getByText('Stopped')).toBeVisible()
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'First question' }))
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled()
+  expect(screen.queryByText('First part continued')).toBeNull()
+  expect(screen.queryByText('Stopped')).toBeNull()
 })
 
 test('unsent model and effort changes stay with the follow-up draft in a saved chat', async () => {

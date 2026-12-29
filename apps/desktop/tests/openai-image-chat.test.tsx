@@ -47,8 +47,12 @@ test('OpenAI API shows the charge notice before sending and opens the saved imag
   expect(request).toEqual({ chatId: expect.any(String), model, prompt })
   expect(screen.getByRole('log')).toHaveTextContent('Creating image')
   expect(read).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   await complete()
   await waitFor(() => expect(read).toHaveBeenCalledWith(request.chatId, id))
+  expect(bridge.desktopChats.save).toHaveBeenCalledExactlyOnceWith(
+    request.chatId, id, prompt, response.reply, model, undefined, undefined, { connection: 'openai-api', replyImage: true },
+  )
   expect(chats.get(request.chatId)?.exchanges).toMatchObject([{ id, question: prompt, model, reply: response.reply }])
   expect(bridge.desktopChats.generateTitle).not.toHaveBeenCalled()
   expect(chats.get(request.chatId)?.exchanges[0].replyImage).toBe(true)
@@ -105,11 +109,12 @@ test('Copy and Canvas read the original PNG before the saved preview enters view
 })
 
 test('a failed API image request restores the draft without retrying or switching providers', async () => {
-  const { user, input, generate, read, expectNoFallback } = await openAsk()
+  const { user, input, generate, read, bridge, expectNoFallback } = await openAsk()
   generate.mockResolvedValueOnce({ error: 'Image generation unavailable.' })
   await user.type(input, prompt + '{Enter}')
   await screen.findByText(/Image generation unavailable/)
   expect(input).toHaveValue(prompt)
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   expect(generate).toHaveBeenCalledOnce()
   expect(read).not.toHaveBeenCalled()
   expectNoFallback()
@@ -122,6 +127,7 @@ test('stopping an API image restores the draft and ignores a late completion', a
   await user.click(screen.getByRole('button', { name: 'Stop response' }))
   expect(bridge.stopRedstein).toHaveBeenCalledWith(generate.mock.calls[0][0])
   await complete()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   expect(input).toHaveValue(prompt)
   expect(read).not.toHaveBeenCalled()
   expect(screen.queryByRole('complementary', { name: 'Image Canvas' })).toBeNull()
@@ -158,6 +164,7 @@ test('retrying a failed image save only repeats storage', async () => {
   await user.click(await screen.findByRole('button', { name: 'Retry saving reply' }))
   expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
   expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+  expect(bridge.desktopChats.save.mock.calls[1]).toEqual(bridge.desktopChats.save.mock.calls[0])
   expect(generate).toHaveBeenCalledOnce()
   expectNoFallback()
 })

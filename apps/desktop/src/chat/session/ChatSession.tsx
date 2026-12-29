@@ -12,9 +12,10 @@ import type { ChatModelSelection } from '../models/useChatModel'
 import { useChatBinding, type ApiChoice } from '../models/useChatBinding'
 import { isLlama, isLocal, isOllama } from '../models/localConnections'
 import { ChatTranscript } from '../transcript/ChatTranscript'
-import { canvasIntent, shouldOpenCanvas } from './canvasIntent'
+import { canvasIntent, savedDocumentDraft, shouldOpenCanvas } from './canvasIntent'
 import { chatGPTTitle } from './chatGPTTitle'
-import { useChatSession, type SavedTurn } from './useChatSession'
+import { useChatSession } from './useChatSession'
+import type { SavedTurn } from './saveDesktopTurn'
 import { useLocalPreparation } from './useLocalPreparation'
 import './ChatSession.css'
 
@@ -164,7 +165,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       changeQuestion('')
       return
     }
-    const wantsDocument = !exchange && intent === 'draft'
+    const wantsDocument = exchange ? !!savedDocumentDraft(exchange.question) : intent === 'draft'
     if (wantsDocument && !onDocument) {
       if (!canvasOpen) onCanvas()
       setBranchError('Save or discard your Canvas edits before requesting another draft.')
@@ -301,8 +302,10 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         })}
         planTurn={planTurn}
         usageLimit={usageLimit && !!planRequest}
-        planNotice={binding.planNotice || (planTurn && stopped && !pending && !error && !historyError
+        planNotice={binding.planNotice || (stopped && !pending && !error && !historyError
           ? 'Stopped replies stay on this PC until exit and are excluded from follow-ups.'
+          : canRetry && last?.attachments?.length && !last.reply && !attachments.length
+          ? 'Choose Retry to resend the saved files. A new message only includes files you attach.'
           : undefined)}
         onQuestionChange={value => {
           setBranchError('')

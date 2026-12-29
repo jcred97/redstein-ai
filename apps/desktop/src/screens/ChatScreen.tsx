@@ -9,7 +9,7 @@ import { isLlama } from '../chat/models/localConnections'
 import { verifyLlamaChat } from '../chat/history/verifyLlamaChat'
 import type { ApiChoice } from '../chat/models/useChatBinding'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
-import type { SavedTurn } from '../chat/session/useChatSession'
+import { saveDesktopTurn, type SavedTurn } from '../chat/session/saveDesktopTurn'
 import { ChatHistory } from '../chat/history/ChatHistory'
 import { ChatPanes } from '../chat/history/ChatPanes'
 import { ChatActions } from '../chat/history/ChatActions'
@@ -81,18 +81,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
 
   const saveTurn = useCallback(async (turn: SavedTurn) => {
     const revision = historyRevision.current
-    const options = {
-      connection: turn.connection,
-      ...(turn.replyImage && turn.connection === 'openai-api' && { replyImage: true }),
-      ...(turn.mode && { mode: turn.mode }),
-      ...(turn.effort && { effort: turn.effort }),
-      ...(turn.previousTurnId && { previousTurnId: turn.previousTurnId }),
-      ...(turn.accountKey && { accountKey: turn.accountKey }),
-    }
-    const result = await window.desktopChats.save(
-      turn.chatId, turn.id, turn.question, turn.reply, turn.model, turn.files, undefined,
-      ...(turn.connection !== 'openai-api' || turn.replyImage || turn.effort || turn.previousTurnId || turn.accountKey ? [options] : [])
-    )
+    const result = await saveDesktopTurn(turn)
     if ('error' in result) throw new Error(result.error)
     if (turn.files && result.attachments?.length !== turn.files.length) {
       throw new Error('Attachments were not saved. Restart the local API and try again.')
@@ -116,7 +105,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
       }
       return [summary, ...current.filter(chat => chat.id !== turn.chatId)]
     })
-    if (turn.connection === 'openai-api' && turn.completed && !turn.replyImage && result.needs_title && !titleRequests.current.has(turn.chatId)) {
+    if (turn.connection === 'openai-api' && turn.stage === 'completed' && !turn.replyImage && result.needs_title && !titleRequests.current.has(turn.chatId)) {
       titleRequests.current.add(turn.chatId)
       void window.desktopChats.generateTitle(turn.chatId, turn.id).then(response => {
         if ('error' in response || !titleRequests.current.has(turn.chatId)) return

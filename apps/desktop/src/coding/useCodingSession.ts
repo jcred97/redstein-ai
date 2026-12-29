@@ -11,6 +11,7 @@ import { useLocalPreparation } from '../chat/session/useLocalPreparation'
 import { useLocalChoice, useLocalRevision } from '../chat/models/useLocalChatModels'
 import type { ChatGPTModel } from '../bridge/models'
 import { useChatSession } from '../chat/session/useChatSession'
+import { saveDesktopTurn } from '../chat/session/saveDesktopTurn'
 import { resolveEffort, savedEffort, saveEffort } from '../chat/models/useChatModel'
 import { useCodexCatalog, useRememberCodexModel } from '../chat/models/useCodexModels'
 import { useCodingApiModels } from '../chat/models/useCodingApiModels'
@@ -51,16 +52,10 @@ export function useCodingSession(
       const local = isLlama(turn.connection)
       const api = turn.connection === 'openai-api' && !turn.accountKey
       const plan = turn.connection === 'chatgpt' && !!turn.accountKey
-      if (!projectId || (!local && (turn.mode !== 'codex' || (!api && !plan)))) {
+      if (!projectId || turn.workspace !== 'coding' || (!local && (turn.mode !== 'codex' || (!api && !plan)))) {
         throw new Error('Missing Coding project or account.')
       }
-      const result = await window.desktopChats.save(
-        chatId, turn.id, turn.question, turn.reply, turn.model, undefined, projectId,
-        local ? { workspace: 'coding', connection: turn.connection, previousTurnId: turn.previousTurnId }
-          : { workspace: 'coding', connection: turn.connection, mode: 'codex', previousTurnId: turn.previousTurnId,
-            ...(turn.effort && { effort: turn.effort }),
-            ...(plan && { accountKey: turn.accountKey }) }
-      )
+      const result = await saveDesktopTurn({ ...turn, projectId })
       if ('error' in result) throw new Error(result.error)
       if (fileCount) clearFiles()
       onSaved({ id: chatId, projectId, title: result.title, updatedAt: result.updatedAt,

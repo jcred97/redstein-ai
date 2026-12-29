@@ -2,7 +2,7 @@ import base64
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
-from app.ai.chat_context import ContextLimitExceeded, plan_history
+from app.ai.chat_context import plan_history
 from app.db.session import get_connection
 from app.db.project_repository import Workspace, require_project
 
@@ -327,29 +327,23 @@ def _short_title(text: str, *, whole_words: bool = False) -> str:
     return prefix.rstrip() + "…"
 
 
+COMPLETED_TURNS = """FROM messages q JOIN messages r
+                       ON r.conversation_id = q.conversation_id AND r.desktop_turn_id = q.desktop_turn_id
+                      AND r.role = 'assistant'
+                     WHERE q.conversation_id = :conversation_id AND q.role = 'user'
+                       AND trim(q.content, ' \t\r\n') != '' AND trim(r.content, ' \t\r\n') != ''
+                       AND (:before_id IS NULL OR (q.id < :before_id AND r.id < :before_id))"""
+
+
 def _context_history(connection, conversation_id: int, before_id: int | None = None) -> list[dict[str, str]]:
-    rows = connection.execute(
-        """SELECT desktop_turn_id, role, content, desktop_context_checked FROM messages
-           WHERE conversation_id = ? AND (? IS NULL OR id < ?) AND role IN ('user', 'assistant')
-           ORDER BY id""",
-        (conversation_id, before_id, before_id),
-    ).fetchall()
-    answered = {row["desktop_turn_id"] for row in rows if row["role"] == "assistant"}
-    original = []
+    turns = connection.execute(
+        f"SELECT q.content, r.content {COMPLETED_TURNS} ORDER BY q.id",
+        {"conversation_id": conversation_id, "before_id": before_id},
+    )
     history = []
-    for row in rows:
-        message = {"role": row["role"], "content": row["content"]}
-        if row["role"] == "user" and row["desktop_turn_id"] not in answered:
-            # Older clients counted even rejected questions. New drafts use filtered
-            # history, but an earlier partial reply can grow after the draft was saved.
-            previous = history if row["desktop_context_checked"] else original
-            try:
-                plan_history(previous, message["content"])
-            except ContextLimitExceeded:
-                original.append(message)
-                continue
-        original.append(message)
-        history.append(message)
+    for question, reply in turns:
+        history.append({"role": "user", "content": question})
+        history.append({"role": "assistant", "content": reply})
     return history
 
 
@@ -382,12 +376,15 @@ def branch_chat(chat_id: UUID, turn_id: UUID, question: str, model: str,
              selected["desktop_workspace"]),
         ).fetchone()
         connection.execute(
-            """INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at,
-                                    desktop_context_checked, desktop_effort, turn_connection)
-               SELECT ?, desktop_turn_id, role, content, desktop_model, created_at, desktop_context_checked, desktop_effort, turn_connection
-               FROM messages
-               WHERE conversation_id = ? AND id < ? AND role IN ('user', 'assistant') ORDER BY id""",
-            (branch, selected["conversation_id"], selected["id"]),
+            f"""INSERT INTO messages(conversation_id, desktop_turn_id, role, content, desktop_model, created_at,
+                                     desktop_context_checked, desktop_effort, turn_connection)
+                SELECT :branch, desktop_turn_id, role, content, desktop_model, created_at,
+                       desktop_context_checked, desktop_effort, turn_connection
+                FROM messages
+                WHERE conversation_id = :conversation_id AND role IN ('user', 'assistant')
+                  AND desktop_turn_id IN (SELECT q.desktop_turn_id {COMPLETED_TURNS})
+                ORDER BY id""",
+            {"branch": branch, "conversation_id": selected["conversation_id"], "before_id": selected["id"]},
         )
         connection.execute(
             """INSERT INTO desktop_attachments(message_id, position, name, mime, data)
@@ -612,10 +609,12 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
     if not (openai or (llama and provider == "llama.cpp")):
         raise TurnConflict("Choose a supported connection.")
     uncensored = chat_connection == "llama-cpp-uncensored"
-    completed_only = plan or llama or codex or image is not None
+    save_together = plan or llama or codex or image is not None
     if plan and not account_key:
         raise TurnConflict("ChatGPT conversations require an account key.")
-    if completed_only and (not reply.strip() or not model or not model.strip() or attachments):
+    if reply and not reply.strip():
+        raise TurnConflict("A completed reply cannot be blank.")
+    if save_together and (not reply or not model or not model.strip() or attachments):
         raise TurnConflict("This connection requires a completed text reply and a model without attachments.")
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
@@ -654,13 +653,13 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         if chat is None or workspace == "coding":
             destination = _chat_project(connection, project_id, workspace, chat)
         if chat is None:
-            title = _short_title(question, whole_words=completed_only)
+            title = _short_title(question, whole_words=save_together)
             chat = connection.execute(
                 """INSERT INTO conversations(desktop_id, title, title_pending, project_id,
                                              desktop_provider, desktop_connection, desktop_mode, desktop_account_key,
                                              desktop_workspace)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
-                (str(chat_id), title, not completed_only, destination,
+                (str(chat_id), title, not save_together, destination,
                  provider, chat_connection, mode, str(account_key) if plan else None, workspace),
             ).fetchone()
         elif chat["mode"] != mode:
@@ -678,7 +677,7 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             _check_codex_turn(connection, chat["id"], user["id"] if user else None,
                               codex_thread_id, previous_turn_id, previous_codex_thread_id,
                               required_model=None if workspace == "coding" else model)
-        elif not user and (completed_only or switching or previous_turn_id):
+        elif not user and (save_together or switching or previous_turn_id):
             _check_previous_turn(connection, chat["id"], previous_turn_id)
         if switching and plan:
             _check_chatgpt_history(connection, chat["id"])
@@ -692,28 +691,33 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             raise TurnConflict("This turn already contains a different question.")
         if saved and attachments is not None and _files(connection, identifiers) != attachments:
             raise TurnConflict("This turn already contains different attachments.")
-        old_reply = saved["assistant"]["content"] if "assistant" in saved else ""
-        if user and completed_only:
-            if old_reply != reply or user["desktop_model"] != model or user["desktop_effort"] != effort:
+        assistant = saved.get("assistant")
+        if user and save_together:
+            if not assistant or user["desktop_model"] != model or user["desktop_effort"] != effort:
                 raise TurnConflict("This turn is already complete.")
-        if "assistant" in saved:
+        elif user and model is not None and user["desktop_model"] not in (None, model):
+            raise TurnConflict("The selected model does not match the saved message.")
+        if assistant:
+            if not user or (reply and assistant["content"] != reply):
+                raise TurnConflict("This turn already contains a different reply.")
+            if reply and effort and effort != user["desktop_effort"]:
+                raise TurnConflict("This turn already has a different intelligence level.")
             saved_image = connection.execute(
                 "SELECT name, mime, data FROM desktop_attachments WHERE message_id = ? AND position = 0",
-                (saved["assistant"]["id"],),
+                (assistant["id"],),
             ).fetchone()
             if (tuple(saved_image) if saved_image else None) != image:
                 raise TurnConflict("This turn already has a different reply image.")
-        if user and effort and effort != user["desktop_effort"] and reply and reply.startswith(old_reply):
+            return _saved_turn(connection, identifiers)
+        if user and not reply:
+            return _saved_turn(connection, identifiers)
+        if user and effort and effort != user["desktop_effort"]:
             connection.execute(
                 "UPDATE messages SET desktop_effort = ? WHERE conversation_id = ? AND desktop_turn_id = ? AND role = 'user'",
                 (effort, *identifiers),
             )
-        if saved and old_reply.startswith(reply):
-            return _saved_turn(connection, identifiers)
-        if not reply.startswith(old_reply):
-            raise TurnConflict("This turn already contains a different reply.")
 
-        if "user" not in saved:
+        if not user:
             if not reply:
                 plan_history(_context_history(connection, chat["id"]), question)
             message_id = connection.execute(
@@ -730,22 +734,16 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
             if attachments:
                 _store_files(connection, message_id, attachments)
         if reply:
-            if "assistant" in saved:
+            assistant_id = connection.execute(
+                "INSERT INTO messages(conversation_id, desktop_turn_id, role, content) VALUES (?, ?, 'assistant', ?)",
+                (*identifiers, reply),
+            ).lastrowid
+            if image is not None:
                 connection.execute(
-                    "UPDATE messages SET content = ? WHERE conversation_id = ? AND desktop_turn_id = ? AND role = 'assistant'",
-                    (reply, *identifiers),
+                    """INSERT INTO desktop_attachments(message_id, position, name, mime, data)
+                       VALUES (?, 0, ?, ?, ?)""",
+                    (assistant_id, *image),
                 )
-            else:
-                assistant_id = connection.execute(
-                    "INSERT INTO messages(conversation_id, desktop_turn_id, role, content) VALUES (?, ?, 'assistant', ?)",
-                    (*identifiers, reply),
-                ).lastrowid
-                if image is not None:
-                    connection.execute(
-                        """INSERT INTO desktop_attachments(message_id, position, name, mime, data)
-                           VALUES (?, 0, ?, ?, ?)""",
-                        (assistant_id, *image),
-                    )
         if image is not None:
             connection.execute("UPDATE conversations SET title_pending = 0 WHERE id = ?", (chat["id"],))
         connection.execute(

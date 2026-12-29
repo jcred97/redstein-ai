@@ -379,112 +379,100 @@ test('completion reveals the full reply and closing stays guarded until a failed
     expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe(reply)
     expect(closeBlocked()).toBe(false)
     expect(save).toHaveBeenCalledTimes(3)
+    expect(save.mock.calls[2]).toEqual(save.mock.calls[1])
     expect(requests).toHaveLength(1)
   } finally {
     vi.useRealTimers()
   }
 })
 
-test('closing is guarded whenever visible streamed text is ahead of the last successful save', async () => {
+test('a long API stream saves only the question and completed reply', async () => {
   vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
   try {
-    const { emit, bridge, chats, requests, remount, user } = await startReply()
-    const turn = chats.get(requests[0].chatId)!.exchanges[0]
-    expect(closeBlocked()).toBe(false)
-    act(() => emit(0, 'Part'))
-    act(() => { vi.advanceTimersByTime(100) })
-    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Part$/)
-    expect(closeBlocked()).toBe(true)
+    const { emit, bridge, chats, requests, finish } = await startReply()
+    const { id, chatId } = requests[0]
+    const save = bridge.desktopChats.save
+    const turn = chats.get(chatId)!.exchanges[0]
+    expect(turn).toMatchObject({ id, question: 'Check my plan', reply: '' })
+    for (const chunk of ['Part', ' two']) {
+      act(() => emit(0, chunk))
+      act(() => { vi.advanceTimersByTime(200) })
+      expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(chunk.trim())
+      expect(closeBlocked()).toBe(false)
+      await act(async () => { vi.advanceTimersByTime(1800) })
+      expect(save).toHaveBeenCalledOnce()
+      expect(turn.reply).toBe('')
+      expect(closeBlocked()).toBe(false)
+    }
 
-    await act(async () => { vi.advanceTimersByTime(1500) })
-    expect(turn.reply).toBe('Part')
-    expect(closeBlocked()).toBe(false)
-
-    act(() => emit(0, ' two'))
-    act(() => { vi.advanceTimersByTime(200) })
-    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Part two$/)
-    expect(turn.reply).toBe('Part')
-    expect(closeBlocked()).toBe(true)
-
-    bridge.desktopChats.save.mockResolvedValueOnce({ error: 'Save failed' })
-    await act(async () => { vi.advanceTimersByTime(1500) })
-    expect(turn.reply).toBe('Part')
-    expect(closeBlocked()).toBe(true)
-    await act(async () => { vi.advanceTimersByTime(1500) })
-    expect(turn.reply).toBe('Part two')
-    expect(closeBlocked()).toBe(false)
-
-    remount()
-    await user.click(await screen.findByRole('button', { name: 'Check my plan' }))
-    expect(await screen.findByLabelText('Redstein’s reply')).toHaveTextContent(/^Part two$/)
+    await act(async () => finish(0, 'Part two complete'))
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(save.mock.calls[1].slice(0, 4)).toEqual([chatId, id, 'Check my plan', 'Part two complete'])
+    expect(turn.reply).toBe('Part two complete')
   } finally {
     vi.useRealTimers()
   }
 })
 
-async function startDelayedCheckpoint() {
-  const desktop = await startReply()
-  const save = desktop.bridge.desktopChats.save
-  let release!: () => void
-  const checkpoint = new Promise<void>(resolve => { release = resolve })
-  save.mockImplementationOnce(async () => {
-    await checkpoint
-    return { title: 'Check my plan', needs_title: false }
-  })
-  act(() => desktop.emit(0, 'Part'))
-  return { ...desktop, save, release }
-}
-
-test('a delayed partial save cannot clear the close warning for newer visible text', async () => {
-  vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] })
-  try {
-    const { save, emit, release } = await startDelayedCheckpoint()
-    act(() => { vi.advanceTimersByTime(1600) })
-    expect(save.mock.calls[1][3]).toBe('Part')
-    expect(closeBlocked()).toBe(true)
-
-    act(() => emit(0, ' two'))
-    act(() => { vi.advanceTimersByTime(200) })
-    expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Part two$/)
-    await act(async () => release())
-    expect(closeBlocked()).toBe(true)
-
-    await act(async () => { vi.advanceTimersByTime(1500) })
-    expect(save.mock.calls[2][3]).toBe('Part two')
-    expect(closeBlocked()).toBe(false)
-  } finally {
-    vi.useRealTimers()
-  }
-})
-
-test('closing is guarded while the final reply waits for an outstanding partial save', async () => {
-  const { save, release, finish, requests, chats } = await startDelayedCheckpoint()
-  await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 3000 })
-  expect(save.mock.calls[1][3]).toBe('Part')
-  await act(async () => finish(0, 'Part two'))
-  await screen.findByText('Part two')
-  expect(save).toHaveBeenCalledTimes(2)
-  expect(closeBlocked()).toBe(true)
-  await act(async () => release())
-  expect(save).toHaveBeenCalledTimes(3)
-  expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('Part two')
+test.each([
+  { result: { error: 'Stream interrupted' }, message: 'Stream interrupted' },
+  { result: { reply: '  \n ' }, message: 'empty reply' },
+])('API discards visible text and restores the draft for a manual retry after $message', async ({ result, message }) => {
+  const { emit, finish, bridge, requests, input, chats, user } = await startReply()
+  act(() => emit(0, 'Unfinished'))
+  await screen.findByText('Unfinished')
+  await act(async () => requests[0].resolve(result))
+  expect(screen.getByRole('alert')).toHaveTextContent(message)
+  expect(screen.queryByLabelText('Redstein’s reply')).toBeNull()
+  expect(input).toHaveValue('Check my plan')
+  expect(requests).toHaveLength(1)
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
   expect(closeBlocked()).toBe(false)
+
+  await user.type(input, '{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1].id).toBe(requests[0].id)
+  await act(async () => finish(1, 'Fresh answer'))
+  expect(chats.get(requests[0].chatId)?.exchanges).toMatchObject([
+    { id: requests[0].id, question: 'Check my plan', reply: 'Fresh answer' },
+  ])
+  expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
 })
 
-test('Stop keeps the visible partial answer and ignores late chunks', async () => {
-  const { emit, user, bridge, requests, chats } = await startReply()
+test('Stop before API text restores the draft and reuses the staged question on Send', async () => {
+  const { user, bridge, requests, input } = await startReply()
+  await user.click(screen.getByRole('button', { name: 'Stop response' }))
+  expect(input).toHaveValue('Check my plan')
+  expect(screen.queryByText('Stopped')).toBeNull()
+  expect(requests).toHaveLength(1)
+  await user.click(screen.getByRole('button', { name: 'Send message' }))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1].id).toBe(requests[0].id)
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+})
+
+test('Stop keeps visible API text only in memory and ignores late updates and completion', async () => {
+  const { emit, finish, user, bridge, requests, chats, remount } = await startReply()
   let release!: () => void
   bridge.stopRedstein.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve }))
   act(() => emit(0, 'Partial'))
   await screen.findByText('Partial')
   await user.click(screen.getByRole('button', { name: 'Stop response' }))
-  expect(screen.queryByRole('button', { name: /Writing reply…|Worked for/ })).toBeNull()
+  expect(screen.getByText('Stopped')).toBeVisible()
   expect(bridge.stopRedstein).toHaveBeenCalledWith(requests[0].id)
-  expect(closeBlocked()).toBe(true)
-  act(() => emit(0, ' late'))
-  await act(async () => release())
   expect(closeBlocked()).toBe(false)
+  act(() => emit(0, ' late'))
+  await act(async () => finish(0, 'Partial late answer'))
+  await act(async () => release())
   expect(screen.getByLabelText('Redstein’s reply')).toHaveTextContent(/^Partial$/)
-  expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('Partial')
   expect(screen.getByRole('log')).toHaveAttribute('aria-busy', 'false')
+  expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('')
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.generateTitle).not.toHaveBeenCalled()
+
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Check my plan' }))
+  expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled()
+  expect(screen.queryByLabelText('Redstein’s reply')).toBeNull()
+  expect(requests).toHaveLength(1)
 })

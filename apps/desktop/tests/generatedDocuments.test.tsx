@@ -106,6 +106,25 @@ test('edits made while drafting keep priority over the generated document', asyn
   expect(api.createCanvasDocument).not.toHaveBeenCalled()
 })
 
+test.each(['', 'Separate message'])('Retry opens a failed API draft in Canvas and leaves "%s" in the composer', async replacement => {
+  const { user, fail, finish, api, requests } = await startDraft()
+  const composer = screen.getByRole('textbox', { name: 'Message Redstein' })
+  await act(async () => fail(0, 'Interrupted'))
+  expect(composer).toHaveValue(request)
+  if (replacement) {
+    await user.clear(composer)
+    await user.type(composer, replacement)
+  }
+  await user.click(button('Retry'))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1]).toMatchObject({ id: requests[0].id, question: requests[0].question })
+  expect(api.save).toHaveBeenCalledOnce()
+  await act(async () => finish(1, reply))
+  await waitFor(() => expect(content()).toHaveValue(body))
+  expect(composer).toHaveValue(replacement)
+  expect(api.save).toHaveBeenCalledTimes(2)
+})
+
 test('retrying a failed chat save opens the completed draft without sending again', async () => {
   const { user, finish, api, requests } = await startDraft()
   api.save.mockResolvedValueOnce({ error: 'Could not save' })

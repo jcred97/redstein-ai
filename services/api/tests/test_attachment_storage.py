@@ -33,7 +33,7 @@ class AttachmentStorageTests(unittest.IsolatedAsyncioTestCase):
         self.files = [document("notes.txt"), document("other.txt")]
         self.body = {"question": "Compare", "model": "gpt-6-luna"}
 
-    async def test_save_retry_checkpoint_and_delete(self):
+    async def test_question_and_completed_reply_retries_keep_staged_files_until_delete(self):
         payload = {**self.body, "reply": "", "attachments": self.files}
         expected = [{"name": file["name"], "mime": file["mime"], "size": 9} for file in self.files]
         for _ in range(2):
@@ -42,8 +42,8 @@ class AttachmentStorageTests(unittest.IsolatedAsyncioTestCase):
         for files in ([], self.files[::-1], [document("new.txt")]):
             result = await self.client.put(self.url, json={**payload, "attachments": files})
             self.assertEqual(result.status_code, 409)
-        for reply in ("Part", "Part two"):
-            result = await self.client.put(self.url, json={**self.body, "reply": reply})
+        for _ in range(2):
+            result = await self.client.put(self.url, json={**self.body, "reply": "Answer"})
             self.assertEqual(result.json()["attachments"], expected)
         session.init_db()
         self.assertEqual(chats.open_chat(self.chat)[0]["attachments"], expected)
@@ -78,7 +78,9 @@ class AttachmentStorageTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_branches_own_their_files_and_exclude_later_turns(self):
         first = uuid4()
+        interrupted = uuid4()
         chats.save_turn(self.chat, first, "First", "One", None, self.files[:1])
+        chats.save_turn(self.chat, interrupted, "Interrupted", "", None, [document("draft.txt")])
         chats.save_turn(self.chat, self.turn, "Selected", "Two", None, self.files)
         chats.save_turn(self.chat, uuid4(), "Later", "Three", None, [document("later.txt")])
         for changes, expected in [({}, self.files), ({"attachments": []}, []),
@@ -89,6 +91,8 @@ class AttachmentStorageTests(unittest.IsolatedAsyncioTestCase):
             earlier, selected = branch["exchanges"]
             self.assertEqual(earlier["attachments"], chats.open_chat(self.chat)[0]["attachments"])
             self.assertEqual(chats.turn_attachments(branch_id, first), self.files[:1])
+            self.assertEqual(chats.turn_attachments(branch_id, interrupted), [])
+            self.assertEqual(chats.turn_attachments(self.chat, interrupted), [document("draft.txt")])
             self.assertEqual(chats.turn_attachments(branch_id, UUID(selected["id"])), expected)
             self.assertEqual("attachments" in selected, bool(expected))
             self.assertNotIn("later.txt", result.text)

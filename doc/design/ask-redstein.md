@@ -59,7 +59,7 @@ Between replies, open **Select model** to switch within or between **Local** and
 
 Selecting either local category in a new chat displays a warning. You can still change your selection. Sending permanently limits this conversation to local models, even if you stop the reply, inference fails or you reopen Redstein. Stopped partial replies stay in memory until exit. If a request fails, the draft remains available for you to retry.
 
-To switch connections in a cloud text conversation, open the model picker, choose **ChatGPT** or **API**, then select a model. Browsing a tab leaves the current selection and draft intact. ChatGPT receives the saved exchanges that have replies. Unanswered API questions stay visible in the chat and are left out of ChatGPT requests. Chats with saved API attachments still require the API.
+To switch connections in a cloud text conversation, open the model picker, choose **ChatGPT** or **API**, then select a model. Browsing a tab leaves the current selection and draft intact. Both connections use completed exchanges for follow-ups. Unanswered API questions stay visible in the original chat. Chats with saved API attachments still require the API.
 
 Selecting a ChatGPT model in an API chat leaves the chat unlinked until you save your first ChatGPT exchange. If you disconnect or change accounts before then, you can select an API model again and keep your draft.
 
@@ -108,7 +108,9 @@ Send a message and expand **Working…** to see elapsed time and the steps repor
 
 **Worked for** measures the time from sending the message until the full response arrives. Redstein displays any remaining text immediately when the response completes. Expand the row to see when each step started.
 
-For ChatGPT, select **Stop response** before any text appears to restore your draft. Once text appears, stopping keeps the visible portion marked **Stopped** until you exit Redstein. Later messages skip the stopped question and partial reply. Other chats continue streaming.
+On every connection, **Stop response** restores the draft if no text has appeared. Once text appears, stopping keeps the visible portion marked **Stopped** in memory until exit. Later messages skip that exchange. Other chats continue streaming.
+
+If the request fails, Redstein discards any unfinished answer and restores your draft. If the answer finishes but saving fails, choose **Retry saving reply**. This saves the same answer without another model request. [Check the save behavior](../setup.md#m3-reply-saving-checks).
 
 ### Reply statistics
 
@@ -135,13 +137,13 @@ Hover over a message or use **Tab** to see its saved date and time alongside the
 
 In API chats without a linked ChatGPT account, **Edit message** opens the question in the composer. While editing, you can select another API model. Select **Cancel edit** below the message box or press **Escape** to restore your draft. **Send in new chat** submits the edited question. **Regenerate reply** immediately asks the same question again in a new chat using the selected model and intelligence level.
 
-Both actions create a separate local conversation labeled **Branch ·** in **Active chats**. It contains only the history before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
+Both actions create a separate local conversation labeled **Branch ·** in **Active chats**. It contains only the completed exchanges before the selected question and the new exchange. The original conversation remains available. Each chat can be deleted independently.
 
 If you switch chats or workspaces while Redstein creates a branch, the reply starts in the background. Open the branch in **Active chats** to follow the reply or retry a failed request.
 
-For OpenAI API chats, **Retry** appears on the latest unanswered question after a failure or stop, even after reopening. It reuses that turn with the original model. If the chat is linked to ChatGPT, select the original API model to retry. Linked chats do not support branching. In unlinked chats, retrying with a different model starts a separate chat.
+Direct OpenAI API chat saves the question, model and attached files locally before requesting the answer. **Retry** appears on the latest unanswered question after a failure or stop, even after reopening. It reuses that turn with the original model. If the chat is linked to ChatGPT, select the original API model to retry. Linked chats do not support branching. In unlinked chats, retrying with a different model starts a separate chat.
 
-If Redstein restores a saved question to the composer after a failed reply, pressing **Enter** or choosing **Send message** with the text unchanged works like **Retry**. Changing the text in the composer or adding a file sends a new message in the original chat.
+For a restored text-only question, **Enter** or **Send message** with the text unchanged works like **Retry**. Editing the question or attaching a file starts a new turn. If the original question had files, use **Retry** to share those saved files with OpenAI again. A new message sends only the files you attach to it.
 
 ## Step 8.1.8 · Conversation management
 

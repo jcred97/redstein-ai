@@ -98,6 +98,7 @@ export function ChatTranscript({
         const toLocal = exchange.connection?.startsWith('ollama') ?? local
         const apiTurn = !exchange.connection || exchange.connection === 'openai-api'
         const hasReply = !!exchange.reply.trim()
+        const stopped = exchange.activity?.at(-1)?.stage === 'stopped'
         if (hasReply) previous = exchange
         const showChange = hasReply || pending === exchange.id
         return (
@@ -123,7 +124,7 @@ export function ChatTranscript({
               <MessageActions kind="question" text={exchange.question} timestamp={exchange.questionAt}
                 hasFiles={!!exchange.attachments?.length}
                 onEdit={apiTurn && !exchange.replyImage && onEdit ? () => onEdit(exchange) : undefined}
-                onRetry={apiTurn && !hasReply && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />
+                onRetry={apiTurn && (!hasReply || stopped) && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />
             </div>
             {exchange.activity && <ReplyActivity events={exchange.activity} />}
             {pending === exchange.id && exchange.activity?.at(-1)?.stage === 'creatingImage' &&

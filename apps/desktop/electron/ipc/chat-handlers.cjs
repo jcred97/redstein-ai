@@ -88,8 +88,10 @@ function registerChatHandlers({
     ipcMain, window, dialog, directory, safeStorage, root: comfyRoot,
   })
   const completedImages = new Map()
+  const completedText = new Map()
   const completedLlama = new Map()
   const completedCodex = new Map()
+  const completedReplies = [completedText, completedImages, completedLlama, completedCodex]
   ipcMain.handle('open-chat-source', async (event, href) => {
     if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string') return false
     try {
@@ -322,9 +324,7 @@ function registerChatHandlers({
     if (workspace === 'coding') return changeCodingChat(chatId, remove)
     const result = await remove()
     if (!result?.error) {
-      completedCodex.delete(chatId)
-      completedLlama.delete(chatId)
-      completedImages.delete(chatId)
+      for (const replies of completedReplies) replies.delete(chatId)
     }
     return result
   })
@@ -461,11 +461,19 @@ function registerChatHandlers({
       }
       Object.assign(body, { provider: 'openai', connection, mode: 'chat', effort })
     }
+    const text = completedText.get(chatId)
+    if (reply && (!text || text.turnId !== turnId || text.connection !== (body.connection ?? 'openai-api') ||
+        text.question !== question || text.reply !== reply || text.model !== model || attachments?.length ||
+        text.accountKey !== body.accountKey || text.previousTurnId !== body.previousTurnId || text.effort !== body.effort)) {
+      return { error: 'Could not verify the completed reply.' }
+    }
     const suffix = body.connection === 'chatgpt' ? '/chatgpt' : ''
-    return historyRequest(`/${chatId}/turns/${turnId}${suffix}`, {
+    const result = await historyRequest(`/${chatId}/turns/${turnId}${suffix}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     })
+    if (reply && result && !result.error && completedText.get(chatId) === text) completedText.delete(chatId)
+    return result
   })
 
   const turns = createTurnCoordinator()
@@ -473,14 +481,16 @@ function registerChatHandlers({
   function beginTurn(event, requestId, chatId) {
     if (locking.has(chatId) || completedImages.has(chatId)) return { error: 'This request is already in progress.' }
     const sender = event.senderFrame
-    return turns.begin(requestId, chatId, (id, update) => {
+    const turn = turns.begin(requestId, chatId, (id, update) => {
       if (!window.isDestroyed() && sender === window.webContents.mainFrame) {
         window.webContents.send('redstein-update', id, update)
       }
     })
+    if (!turn.error) completedText.delete(chatId)
+    return turn
   }
   async function changeCodingChat(chatId, change) {
-    if (locking.has(chatId) || completedCodex.has(chatId) || completedLlama.has(chatId) || completedImages.has(chatId) || turns.busy(chatId)) {
+    if (locking.has(chatId) || completedReplies.some(replies => replies.has(chatId)) || turns.busy(chatId)) {
       return { error: 'Wait for the current reply to finish saving before updating this chat.' }
     }
     locking.add(chatId)
@@ -531,9 +541,7 @@ function registerChatHandlers({
   })
   function stopAllAsks() {
     turns.stopAll()
-    completedCodex.clear()
-    completedLlama.clear()
-    completedImages.clear()
+    for (const replies of completedReplies) replies.clear()
   }
   window.webContents.on('did-start-navigation', details => {
     if (details.isMainFrame && !details.isSameDocument) stopAllAsks()
@@ -542,6 +550,11 @@ function registerChatHandlers({
   window.webContents.once('destroyed', stopAllAsks)
   ipcMain.handle('stop-redstein', async (event, requestId) => {
     if (event.senderFrame !== window.webContents.mainFrame) return
+    for (const replies of completedReplies) {
+      for (const [chatId, reply] of replies) {
+        if (reply.turnId === requestId) replies.delete(chatId)
+      }
+    }
     await turns.stop(requestId)
   })
   function textHistory(chat, connection, accountKey, previousTurnId, requestId, model, coding) {
@@ -775,6 +788,10 @@ function registerChatHandlers({
       if (!current()) return interrupted
       if (result.error) return chatGPTFailure(result.error)
       if (typeof result.text !== 'string' || !result.text.trim()) return interrupted
+      completedText.set(chatId, {
+        turnId: requestId, connection, model, accountKey, previousTurnId, effort,
+        question: prompt.trim(), reply: result.text,
+      })
       return completedReply(result.text, result)
     } catch {
       return interrupted
@@ -827,10 +844,10 @@ function registerChatHandlers({
     }
     const turn = beginTurn(event, requestId, chatId)
     if (turn.error) return turn
-    let result
     try {
       if (accountKey !== undefined && !await matchesAccount(accountKey)) return { error: 'Check your ChatGPT account.' }
-      result = await apiRequest('ask', {
+      if (!turn.current()) return { error: 'Reply stopped.' }
+      const result = await apiRequest('ask', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson' },
         body: JSON.stringify({
           question: question.trim(), chat_id: chatId, turn_id: requestId, model, reasoning_effort: reasoningEffort,
@@ -838,14 +855,18 @@ function registerChatHandlers({
         }),
         signal: turn.signal
       }, 300000, turn.update)
+      if (!turn.current()) return { error: 'Reply stopped.' }
+      if (result.error) return result
+      const reply = result.data?.reply
+      if (typeof reply !== 'string' || !reply.trim()) return { error: 'No reply was received. Try again.' }
+      completedText.set(chatId, {
+        turnId: requestId, connection: 'openai-api', model, accountKey, effort: reasoningEffort,
+        question: question.trim(), reply,
+      })
+      return completedReply(reply, result.data)
     } finally {
       turn.finish()
     }
-    if (result.error) return result
-    const reply = result.data?.reply
-    return typeof reply === 'string' && reply.trim()
-      ? completedReply(reply, result.data)
-      : { error: 'No reply was received. Try again.' }
   })
 }
 

@@ -789,6 +789,17 @@ The [tool tests](../apps/desktop/tests/repository-tools.test.js) check literal s
 
 The [simulated provider](../apps/desktop/tests/ipc.test.js) uses all three tools during an approved request. A changed API identity blocks the result. A manually reviewed request receives no tools. Live model calls are planned for P4.4.2.3.
 
+## M3 reply saving checks
+
+Use the [offline test suites](#useful-checks) with simulated providers and temporary storage. The [save policy](engineering/architecture.md#m3-reply-saving) covers both desktop workspaces.
+
+1. **Stop before and after text.** Check that an early Stop restores the draft. After text appears, Stop keeps only the visible text marked **Stopped**. Switch chats and return, then restart. The fragment disappears on restart. A direct API question can still show **Retry**.
+2. **Interrupt a stream.** Confirm the fragment disappears, the draft returns and nothing resends automatically. For an API question with saved files, use **Retry** to reuse those files. A fresh Send shares only newly attached files. Retry a Canvas draft and verify the editor opens after a successful save.
+3. **Fail a final save.** Confirm the completed answer stays visible and closing prompts for confirmation. Select **Retry saving reply**. Verify that the turn ID and answer stay the same, no new model request starts and the close warning clears. Check images without generating them twice.
+4. **Check the next request.** The [backend tests](../services/api/tests/test_chat_context.py) check provider input, context limits, summaries and branches. Only answered pairs enter the history. The [bridge tests](../apps/desktop/tests/ipc.test.js) check completion, account and project details, earlier turn IDs and late results.
+
+An isolated Windows run of the production build kept a direct API stream open past the former save interval. Stop left the fragment in memory and ignored late completion. A second simulated interruption restored the draft. Sending it again reused the same turn, and a failed final write succeeded on retry with no additional model call. The check used a disposable profile, simulated storage and input, and blocked network requests.
+
 ## Ask Redstein sidebar and Canvas checks
 
 Use disposable chats and a sample text file. These checks require no model replies. Ask Redstein opens chats directly, including older chats that belonged to projects. Use the main rail to switch workspaces. **Coding** still requires a project before sending.
