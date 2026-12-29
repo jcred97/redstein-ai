@@ -262,7 +262,7 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 On first launch, **Set up local chat models** appears before the separate [image generation setup](#local-image-generation). Choose Gemma 4 12B IT QAT for **Local** (7.15 GB), Qwen 3.5 9B Uncensored for **Uncensored** (6.55 GB), or both (13.70 GB). Each total includes the [matching vision projector](#vision-projectors). Check the folder and choose **Install selected**. Nothing downloads until you confirm. Choose **Next** after installation or **Skip for now** to continue without installing. Redstein remembers each step separately for the profile. It skips the chat step when both models and their projectors are ready.
 
-To install later, open **JR → Settings → AI connections → Local → Chat models**. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face and verifies their byte counts and SHA-256 digests. It also checks the chat model's GGUF structure before registering it. Choose a default in a new Ask Redstein chat and send a message to load it. Sending with either model permanently limits that Ask chat to local models.
+To install later, open **JR → Settings → AI connections → Local → Chat models**. Settings lists the full catalog. Select the models you want and check the combined download size. Redstein downloads the [pinned files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face and verifies their byte counts and SHA-256 digests. It also checks the chat model's GGUF structure before registering it. Choose an installed model in a new Ask Redstein chat and send a message to load it. Sending with any local model permanently limits that chat to local models.
 
 **Switching to Gemma.** Install Gemma in **Chat models**, then choose **Local → Gemma 4 12B** in Ask Redstein or Coding. You can [switch between replies](engineering/local-chat-rollout.md#l32-switching-local-models-in-ask-redstein) in an existing llama.cpp chat. Earlier replies keep their original model IDs.
 
@@ -291,7 +291,7 @@ A vision projector lets a particular model process images. The first-launch wiza
 #### Test vision loading
 
 1. After installation, find **Gemma 4 12B** or **Qwen 3.5 9B Uncensored** under **Local model library**. If a model is already loaded, let any reply finish and choose **Unload**.
-2. Choose **Load model**, check **Load with vision**, then choose **Load automatically** or a specific device. Only the two verified defaults offer vision. The choice applies to this load only.
+2. Choose **Load model**, check **Load with vision**, then choose **Load automatically** or a specific device. The checkbox appears for available catalog models in their original category with a matching projector listed in the catalog. The choice applies to this load only.
 3. Look for **Vision is active** and the **Context window**. Redstein checks the model and projector, runs a short local text test and verifies the server's vision support. You can [preview images](#preview-local-images) without loading a model. [Sending an image question](#understand-image) loads the model when needed.
 4. Choose **Cancel load** during startup or **Unload** afterward. To return to text-only loading, leave **Load with vision** unchecked. If verification or the [memory check](engineering/local-chat-rollout.md#l3642-vision-loading) fails, correct the problem before retrying.
 

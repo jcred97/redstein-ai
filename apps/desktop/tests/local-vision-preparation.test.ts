@@ -11,7 +11,7 @@ const vision = { ...text, vision: true }
 
 test('Ask Send preserves a simulated local image draft when the user declines or the projector is missing', async () => {
   localStorage.setItem('chat.connection', 'llama-cpp')
-  const model = { id: text.id, name: 'Gemma', category: 'standard', redsteinStandard: true, status: 'available' }
+  const model = { id: text.id, name: 'Gemma', category: 'standard', redsteinStandard: true, visionSupported: true, status: 'available' }
   const switchModel = vi.fn().mockResolvedValue({ ...text, error: 'The vision projector is missing. Finish setup in Local settings.' })
   vi.stubGlobal('localModelLibrary', { list: async () => ({ models: [model] }), runtimeStatus: async () => text, switchModel })
   const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValue(true)
@@ -45,8 +45,8 @@ test('Ask Send preserves a simulated local image draft when the user declines or
 function setup(initial: RuntimeStatus = text, projectId?: string) {
   const choice = { connection: 'llama-cpp', model: text.id, displayName: 'Gemma' } as const
   const models = [
-    { id: text.id, name: 'Gemma', category: 'standard', redsteinStandard: true, status: 'available' },
-    { id: 'qwen', name: 'Qwen', category: 'uncensored', redsteinUncensored: true, status: 'available' },
+    { id: text.id, name: 'Gemma', category: 'standard', visionSupported: true, status: 'available' },
+    { id: 'qwen', name: 'Qwen', category: 'uncensored', visionSupported: true, status: 'available' },
   ]
   const runtimeStatus = vi.fn().mockResolvedValueOnce(initial).mockResolvedValue(vision)
   const load = vi.fn().mockResolvedValue(vision)
@@ -54,7 +54,7 @@ function setup(initial: RuntimeStatus = text, projectId?: string) {
   const cancelLoad = vi.fn().mockResolvedValue({ phase: 'idle' })
   const confirm = vi.fn(() => true)
   vi.stubGlobal('confirm', confirm)
-  const list = vi.fn(async () => ({ models }))
+  const list = vi.fn().mockResolvedValue({ models })
   vi.stubGlobal('localModelLibrary', { runtimeStatus, list, load, switchModel, cancelLoad })
   const send = vi.fn()
   const refresh = vi.fn()
@@ -65,10 +65,10 @@ function setup(initial: RuntimeStatus = text, projectId?: string) {
   return { result, rerender, prepare, send, runtimeStatus, load, switchModel, cancelLoad, confirm, list, models }
 }
 
-test.each(['before', 'after'])('vision rechecks the verified default identity %s loading', async stage => {
+test.each(['before', 'after'])('vision rechecks model capability %s loading, even for a default', async stage => {
   const { result, prepare, send, load, list, models } = setup({ phase: 'idle' })
   if (stage === 'after') list.mockResolvedValueOnce({ models })
-  list.mockResolvedValueOnce({ models: [{ id: text.id, name: 'Gemma', category: 'standard', status: 'available', redsteinStandard: false }] })
+  list.mockResolvedValueOnce({ models: [{ id: text.id, name: 'Gemma', category: 'standard', status: 'available', redsteinStandard: true }] })
   await act(() => prepare())
   expect(send).not.toHaveBeenCalled()
   expect(load).toHaveBeenCalledTimes(stage === 'before' ? 0 : 1)

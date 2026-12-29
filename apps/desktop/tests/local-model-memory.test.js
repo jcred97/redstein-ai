@@ -1,12 +1,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { checkMemory, selectContext, watchMemory } from '../electron/local-models/memory.cjs'
-import { chatCatalog } from '../electron/local-models/chat-catalog.cjs'
 import { verifyBackend } from '../electron/local-models/bundle.cjs'
 import { archives } from '../scripts/llama-release.mjs'
 
+const { chatCatalog } = createRequire(import.meta.url)('../electron/local-models/chat-catalog.cjs')
 const GiB = 1024 ** 3
 const uuid = 'GPU-00000000-1111-2222-3333-444444444444'
 
@@ -150,6 +151,18 @@ test.each([
   } else {
     expect(select({ freeRam: 64 * GiB }).contextSize).toBe(8192)
   }
+})
+
+test('a catalog model uses 4096 tokens on backends without a measured context profile', () => {
+  const memory = { freeRam: 64 * GiB, freeVram: 24 * GiB }
+  const model = { size: GiB, sha256: 'a'.repeat(64) }
+  chatCatalog.testModel = {
+    category: 'standard', bytes: model.size, sha256: model.sha256,
+    contextWindows: { cpu: [{ tokens: 8192, ramGiB: 8 }] },
+  }
+  onTestFinished(() => { delete chatCatalog.testModel })
+  expect(selectContext(model, 'cpu', memory).contextSize).toBe(8192)
+  expect(selectContext(model, 'cuda', memory)).toEqual({ contextSize: 4096, memory })
 })
 
 test('a model name or a partial fingerprint cannot enable a larger context', () => {

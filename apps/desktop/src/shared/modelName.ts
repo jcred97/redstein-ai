@@ -7,13 +7,7 @@ export function modelName(id: string) {
 }
 
 export function localModelName(model: LocalModel) {
-  const name = model.name.trim()
-  if (model.redsteinStandard && /^(Redstein Standard$|Hf$|Gemma[- ]?4[- ]12B\b)/i.test(name)) {
-    return 'Gemma 4 12B'
-  }
-  if (model.redsteinUncensored && /^(Redstein Uncensored$|Qwen[- ]?3\.5[- ]9B\b)/i.test(name)) {
-    return 'Qwen 3.5 9B Uncensored'
-  }
+  const name = model.displayName ?? model.name.trim()
   if (model.category !== 'uncensored') return name
   const qwen = /^Qwen ?(3\.\d+) 35B A3B Uncensored HauhauCS Aggressive$/i.exec(name.replaceAll('-', ' '))
   if (qwen) return 'Qwen ' + qwen[1] + ' 35B A3B Uncensored'

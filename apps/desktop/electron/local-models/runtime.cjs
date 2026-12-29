@@ -1,5 +1,5 @@
 const { extname } = require('node:path')
-const { catalogEntry, chatCatalog, modelIdentity } = require('./chat-catalog.cjs')
+const { catalogEntry, modelIdentity, visionProjector } = require('./chat-catalog.cjs')
 const { readLibrary, displayModel, inspectModel } = require('./library.cjs')
 const { readLayerLayout } = require('./gguf.cjs')
 const { selectContext } = require('./memory.cjs')
@@ -124,7 +124,7 @@ function createModelRuntime({
     run.failure = 'Could not check available memory.'
     const { size } = run.entry
     const options = run.projector && { projectorBytes: run.projector.bytes }
-    const allowSplit = run.automatic && catalogEntry(run.entry)
+    const allowSplit = run.automatic && catalogEntry(run.entry)?.allowSplit === true
     const readLayout = async () => {
       run.layout ??= await readLayerLayout(run.entry.path, size, run.controller.signal)
       return run.layout
@@ -289,7 +289,7 @@ function createModelRuntime({
         return { error: 'The loaded model changed or is unavailable. Check the library and reload the model.' }
       }
       const hasImages = hasFiles && localFiles.some(file => file.image !== undefined)
-      if (hasImages && (!state.vision || run.server.vision !== true || catalogEntry(entry) !== chatCatalog[entry.category] ||
+      if (hasImages && (!state.vision || run.server.vision !== true || !visionProjector(entry) ||
           !await run.projector.matches(entry).catch(() => false))) {
         return { error: 'Verify the matching projector in Local settings and reload this model with vision.' }
       }

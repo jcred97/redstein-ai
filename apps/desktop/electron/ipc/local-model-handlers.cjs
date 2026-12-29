@@ -3,6 +3,7 @@ const {
   readLibrary, saveLibrary, inspectModel, displayModel, validName, validCategory,
 } = require('../local-models/library.cjs')
 const { createModelRuntime } = require('../local-models/runtime.cjs')
+const { installIds, projectorEntry } = require('../local-models/chat-catalog.cjs')
 
 function registerLocalModelHandlers({
   ipcMain, window, dialog, directory, resources, manager,
@@ -100,13 +101,13 @@ function registerLocalModelHandlers({
     if (extra.length) throw new Error('Invalid chat model manager request')
     if (action === 'status' && target === undefined) return manager.status()
     if (action === 'cancel' && target === undefined) return manager.cancel()
-    const model = action === 'install' && (target === 'all' || validCategory(target))
-    const verify = action === 'verify-projector' && validCategory(target)
-    if (!model && !verify) throw new Error('Invalid chat model manager request')
+    const ids = action === 'install' && installIds(target)
+    const projector = action === 'verify-projector' && projectorEntry(target)
+    if (!ids && !projector) throw new Error('Invalid chat model manager request')
     if (changing() || runtime.status().phase === 'loading') {
       throw new Error('Wait for the current model change to finish.')
     }
-    return verify ? manager.verifyProjector(target) : manager.install(target)
+    return projector ? manager.verifyProjector(target) : manager.install(target)
   })
   ipcMain.handle('local-model-runtime-status', event => trusted(event) ? runtime.status() : runtimeDenied)
   ipcMain.handle('local-model-set-idle-minutes', (event, minutes) => {

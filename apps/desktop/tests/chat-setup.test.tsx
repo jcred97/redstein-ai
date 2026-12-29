@@ -9,6 +9,7 @@ const chatDone = 'redstein.chatSetupComplete'
 const imageDone = 'redstein.imageSetupComplete'
 const gemma = 'Gemma 4 12B IT QAT'
 const qwen = 'Qwen 3.5 9B Uncensored'
+const extra = 'Example 3B'
 const chatTitle = 'Set up local chat models'
 const imageTitle = 'Set up local image generation'
 const button = (name: string) => screen.getByRole('button', { name })
@@ -21,6 +22,10 @@ const projectors = {
 } as const
 const idle: ChatManagerStatus = {
   directory: 'D:/Redstein/chat-models',
+  choices: [
+    { id: 'standard', category: 'standard', label: gemma, name: 'Redstein Standard', isDefault: true },
+    { id: 'uncensored', category: 'uncensored', label: qwen, name: 'Redstein Uncensored', isDefault: true },
+  ],
   registered: { standard: false, uncensored: false },
   installed: { standard: false, uncensored: false },
   projectors,
@@ -37,14 +42,23 @@ function withModels(target: LocalModelCategory | 'all', verified = true) {
     status.registered[id] = true
     status.installed[id] = verified
     status.downloadBytes[id] = verified ? 0 : projectors[id].bytes
-    if (verified) status.projectors[id].state = 'verified'
+    if (verified) status.projectors[id] = { ...projectors[id], state: 'verified' }
   }
+  return status
+}
+
+function withTextModel(initial = idle) {
+  const status = structuredClone(initial)
+  status.choices.push({ id: 'extra', category: 'standard', label: extra, name: 'Example', isDefault: false })
+  status.registered.extra = false
+  status.installed.extra = false
+  status.downloadBytes.extra = 1e9
   return status
 }
 
 function bridges(initial = idle) {
   const managerStatus = vi.fn().mockResolvedValue(initial)
-  const install = vi.fn(async (target: LocalModelCategory | 'all'): Promise<ChatManagerStatus> => {
+  const install = vi.fn(async (target: string | string[]): Promise<ChatManagerStatus> => {
     const active = { target, phase: 'Downloading model', received: 1e9, total: 5e9 }
     const running = { ...initial, active }
     managerStatus.mockResolvedValue(running)
@@ -117,8 +131,20 @@ test.each([
   expect(imageInstall).not.toHaveBeenCalled()
 })
 
-test('both complete pairs bypass chat setup without dismissing image setup', async () => {
-  const { install } = bridges(withModels('all'))
+test('first launch offers only the defaults even with more models in the catalog', async () => {
+  const { install, user } = bridges(withTextModel())
+  render(<FirstLaunchSetup />)
+  await dialog(chatTitle)
+  expect(screen.queryByRole('checkbox', { name: extra })).toBeNull()
+  await user.click(choice(gemma))
+  await user.click(choice(qwen))
+  expect(screen.getByText('13.70 GB')).toBeVisible()
+  await user.click(button('Install selected'))
+  expect(install).toHaveBeenCalledExactlyOnceWith('all')
+})
+
+test('both complete defaults bypass chat setup even when another model is missing', async () => {
+  const { install } = bridges(withTextModel(withModels('all')))
   render(<FirstLaunchSetup />)
   expect(await dialog(imageTitle)).toBeVisible()
   expect(localStorage.getItem(chatDone)).toBe('1')
@@ -250,6 +276,50 @@ async function openManager(initial: ChatManagerStatus) {
   return api
 }
 
+test('Settings installs just two selected models in the same category and retries only the missing one', async () => {
+  const { user, managerStatus, install, verifyProjector } = await openManager(withTextModel())
+  expect(screen.getAllByRole('checkbox')).toHaveLength(3)
+  expect(choice(extra)).toHaveAccessibleDescription(/Text only/)
+  expect(screen.queryByRole('button', { name: 'Verify ' + extra + ' projector' })).toBeNull()
+  await user.click(choice(gemma))
+  await user.click(choice(extra))
+  expect(choice(qwen)).not.toBeChecked()
+  expect(screen.getByText('8.15 GB')).toBeVisible()
+  const partial = { ...withTextModel(withModels('standard')), error: 'Download failed.' }
+  install.mockResolvedValueOnce(partial)
+  managerStatus.mockResolvedValue(partial)
+  await user.click(button('Install selected'))
+  expect(install).toHaveBeenCalledExactlyOnceWith(['standard', 'extra'])
+  expect(choice(gemma)).toBeDisabled()
+  expect(choice(extra)).toBeChecked()
+  await user.click(button('Install selected'))
+  expect(install).toHaveBeenLastCalledWith('extra')
+  expect(verifyProjector).not.toHaveBeenCalled()
+})
+
+test('registering an additional Uncensored text model refreshes the library without a projector', async ({ onTestFinished }) => {
+  const initial = withTextModel()
+  initial.choices[2].category = 'uncensored'
+  const { user, managerStatus, install } = await openManager(initial)
+  expect(choice(extra)).toHaveAccessibleDescription('Example · Uncensored Text only')
+  const changed = vi.fn()
+  window.addEventListener('local-model-library-changed', changed)
+  onTestFinished(() => window.removeEventListener('local-model-library-changed', changed))
+  const done = structuredClone(initial)
+  done.registered.extra = true
+  done.installed.extra = true
+  done.downloadBytes.extra = 0
+  install.mockResolvedValueOnce(done)
+  managerStatus.mockResolvedValue(done)
+  await user.click(choice(extra))
+  await user.click(button('Install selected'))
+  expect(install).toHaveBeenCalledExactlyOnceWith('extra')
+  expect(changed).toHaveBeenCalledOnce()
+  expect(choice(extra)).toBeDisabled()
+  expect(choice(extra)).toHaveAccessibleDescription(/Text only/)
+  expect(screen.queryByRole('button', { name: /projector/i })).toBeNull()
+})
+
 test.each([
   ['standard', gemma, '175 MB'],
   ['uncensored', qwen, '922 MB'],
@@ -300,7 +370,7 @@ test.each([
 test.each(['wizard', 'settings'])('a conflicting projector can be rechecked and repaired in %s', async page => {
   const initial = withModels('uncensored', false)
   initial.directory = 'D:\\Redstein\\chat-models'
-  initial.projectors.uncensored.state = 'invalid'
+  initial.projectors.uncensored = { ...projectors.uncensored, state: 'invalid' }
   const { user, managerStatus, install, verifyProjector } = page === 'wizard' ? bridges(initial) : await openManager(initial)
   if (page === 'wizard') {
     render(<FirstLaunchSetup />)

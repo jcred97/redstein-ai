@@ -22,6 +22,30 @@ Each workspace shows the available default first in each local tab, even when un
 
 Selecting either local category alone leaves a new draft unrestricted. Sending locks the chat to local processing permanently, including after Stop or a failed generation.
 
+## Add a local chat model
+
+For a personal GGUF, use [Add GGUF](../setup.md#local-model-library). To offer a download in Settings, add one entry to [`chatCatalog`](../../apps/desktop/electron/local-models/chat-catalog.cjs). Use a single-file GGUF that runs with the bundled llama.cpp. Replace the example values with the model's actual release information.
+
+```js
+'example-3b-q4': {
+  category: 'standard',
+  name: 'Example 3B Q4',
+  modelName: 'Example 3B',
+  filename: 'example-3b-q4.gguf',
+  url: 'https://huggingface.co/owner/repository/resolve/<commit>/example-3b-q4.gguf',
+  bytes: 1234567890,
+  sha256: '<64 lowercase hex characters>',
+},
+```
+
+- Choose a unique lowercase catalog ID. The installer uses that ID to select a download. Chats keep their existing library UUIDs. Use `standard` for **Local** or `uncensored` for **Uncensored**.
+- Use `name` for the initial library label and `modelName` for the picker and model identity. An optional `setupName` can describe the exact variant in Settings. An optional `namePattern` recognizes an embedded GGUF label after fingerprint verification. Custom names remain editable.
+- Pin the URL to a 40-character commit and record the exact byte count and SHA-256. Use unique filenames within each download folder. For image understanding, add a matching `projector` with its own name, filename, URL, bytes and SHA-256. Omit it for text-only models.
+- Leave `isDefault` unset for additions. First launch offers one default per category. Settings lists every entry. Both workspaces show installed models with the default first.
+- New entries use 4,096 tokens and no automatic CPU/GPU split. Add `contextWindows`, `allowSplit: true`, `imageMaxTokens` or `askGuidance` only after checking that model's behavior.
+
+Run `npm.cmd test -- tests/chat-catalog.test.js tests/chat-manager.test.js tests/chat-setup.test.tsx --maxWorkers=3` from `apps/desktop`. These offline checks verify catalog metadata and simulated installations. For real weights, [test the model](../setup.md#test-a-local-model), verify any projector, then reopen a saved chat to confirm the selection.
+
 ## L3.1 automatic loading on Send
 
 In both workspaces, **Send** is the only action that triggers automatic loading. Starting the app, browsing or selecting a model, typing and reopening a chat leave the engine alone. Manual loading in Settings remains available and never submits a draft.

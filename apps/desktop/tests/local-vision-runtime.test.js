@@ -14,20 +14,23 @@ const downloads = require('../electron/local-models/image-download.cjs')
 const signal = new AbortController().signal
 const GiB = 2 ** 30
 
-async function fixture(category = 'standard', weights = ggufFixture()) {
+async function fixture(key = 'standard', weights = ggufFixture(), spec = chatCatalog[key]) {
   const directory = mkdtempSync(join(tmpdir(), 'Redstein vision runtime '))
   const chatDirectory = join(directory, 'chat-models')
-  const original = chatCatalog[category]
+  const original = chatCatalog[key]
+  const { category } = spec
   const model = join(directory, 'renamed.gguf')
-  const path = join(chatDirectory, 'vision', original.projector.filename)
-  const data = Buffer.from('projector for ' + category)
+  const path = spec.projector && join(chatDirectory, 'vision', spec.projector.filename)
+  const data = Buffer.from('projector for ' + key)
   mkdirSync(join(chatDirectory, 'vision'), { recursive: true })
   writeFileSync(model, weights)
-  writeFileSync(path, data)
+  if (path) writeFileSync(path, data)
   const entry = { ...await inspectModel(model, signal), category, id: randomUUID() }
   await saveLibrary(directory, [entry], signal)
-  const projector = { ...original.projector, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') }
-  chatCatalog[category] = { ...original, bytes: entry.size, sha256: entry.sha256, projector }
+  const projector = spec.projector && {
+    ...spec.projector, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex'),
+  }
+  chatCatalog[key] = { ...spec, bytes: entry.size, sha256: entry.sha256, projector }
   const closed = Promise.withResolvers()
   const server = {
     vision: true, chat: vi.fn().mockResolvedValue({ reply: 'North' }),
@@ -44,7 +47,8 @@ async function fixture(category = 'standard', weights = ggufFixture()) {
   })
   onTestFinished(async () => {
     await runtime.unload()
-    chatCatalog[category] = original
+    if (original) chatCatalog[key] = original
+    else delete chatCatalog[key]
     vi.restoreAllMocks()
     rmSync(directory, { recursive: true, force: true })
   })
@@ -67,13 +71,36 @@ test.each(['standard', 'uncensored'])('checks the %s pair, costs and reported ca
   expect(runtime.status()).not.toHaveProperty('vision')
 })
 
+test('a second model in the same category uses its own projector and conservative memory settings', async () => {
+  const { runtime, entry, checkMemory, startServer, path, data } = await fixture('extra-vision', ggufFixture(), {
+    category: 'standard', name: 'Extra vision', modelName: 'Extra vision', projector: { filename: 'extra-vision.gguf' },
+  })
+  expect(await runtime.load(entry.id, 'auto', true)).toMatchObject({ phase: 'ready', vision: true, contextSize: 4096 })
+  expect(checkMemory.mock.calls).toEqual(Array(2).fill([entry.size, 'cuda', { projectorBytes: data.length }]))
+  expect(startServer.mock.calls[0][0].projectorPath).toBe(path)
+  expect(startServer.mock.calls[0][0].imageMaxTokens).toBeUndefined()
+  expect(await runtime.chat(imageRequest(entry))).toEqual({ reply: 'North' })
+})
+
+test('a text-only catalog model cannot inherit vision or automatic splitting from its category', async () => {
+  const { runtime, entry, checkMemory, startServer } = await fixture('extra-text', ggufFixture(), {
+    category: 'uncensored', name: 'Extra text', modelName: 'Extra text',
+  })
+  expect((await runtime.load(entry.id, 'auto', true)).error).toMatch(/projector/)
+  expect(startServer).not.toHaveBeenCalled()
+  expect(await runtime.load(entry.id, 'auto')).toMatchObject({ phase: 'ready', contextSize: 4096 })
+  expect(checkMemory.mock.calls).toEqual(Array(2).fill([entry.size, 'cuda', undefined]))
+  expect(startServer.mock.calls[0][0]).not.toHaveProperty('projectorPath')
+  expect((await runtime.chat(imageRequest(entry))).error).toMatch(/vision/)
+})
+
 test('rejects a recategorized or substituted model, and a corrupt projector even after a fresh check', async () => {
   const { runtime, entry, path, directory, startServer, data } = await fixture()
   const load = () => runtime.load(entry.id, 'cpu', true)
   await saveLibrary(directory, [{ ...entry, category: 'uncensored' }], signal)
   expect((await load()).error).toMatch(/category/)
   await saveLibrary(directory, [{ ...entry, sha256: '0'.repeat(64) }], signal)
-  expect((await load()).error).toMatch(/default/)
+  expect((await load()).error).toMatch(/supported GGUF model/)
   await saveLibrary(directory, [entry], signal)
   const prepared = await runtime.checkVision(entry, signal)
   writeFileSync(path, Buffer.alloc(data.length))

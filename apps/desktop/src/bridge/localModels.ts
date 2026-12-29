@@ -6,14 +6,23 @@ export type ProjectorStatus = {
   state: 'missing' | 'verified' | 'invalid'
 }
 
+export type ChatModelChoice = {
+  id: string
+  category: LocalModelCategory
+  label: string
+  name: string
+  isDefault: boolean
+}
+
 export type ChatManagerStatus = {
   directory: string
-  registered: Record<LocalModelCategory, boolean>
-  installed: Record<LocalModelCategory, boolean>
-  downloadBytes: Record<LocalModelCategory, number>
-  projectors: Record<LocalModelCategory, ProjectorStatus>
+  choices: ChatModelChoice[]
+  registered: Record<string, boolean>
+  installed: Record<string, boolean>
+  downloadBytes: Record<string, number>
+  projectors: Partial<Record<string, ProjectorStatus>>
   active?: {
-    target: LocalModelCategory | 'all'
+    target: string | string[]
     projector?: 'verify'
     phase: string
     received: number
@@ -24,14 +33,16 @@ export type ChatManagerStatus = {
 
 export interface ChatModelManagerBridge {
   managerStatus(): Promise<ChatManagerStatus>
-  install(target: LocalModelCategory | 'all'): Promise<ChatManagerStatus>
-  verifyProjector(category: LocalModelCategory): Promise<ChatManagerStatus>
+  install(target: string | string[]): Promise<ChatManagerStatus>
+  verifyProjector(id: string): Promise<ChatManagerStatus>
   cancelInstall(): Promise<void>
 }
 
 export type LocalModel = {
   id: string
   name: string
+  displayName?: string
+  visionSupported?: true
   fileName: string
   redsteinStandard?: true
   redsteinUncensored?: true

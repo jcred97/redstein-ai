@@ -1,5 +1,5 @@
-const { extname, join } = require('node:path')
-const { chatCatalog } = require('./chat-catalog.cjs')
+const { join } = require('node:path')
+const { visionProjector } = require('./chat-catalog.cjs')
 const downloads = require('./image-download.cjs')
 const { fileStamp } = require('./library.cjs')
 const { localPath } = require('./model-paths.cjs')
@@ -18,11 +18,8 @@ async function checkFile(directory, entry, signal, previous) {
 }
 
 async function verifyVisionProjector(directory, model, signal) {
-  const match = chatCatalog[model.category]
-  if (!match || match.bytes !== model.size || match.sha256 !== model.sha256 || extname(model.path).toLowerCase() !== '.gguf') {
-    return { error: 'Vision requires the matching Gemma or Qwen default in its original category.' }
-  }
-  const entry = match.projector
+  const entry = visionProjector(model)
+  if (!entry) return { error: 'Vision requires a supported GGUF model in its original category and a matching projector.' }
   const result = await checkFile(directory, entry, signal).catch(() => ({ state: 'invalid' }))
   signal.throwIfAborted()
   if (result.state === 'missing') {

@@ -164,7 +164,7 @@ Once ready, recheck the pending request, saved chat binding and local-only restr
 
 ### Automatic CPU and GPU splitting
 
-For the two catalog models, Electron reads the [GGUF tensor sizes](../../apps/desktop/electron/local-models/gguf.cjs) for placement only when a full load would exceed free RAM. It checks the file size and SHA-256 before launch. Other weights and explicit CPU or CUDA choices keep their existing checks.
+For [catalog models](local-chat-rollout.md#add-a-local-chat-model) with `allowSplit: true`, Electron reads the [GGUF tensor sizes](../../apps/desktop/electron/local-models/gguf.cjs) for placement only when a full load would exceed free RAM. It checks the file size and SHA-256 before launch. Other weights and explicit CPU or CUDA choices keep their existing checks.
 
 llama.cpp counts the output layer first, followed by consecutive blocks from the end of the model. Qwen has a separate output tensor. Gemma shares its input embedding with the output, so the estimate counts that tensor on both devices. Redstein chooses the split with the largest remaining margin on the tighter device. It checks both budgets again after verification. If the backend changes, it verifies the replacement engine and checks memory once more before launching.
 

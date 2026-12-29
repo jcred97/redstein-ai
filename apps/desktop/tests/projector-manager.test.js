@@ -27,7 +27,8 @@ async function fixture(base = 'all') {
     payloads.set(entry.url, data)
     return { ...entry, bytes: data.length, sha256: createHash('sha256').update(data).digest('hex') }
   }
-  const catalog = Object.fromEntries(Object.entries(chatCatalog).map(([key, entry]) => {
+  const catalog = Object.fromEntries(['standard', 'uncensored'].map(key => {
+    const entry = chatCatalog[key]
     const model = mockFile(entry, ggufFixture({ name: entry.name }))
     model.projector = mockFile(entry.projector, ggufFixture({ architecture: 'clip', name: key }))
     return [key, model]
@@ -49,10 +50,10 @@ async function fixture(base = 'all') {
   if (base !== 'none') {
     mkdirSync(directory)
     const models = []
-    for (const category of base === 'all' ? Object.keys(catalog) : [base]) {
-      const path = join(directory, catalog[category].filename)
-      writeFileSync(path, modelData(category))
-      models.push({ ...await inspectModel(path, signal), id: randomUUID(), category })
+    for (const id of base === 'all' ? Object.keys(catalog) : [base]) {
+      const path = join(directory, catalog[id].filename)
+      writeFileSync(path, modelData(id))
+      models.push({ ...await inspectModel(path, signal), id: randomUUID(), category: catalog[id].category })
     }
     await saveLibrary(profile, models, signal)
   }

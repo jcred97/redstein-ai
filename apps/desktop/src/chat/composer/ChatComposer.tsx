@@ -185,7 +185,7 @@ export function ChatComposer({
     else if (needsReview) fileNotice = 'Open each image marked Review needed to check the text and choose Use text before sending.'
     else if (localChoice?.checking) fileNotice = 'Checking the selected model…'
     else if (localModelNotice) fileNotice = localModelNotice
-    else if (!imageAllowed) fileNotice = 'This model cannot read images. Open a preview and choose Read printed text, switch to Gemma 4 12B or Qwen 3.5 9B Uncensored, or remove the images.'
+    else if (!imageAllowed) fileNotice = 'This model cannot read images. Open a preview and choose Read printed text, switch to a local model with vision, or remove the images.'
     else fileNotice = localFileNotice(attachments)
   } else if (!canvasCommand && attachments.length) {
     if (localFiles) fileNotice = localFileNotice(attachments)

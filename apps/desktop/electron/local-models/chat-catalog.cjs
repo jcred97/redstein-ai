@@ -1,7 +1,14 @@
+const { extname } = require('node:path')
+
 const chatCatalog = {
   standard: {
+    category: 'standard',
+    isDefault: true,
+    allowSplit: true,
     name: 'Redstein Standard',
     modelName: 'Gemma 4 12B',
+    setupName: 'Gemma 4 12B IT QAT',
+    namePattern: /^(Hf$|Gemma[- ]?4[- ]12B\b)/i,
     imageMaxTokens: { cuda: 512 },
     contextWindows: {
       cuda: [
@@ -28,8 +35,12 @@ const chatCatalog = {
     },
   },
   uncensored: {
+    category: 'uncensored',
+    isDefault: true,
+    allowSplit: true,
     name: 'Redstein Uncensored',
     modelName: 'Qwen 3.5 9B Uncensored',
+    namePattern: /^Qwen[- ]?3\.5[- ]9B\b/i,
     contextWindows: {
       cuda: [
         { tokens: 16384, ramGiB: 11, vramGiB: 8 },
@@ -51,9 +62,32 @@ const chatCatalog = {
   },
 }
 
+function installIds(target, catalog = chatCatalog) {
+  if (target === 'all') return Object.keys(catalog).filter(id => catalog[id].isDefault)
+  const ids = Array.isArray(target) ? target : [target]
+  if (!ids.length || ids.length > Object.keys(catalog).length || new Set(ids).size !== ids.length) return
+  for (const id of ids) {
+    if (typeof id !== 'string' || !Object.hasOwn(catalog, id)) return
+  }
+  return [...ids]
+}
+
+function projectorEntry(id, catalog = chatCatalog) {
+  if (typeof id === 'string' && Object.hasOwn(catalog, id)) return catalog[id].projector
+}
+
 function catalogEntry(model) {
   return Object.values(chatCatalog).find(entry =>
     entry.bytes === model.size && entry.sha256 === model.sha256)
+}
+
+function registeredEntry(model) {
+  const entry = catalogEntry(model)
+  if (entry && entry.category === model.category && extname(model.path).toLowerCase() === '.gguf') return entry
+}
+
+function visionProjector(model) {
+  return registeredEntry(model)?.projector
 }
 
 function modelIdentity(model) {
@@ -62,4 +96,4 @@ function modelIdentity(model) {
   return /^sha256-[a-f0-9]{64}$/i.test(model.name) ? 'unknown' : model.name
 }
 
-module.exports = { chatCatalog, catalogEntry, modelIdentity }
+module.exports = { chatCatalog, installIds, projectorEntry, catalogEntry, registeredEntry, visionProjector, modelIdentity }

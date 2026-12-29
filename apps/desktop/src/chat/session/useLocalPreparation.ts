@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import type { Exchange } from '../../bridge/chat'
 import type { LocalModelLibrary, RuntimeStatus } from '../../bridge/localModels'
 import { isUncensored, type LocalChoice } from '../models/localConnections'
-import { isAvailableInCategory, isLocalDefault } from '../models/useLocalChatModels'
+import { isAvailableInCategory, supportsVision } from '../models/useLocalChatModels'
 
 const unavailable = 'Check the selected model in Local settings or choose another local model.'
 const busy = 'The local engine is busy. Wait for it to finish and send again.'
@@ -14,7 +14,7 @@ function readyForRequest(status: RuntimeStatus, id: string, requireVision: boole
 async function checkModel(library: LocalModelLibrary, choice: LocalChoice, requireVision: boolean) {
   const result = await library.list()
   const category = isUncensored(choice.connection) ? 'uncensored' : 'standard'
-  const eligible = requireVision ? isLocalDefault : isAvailableInCategory
+  const eligible = requireVision ? supportsVision : isAvailableInCategory
   if (!('models' in result) || !result.models.some(model =>
     model.id === choice.model && eligible(model, category))) return
   return result.models

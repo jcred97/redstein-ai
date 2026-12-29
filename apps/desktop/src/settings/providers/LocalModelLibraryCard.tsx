@@ -215,7 +215,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
               <>
                 <p>Redstein checks memory and runs a short local chat test with a sample prompt.
                   Choose <strong>Load automatically</strong> to let Redstein select the hardware based on available memory.</p>
-                {(model.redsteinStandard || model.redsteinUncensored) && (
+                {model.visionSupported && (
                   <div>
                     <label className="library-vision">
                       <input type="checkbox" checked={!!panel.vision} aria-describedby="vision-load-hint"

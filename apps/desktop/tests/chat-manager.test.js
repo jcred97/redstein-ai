@@ -13,7 +13,7 @@ import { ggufFixture } from './gguf-fixture'
 const signal = new AbortController().signal
 const hash = data => createHash('sha256').update(data).digest('hex')
 
-function fixture(standard = ggufFixture()) {
+function fixture({ standard = ggufFixture(), extraModel } = {}) {
   const app = mkdtempSync(join(tmpdir(), 'Redstein chat install '))
   const profile = join(app, 'profile')
   const directory = installLocation(true, join(app, 'Redstein.exe'), 'ignored', 'chat')
@@ -23,10 +23,22 @@ function fixture(standard = ggufFixture()) {
     payloads.set(entry.url, bytes)
     return { ...entry, bytes: bytes.length, sha256: hash(bytes) }
   }
-  const catalog = Object.fromEntries(Object.entries(chatCatalog).map(([id, entry]) => {
+  const catalog = Object.fromEntries(Object.keys(data).map(id => {
+    const entry = chatCatalog[id]
     const projector = source(entry.projector, ggufFixture({ name: id, architecture: 'clip' }))
     return [id, { ...source(entry, data[id]), projector }]
   }))
+  if (extraModel) {
+    catalog.compact = source({
+      name: 'Compact', modelName: 'Compact 1B', category: 'standard',
+      filename: 'compact.gguf', url: 'https://huggingface.co/example/compact.gguf',
+    }, ggufFixture({ name: 'Compact' }))
+    if (extraModel === 'vision') {
+      catalog.compact.projector = source({
+        name: 'Compact projector', filename: 'compact-vision.gguf', url: 'https://huggingface.co/example/compact-vision.gguf',
+      }, ggufFixture({ name: 'Compact projector', architecture: 'clip' }))
+    }
+  }
   const requests = vi.fn(async url => {
     const payload = payloads.get(String(url))
     if (!payload) throw new Error('Unexpected request')
@@ -87,6 +99,61 @@ test('installs both pairs under Redstein and registers only the two chat models'
   expect(requests).toHaveBeenCalledTimes(4)
 })
 
+test('installs just the selected models in one category and repairs a text-only model under its saved ID', async () => {
+  const { manager, catalog, profile, requests, open } = fixture({ extraModel: 'text' })
+  const initial = await manager.status()
+  expect(initial.choices).toEqual([
+    { id: 'standard', category: 'standard', name: catalog.standard.name, label: catalog.standard.setupName, isDefault: true },
+    { id: 'uncensored', category: 'uncensored', name: catalog.uncensored.name, label: catalog.uncensored.modelName, isDefault: true },
+    { id: 'compact', category: 'standard', name: 'Compact', label: 'Compact 1B', isDefault: false },
+  ])
+  expect(initial.projectors).not.toHaveProperty('compact')
+  expect(initial.downloadBytes.compact).toBe(catalog.compact.bytes)
+  expect((await manager.verifyProjector('compact')).active).toBeUndefined()
+  const selected = ['standard', 'compact']
+  expect((await manager.install(selected)).active.target).toEqual(selected)
+  const complete = await finish(manager)
+  expect(complete.installed).toEqual({ standard: true, uncensored: false, compact: true })
+  expect(complete.downloadBytes.compact).toBe(0)
+  expect(requests.mock.calls.map(([url]) => url.href)).toEqual([
+    catalog.standard.url, catalog.standard.projector.url, catalog.compact.url,
+  ])
+  const [first, compact] = await readLibrary(profile)
+  expect(compact).toMatchObject({ name: 'Compact', category: 'standard' })
+  expect(compact.id).not.toBe(first.id)
+  rmSync(compact.path)
+  requests.mockClear()
+  const next = open()
+  expect((await next.status()).installed).toMatchObject({ standard: true, compact: false })
+  await next.install('compact')
+  expect((await finish(next)).installed.compact).toBe(true)
+  expect(requests).toHaveBeenCalledExactlyOnceWith(new URL(catalog.compact.url), expect.anything())
+  expect(await readLibrary(profile)).toEqual([first, expect.objectContaining({ id: compact.id, name: compact.name })])
+})
+
+test('legacy all installs only defaults and a second vision model verifies its own projector', async () => {
+  const { manager, catalog, profile, requests } = fixture({ extraModel: 'vision' })
+  await manager.install('all')
+  expect((await finish(manager)).installed).toEqual({ standard: true, uncensored: true, compact: false })
+  expect(requests).toHaveBeenCalledTimes(4)
+  requests.mockClear()
+  await manager.install('compact')
+  expect((await finish(manager)).installed.compact).toBe(true)
+  expect(requests.mock.calls.map(([url]) => url.href)).toEqual([catalog.compact.url, catalog.compact.projector.url])
+  expect((await readLibrary(profile)).at(-1)).toMatchObject({ category: 'standard', sha256: catalog.compact.sha256 })
+  await manager.verifyProjector('compact')
+  expect((await finish(manager)).projectors.compact.state).toBe('verified')
+})
+
+test('rejects empty, duplicate and unknown selections before installing any model', async () => {
+  const { manager, profile, requests } = fixture({ extraModel: 'text' })
+  for (const target of [[], ['standard', 'standard'], ['compact', 'all'], ['standard', '../bad'], ['constructor'], [null]]) {
+    expect((await manager.install(target)).active).toBeUndefined()
+  }
+  expect(requests).not.toHaveBeenCalled()
+  expect(await readLibrary(profile)).toEqual([])
+})
+
 test.each(['standard', 'all'])('checks space for every missing part of %s before downloading', async target => {
   const { manager, catalog, requests, profile, directory } = fixture()
   const entries = target === 'all' ? Object.values(catalog) : [catalog[target]]
@@ -135,7 +202,7 @@ test('keeps a conflicting file that appears while the matching projector downloa
 })
 
 test('installs Gemma under a new ID when a previous Standard model is registered', async () => {
-  const { app, manager, profile, requests } = fixture(ggufFixture({ name: 'Gemma 4 12B', architecture: 'gemma4' }))
+  const { app, manager, profile, requests } = fixture({ standard: ggufFixture({ name: 'Gemma 4 12B', architecture: 'gemma4' }) })
   const previous = join(app, 'previous.gguf')
   writeFileSync(previous, ggufFixture())
   const old = { ...await inspectModel(previous, signal), id: randomUUID(), name: 'Redstein Standard', category: 'standard' }
@@ -203,7 +270,7 @@ test('rechecks unregistered files and refuses conflicting files, category change
 })
 
 test.each(['digest', 'format'])('invalid %s leaves neither staging files nor library entries', async failure => {
-  const { manager, directory, profile, requests, data } = fixture(failure === 'format' ? Buffer.from('invalid') : undefined)
+  const { manager, directory, profile, requests, data } = fixture({ standard: failure === 'format' ? Buffer.from('invalid') : undefined })
   if (failure === 'digest') requests.mockResolvedValueOnce(new Response(Buffer.alloc(data.standard.length)))
   await manager.install('standard')
   expect((await finish(manager)).error).toMatch(/verification|GGUF/)

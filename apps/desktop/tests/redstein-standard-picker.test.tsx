@@ -2,19 +2,19 @@ import { screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
+const label = 'Gemma 4 12B'
+const uncensoredLabel = 'Qwen 3.5 9B Uncensored'
 const standard = {
   id: '4a6f1200-13c5-4051-b30b-d1db8d471e51', name: 'Redstein Standard', redsteinStandard: true,
-  category: 'standard', status: 'available', quantization: 'Q4_0',
+  category: 'standard', status: 'available', quantization: 'Q4_0', displayName: label,
 }
 const other = { id: 'df619584-438d-4071-8bfa-fdaac5d0695b', name: 'Home', category: 'standard', status: 'available' }
 const uncensored = {
   id: '98705c55-8b6b-4579-8f0e-5054ef5760ba', name: 'Redstein Uncensored', redsteinUncensored: true,
-  category: 'uncensored', status: 'available', quantization: 'Q5_K_M',
+  category: 'uncensored', status: 'available', quantization: 'Q5_K_M', displayName: uncensoredLabel,
 }
-const label = 'Gemma 4 12B'
-const uncensoredLabel = 'Qwen 3.5 9B Uncensored'
 
-async function openLocal(loaded?: string, coding = false, entry = standard) {
+async function openLocal(loaded?: string, coding = false, entry: typeof other & { displayName?: string } = standard) {
   const library = {
     runtimeStatus: async () => loaded ? { phase: 'ready', id: loaded } : { phase: 'idle' },
     list: async () => ({ models: [other, entry, uncensored] }), load: vi.fn(),
@@ -198,7 +198,7 @@ test('a saved Ask chat can replace a missing Standard model with another loaded 
 test.each([false, true])('unloaded 35B appears after 9B, is searchable and loads only on Send, Coding=%s', async coding => {
   const name = 'Qwen 3.5 35B A3B Uncensored HauhauCS Aggressive'
   const shortName = 'Qwen 3.5 35B A3B Uncensored'
-  const entry = { ...standard, redsteinStandard: false, category: 'uncensored', name }
+  const entry = { ...other, id: standard.id, category: 'uncensored', name }
   const { user, menu, library, bridge } = await openLocal(undefined, coding, entry)
   await user.click(menu.getByRole('button', { name: 'Uncensored' }))
   expect((await menu.findByRole('button', { name: uncensoredLabel })).previousElementSibling).toBeNull()
@@ -249,7 +249,7 @@ test.each([
 })
 
 test.each(['Nova', 'Nova Abliterated'])('labels %s from its GGUF variant only once', async name => {
-  const entry = { ...standard, redsteinStandard: false, category: 'uncensored', name, fileName: 'Nova-Abliterated-Q4.gguf' }
+  const entry = { ...other, id: standard.id, category: 'uncensored', name, fileName: 'Nova-Abliterated-Q4.gguf' }
   const { user, menu } = await openLocal(entry.id, false, entry)
   await user.click(menu.getByRole('button', { name: 'Uncensored' }))
   await user.click(await menu.findByRole('button', { name: 'Nova Abliterated' }))
@@ -263,7 +263,7 @@ test.each(['Hf', 'gemma-4-12b-it-qat-q4_0'])('verified Gemma with the GGUF name 
 })
 
 test('a library name alone does not identify the registered default', async () => {
-  const entry = { ...standard, redsteinStandard: false }
+  const entry = { ...other, id: standard.id, name: standard.name }
   const { menu } = await openLocal(entry.id, false, entry)
   expect(await menu.findByRole('button', { name: entry.name })).toBeVisible()
   expect(menu.queryByRole('button', { name: label })).toBeNull()

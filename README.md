@@ -41,6 +41,8 @@ If you used **Redstein Desk**, check the [Windows profile migration](doc/setup.m
 
 ## Project guides
 
+**[Add a local chat model](doc/engineering/local-chat-rollout.md#add-a-local-chat-model)** · Register a personal GGUF in Settings or add a verified download to the Local or Uncensored catalog.
+
 Both local models passed [longer conversation checks](doc/engineering/local-chat-rollout.md#l354-longer-conversation-verification) across restarts, model switches and context limits. [Desktop attachment checks](doc/engineering/local-chat-rollout.md#l365-local-attachment-verification) covered all ten formats on both models.
 
 **M1 is complete.** The [SQLite chat list query](doc/engineering/backend.md#chat-list-query-experiment) now uses an index to find each chat’s latest model. [Tests on fresh and upgraded databases](doc/engineering/backend.md#m1-on-disk-verification) returned identical chat lists in both workspaces.

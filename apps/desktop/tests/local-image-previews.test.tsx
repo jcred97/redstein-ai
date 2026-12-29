@@ -21,8 +21,8 @@ const preparedScene = {
 
 async function setup(uncensored = false) {
   const models = [
-    { id: gemmaId, name: gemma, category: 'standard', redsteinStandard: true, status: 'available' },
-    { id: qwenId, name: qwen, category: 'uncensored', redsteinUncensored: true, status: 'available' },
+    { id: gemmaId, name: gemma, category: 'standard', redsteinStandard: true, visionSupported: true, status: 'available' },
+    { id: qwenId, name: qwen, category: 'uncensored', redsteinUncensored: true, visionSupported: true, status: 'available' },
     { id: 'custom', name: custom, category: 'standard', status: 'available' },
   ]
   const runtimeStatus = vi.fn().mockResolvedValue({ phase: 'idle' })
@@ -367,7 +367,7 @@ test('an unsupported model keeps the draft until the user selects a vision model
   await user.upload(picker(), scene())
   await screen.findByText('scene.webp')
   await user.type(input(), 'Describe this{Enter}')
-  expect(input()).toHaveAccessibleDescription(/Understand image.*cannot read images.*Gemma.*Qwen.*remove the images/)
+  expect(input()).toHaveAccessibleDescription(/Understand image.*cannot read images.*model with vision.*remove the images/)
   expect(button('Send message')).toBeDisabled()
   fireEvent.submit(input().closest('form')!)
   expect(bridge.askLlama).not.toHaveBeenCalled()

@@ -100,6 +100,28 @@ test('never reports a legacy storage digest as the model name', () => {
   expect(modelIdentity({ name: 'sha256-' + 'a'.repeat(64) })).toBe('unknown')
 })
 
+test.each([
+  ['standard', 'Hf'],
+  ['standard', 'gemma-4-12b-it-qat-q4_0'],
+  ['uncensored', 'Qwen3.5-9B-Uncensored-HauhauCS-Aggressive-BF16'],
+])('only offers a short label for recognized %s names and matching weights', async (category, name) => {
+  const { library, index } = fixture()
+  await library.add(category)
+  const data = JSON.parse(readFileSync(index, 'utf8'))
+  const row = data.models[0]
+  const entry = chatCatalog[category]
+  Object.assign(row, { name, sha256: entry.sha256, size: entry.bytes })
+  writeFileSync(index, JSON.stringify(data))
+  const { models: [model] } = await library.list()
+  expect(model).toMatchObject({ name, displayName: entry.modelName, visionSupported: true })
+  const renamed = await library.update(model.id, 'My model', category)
+  expect(renamed.models[0].displayName).toBeUndefined()
+  expect(renamed.models[0].visionSupported).toBe(true)
+  const changed = await library.update(model.id, name, category === 'standard' ? 'uncensored' : 'standard')
+  expect(changed.models[0].displayName).toBeUndefined()
+  expect(changed.models[0].visionSupported).toBeUndefined()
+})
+
 test('uses the revised recall instructions only for the verified Gemma weights', () => {
   const { bytes: size, sha256, modelName: name } = chatCatalog.standard
   const gemma = localAskInstructions({ size, sha256, name: 'My model' })
@@ -257,6 +279,9 @@ test('projector actions reject foreign frames, unknown targets, paths and reques
   for (const value of ['all', undefined, file, 'https://example.org/file.gguf', { category: 'standard' }]) {
     await expect(downloads.verifyProjector(value)).rejects.toThrow(/Invalid/)
   }
+  for (const value of [[], ['standard', 'standard'], ['standard', file], ['all'], ['toString'], [null]]) {
+    await expect(downloads.install(value)).rejects.toThrow(/Invalid/)
+  }
   expect(() => handle(event, 'status', false)).toThrow(/Invalid/)
   expect(() => handle(event, 'install-projector', 'standard')).toThrow(/Invalid/)
   expect(() => handle(event, 'install', 'standard', false)).toThrow(/Invalid/)
@@ -269,6 +294,27 @@ test('projector actions reject foreign frames, unknown targets, paths and reques
   expect(manager.install).not.toHaveBeenCalled()
   expect(manager.verifyProjector).not.toHaveBeenCalled()
   expect(manager.cancel).not.toHaveBeenCalled()
+})
+
+test.each(['standard', 'uncensored'])('a new %s catalog ID works through preload without becoming the default', async category => {
+  const { library, downloads, manager, file } = projectorFixture()
+  const { chatCatalog: catalog } = createRequire(import.meta.url)('../electron/local-models/chat-catalog.cjs')
+  const weights = readFileSync(file)
+  catalog.extra = {
+    category, name: 'Tiny Gemma', modelName: 'Small model',
+    bytes: weights.length, sha256: createHash('sha256').update(weights).digest('hex'),
+  }
+  onTestFinished(() => { delete catalog.extra })
+  await downloads.install([category, 'extra'])
+  expect(manager.install).toHaveBeenCalledExactlyOnceWith([category, 'extra'])
+  await expect(downloads.verifyProjector('extra')).rejects.toThrow(/Invalid/)
+  const { models: [row] } = await library.add(category)
+  expect(row).toMatchObject({ category, name: 'Tiny Gemma', displayName: 'Small model' })
+  expect(row.redsteinStandard).toBeUndefined()
+  expect(row.redsteinUncensored).toBeUndefined()
+  expect(row.visionSupported).toBeUndefined()
+  expect(row.sha256).toBeUndefined()
+  expect(row.path).toBeUndefined()
 })
 
 test('projector work shares model change guards while polling and cancellation stay available', async () => {

@@ -15,8 +15,8 @@ test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
     if (connection.startsWith('ollama')) localStorage.setItem(connection + '.chatModel', 'legacy:8b')
     const uncensored = connection.endsWith('-uncensored')
     const entry = uncensored
-      ? { id, name: 'Redstein Uncensored', redsteinUncensored: true, category: 'uncensored', status: 'available' }
-      : { id, name: 'Redstein Standard', redsteinStandard: true, category: 'standard', status: 'available' }
+      ? { id, name: 'Redstein Uncensored', displayName: 'Qwen 3.5 9B Uncensored', redsteinUncensored: true, category: 'uncensored', status: 'available' }
+      : { id, name: 'Redstein Standard', displayName: 'Gemma 4 12B', redsteinStandard: true, category: 'standard', status: 'available' }
     vi.stubGlobal('localModelLibrary', {
       runtimeStatus: async () => ({ phase: 'ready', id }), list: async () => ({ models: [entry] }),
     })
@@ -40,7 +40,7 @@ test.each(['', 'removed-standard-id'])('installing the default refreshes an empt
   const { bridge } = setupDesktop()
   await waitFor(() => expect(list).toHaveBeenCalled())
   list.mockResolvedValue({ models: [
-    { id, name: 'Redstein Standard', redsteinStandard: true, category: 'standard', status: 'available' },
+    { id, name: 'Redstein Standard', displayName: 'Gemma 4 12B', redsteinStandard: true, category: 'standard', status: 'available' },
   ] })
   await act(async () => { window.dispatchEvent(new Event('local-model-library-changed')) })
   expect(await screen.findByRole('button', { name: 'Select model, current model Gemma 4 12B' })).toBeVisible()

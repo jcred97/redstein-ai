@@ -2,7 +2,7 @@ const { createHash, randomUUID } = require('node:crypto')
 const fs = process.versions.electron ? require('original-fs').promises : require('node:fs/promises')
 const { basename, dirname, extname, isAbsolute, join, normalize } = require('node:path')
 const { inspectGguf } = require('./gguf.cjs')
-const { chatCatalog } = require('./chat-catalog.cjs')
+const { registeredEntry } = require('./chat-catalog.cjs')
 
 const libraryFile = 'local-models.json'
 
@@ -83,10 +83,16 @@ async function displayModel(row) {
   }
   const fileName = validPath(row.path) ? basename(row.path) : 'Linked local model file'
   const model = { id, name, fileName, size, category, architecture, quantization, hasChatTemplate, status }
-  const entry = chatCatalog[category]
-  if (validPath(row.path) && status === 'available' && size === entry.bytes && row.sha256 === entry.sha256) {
-    if (category === 'standard') model.redsteinStandard = true
-    else model.redsteinUncensored = true
+  const entry = status === 'available' && registeredEntry(row)
+  if (entry) {
+    if (entry.isDefault) {
+      if (category === 'standard') model.redsteinStandard = true
+      else model.redsteinUncensored = true
+    }
+    if (entry.projector) model.visionSupported = true
+    if (name.trim().toLowerCase() === entry.name.toLowerCase() || entry.namePattern?.test(name.trim())) {
+      model.displayName = entry.modelName
+    }
   }
   return model
 }

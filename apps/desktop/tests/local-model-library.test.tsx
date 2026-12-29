@@ -130,8 +130,9 @@ test('library headings match the chat picker while Edit keeps the saved name', a
   const fullName = 'Qwen 3.5 35B A3B Uncensored HauhauCS Aggressive'
   const api = library([
     { ...model, name: 'Redstein Standard', redsteinStandard: true, fileName: 'gemma-4-12b-it-qat-q4_0.gguf',
-      architecture: 'gemma4', quantization: 'Q4_0', size: 6_975_879_296 },
-    { ...model, id: 'qwen', name: 'Redstein Uncensored', category: 'uncensored', redsteinUncensored: true },
+      displayName: 'Gemma 4 12B', architecture: 'gemma4', quantization: 'Q4_0', size: 6_975_879_296 },
+    { ...model, id: 'qwen', name: 'Redstein Uncensored', displayName: 'Qwen 3.5 9B Uncensored',
+      category: 'uncensored', redsteinUncensored: true },
     { ...model, id: 'qwen35b', name: fullName, category: 'uncensored' },
     { ...model, id: 'nova', name: 'Nova', category: 'uncensored', fileName: 'Nova-Abliterated-Q4.gguf' },
   ])
@@ -211,8 +212,7 @@ test.each([
   ['uncensored', 'cuda', 'NVIDIA CUDA'],
 ] as const)('vision is opt-in for each manual %s load and only confirmed by the running server', async (category, backend, label) => {
   const user = userEvent.setup()
-  const flag = category === 'standard' ? 'redsteinStandard' : 'redsteinUncensored'
-  const api = library([{ ...model, category, [flag]: true }])
+  const api = library([{ ...model, category, visionSupported: true }])
   api.load.mockResolvedValueOnce({ phase: 'idle', id: model.id, error: 'The vision projector is missing. Finish setup in Local settings.' })
     .mockResolvedValueOnce({ phase: 'ready', id: model.id, backend, vision: true, contextSize: 4096 })
     .mockResolvedValueOnce({ phase: 'ready', id: model.id, backend })
@@ -244,7 +244,7 @@ test.each([
 
 test('automatic loading waits for placement and shows the confirmed split until unloading starts', async () => {
   const user = userEvent.setup()
-  const api = library([{ ...model, category: 'uncensored', redsteinUncensored: true }])
+  const api = library([{ ...model, category: 'uncensored', redsteinUncensored: true, visionSupported: true }])
   const gib = 2 ** 30
   let finish!: (result: RuntimeStatus) => void
   let stop!: (result: RuntimeStatus) => void
