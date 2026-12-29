@@ -43,16 +43,22 @@ export function ConversationNavigator({ exchanges, transcript, chatId }: Navigat
     if (!log || !count) return
     const turns = log.querySelectorAll<HTMLElement>(':scope > [data-turn-id]')
     let width = log.clientWidth
+    let height = log.clientHeight
+    let atEnd = false
     let anchor: { turn: HTMLElement; offset: number } | undefined
     const update = () => {
-      if (hasImages && !log.clientWidth) return
+      const { clientWidth, clientHeight } = log
+      if (!clientWidth || !clientHeight) return
       // Docking Canvas resizes earlier images, so the same scrollTop can show a different turn.
-      if (hasImages && width !== log.clientWidth) {
-        width = log.clientWidth
+      if (hasImages && width !== clientWidth) {
+        width = clientWidth
         if (anchor) log.scrollTop += turnOffset(log, anchor.turn) - anchor.offset
         else log.scrollTop = log.scrollHeight
+      } else if (atEnd && height !== clientHeight) {
+        log.scrollTop = log.scrollHeight
       }
-      const atEnd = log.scrollHeight - log.clientHeight - log.scrollTop <= 2
+      height = clientHeight
+      atEnd = log.scrollHeight - clientHeight - log.scrollTop <= 2
       const index = atEnd && log.scrollTop > 0 ? turns.length - 1 : turnAtTop(log, turns)
       if (hasImages) {
         anchor = atEnd ? undefined : { turn: turns[index], offset: turnOffset(log, turns[index]) }

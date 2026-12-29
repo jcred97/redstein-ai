@@ -20,6 +20,14 @@ No bugs are currently deferred.
 
 The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-021](#bug-021) describe earlier versions. Ask Redstein now uses [standalone Canvas](../design/ask-redstein.md#step-8113--canvas) and a single chat history.
 
+### BUG-030
+
+**Opening Search chats in a narrow window hid the bottom of the latest reply.** At 600 × 690 px, opening Search reduced the visible conversation height from 382 to 333 px. The scroll position stayed 49 px above the bottom, hiding the reply controls and the last 7 px of a generated image. In a 100-turn text chat, the marker moved from turn 100 to 98. Both cases also occurred before M2 at `507949e`.
+
+The [conversation navigator](../../apps/desktop/src/chat/transcript/ConversationNavigator.tsx) now remembers whether the reader was at the bottom before the height changed. If so, it scrolls to the new bottom. Readers who scrolled up keep their place.
+
+The [text and image regression tests](../../apps/desktop/tests/conversation-navigator.test.tsx) reproduced the 49 px gap before the fix. In the [rebuilt Electron preview](../engineering/architecture.md#m24-combined-verification), opening and closing Search left a 0 px gap at turn 100 and preserved the scroll position at turn 50.
+
 ### BUG-012
 
 **Deleting a purchase opened from Billing hid the remaining expenses.** The [expense history](../../apps/desktop/src/finance/expenses/GroupExpenses.tsx) kept filtering by the deleted purchase ID. It now applies that filter only while the purchase exists in the selected group. After deletion, the remaining expenses for the selected month appear immediately.

@@ -249,6 +249,26 @@ Both runs released all seven preview URLs on leaving the chat. In a separate sim
 
 [Preview tests](../../apps/desktop/tests/reply-image-previews.test.tsx) cover scrolling, docking Canvas, chat isolation, missing files and cleanup. The [Copy and Canvas test](../../apps/desktop/tests/openai-image-chat.test.tsx) verifies the original PNG bytes and direct access before the preview loads.
 
+### M2.4 combined verification
+
+The built Windows renderer ran in an isolated Electron preview with 1,000 active and 1,000 archived chats, simulated storage and input, and external requests blocked. The history counts use **Active chats** with no chat selected and exclude the picker placeholder. The last row counts PNG reads on opening a chat with 100 generated images.
+
+| Measurement | Before M2 (`507949e`), either layout | Sidebar, 1,200 × 740 px | Compact, 600 × 690 px |
+|---|---:|---:|---:|
+| Sidebar rows | 1,000 | 20 | 0 |
+| Compact chat options | 1,000 | 0 | 1,000 |
+| Chat action menus before opening **More** | 1,000 | 0 | 0 |
+| History buttons | 7,002 | 42 | 2 |
+| Initial PNG reads | 100 | 2 | 2 |
+
+The sidebar rendered 25 rows in the middle and 20 at the end. All 32 sampled positions across four window sizes had consecutive rows. Using the [same filter timing method](#chat-history-rendering), the median of five changes after two warmups was 4.3 ms on this run.
+
+Tab and Shift+Tab crossed the visible rows in order. Enter and Space opened menus, and Escape returned focus to **More**. **Pin chat** and **Rename** targeted the selected chat. In **Archived chats**, searching for `1999 sAMPLE`, pressing Tab twice and pressing Enter opened the last archived chat. After opening Image Canvas, resizing to compact mode and closing Canvas, the chat still showed turn 50 with the same query and filter. **Restore chat** moved it back to **Active chats**.
+
+Both layouts repeated the [preview read counts](#generated-image-previews) of 2 → 5 → 7 → 7 and released all seven URLs on switching chats. Separate checks covered missing and delayed files, copying the original PNG to a simulated clipboard and reading all 100 images once across two passes.
+
+After the [compact Search fix](../bugs/README.md#bug-030), opening and closing **Search chats** kept the bottom edge of the latest image and its controls in view at widths of 360, 600 and 720 px. Searching at turn 50 preserved its position. Neither action triggered another preview read. The 600 px text chat also kept the correct marker at turns 100 and 50.
+
 ## Feature ownership
 
 [ChatScreen](../../apps/desktop/src/screens/ChatScreen.tsx) connects chat history and sessions. It keeps one [ChatSession](../../apps/desktop/src/chat/session/ChatSession.tsx) per active or retained chat ID. Each session connects its composer and transcript to [useChatSession](../../apps/desktop/src/chat/session/useChatSession.ts). See [Finance workflows](#finance-workflows) for the reporting and sample storage boundaries.

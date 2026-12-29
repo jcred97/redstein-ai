@@ -50,7 +50,9 @@ Both local models passed [longer conversation checks](doc/engineering/local-chat
 
 **M2.3 is complete.** Redstein loads [generated image previews](doc/engineering/architecture.md#generated-image-previews) as you scroll. In both desktop test layouts, Redstein initially loaded 2 of 100 sample images. **Copy original image** and **Open image in Canvas** still work before the preview loads.
 
-**M2.4 is next.** Verify the combined changes with long chat lists and image conversations. M3 will clarify which replies Redstein saves. The [engineering roadmap](doc/plan.md#maintainability-and-performance) schedules M4–M8 alongside the related changes.
+**M2.4 is complete.** [Both layouts passed the combined checks](doc/engineering/architecture.md#m24-combined-verification) with 2,000 sample chats and 100 image replies. In narrow windows, [Search chats](doc/bugs/README.md#bug-030) keeps the latest reply visible or preserves your place in an earlier reply.
+
+**[M3 is next](doc/plan.md#maintainability-and-performance).** Make the rules for saving partial and completed replies explicit. M4–M8 are scheduled alongside the related changes.
 
 The [Ask Redstein roadmap](doc/plan.md#proposed-ask-redstein-tasks) then continues with [L4 memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search), [L5 recovery and backups](doc/plan.md#l5-draft-recovery-and-local-backups) and the [L6 30-day trial](doc/plan.md#l6-30-day-trial). The trial review will help decide when to resume Coding. [L3.7 offline Windows package verification](doc/plan.md#l37-offline-windows-package-verification) comes last.
 

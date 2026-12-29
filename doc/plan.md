@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Current focus** · [M2.4](#maintainability-and-performance) is next. Verify the combined changes with long chat lists and image conversations. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.1 chat menus and M2.2 sidebar rendering](engineering/architecture.md#chat-history-rendering), and [M2.3 generated image previews](engineering/architecture.md#generated-image-previews) are complete.
+**Current focus** · [M3](#maintainability-and-performance) is next. Make the rules for saving partial and completed replies explicit. [M1 database verification](engineering/backend.md#m1-on-disk-verification) and [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) are complete.
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
@@ -20,7 +20,7 @@ The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#
 
 L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. L3.4–L3.6 verified reply quality, longer conversations and local attachments in Ask Redstein. Coding stays on hold.
 
-**Remaining order** · [M2–M3 maintenance](#maintainability-and-performance) → [L4 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial and review](#l6-30-day-trial) → [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). Schedule M4–M8 alongside the related work below.
+**Remaining order** · [M3 save policy](#maintainability-and-performance) → [L4 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial and review](#l6-30-day-trial) → [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). Schedule M4–M8 alongside the related work below.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
@@ -78,7 +78,7 @@ Offer **Understand image** for scenes, charts and screenshots and **Read printed
 
 ### L4 Persistent memory and chat history search
 
-Start L4 after [M2 and M3](#maintainability-and-performance). First check how the sidebar handles large histories and clarify which replies Redstein saves as complete exchanges.
+Start L4 after [M3](#maintainability-and-performance) clarifies which replies Redstein saves as complete exchanges.
 
 Saved memories are facts and preferences the user wants Redstein to remember. History search finds earlier messages and links back to their source. Users can search manually even when both forms of automatic recall are off.
 
@@ -130,7 +130,7 @@ Run this final check after the [L6 trial and review](#l6-30-day-trial). On a cle
 
 ## Maintainability and performance
 
-**M1–M8** · M1 is complete. Finish M2 and M3 in order before L4. Schedule M4–M8 when the related code changes. Review each refactor separately from feature work and follow the [verification steps for code moves](engineering/architecture.md#architecture-cleanup). The A1–A11 cleanup remains complete.
+**M1–M8** · M1 and M2 are complete. Finish M3 before L4. Schedule M4–M8 when the related code changes. Review each refactor separately from feature work and follow the [verification steps for code moves](engineering/architecture.md#architecture-cleanup). The A1–A11 cleanup remains complete.
 
 | Step · Priority | When | Change | How to verify it |
 |---|---|---|---|
@@ -138,8 +138,8 @@ Run this final check after the [L6 trial and review](#l6-30-day-trial). On a cle
 | M2.1 · High | Complete | Create [chat action menus](engineering/architecture.md#chat-history-rendering) only when **More** (…) opens. | With 1,000 chats, the initial menu count fell from 1,000 to zero. Verified keyboard access, dismissal and actions in the sidebar, compact picker and header. |
 | M2.2 · High | Complete | Render only the active [chat history layout](engineering/architecture.md#chat-history-rendering) and limit sidebar rows to the visible area and a small buffer. | With 1,000 active chats at 1,200 × 740 pixels, the sidebar rendered 20 rows initially and 25 in the middle. Verified resizing, scrolling, keyboard navigation and opening the last archived search result. |
 | M2.3 · High | Complete | Load [generated image previews](engineering/architecture.md#generated-image-previews) within 400 px of the visible conversation. | Initial reads fell from 100 to 2 in both test layouts. Verified scrolling, missing files, copying the original PNG, opening Canvas and releasing preview URLs. |
-| M2.4 · High | Next | Verify the combined changes with long histories and image conversations. | Compare both layouts against the original measurements and repeat the menu, search, keyboard and Canvas checks. |
-| M3 · High | After M2, before L4 | Give the [session](../apps/desktop/src/chat/session/useChatSession.ts) an explicit save policy in place of `plan`. Use named fields for saves through one typed wrapper around the existing [preload API](engineering/architecture.md#electron-and-the-renderer). | Check that direct API text replies still save partial progress. ChatGPT, Codex, llama.cpp and generated images save completed exchanges only. Verify account, project and previous turn IDs in both workspaces. |
+| M2.4 · High | Complete | [Verify both layouts](engineering/architecture.md#m24-combined-verification) with long histories and image conversations. | With 2,000 chats and 100 image replies, both layouts passed menu, search, keyboard and Canvas checks. [Compact Search](bugs/README.md#bug-030) keeps the latest reply visible and preserves earlier reading positions. |
+| M3 · High | Next | Give the [session](../apps/desktop/src/chat/session/useChatSession.ts) an explicit save policy in place of `plan`. Use named fields for saves through one typed wrapper around the existing [preload API](engineering/architecture.md#electron-and-the-renderer). | Check that direct API text replies still save partial progress. ChatGPT, Codex, llama.cpp and generated images save completed exchanges only. Verify account, project and previous turn IDs in both workspaces. |
 | M4 · High | Alongside L4.1 explicit memory saves | Split [Electron chat handlers](../apps/desktop/electron/ipc/chat-handlers.cjs) by responsibility, one group at a time. Keep caller checks in Electron and preserve the preload interface. | Run the [IPC tests](../apps/desktop/tests/ipc.test.js) before and after each move. Verify rejected callers, cancellation and retries. |
 | M5 · High | Alongside L4.2 memory suggestions | Simplify Python’s [`save_turn`](../services/api/app/db/conversation_repository.py). Extract input validation first. Keep checks against saved data and the write in one transaction. | Retry the same save and confirm one exchange. Check that stale turns, invalid history, account mismatches and attempts to cross workspace or local-only boundaries leave stored data unchanged. |
 | M6 · Medium | Alongside L5.1 draft recovery | Separate [chat session](engineering/architecture.md#how-a-message-travels) responsibilities for sending, streaming, stopping and retrying saves. Keep each session tied to its chat ID. | Run two simulated replies. Stop one early and check draft recovery. Repeat after text appears and check the visible partial reply. Verify the other chat finishes once and a save retry sends no new prompt. |
@@ -221,7 +221,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Ask Redstein to write a draft in Canvas or open an existing reply in the editor. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **[8.1.13.4 · File viewer and editor](design/file-viewer.md) · Complete** | Open external files in My desk. Edit copies of text, code, Markdown and delimited data. Preview Word, Excel, PDFs and images. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
-| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · In progress | Finish [M2 and M3](#maintainability-and-performance) before L4. Add memory and search in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [L6 30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. Finish with [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). |
+| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · In progress | Finish [M3](#maintainability-and-performance) before L4. Add memory and search in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [L6 30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. Finish with [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). |
 | **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents) · Paused** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
 | **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |

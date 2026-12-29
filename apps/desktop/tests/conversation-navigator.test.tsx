@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { ChatTranscript } from '../src/chat/transcript/ChatTranscript'
@@ -39,18 +39,57 @@ test.each(['Ask Redstein', 'Coding'])('%s previews the hovered exchange independ
   expect(requests).toHaveLength(0)
 })
 
-function renderConversation() {
-  render(<ChatTranscript chatId="chat" exchanges={exchanges} onOpenSource={vi.fn()} />)
+function renderConversation(replyImage = false, turnHeight = 500) {
+  const messages = exchanges.map(turn => ({ ...turn, replyImage }))
+  render(<ChatTranscript chatId="chat" exchanges={messages} onOpenSource={vi.fn()} />)
   const log = screen.getByRole('log')
-  Object.defineProperties(log, { clientHeight: { value: 400 }, scrollHeight: { value: 1500 } })
-  vi.spyOn(log, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 70, 500, 400))
+  Object.defineProperties(log, {
+    clientWidth: { value: 500 },
+    clientHeight: { value: 400, configurable: true },
+    scrollHeight: { value: messages.length * turnHeight },
+  })
+  vi.spyOn(log, 'getBoundingClientRect').mockImplementation(() => new DOMRect(0, 70, 500, log.clientHeight))
   const turns = log.querySelectorAll('[data-turn-id]')
   turns.forEach((turn, i) => {
     vi.spyOn(turn, 'getBoundingClientRect').mockImplementation(() =>
-      new DOMRect(0, 70 + i * 500 - log.scrollTop, 500, 500))
+      new DOMRect(0, 70 + i * turnHeight - log.scrollTop, 500, turnHeight))
   })
   return log
 }
+
+test.each(['text', 'image'])('compact Search keeps the latest %s reply or the earlier reading position in view', kind => {
+  let resize!: () => void
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private measure: () => void) {}
+    observe(target: Element) {
+      if (target.matches('[role="log"]')) resize = this.measure
+    }
+    disconnect() {}
+  })
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const turnHeight = kind === 'text' ? 250 : 500
+  const log = renderConversation(kind === 'image', turnHeight)
+  let top = 0
+  Object.defineProperty(log, 'scrollTop', {
+    get: () => Math.min(top, log.scrollHeight - log.clientHeight),
+    set: (value: number) => { top = Math.min(value, log.scrollHeight - log.clientHeight) },
+  })
+  act(resize)
+  fireEvent.scroll(log, { target: { scrollTop: turnHeight + 20 } })
+  for (const height of [351, 400]) {
+    Object.defineProperty(log, 'clientHeight', { value: height })
+    act(resize)
+    expect(log.scrollTop).toBe(turnHeight + 20)
+    expect(marker(2)).toHaveAttribute('aria-current', 'location')
+  }
+  fireEvent.scroll(log, { target: { scrollTop: log.scrollHeight } })
+  for (const height of [351, 400]) {
+    Object.defineProperty(log, 'clientHeight', { value: height })
+    act(resize)
+    expect(log.scrollTop + log.clientHeight).toBe(log.scrollHeight)
+    expect(marker(3)).toHaveAttribute('aria-current', 'location')
+  }
+})
 
 test('clicking a marker brings its turn into view and scrolling updates the current marker', async () => {
   const log = renderConversation()
