@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ChatChanges, ChatSummary } from '../../bridge/chat'
 import '../../shared/ui/ActionMenu.css'
@@ -15,8 +15,18 @@ type ChatActionsProps = {
 
 export function ChatActions({ chat, onRename, onMoveToCoding, onExport, onUpdate, onDelete }: ChatActionsProps) {
   const menuId = useId()
+  const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
   const [mounted, setMounted] = useState(false)
+
+  useEffect(() => {
+    if (!mounted || !trigger.current || typeof IntersectionObserver === 'undefined') return
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) menu.current?.hidePopover()
+    })
+    observer.observe(trigger.current)
+    return () => observer.disconnect()
+  }, [mounted])
 
   function mountMenu() {
     // The browser looks up the popover target as soon as the click handler returns.
@@ -40,7 +50,7 @@ export function ChatActions({ chat, onRename, onMoveToCoding, onExport, onUpdate
 
   return (
     <>
-      <button className="chat-more" type="button" title="More" aria-label={`More options for ${chat.title}`}
+      <button ref={trigger} className="chat-more" type="button" title="More" aria-label={`More options for ${chat.title}`}
         popoverTarget={menuId} aria-expanded={mounted} onClick={mountMenu}>&hellip;</button>
       {mounted && (
         <div ref={menu} id={menuId} className="chat-menu chat-actions" popover="auto" role="group" aria-label="Chat actions"

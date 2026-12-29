@@ -207,19 +207,28 @@
 }
 
 .chat-history ul {
+  position: relative;
   margin: 0;
-  padding: 3px;
+  padding: var(--list-padding);
   overflow-y: auto;
+  overflow-anchor: none;
   scrollbar-width: thin;
   list-style: none;
 }
 
+.chat-history ul::before {
+  content: "";
+  display: block;
+  height: var(--history-height);
+}
+
 .chat-history li {
-  position: relative;
+  position: absolute;
+  inset-inline: var(--list-padding);
 }
 
 .chat-history .chat-name {
-  height: 40px;
+  height: var(--row-height);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

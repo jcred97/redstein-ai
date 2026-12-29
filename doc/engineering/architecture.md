@@ -208,16 +208,27 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 **M2.1 · Chat menus on demand.** [ChatActions](../../apps/desktop/src/chat/history/ChatActions.tsx) renders the **More** (…) button first. Activating it creates the menu before the browser handles the click, so the first click opens it. The browser positions the popover and handles dismissal. React removes the menu when the browser reports that it closed. The compact picker keys the control by chat ID so a selection change cannot redirect an open menu to another chat.
 
-The [ChatHistory](../../apps/desktop/src/chat/history/ChatHistory.tsx) comparison used 1,000 synthetic active chats with no chat selected. The static HTML counts at `507949e` matched the earlier check at `49e7a9f`. The rebuilt Electron preview confirmed the new counts. These counts measure rendered elements. Electron rendering time and memory use remain unmeasured.
+**M2.2 · Sidebar rows.** [ChatPanes](../../apps/desktop/src/chat/history/ChatPanes.tsx) chooses one layout. At 720 px wide or less, the native picker includes every matching chat. Wider windows show the sidebar when expanded. Collapsing the sidebar or opening Canvas below 980 px removes the hidden history controls. [ChatHistory](../../apps/desktop/src/chat/history/ChatHistory.tsx) keeps the search and filter across layout changes and applies them to the full list before choosing rows.
+
+[useHistoryWindow](../../apps/desktop/src/chat/history/useHistoryWindow.ts) measures the list on scroll and resize. Each row is 40 px tall. The sidebar renders the visible rows plus up to four on each side. When a jump leaves keyboard focus outside that range, it keeps the focused chat and its immediate neighbors so Tab and Shift+Tab stay in order. Each row reports its position and the full filtered count to assistive technology. An open menu closes when its **More** button leaves view.
+
+The initial counts below use 1,000 synthetic active chats with no chat selected. The static HTML counts at `507949e` matched the earlier check at `49e7a9f`. The M2.2 comparison used the built Electron preview at 1,200 × 740 px with another 1,000 archived chats excluded by the active filter. Counts exclude the picker placeholder.
 
 | Initial history | Sidebar rows | Compact chat options | Action menus | Buttons |
 |---|---:|---:|---:|---:|
 | Before M2.1 | 1,000 | 1,000 | 1,000 | 7,002 |
 | After M2.1 | 1,000 | 1,000 | 0 | 2,002 |
+| After M2.2, sidebar | 20 | 0 | 0 | 42 |
+| After M2.2, compact at 720 or 360 px | 0 | 1,000 | 0 | 2 |
+| After M2.2, collapsed sidebar | 0 | 0 | 0 | 0 |
 
 The [regression tests](../../apps/desktop/tests/chat-actions.test.tsx) cover keyboard activation, dismissal, action targeting and compact selection changes. An isolated Electron check used simulated input and storage with external requests blocked. It verified the [ellipsis](../bugs/README.md#bug-028), positioning at both ends of the list, switching menus, outside clicks, Enter, Space, Tab, Escape and focus restoration. Pinning in the header and opening Rename in the 360 px and 600 px compact layouts targeted the selected chat.
 
-For [M2.2 and M7](../plan.md#maintainability-and-performance), compare both layouts with the same data before and after changes. Also test a mix of active and archived chats. Choose **Archived chats**, search for a title outside the visible rows and open the result with the keyboard. Measure UI response time separately from the [SQLite query](backend.md#chat-list-query-experiment).
+The list had 626 px of visible height and kept its full 40,006 px scroll height. With no row focused, the preview rendered 20 rows at the top, 25 at a 20,000 px scroll offset and 20 at the end. It restored the end position after collapse and a round trip through the compact picker. With simulated focus, a long jump kept three extra rows for keyboard navigation.
+
+In **Archived chats**, searching for `1999 sAMPLE` found the last archived chat, which opened with Tab and Enter. In **All chats**, the preview showed no gaps at 32 scroll positions across four window sizes. Pressing End in the compact picker selected the last of 2,000 chats. The [row tests](../../apps/desktop/tests/chat-history-window.test.tsx) cover resizing, list shrinkage, focus and search. The [pane tests](../../apps/desktop/tests/chat-sidebar-resize.test.tsx) cover narrow Canvas.
+
+For [M7](../plan.md#maintainability-and-performance), alternate **Active chats** and **Archived chats** in the same isolated preview. After two warmups, the median of five changes fell from 53.0 ms at `2ab2aa7` to 2.5 ms with M2.2. Timing started at the filter change and ended when the first updated row could be measured. This local measurement excludes screen painting and the [SQLite query](backend.md#chat-list-query-experiment). Memory use remains unmeasured.
 
 [Generated image previews](../../apps/desktop/src/shared/hooks/useReplyImage.ts) currently read the full image when the preview mounts. [Sent images](../../apps/desktop/src/chat/attachments/Attachments.tsx) already use `IntersectionObserver` to defer reads until an image approaches the visible area. Test that approach for generated previews with a long transcript. Check initial reads, scrolling, missing files, opening Canvas, copying the original PNG and releasing image URLs when leaving the chat.
 

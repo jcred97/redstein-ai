@@ -302,11 +302,11 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
   const currentSession = retained[current.id]
   return (
     <ChatPanes active={active} sidebarOpen={sidebarOpen} canvasOpen={!!canvas.panels[current.id]?.visible}
-      imageOpen={!!canvas.panels[current.id]?.seed?.pixels || !!canvas.panels[current.id]?.seed?.imageTurn}>
-      {active && <ChatHistory
-        chats={recents} selectedId={selected?.id ?? null}
+      imageOpen={!!canvas.panels[current.id]?.seed?.pixels || !!canvas.panels[current.id]?.seed?.imageTurn}
+      renderHistory={layout => <ChatHistory
+        layout={layout} chats={recents} selectedId={selected?.id ?? null}
         busyIds={busyIds} protectedIds={protectedIds} disabled={deleting || updating}
-        onNew={openDraft} onOpen={openChat} {...actions} />}
+        onNew={openDraft} onOpen={openChat} {...actions} />}>
       {active && move && <MoveToCodingDialog chat={move} protectedChat={!!retained[move.id]}
         onCancel={() => setMove(null)} onMoved={chat => {
           setMove(null)

@@ -1,11 +1,16 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 import { setupDesktop } from './desktop'
 
 const history = () => within(screen.getByRole('list'))
 const chat = (name: string) => history().queryByRole('button', { name })
 const filter = () => screen.getByRole('combobox', { name: 'Filter chats' })
 const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+
+function resizeWindow(width: number) {
+  vi.stubGlobal('innerWidth', width)
+  fireEvent(window, new Event('resize'))
+}
 
 async function setupChats() {
   const desktop = setupDesktop()
@@ -50,15 +55,21 @@ test('the sidebar starts on Active chats and resets after New chat or a restart'
   expect(chat('Cebu photos')).toBeNull()
 })
 
-test('the chat list and compact picker use the same filter and search', async () => {
+test('resizing switches between the chat list and compact picker without resetting filters or search', async () => {
   const { user, choose } = await setupChats()
   await choose('Weekend budget', 'Pin chat')
-  const picker = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Recent chats' })
   function expectChats(...titles: string[]) {
+    expect(screen.queryByRole('combobox', { name: 'Recent chats' })).toBeNull()
     expect(history().queryAllByRole('listitem')).toHaveLength(titles.length)
     for (const title of titles) expect(chat(title)).toBeVisible()
-    const options = Array.from(picker().options).filter(option => option.value)
-    expect(options.map(option => option.text).sort()).toEqual(titles.sort())
+    resizeWindow(720)
+    expect(screen.queryByRole('list', { hidden: true })).toBeNull()
+    const picker = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Recent chats' })
+    const options = Array.from(picker.options).filter(option => option.value)
+    expect(options.map(option => option.text)).toEqual(titles)
+    expect(picker.disabled).toBe(titles.length === 0)
+    resizeWindow(721)
+    expect(picker).not.toBeInTheDocument()
   }
 
   expectChats('Cebu weekend plans', 'Weekend budget')
@@ -74,10 +85,25 @@ test('the chat list and compact picker use the same filter and search', async ()
   await user.click(screen.getByRole('button', { name: 'Search chats' }))
   await user.type(screen.getByRole('searchbox', { name: 'Search chats' }), 'Cebu')
   expectChats()
-  expect(picker()).toBeDisabled()
+  expect(screen.getByRole('searchbox', { name: 'Search chats' })).toHaveValue('Cebu')
+  expect(filter()).toHaveDisplayValue('Pinned chats')
   await user.selectOptions(filter(), 'recent')
   expectChats('Cebu weekend plans')
-  expect(picker()).toBeEnabled()
+})
+
+test('reopening the sidebar keeps the search without taking focus from the toggle', async () => {
+  const { user } = await setupChats()
+  await user.click(screen.getByRole('button', { name: 'Search chats' }))
+  expect(screen.getByRole('searchbox')).toHaveFocus()
+  await user.keyboard('Cebu')
+  await user.click(screen.getByRole('button', { name: 'Collapse chat sidebar' }))
+  expect(screen.queryByRole('navigation', { name: 'Chat history', hidden: true })).toBeNull()
+  const expand = screen.getByRole('button', { name: 'Expand chat sidebar' })
+  await user.click(expand)
+  expect(expand).toHaveFocus()
+  expect(screen.getByRole('searchbox')).toHaveValue('Cebu')
+  expect(chat('Cebu weekend plans')).toBeVisible()
+  expect(chat('Weekend budget')).toBeNull()
 })
 
 test('Ask Redstein opens saved project chats without loading or showing project tools', async () => {
@@ -174,8 +200,8 @@ test('search matches every word in any order and includes archived chats only wh
   expect(chat('Weekend budget')).toBeNull()
 })
 
-test('history and compact picker show one list ordered by last update, newest first', async () => {
-  const { chats, remount } = setupDesktop()
+test('history and compact picker keep the selected chat and newest-first order across resizes', async () => {
+  const { chats, remount, user } = setupDesktop()
   for (const [id, updatedAt] of [
     ['old', '2025-01-01T10:00:00Z'],
     ['morning', '2025-03-10T09:00:00Z'],
@@ -188,9 +214,17 @@ test('history and compact picker show one list ordered by last update, newest fi
   const expected = ['Chat evening', 'Chat morning', 'Chat old']
   expect(history().queryByRole('heading')).toBeNull()
   expect(history().getAllByRole('button', { name: /^Chat / }).map(item => item.textContent)).toEqual(expected)
+  await user.click(chat('Chat morning')!)
+  resizeWindow(720)
   const picker = screen.getByRole('combobox', { name: 'Recent chats' })
+  expect(picker).toHaveValue('morning')
   expect(within(picker).queryByRole('group')).toBeNull()
   expect(within(picker).getAllByRole('option', { name: /^Chat / }).map(item => item.textContent)).toEqual(expected)
+  await user.selectOptions(picker, 'old')
+  resizeWindow(721)
+  expect(picker).not.toBeInTheDocument()
+  expect(chat('Chat old')).toHaveAttribute('aria-current', 'page')
+  expect(history().getAllByRole('button', { name: /^Chat / }).map(item => item.textContent)).toEqual(expected)
 })
 
 test('a delayed automatic title cannot overwrite a manual rename', async () => {
