@@ -206,9 +206,18 @@ The [Word writer](../../apps/desktop/src/documents/exportWord.ts) and [PDF write
 
 ### Chat history rendering
 
-At `49e7a9f`, a static HTML render of [ChatHistory](../../apps/desktop/src/chat/history/ChatHistory.tsx) used 1,000 synthetic active chats with no chat selected. It produced 1,000 list rows, 1,000 compact picker options and 1,000 [action menus](../../apps/desktop/src/chat/history/ChatActions.tsx). The markup contained 7,002 buttons, including the controls inside closed menus. Electron rendering time and memory use remain unmeasured.
+**M2.1 · Chat menus on demand.** [ChatActions](../../apps/desktop/src/chat/history/ChatActions.tsx) renders the **More** (…) button first. Activating it creates the menu before the browser handles the click, so the first click opens it. The browser positions the popover and handles dismissal. React removes the menu when the browser reports that it closed. The compact picker keys the control by chat ID so a selection change cannot redirect an open menu to another chat.
 
-For [M2 and M7](../plan.md#maintainability-and-performance), compare both layouts with the same data before and after changes. Also test a mix of active and archived chats. Choose **Archived chats**, search for a title outside the visible rows and open the result with the keyboard. Measure UI response time separately from the [SQLite query](backend.md#chat-list-query-experiment).
+The [ChatHistory](../../apps/desktop/src/chat/history/ChatHistory.tsx) comparison used 1,000 synthetic active chats with no chat selected. The static HTML counts at `507949e` matched the earlier check at `49e7a9f`. The rebuilt Electron preview confirmed the new counts. These counts measure rendered elements. Electron rendering time and memory use remain unmeasured.
+
+| Initial history | Sidebar rows | Compact chat options | Action menus | Buttons |
+|---|---:|---:|---:|---:|
+| Before M2.1 | 1,000 | 1,000 | 1,000 | 7,002 |
+| After M2.1 | 1,000 | 1,000 | 0 | 2,002 |
+
+The [regression tests](../../apps/desktop/tests/chat-actions.test.tsx) cover keyboard activation, dismissal, action targeting and compact selection changes. An isolated Electron check used simulated input and storage with external requests blocked. It verified the [ellipsis](../bugs/README.md#bug-028), positioning at both ends of the list, switching menus, outside clicks, Enter, Space, Tab, Escape and focus restoration. Pinning in the header and opening Rename in the 360 px and 600 px compact layouts targeted the selected chat.
+
+For [M2.2 and M7](../plan.md#maintainability-and-performance), compare both layouts with the same data before and after changes. Also test a mix of active and archived chats. Choose **Archived chats**, search for a title outside the visible rows and open the result with the keyboard. Measure UI response time separately from the [SQLite query](backend.md#chat-list-query-experiment).
 
 [Generated image previews](../../apps/desktop/src/shared/hooks/useReplyImage.ts) currently read the full image when the preview mounts. [Sent images](../../apps/desktop/src/chat/attachments/Attachments.tsx) already use `IntersectionObserver` to defer reads until an image approaches the visible area. Test that approach for generated previews with a long transcript. Check initial reads, scrolling, missing files, opening Canvas, copying the original PNG and releasing image URLs when leaving the chat.
 

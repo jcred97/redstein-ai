@@ -44,7 +44,9 @@ Both local models passed [longer conversation checks](doc/engineering/local-chat
 
 **M1 is complete.** The [SQLite chat list query](doc/engineering/backend.md#chat-list-query-experiment) now uses an index to find each chat’s latest model. [Tests on fresh and upgraded databases](doc/engineering/backend.md#m1-on-disk-verification) returned identical chat lists in both workspaces.
 
-**M2 is next.** Limit how many [sidebar rows and image previews](doc/engineering/architecture.md#chat-history-rendering) load at once. M3 will clarify which replies Redstein saves. The [engineering roadmap](doc/plan.md#maintainability-and-performance) schedules M4–M8 alongside the related changes.
+**M2.1 is complete.** Redstein creates [chat menus](doc/engineering/architecture.md#chat-history-rendering) when you open **More** (…). With 1,000 sample chats, the initial button count fell from 7,002 to 2,002.
+
+**M2.2 is next.** Limit how many sidebar rows load at once. Later M2 steps cover generated image previews and verification. M3 will clarify which replies Redstein saves. The [engineering roadmap](doc/plan.md#maintainability-and-performance) schedules M4–M8 alongside the related changes.
 
 The [Ask Redstein roadmap](doc/plan.md#proposed-ask-redstein-tasks) then continues with [L4 memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search), [L5 recovery and backups](doc/plan.md#l5-draft-recovery-and-local-backups) and the [L6 30-day trial](doc/plan.md#l6-30-day-trial). The trial review will help decide when to resume Coding. [L3.7 offline Windows package verification](doc/plan.md#l37-offline-windows-package-verification) comes last.
 

@@ -50,7 +50,7 @@ export function ChatHistory({ chats, selectedId, busyIds, protectedIds, onNew, o
       return <span className="chat-spinner" role="status" aria-label={`Reply in progress for ${chat.title}`} />
     }
     if (disabled || protectedIds.has(chat.id)) return null
-    return <ChatActions chat={chat} onDelete={onDelete} onUpdate={onUpdate}
+    return <ChatActions key={chat.id} chat={chat} onDelete={onDelete} onUpdate={onUpdate}
       onRename={onRename} onMoveToCoding={onMoveToCoding} onExport={onExport} />
   }
 
