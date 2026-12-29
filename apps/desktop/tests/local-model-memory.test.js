@@ -33,6 +33,68 @@ test('fails closed for low, unknown or ambiguous NVIDIA memory', async () => {
   }
 })
 
+const layout = { layers: Array(4).fill(GiB), embeddingBytes: GiB, outputBytes: 0 }
+
+test.each([0, GiB / 2])('splits the GPU tail and accounts for an output tensor of %i bytes', async outputBytes => {
+  const size = 5 * GiB + outputBytes
+  const gpuBytes = 2 * GiB + (outputBytes || GiB)
+  const requiredRam = 7.125 * GiB
+  const requiredVram = gpuBytes + 2.875 * GiB
+  const check = (ram, vram, projectorBytes) => checkMemory(size, 'cuda', {
+    available: () => ram, gpu: () => uuid + ', ' + (vram / 2 ** 20), projectorBytes,
+    readLayout: async () => ({ ...layout, outputBytes }),
+  })
+  const split = { gpuLayers: 3, totalLayers: 5, cpuBytes: 3 * GiB, gpuBytes }
+  expect(await check(requiredRam, requiredVram)).toEqual({
+    freeRam: requiredRam, freeVram: requiredVram, requiredRam, requiredVram, gpuId: uuid, split,
+  })
+  expect((await check(requiredRam - 1, requiredVram)).error).toMatch(/split/)
+  expect((await check(requiredRam, requiredVram - 2 ** 20)).error).toMatch(/split/)
+  const projector = chatCatalog.standard.projector.bytes
+  expect((await check(requiredRam, requiredVram, projector)).error).toMatch(/split/)
+  expect((await check(requiredRam + 0.75 * GiB, requiredVram + 0.25 * GiB, projector)).split).toEqual(split)
+})
+
+test('maximizes the smaller free margin using actual layer sizes', async () => {
+  const readLayout = async () => ({ ...layout, layers: [0.25 * GiB, 0.25 * GiB, 1.5 * GiB, 2 * GiB] })
+  const result = await checkMemory(5 * GiB, 'cuda', {
+    available: () => 8 * GiB, gpu: () => uuid + ', 6144', readLayout,
+  })
+  expect(result.split).toEqual({ gpuLayers: 2, totalLayers: 5, cpuBytes: 3 * GiB, gpuBytes: 3 * GiB })
+})
+
+test('skips layout inspection on ordinary loads and when no split can fit or the GPU is unknown', async () => {
+  const readLayout = vi.fn()
+  const gpu = vi.fn().mockResolvedValue(uuid + ', 12288')
+  const check = (backend, ram) => checkMemory(5 * GiB, backend, { available: () => ram * GiB, gpu, readLayout })
+  expect((await check('cpu', 8)).error).toMatch(/RAM/)
+  expect((await check('cuda', 4)).error).toMatch(/RAM/)
+  expect(gpu).not.toHaveBeenCalled()
+  expect(await check('cuda', 9)).not.toHaveProperty('split')
+  gpu.mockResolvedValueOnce('unavailable')
+  expect((await check('cuda', 8)).error).toMatch(/NVIDIA/)
+  expect(readLayout).not.toHaveBeenCalled()
+})
+
+test('uses RAM available after the GPU query and after the layer read', async () => {
+  let ram = 10 * GiB
+  const gpu = async () => {
+    ram = 8 * GiB
+    return uuid + ', 12288'
+  }
+  const readLayout = vi.fn(async () => {
+    ram = 4 * GiB
+    return layout
+  })
+  const options = { available: () => ram, gpu }
+  expect((await checkMemory(5 * GiB, 'cuda', options)).error).toMatch(/RAM/)
+  ram = 10 * GiB
+  const result = await checkMemory(5 * GiB, 'cuda', { ...options, readLayout })
+  expect(readLayout).toHaveBeenCalledOnce()
+  expect(result).toMatchObject({ freeRam: 4 * GiB, error: expect.stringMatching(/split/) })
+  expect(result).not.toHaveProperty('split')
+})
+
 test.each([
   ['standard', 0.75],
   ['uncensored', 1.5],
@@ -104,7 +166,7 @@ test('memory guard tolerates brief pressure, stops once and disconnects on clean
   onTestFinished(() => vi.useRealTimers())
   const stop = vi.fn()
   let free = 0
-  const unwatch = watchMemory(stop, () => free)
+  const unwatch = watchMemory(stop, { available: () => free })
   vi.advanceTimersByTime(400)
   free = GiB
   vi.advanceTimersByTime(200)
@@ -114,9 +176,43 @@ test('memory guard tolerates brief pressure, stops once and disconnects on clean
   vi.advanceTimersByTime(1000)
   expect(stop).toHaveBeenCalledTimes(1)
   unwatch()
-  watchMemory(stop, () => 0)()
+  watchMemory(stop, { available: () => 0 })()
   vi.advanceTimersByTime(1000)
   expect(stop).toHaveBeenCalledTimes(1)
+})
+
+test.each([uuid + ', 2047', uuid.replace('1111', '2222') + ', 8192', 'unavailable'])(
+  'unloads a split on low or unverifiable GPU memory (%s)', async report => {
+    vi.useFakeTimers()
+    onTestFinished(() => vi.useRealTimers())
+    const stop = vi.fn()
+    const gpu = vi.fn().mockResolvedValueOnce(uuid + ', 2048').mockResolvedValue(report)
+    watchMemory(stop, { available: () => 2.5 * GiB, splitGpuId: uuid, gpu })
+    await vi.advanceTimersByTimeAsync(2000)
+    expect(stop).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(8000)
+    expect(stop).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/NVIDIA/))
+    expect(gpu).toHaveBeenCalledTimes(2)
+  })
+
+test.each(['cancel', 'pressure'])('split GPU probes never overlap or outlive %s', async cause => {
+  vi.useFakeTimers()
+  onTestFinished(() => vi.useRealTimers())
+  const pending = Promise.withResolvers()
+  const gpu = vi.fn(() => pending.promise)
+  const stop = vi.fn()
+  let free = 3 * GiB
+  const unwatch = watchMemory(stop, { available: () => free, splitGpuId: uuid, gpu })
+  await vi.advanceTimersByTimeAsync(6500)
+  expect(gpu).toHaveBeenCalledOnce()
+  if (cause === 'cancel') unwatch()
+  else free = 2.5 * GiB - 1
+  await vi.advanceTimersByTimeAsync(200)
+  expect(gpu.mock.calls[0][0].aborted).toBe(true)
+  pending.reject(new Error('unavailable'))
+  await vi.advanceTimersByTimeAsync(5000)
+  expect(gpu).toHaveBeenCalledOnce()
+  expect(stop).toHaveBeenCalledTimes(cause === 'cancel' ? 0 : 1)
 })
 
 test('runtime rejects unpinned engines, extra files, altered binaries and cancelled verification', async () => {

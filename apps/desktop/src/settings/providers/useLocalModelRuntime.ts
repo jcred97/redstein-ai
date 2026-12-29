@@ -59,8 +59,9 @@ export function useLocalModelRuntime(library: LocalModelLibrary) {
 
   return {
     status, savingIdle, idleError, setIdleMinutes,
-    load: (id: string, backend: LocalBackend, vision = false) =>
-      run({ phase: 'loading', id, backend }, () => vision ? library.load(id, backend, true) : library.load(id, backend)),
+    load: (id: string, backend: LocalBackend | 'auto', vision = false) =>
+      run({ phase: 'loading', id, backend: backend === 'auto' ? undefined : backend },
+        () => vision ? library.load(id, backend, true) : library.load(id, backend)),
     unload: () => run({ ...status, phase: 'unloading' }, () => library.unload()),
   }
 }

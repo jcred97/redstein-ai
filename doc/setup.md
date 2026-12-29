@@ -291,18 +291,20 @@ A vision projector lets a particular model process images. The first-launch wiza
 #### Test vision loading
 
 1. After installation, find **Gemma 4 12B** or **Qwen 3.5 9B Uncensored** under **Local model library**. If a model is already loaded, let any reply finish and choose **Unload**.
-2. Choose **Load model**, check **Load with vision**, then choose **Load on CPU** or **Load on NVIDIA CUDA**. Only the two verified defaults offer this option. The choice applies to this load only.
+2. Choose **Load model**, check **Load with vision**, then choose **Load automatically** or a specific device. Only the two verified defaults offer vision. The choice applies to this load only.
 3. Look for **Vision is active** and the **Context window**. Redstein checks the model and projector, runs a short local text test and verifies the server's vision support. You can [preview images](#preview-local-images) without loading a model. [Sending an image question](#understand-image) loads the model when needed.
 4. Choose **Cancel load** during startup or **Unload** afterward. To return to text-only loading, leave **Load with vision** unchecked. If verification or the [memory check](engineering/local-chat-rollout.md#l3642-vision-loading) fails, correct the problem before retrying.
 
 #### Test a local model
 
 1. In **Settings → AI connections → Local**, find an entry marked **File available**. Choose **Load model**. In development, [stage the engine](#windows-local-inference-bundle) first.
-2. Choose **Load on CPU** or **Load on NVIDIA CUDA**. Redstein checks available memory, verifies the model and bundled engine, then sends a fixed sample prompt to the local engine. This can take time on large files. **Cancel load** stops the check.
+2. Choose **Load automatically** for the same memory checks as **Send**, or choose **Load on CPU** or **Load on NVIDIA CUDA** for a specific device. Redstein verifies the model and bundled engine, then sends a fixed sample prompt to the local engine. **Cancel load** stops the check.
 3. Look for **Local chat check passed**, **Context window** and the memory readings taken before startup. The sample uses no personal chats or files beyond the selected model. A successful test leaves that model in memory even when you leave Settings. You can now select this model in a new chat.
 4. Choose **Unload** before loading another model. Quitting Redstein also releases the model. The next launch starts with no test model loaded.
 
-If the check fails, read the message and choose **Retry load** after correcting the problem. CUDA requires a compatible NVIDIA driver and a working `nvidia-smi.exe` in the Windows System32 directory. If memory is low, close other apps or choose a smaller model. You can choose CPU explicitly when GPU memory is insufficient. Redstein also unloads the test model if available RAM stays critically low. See [memory estimates and limits](engineering/local-inference.md#l25-model-management).
+When full loading needs more RAM than is available, automatic loading can divide **Gemma 4 12B** or **Qwen 3.5 9B Uncensored** between CPU and NVIDIA GPU. This works for text and images. Look for **Automatic split** in the model's Settings row to see how many layers each device handles. The split uses a 4,096-token context and can be slower. Unload and reload to check memory again.
+
+CUDA requires a compatible NVIDIA driver and a working `nvidia-smi.exe` in the Windows System32 directory. If the model still cannot fit, close other apps or choose a smaller model. Redstein also unloads a split model if memory drops below its [safety limits](engineering/local-inference.md#automatic-cpu-and-gpu-splitting). Choose **Retry load** or press **Send** again when ready.
 
 ### OpenAI image generation
 
@@ -376,7 +378,7 @@ In **Select model**, each local tab lists all available library models, includin
 5. After restarting Redstein, press **Send** to reload the saved local model. If the file moved, **Relink** the original entry. Adding it again creates a different ID.
 6. In either workspace, switch from **Local** to **Uncensored** and ask for the code again. Confirm the model replacement on **Send** if prompted. Check the model change notice, switch back and repeat. Reopen the chat after restart and check both notices, the latest saved selection and the absence of cloud choices.
 
-Open **Settings → AI connections → Local → Chat models** to see the loaded model's **Context window**. The verified defaults can use up to **16,384 tokens on CUDA** or **8,192 on CPU**, depending on [free memory at load time](engineering/local-inference.md#l351-hardware-aware-context). Other weights keep 4,096 tokens. This capacity includes the instructions, conversation and reply. Unload and reload the model to check memory again.
+Open **Settings → AI connections → Local → Chat models** to see the loaded model's **Context window**. The verified defaults can use up to **16,384 tokens on CUDA** or **8,192 on CPU**, depending on [free memory at load time](engineering/local-inference.md#l351-hardware-aware-context). Split loads and other weights use 4,096 tokens. This capacity includes the instructions, conversation and reply. Unload and reload the model to check memory again.
 
 In **Ask Redstein**, the selected local model [counts the tokens](engineering/local-inference.md#l352-local-ask-token-budgeting) in the instructions, saved exchanges, new message and any attached files on every send. Different models can count the same text differently. The request must leave at least **512 tokens** for a reply. Longer replies can use all the remaining space.
 

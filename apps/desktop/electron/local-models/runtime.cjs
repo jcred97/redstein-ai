@@ -1,6 +1,7 @@
 const { extname } = require('node:path')
 const { catalogEntry, chatCatalog, modelIdentity } = require('./chat-catalog.cjs')
 const { readLibrary, displayModel, inspectModel } = require('./library.cjs')
+const { readLayerLayout } = require('./gguf.cjs')
 const { selectContext } = require('./memory.cjs')
 const { verifyVisionProjector } = require('./projector-files.cjs')
 const { LocalServerError } = require('./server.cjs')
@@ -114,29 +115,41 @@ function createModelRuntime({
     clearIdleTimer(run)
     run.unwatch?.()
     active = undefined
-    const { contextSize, vision, ...details } = state
+    const { contextSize, vision, split, ...details } = state
     state = error ? { ...details, phase: 'idle', error } : { phase: 'idle' }
     return state
   }
 
-  async function preflight(run, size) {
+  async function preflight(run, canSwitch = run.automatic) {
     run.failure = 'Could not check available memory.'
+    const { size } = run.entry
     const options = run.projector && { projectorBytes: run.projector.bytes }
-    let result = await checkMemory(size, state.backend ?? 'cuda', options)
-    run.controller.signal.throwIfAborted()
-    if (!state.backend) {
-      const useCpu = result.error && result.freeRam >= result.requiredRam && result.requiredVram
-      state = { ...state, backend: useCpu ? 'cpu' : 'cuda' }
-      if (useCpu) result = await checkMemory(size, 'cpu', options)
+    const allowSplit = run.automatic && catalogEntry(run.entry)
+    const readLayout = async () => {
+      run.layout ??= await readLayerLayout(run.entry.path, size, run.controller.signal)
+      return run.layout
     }
-    const { error, gpuId, ...memory } = result
+    const cudaOptions = allowSplit ? { ...options, readLayout } : options
+    let backend = state.backend ?? 'cuda'
+    let result = await checkMemory(size, backend, backend === 'cuda' ? cudaOptions : options)
     run.controller.signal.throwIfAborted()
-    state = { ...state, memory }
+    if (canSwitch && result.error) {
+      if (backend === 'cuda' && result.freeRam >= result.requiredRam && result.requiredVram) {
+        backend = 'cpu'
+        result = await checkMemory(size, backend, options)
+      } else if (backend === 'cpu' && allowSplit && result.freeRam < result.requiredRam) {
+        backend = 'cuda'
+        result = await checkMemory(size, backend, cudaOptions)
+      }
+    }
+    const { error, gpuId, split, ...memory } = result
+    run.controller.signal.throwIfAborted()
+    state = { ...state, backend, memory }
     if (error) {
       run.failure = error
       throw new Error(error)
     }
-    return gpuId
+    return { backend, gpuId, split }
   }
 
   function checkVision(entry, signal) {
@@ -169,11 +182,10 @@ function createModelRuntime({
       }
       run.projector = projector
     }
-    await preflight(run, entry.size)
-    const { backend } = state
+    const initial = await preflight(run)
 
     run.failure = 'Could not verify the bundled llama.cpp engine. Check the Redstein installation.'
-    const executable = await verifyBackend(resources, backend, signal)
+    let executable = await verifyBackend(resources, initial.backend, signal)
     signal.throwIfAborted()
     run.failure = 'The model file changed or could not be verified. Locate the original file.'
     const digest = extname(entry.path).toLowerCase() === '.gguf' ? undefined : entry.sha256
@@ -181,18 +193,28 @@ function createModelRuntime({
     if (model.stamp !== entry.stamp || model.size !== entry.size || model.sha256 !== entry.sha256) {
       throw new Error(run.failure)
     }
-    const gpuId = await preflight(run, model.size)
-    const { contextSize, memory } = selectContext(model, backend, state.memory, run.projector?.bytes)
+    let placement = await preflight(run)
+    if (placement.backend !== initial.backend) {
+      run.failure = 'Could not verify the bundled llama.cpp engine. Check the Redstein installation.'
+      executable = await verifyBackend(resources, placement.backend, signal)
+      signal.throwIfAborted()
+      placement = await preflight(run, false)
+    }
+    const { backend, gpuId, split } = placement
+    const { contextSize, memory } = split
+      ? { contextSize: 4096, memory: state.memory }
+      : selectContext(model, backend, state.memory, run.projector?.bytes)
     run.failure = 'The model changed during verification. Locate the original file.'
     await checkFiles(run)
 
     run.failure = 'The local engine could not load this model or complete the chat check.'
-    run.unwatch = watchMemory(() => {
-      if (active === run) void stop('Unloaded the model because available RAM was too low.')
-    })
+    run.unwatch = watchMemory(reason => {
+      if (active === run) void stop(reason ?? 'Unloaded the model because available RAM was too low.')
+    }, split ? { splitGpuId: gpuId } : undefined)
     signal.throwIfAborted()
     run.server = await startServer({
       executable, path: model.path, backend, gpuId, contextSize, signal,
+      ...(split && { split }),
       ...(vision && { projectorPath: run.projector.path, imageMaxTokens: catalogEntry(model)?.imageMaxTokens?.[backend] }),
     })
     signal.throwIfAborted()
@@ -203,7 +225,10 @@ function createModelRuntime({
     run.failure = 'The model file changed while loading. Locate the original file.'
     await checkFiles(run)
     run.modelName = modelIdentity(model)
-    state = { ...state, phase: 'ready', contextSize, memory, ...(vision && { vision: true }) }
+    state = {
+      ...state, phase: 'ready', contextSize, memory, ...(vision && { vision: true }),
+      ...(split && { split: { gpuLayers: split.gpuLayers, totalLayers: split.totalLayers } }),
+    }
     startIdleTimer(run)
     run.server.closed.then(() => {
       if (active === run && !signal.aborted) finish(run, 'The local model engine stopped unexpectedly.')
@@ -216,7 +241,7 @@ function createModelRuntime({
         !['cpu', 'cuda', 'auto'].includes(backend) || typeof vision !== 'boolean') {
       return { phase: 'idle', error: 'Choose a library model and a supported backend.' }
     }
-    const run = { controller: new AbortController() }
+    const run = { controller: new AbortController(), automatic: backend === 'auto' }
     active = run
     state = { phase: 'loading', id, backend: backend === 'auto' ? undefined : backend }
     run.starting = start(run, vision, prepared)

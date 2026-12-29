@@ -6,7 +6,7 @@ Ask Redstein and Coding share two local defaults. Both run through bundled llama
 
 | Model tab | Default | Why this file |
 |---|---|---|
-| Local | Redstein Standard · Gemma 4 12B IT QAT Q4_0 | Google's instruction-tuned 4-bit model needs about 10.5 GiB of free RAM and, for CUDA, 8.5 GiB of free VRAM to pass Redstein's [memory check](local-inference.md#l25-model-management). |
+| Local | Redstein Standard · Gemma 4 12B IT QAT Q4_0 | A full text load needs about 10.5 GiB of free RAM and, for CUDA, 8.5 GiB of free VRAM. Both defaults support [automatic CPU and GPU splitting](local-inference.md#automatic-cpu-and-gpu-splitting) when RAM is low. |
 | Uncensored | Redstein Uncensored · Qwen 3.5 9B Uncensored HauhauCS Aggressive Q4_K_M | Fits the test GPU with room to spare. The [earlier 35B hybrid trial](local-inference.md#l23-qwen-hybrid-inference) left just 312 MiB of free system RAM. |
 
 The [chat setup wizard and manager](../setup.md#local-model-library) install either or both defaults from the [pinned catalog](../../apps/desktop/electron/local-models/chat-catalog.cjs). Each download includes its [matching vision projector](#l3641-projector-installation). Chat setup precedes optional image generation setup. The [installer](../../apps/desktop/electron/local-models/chat-manager.cjs) stages downloads under `chat-models` beside the executable, checks each file's size and SHA-256, and inspects the chat model's GGUF structure before registration. The Windows profile keeps the library in `%APPDATA%\Redstein\local-models.json`. Available matching registrations stay in place and repairing a missing file preserves its existing ID. Manual GGUF registration remains available.
@@ -33,7 +33,7 @@ In both workspaces, **Send** is the only action that triggers automatic loading.
 
 ## L3.2 Switching local models in Ask Redstein
 
-Choose a model under **Local** or **Uncensored** between replies. Each tab lists every available model in its category with the default first. After you confirm a switch, Redstein checks memory for the selected model and chooses CUDA or CPU automatically. An explicit selection applies to the next send. It leaves the new-chat default unchanged.
+Choose a model under **Local** or **Uncensored** between replies. Each tab lists every available model in its category with the default first. After you confirm a switch, Redstein checks memory for the selected model and chooses CUDA, CPU or a supported split automatically. An explicit selection applies to the next send. It leaves the new-chat default unchanged.
 
 Before generation, Redstein records the local-only restriction for either category. Older Standard chats gain this lock on their next send. Electron verifies the previous turn and passes completed exchanges to the selected model. FastAPI preserves each turn’s model ID and category and restores the most recently saved choice. The transcript shows changes even after restart. Coding also requires a verified project and preserves file review for each turn. Cloud chats and read-only Ollama chats keep their existing rules.
 
@@ -370,7 +370,7 @@ An earlier check of the individual projector downloads used the real files. Both
 
 [Load with vision](../setup.md#test-vision-loading) applies to one manual load. Electron matches the GGUF registration by category, size and SHA-256, then hashes the pinned projector in the app's `chat-models/vision` folder. The [runtime](../../apps/desktop/electron/local-models/runtime.cjs) verifies the model and engine and checks the registration and both files again around startup. The [launcher](../../apps/desktop/electron/local-models/server.cjs) passes `--mmproj` only for a verified pair. The authenticated `/props` response must report `modalities.vision === true` and the exact requested context, including 4,096 tokens.
 
-The [memory check](../../apps/desktop/electron/local-models/memory.cjs) rounds the projector size up to a multiple of 256 MiB, then adds 512 MiB for processing. This reserves an extra 0.75 GiB for Gemma or 1.5 GiB for Qwen in system RAM and, on CUDA, in VRAM. These estimates apply to the [minimum load and larger context windows](local-inference.md#l351-hardware-aware-context).
+The [memory check](../../apps/desktop/electron/local-models/memory.cjs) rounds the projector size up to a multiple of 256 MiB, then adds 512 MiB for processing. This reserves an extra 0.75 GiB for Gemma or 1.5 GiB for Qwen in system RAM and, for full CUDA loads, in VRAM. [Split loads](local-inference.md#automatic-cpu-and-gpu-splitting) include GPU processing space in their base budget and add the rounded projector size.
 
 For a local image draft, [Send](../../apps/desktop/src/chat/session/useLocalPreparation.ts) asks before replacing an idle text server, even for the same model. The [switch handler](../../apps/desktop/electron/ipc/local-model-handlers.cjs) checks the projector before shutdown and rechecks that the confirmed server is still idle. After shutdown, the new load checks available memory. Cancellation or failure keeps the draft for manual retry. Text requests can reuse a vision server.
 

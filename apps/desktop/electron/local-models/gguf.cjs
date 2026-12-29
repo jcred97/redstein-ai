@@ -1,3 +1,5 @@
+const fs = process.versions.electron ? require('original-fs').promises : require('node:fs/promises')
+const { isAbsolute } = require('node:path')
 const { TextDecoder } = require('node:util')
 
 const maxHeader = 64 * 1024 * 1024
@@ -25,7 +27,7 @@ function requireValid(condition) {
   if (!condition) throw new Error('Invalid or unsupported GGUF model.')
 }
 
-function headerReader(handle, size) {
+function headerReader(handle, size, signal) {
   const limit = Math.min(size, maxHeader)
   const decoder = new TextDecoder('utf-8', { fatal: true })
   const buffer = Buffer.allocUnsafe(64 * 1024)
@@ -44,6 +46,7 @@ function headerReader(handle, size) {
       start = end = position
       const capacity = Math.min(limit - start, buffer.length)
       while (end < position + length) {
+        signal?.throwIfAborted()
         const used = end - start
         const { bytesRead } = await handle.read(buffer, used, capacity - used, end)
         requireValid(bytesRead > 0)
@@ -140,7 +143,7 @@ async function readMetadata(reader, count) {
   return { model, alignment }
 }
 
-async function tensorDataSize(reader, count, alignment) {
+async function tensorDataSize(reader, count, alignment, onTensor) {
   const names = new Set()
   let end = 0
   for (let i = 0; i < count; i++) {
@@ -159,21 +162,53 @@ async function tensorDataSize(reader, count, alignment) {
     requireValid(width % blockSize === 0 && offset === Math.ceil(end / alignment) * alignment)
     end = offset + elements / blockSize * bytes
     requireValid(Number.isSafeInteger(end))
+    onTensor?.(name, end - offset)
   }
   return end
 }
 
-async function inspectGguf(handle, size) {
+async function inspectGguf(handle, size, { onTensor, signal } = {}) {
   requireValid(Number.isSafeInteger(size) && size >= 24)
-  const reader = headerReader(handle, size)
+  const reader = headerReader(handle, size, signal)
   requireValid((await reader.take(4)).toString('latin1') === 'GGUF' && [2, 3].includes(await reader.uint()))
   const tensors = await reader.uint(8)
   const fields = await reader.uint(8)
   requireValid(tensors > 0 && tensors <= 100_000 && fields > 0 && fields <= 4096)
   const { model, alignment } = await readMetadata(reader, fields)
-  const bytes = await tensorDataSize(reader, tensors, alignment)
+  const bytes = await tensorDataSize(reader, tensors, alignment, onTensor)
   requireValid(bytes <= size - Math.ceil(reader.position() / alignment) * alignment)
   return model
 }
 
-module.exports = { inspectGguf }
+async function readLayerLayout(file, size, signal) {
+  signal.throwIfAborted()
+  requireValid(isAbsolute(file) && await fs.realpath(file) === file)
+  const layers = []
+  let embeddingBytes = 0
+  let outputBytes = 0
+
+  function onTensor(name, bytes) {
+    if (name === 'token_embd.weight') embeddingBytes = bytes
+    else if (name === 'output.weight') outputBytes = bytes
+    else if (name.startsWith('blk.')) {
+      const match = /^blk\.(0|[1-9]\d{0,3})\..+$/u.exec(name)
+      requireValid(match && Number(match[1]) < 1024)
+      const index = Number(match[1])
+      layers[index] = (layers[index] ?? 0) + bytes
+    }
+  }
+
+  const handle = await fs.open(file, 'r')
+  try {
+    const info = await handle.stat()
+    requireValid(info.isFile() && info.size === size)
+    await inspectGguf(handle, size, { onTensor, signal })
+    signal.throwIfAborted()
+    requireValid(embeddingBytes > 0 && layers.length >= 2 && !layers.includes(undefined))
+    return { layers, embeddingBytes, outputBytes }
+  } finally {
+    await handle.close()
+  }
+}
+
+module.exports = { inspectGguf, readLayerLayout }

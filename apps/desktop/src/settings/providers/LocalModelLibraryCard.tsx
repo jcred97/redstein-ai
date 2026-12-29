@@ -26,11 +26,15 @@ function remainingTime(deadline: number) {
 
 function RuntimeDetails({ status, unload, savingIdle }: { status: RuntimeStatus; unload: () => void; savingIdle: boolean }) {
   const { phase, backend, contextSize, memory, error } = status
-  const device = backend === 'cuda' ? 'NVIDIA CUDA' : 'CPU'
+  const split = phase === 'ready' ? status.split : undefined
+  const device = split ? 'CPU + NVIDIA CUDA' : backend === 'cuda' ? 'NVIDIA CUDA' : 'CPU'
   return (
     <>
-      {phase === 'loading' && <p role="status">Checking memory, loading on {device} and testing local chat…</p>}
+      {phase === 'loading' && <p role="status">{backend
+        ? `Checking memory, loading on ${device} and testing local chat…`
+        : 'Checking available memory and choosing how to load the model…'}</p>}
       {phase === 'ready' && <p role="status">Loaded on {device}. Local chat check passed.{status.vision && ' Vision is active.'}</p>}
+      {split && <small>Automatic split · GPU layers {split.gpuLayers} · CPU layers {split.totalLayers - split.gpuLayers}</small>}
       {phase === 'ready' && !!contextSize && <small>Context window · {contextSize.toLocaleString('en-US')} tokens</small>}
       {phase === 'ready' && !!status.idleMinutes && status.busy && <p>The idle timer starts after this reply.</p>}
       {phase === 'ready' && !!status.idleMinutes && !status.busy && !!status.idleDeadline && (
@@ -139,7 +143,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
     return () => window.removeEventListener('local-model-library-changed', refresh)
   }, [library])
 
-  function testModel(id: string, backend: LocalBackend) {
+  function testModel(id: string, backend: LocalBackend | 'auto') {
     const vision = panel?.action === 'load' && panel.vision
     show()
     void load(id, backend, vision)
@@ -210,7 +214,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
             {panel?.action === 'load' && panel.id === model.id && (
               <>
                 <p>Redstein checks memory and runs a short local chat test with a sample prompt.
-                  You can unload the model here after the check.</p>
+                  Choose <strong>Load automatically</strong> to let Redstein select the hardware based on available memory.</p>
                 {(model.redsteinStandard || model.redsteinUncensored) && (
                   <div>
                     <label className="library-vision">
@@ -223,6 +227,7 @@ export function LocalModelLibraryCard({ library }: { library: LocalModelLibrary 
                 )}
                 <div className="provider-actions">
                   <button type="button" onClick={() => show()}>Cancel</button>
+                  <button type="button" disabled={savingIdle} onClick={() => testModel(model.id, 'auto')}>Load automatically</button>
                   <button type="button" disabled={savingIdle} onClick={() => testModel(model.id, 'cpu')}>Load on CPU</button>
                   <button type="button" disabled={savingIdle} onClick={() => testModel(model.id, 'cuda')}>Load on NVIDIA CUDA</button>
                 </div>

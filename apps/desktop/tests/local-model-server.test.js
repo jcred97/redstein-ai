@@ -11,7 +11,7 @@ const path = resolve('private directory', 'weights.gguf')
 const projectorPath = resolve('private directory', 'vision', 'mmproj.gguf')
 
 function fixture({
-  backend = 'cpu', offload = true, timeoutMs, denied = 401, content = 'Ready', contextSize, props, projectorPath, imageMaxTokens,
+  backend = 'cpu', offload = true, timeoutMs, denied = 401, content = 'Ready', contextSize, props, projectorPath, imageMaxTokens, split,
 } = {}) {
   const controller = new AbortController()
   const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() })
@@ -30,7 +30,7 @@ function fixture({
     return Response.json({ choices: [{ message: { role: 'assistant', content } }] })
   })
   const start = () => startServer({
-    executable, path, backend, signal: controller.signal, gpuId, contextSize, projectorPath, imageMaxTokens,
+    executable, path, backend, signal: controller.signal, gpuId, contextSize, projectorPath, imageMaxTokens, split,
   }, { launch, fetchRequest, getPort: async () => 45678, timeoutMs })
   return { controller, child, launch, fetchRequest, start }
 }
@@ -64,6 +64,96 @@ test.each(['cpu', 'cuda'])('isolates the %s server and checks authentication bef
   expect(child.kill).not.toHaveBeenCalled()
   await Promise.all([server.stop(), server.stop(), server.closed])
   expect(child.kill).toHaveBeenCalledOnce()
+})
+
+const split = { gpuLayers: 35, totalLayers: 49, cpuBytes: 2400 * 1024 ** 2, gpuBytes: 4900 * 1024 ** 2 }
+
+function splitFixture({
+  layers = 'offloaded 35/49 layers to GPU', cpu = 'CUDA_Host model buffer size =  2490.62 MiB',
+  gpu = 'CUDA0 model buffer size =  4934.55 MiB', ...options
+} = {}) {
+  const result = fixture({ backend: 'cuda', contextSize: 4096, split, ...options })
+  result.fetchRequest.mockImplementationOnce(async () => {
+    result.child.stdout.write('0.02.765.137 I load_tensors: ' + layers + '\n')
+    result.child.stderr.write('load_tensors:   ' + cpu + '\n' + gpu + '\n')
+    return new Response('{}')
+  })
+  return result
+}
+
+test('uses the requested split with bounded batches and checks the 4096-token text server', async () => {
+  const { start, launch, fetchRequest } = splitFixture()
+  const server = await start()
+  const [, args, options] = launch.mock.calls[0]
+  expect(launch).toHaveBeenCalledOnce()
+  expect(options.env.CUDA_VISIBLE_DEVICES).toBe(gpuId)
+  expect(args).toEqual([
+    '-m', path, '-a', 'local', '-ngl', '35', '-np', '1', '-c', '4096',
+    '--host', '127.0.0.1', '--port', '45678', '--offline', '--no-ui', '--no-mmproj', '--reasoning', 'off', '-lv', '4',
+    '--load-mode', 'none', '--no-repack', '--cache-ram', '0', '--no-warmup',
+    '-t', '2', '-tb', '2', '--threads-http', '2', '--poll', '0', '--prio', '-1', '-b', '128', '-ub', '128',
+  ])
+  expect(fetchRequest).toHaveBeenCalledTimes(4)
+  expect(fetchRequest).toHaveBeenLastCalledWith('http://127.0.0.1:45678/props', expect.objectContaining({
+    method: 'GET', redirect: 'error', headers: { Authorization: 'Bearer ' + options.env.LLAMA_API_KEY },
+  }))
+  await server.stop()
+})
+
+test('accepts a split vision load at the buffer limits and preserves its projector and image cap', async () => {
+  const props = Response.json({ default_generation_settings: { n_ctx: 4096 }, modalities: { vision: true } })
+  const { start, launch } = splitFixture({
+    projectorPath, imageMaxTokens: 512, props, cpu: 'CPU model buffer size = 2528 MiB', gpu: 'CUDA0 model buffer size = 5028 MiB',
+  })
+  const server = await start()
+  const [, args] = launch.mock.calls[0]
+  expect(args[args.indexOf('--mmproj') + 1]).toBe(projectorPath)
+  expect(args[args.indexOf('--image-max-tokens') + 1]).toBe('512')
+  expect(server.vision).toBe(true)
+  await server.stop()
+})
+
+test.each([
+  { backend: 'cpu' }, { contextSize: 8192 }, { contextSize: 16384 },
+  { split: null }, { split: false }, { split: {} }, { split: { ...split, gpuLayers: 0 } },
+  { split: { ...split, gpuLayers: '35' } }, { split: { ...split, gpuLayers: 35.5 } },
+  { split: { ...split, gpuLayers: 49 } }, { split: { ...split, totalLayers: 34 } },
+  { split: { ...split, totalLayers: 1026 } }, { split: { ...split, totalLayers: 49.5 } },
+  { split: { ...split, cpuBytes: 0 } }, { split: { ...split, gpuBytes: -1 } },
+  { split: { ...split, cpuBytes: 2 ** 53 } }, { split: { ...split, gpuBytes: 1.5 } },
+])('rejects invalid split settings %j before launch', async options => {
+  const { start, launch } = splitFixture(options)
+  await expect(start()).rejects.toThrow(/Could not start/)
+  expect(launch).not.toHaveBeenCalled()
+})
+
+test.each([
+  { layers: '' }, { layers: 'offloaded 34/49 layers to GPU' }, { layers: 'offloaded 35/48 layers to GPU' },
+  { layers: 'offloaded 35/49 layers to GPU\noffloaded 49/49 layers to GPU' },
+  { cpu: '' }, { gpu: '' }, { cpu: 'CPU model buffer size = 0 MiB' }, { gpu: 'CUDA0 model buffer size = 0.00 MiB' },
+  { cpu: 'CPU model buffer size = 2528.01 MiB' }, { gpu: 'CUDA0 model buffer size = 5028.01 MiB' },
+  { cpu: 'CPU model buffer size = 2000 MiB\nCUDA_Host model buffer size = 529 MiB' },
+  { gpu: 'CUDA0 compute buffer size = 4900 MiB' }, { gpu: 'CUDA1 model buffer size = 4900 MiB' },
+  { gpu: 'clip_model_loader: CUDA0 model buffer size = 4900 MiB' },
+])('closes an unverified split before the chat probe for %j', async report => {
+  const { start, launch, child, fetchRequest } = splitFixture(report)
+  await expect(start()).rejects.toThrow(/CPU and NVIDIA GPU split/)
+  expect(launch).toHaveBeenCalledOnce()
+  expect(child.kill).toHaveBeenCalledOnce()
+  expect(fetchRequest).toHaveBeenCalledOnce()
+})
+
+test('waits for the split process to close after an incorrect context report without retrying', async () => {
+  const props = Response.json({ default_generation_settings: { n_ctx: 2048 } })
+  const { start, launch, child } = splitFixture({ props })
+  child.kill.mockReturnValue(true)
+  const settled = vi.fn()
+  const pending = start().finally(settled)
+  await vi.waitFor(() => expect(child.kill).toHaveBeenCalledOnce())
+  expect(settled).not.toHaveBeenCalled()
+  child.emit('close', 0)
+  await expect(pending).rejects.toThrow(/4,096-token context window/)
+  expect(launch).toHaveBeenCalledOnce()
 })
 
 test.each([

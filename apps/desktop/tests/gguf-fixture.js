@@ -31,3 +31,14 @@ export function ggufFixture({
   ])
   return Buffer.concat([header, Buffer.alloc((32 - header.length % 32) % 32), Buffer.alloc(288)])
 }
+
+export function layerFixture(names) {
+  const header = Buffer.concat([
+    Buffer.from('GGUF'), uint(3), uint(names.length, 8), uint(1, 8),
+    entry('general.architecture', 8, string('gemma4')),
+    ...names.flatMap((name, i) => [
+      string(name), uint(1), uint(32, 8), uint(name === 'output.weight' ? 6 : 2), uint(i * 32, 8),
+    ]),
+  ])
+  return Buffer.concat([header, Buffer.alloc((32 - header.length % 32) % 32), Buffer.alloc(names.length * 32)])
+}

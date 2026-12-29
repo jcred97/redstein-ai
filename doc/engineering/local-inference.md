@@ -124,7 +124,7 @@ The scan checked up to 4,096 directory entries and 256 unique candidates. It ski
 
 The [Electron runtime](../../apps/desktop/electron/local-models/runtime.cjs) owns one loaded model. It checks the saved identity and SHA-256 of the GGUF and verifies the selected backend against the same file hashes used for packaging. Settings sends a library ID, a backend choice and an optional [vision flag](local-chat-rollout.md#l3642-vision-loading). Model paths, GPU identifiers and credentials stay in Electron.
 
-The [memory checks](../../apps/desktop/electron/local-models/memory.cjs) run before verification and again before launch. Both backends require free system RAM of at least the weight file size plus 4 GiB. CUDA also requires free VRAM of at least the file size plus 2 GiB on NVIDIA device 0. The server sees only that device. These estimates leave startup headroom but cannot guarantee a fit. They can exclude models that would work with partial GPU placement. Hybrid placement is outside this step. Three consecutive samples below 1 GiB of available RAM, taken 200 ms apart, trigger shutdown.
+The [memory checks](../../apps/desktop/electron/local-models/memory.cjs) run before verification and again before launch. Full loads require free system RAM of at least the weight file size plus 4 GiB. CUDA also requires free VRAM of at least the file size plus 2 GiB on NVIDIA device 0. The server sees only that device. Three consecutive samples below 1 GiB of available RAM, taken 200 ms apart, trigger shutdown. [Automatic split loads](#automatic-cpu-and-gpu-splitting) use separate estimates and higher shutdown thresholds.
 
 The [server](../../apps/desktop/electron/local-models/server.cjs) uses a fresh loopback port and key, one slot, a [context window chosen at load time](#l351-hardware-aware-context), offline mode and no web UI. Startup has a three-minute timeout. The check confirms that an unauthenticated chat request is rejected, then requests a short reply to a fixed sample prompt. A nonempty reply confirms basic text generation only. CUDA also requires observed GPU offload. Unload, cancellation, renderer loss and app shutdown wait for the server to exit before reuse. Opening the app starts no model.
 
@@ -156,11 +156,26 @@ An isolated Windows test used verified SmolLM2 135M weights, temporary profiles 
 
 ## L3.1 Load on Send in Ask Redstein
 
-Only **Send** triggers automatic loading of a selected local model in either workspace. Starting Redstein, opening a chat and selecting a model leave the engine unchanged. With no model loaded, Electron checks memory for NVIDIA CUDA first and chooses CPU if GPU memory is unavailable or insufficient and system RAM is adequate. Switching reuses the current backend. A failed launch never triggers another attempt.
+**Send** in either workspace and **Load automatically** in Settings use the same hardware selection. Starting Redstein, opening a chat and selecting a model leave the engine unchanged. With enough system RAM, Electron checks NVIDIA CUDA first and chooses CPU if GPU memory is unavailable or insufficient. With less RAM, it checks whether a split fits. A failed launch never triggers another attempt.
 
 Electron reuses the requested model if ready. Before replacing another model, ask for confirmation and recheck that the same model is still loaded and idle. Protect active replies in both Ask and Coding. Wait for shutdown before loading the requested model with the existing file, memory and readiness checks.
 
 Once ready, recheck the pending request, saved chat binding and local-only restrictions, then submit the original message once. If loading fails, the user cancels or the request becomes invalid, keep the draft and stop. Never retry automatically or switch to a cloud provider.
+
+### Automatic CPU and GPU splitting
+
+For the two catalog models, Electron reads the [GGUF tensor sizes](../../apps/desktop/electron/local-models/gguf.cjs) for placement only when a full load would exceed free RAM. It checks the file size and SHA-256 before launch. Other weights and explicit CPU or CUDA choices keep their existing checks.
+
+llama.cpp counts the output layer first, followed by consecutive blocks from the end of the model. Qwen has a separate output tensor. Gemma shares its input embedding with the output, so the estimate counts that tensor on both devices. Redstein chooses the split with the largest remaining margin on the tighter device. It checks both budgets again after verification. If the backend changes, it verifies the replacement engine and checks memory once more before launching.
+
+| Device | Required free memory for a split |
+|---|---|
+| CPU | CPU weights + 4 GiB + 128 MiB buffer allowance + [vision reserve](local-chat-rollout.md#l3642-vision-loading) when needed |
+| NVIDIA GPU | GPU weights + 2 GiB + 128 MiB buffer allowance + 768 MiB working memory + projector size rounded up to a multiple of 256 MiB when needed |
+
+The split uses two CPU threads, a batch size of 128 and a 4,096-token context. The launcher disables memory mapping, repacking, warmup and the RAM cache. It checks the reported layer counts, both weight buffers and the authenticated context size before reporting success. The runtime unloads the model below 2.5 GiB of free RAM or 2 GiB of free VRAM, or if it loses the GPU memory reading or the selected device changes. A new load recalculates placement.
+
+**Verification.** On Windows, isolated Electron sessions used the installed models, their projectors and the bundled engine with temporary chat storage. With less than 9 GiB of RAM free, both models identified three colored shapes in order and read a random code from a pasted PNG. Separate text-only tests used **Load automatically** in Settings, confirmed the CPU and GPU counts and checked that **Unload** cleared them. Automated checks cover changing memory, mismatched placement, cancellation and shutdown.
 
 ## L3.5.1 Hardware-aware context
 

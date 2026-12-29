@@ -50,6 +50,7 @@ export type RuntimeStatus = {
   phase: 'idle' | 'loading' | 'ready' | 'unloading'
   id?: string
   backend?: LocalBackend
+  split?: { gpuLayers: number; totalLayers: number }
   contextSize?: number
   vision?: boolean
   busy?: boolean

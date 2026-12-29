@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { inspectModel, saveLibrary } from '../electron/local-models/library.cjs'
 import { createModelRuntime } from '../electron/local-models/runtime.cjs'
-import { ggufFixture } from './gguf-fixture'
+import { ggufFixture, layerFixture } from './gguf-fixture'
 
 const require = createRequire(import.meta.url)
 const { chatCatalog } = require('../electron/local-models/chat-catalog.cjs')
@@ -14,7 +14,7 @@ const downloads = require('../electron/local-models/image-download.cjs')
 const signal = new AbortController().signal
 const GiB = 2 ** 30
 
-async function fixture(category = 'standard') {
+async function fixture(category = 'standard', weights = ggufFixture()) {
   const directory = mkdtempSync(join(tmpdir(), 'Redstein vision runtime '))
   const chatDirectory = join(directory, 'chat-models')
   const original = chatCatalog[category]
@@ -22,7 +22,7 @@ async function fixture(category = 'standard') {
   const path = join(chatDirectory, 'vision', original.projector.filename)
   const data = Buffer.from('projector for ' + category)
   mkdirSync(join(chatDirectory, 'vision'), { recursive: true })
-  writeFileSync(model, ggufFixture())
+  writeFileSync(model, weights)
   writeFileSync(path, data)
   const entry = { ...await inspectModel(model, signal), category, id: randomUUID() }
   await saveLibrary(directory, [entry], signal)
@@ -37,9 +37,10 @@ async function fixture(category = 'standard') {
   const memory = { freeRam: 19 * GiB, freeVram: 10 * GiB, gpuId: 'private' }
   const checkMemory = vi.fn().mockResolvedValue(memory)
   const unwatch = vi.fn()
+  const watchMemory = vi.fn(() => unwatch)
+  const verifyBackend = vi.fn(async (_resources, backend) => backend + '.exe')
   const runtime = createModelRuntime({
-    directory, chatDirectory, startServer, checkMemory,
-    verifyBackend: async () => 'verified.exe', watchMemory: () => unwatch,
+    directory, chatDirectory, startServer, checkMemory, verifyBackend, watchMemory,
   })
   onTestFinished(async () => {
     await runtime.unload()
@@ -47,7 +48,7 @@ async function fixture(category = 'standard') {
     vi.restoreAllMocks()
     rmSync(directory, { recursive: true, force: true })
   })
-  return { directory, entry, path, data, runtime, server, startServer, memory, checkMemory, unwatch, closed }
+  return { directory, entry, path, data, runtime, server, startServer, memory, checkMemory, verifyBackend, watchMemory, unwatch, closed }
 }
 
 test.each(['standard', 'uncensored'])('checks the %s pair, costs and reported capability on a cold load', async category => {
@@ -96,10 +97,77 @@ test.each(['standard', 'uncensored'])('uses %s CPU detail and vision costs when 
   const { runtime, checkMemory, data, entry, startServer, path } = await fixture(category)
   checkMemory.mockResolvedValueOnce({ freeRam: 14 * GiB, requiredRam: 11 * GiB, requiredVram: 9 * GiB, error: 'Low VRAM' })
   expect(await runtime.load(entry.id, 'auto', true)).toMatchObject({ phase: 'ready', backend: 'cpu', vision: true })
-  expect(checkMemory.mock.calls).toEqual(['cuda', 'cpu', 'cpu'].map(backend =>
-    [entry.size, backend, { projectorBytes: data.length }]))
+  expect(checkMemory.mock.calls).toEqual([
+    [entry.size, 'cuda', { projectorBytes: data.length, readLayout: expect.any(Function) }],
+    [entry.size, 'cpu', { projectorBytes: data.length }],
+    [entry.size, 'cpu', { projectorBytes: data.length }],
+  ])
   expect(startServer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ backend: 'cpu', projectorPath: path }))
   expect(startServer.mock.calls[0][0].imageMaxTokens).toBeUndefined()
+})
+
+test.each(['standard', 'uncensored'])('automatic %s loading uses only the final split and keeps hardware IDs private', async category => {
+  const weights = layerFixture(['token_embd.weight', 'blk.0.weight', 'blk.1.weight', 'blk.2.weight'])
+  const { runtime, entry, checkMemory, watchMemory, startServer, server, path, unwatch } = await fixture(category, weights)
+  const memory = { freeRam: 8 * GiB, requiredRam: 7 * GiB, freeVram: 8 * GiB, requiredVram: 7 * GiB }
+  const split = { gpuLayers: 2, totalLayers: 4, cpuBytes: 100, gpuBytes: 200 }
+  const reads = []
+  checkMemory.mockImplementation(async (_size, backend, options) => {
+    expect(backend).toBe('cuda')
+    reads.push(await options.readLayout())
+    return reads.length === 1
+      ? { ...memory, gpuId: 'first', split: { ...split, gpuLayers: 1 } }
+      : { ...memory, gpuId: 'second', split }
+  })
+  const result = await runtime.load(entry.id, 'auto', true)
+  expect(reads).toHaveLength(2)
+  expect(reads[0]).toBe(reads[1])
+  expect(result).toEqual({
+    id: entry.id, phase: 'ready', backend: 'cuda', vision: true, contextSize: 4096, memory,
+    split: { gpuLayers: 2, totalLayers: 4 },
+  })
+  expect(startServer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+    backend: 'cuda', contextSize: 4096, split, gpuId: 'second', projectorPath: path,
+  }))
+  expect(watchMemory).toHaveBeenCalledExactlyOnceWith(expect.any(Function), { splitGpuId: 'second' })
+  expect(JSON.stringify(runtime.status())).not.toMatch(/first|second|Bytes|gguf/i)
+  watchMemory.mock.calls[0][0]('GPU memory pressure')
+  await vi.waitFor(() => expect(runtime.status().phase).toBe('idle'))
+  expect(runtime.status().error).toBe('GPU memory pressure')
+  expect(runtime.status()).not.toHaveProperty('split')
+  expect(server.stop).toHaveBeenCalledOnce()
+  expect(unwatch).toHaveBeenCalledOnce()
+})
+
+test('an initial split is discarded when the final memory check changes', async () => {
+  const { runtime, entry, checkMemory, startServer, memory } = await fixture()
+  const first = { ...memory, split: { gpuLayers: 2, totalLayers: 4, cpuBytes: 100, gpuBytes: 200 } }
+  checkMemory.mockResolvedValueOnce(first).mockResolvedValueOnce({ ...memory, error: 'Insufficient memory' })
+  expect(await runtime.load(entry.id, 'auto')).toMatchObject({ phase: 'idle', error: 'Insufficient memory' })
+  expect(startServer).not.toHaveBeenCalled()
+  checkMemory.mockResolvedValueOnce(first).mockResolvedValueOnce(memory)
+  expect(await runtime.load(entry.id, 'auto')).toMatchObject({ phase: 'ready', contextSize: 16384 })
+  expect(startServer.mock.calls[0][0]).not.toHaveProperty('split')
+  expect(runtime.status()).not.toHaveProperty('split')
+})
+
+test.each(['cpu', 'cuda'])('rechecks the %s engine before a changed automatic placement and launches only once', async final => {
+  const { runtime, entry, checkMemory, verifyBackend, startServer } = await fixture()
+  const cpu = { freeRam: 12 * GiB, requiredRam: 11 * GiB }
+  const lowVram = { ...cpu, requiredVram: 10 * GiB, freeVram: 8 * GiB, error: 'Low VRAM' }
+  const split = { gpuLayers: 2, totalLayers: 4, cpuBytes: 100, gpuBytes: 200 }
+  const hybrid = { freeRam: 8 * GiB, requiredRam: 7 * GiB, gpuId: 'gpu', split }
+  if (final === 'cpu') {
+    checkMemory.mockResolvedValueOnce(hybrid).mockResolvedValueOnce(lowVram).mockResolvedValue(cpu)
+  } else {
+    checkMemory.mockResolvedValueOnce(lowVram).mockResolvedValueOnce(cpu)
+      .mockResolvedValueOnce({ ...cpu, freeRam: 8 * GiB, error: 'Low RAM' }).mockResolvedValue(hybrid)
+  }
+  expect(await runtime.load(entry.id, 'auto')).toMatchObject({ phase: 'ready', backend: final })
+  expect(verifyBackend.mock.calls.map(([, backend]) => backend)).toEqual([final === 'cpu' ? 'cuda' : 'cpu', final])
+  expect(checkMemory.mock.calls.at(-1)[1]).toBe(final)
+  expect(startServer).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ backend: final, executable: final + '.exe' }))
+  expect(startServer.mock.calls[0][0].split).toEqual(final === 'cuda' ? split : undefined)
 })
 
 test.each(['cpu', 'cuda'])('Stop cancels hashing before %s launch and waits for cleanup', async backend => {

@@ -242,7 +242,51 @@ test.each([
   expect(screen.getByRole('status')).not.toHaveTextContent(/vision/i)
 })
 
-test('requires explicit backend selection, explains memory failure and allows a manual CPU retry', async () => {
+test('automatic loading waits for placement and shows the confirmed split until unloading starts', async () => {
+  const user = userEvent.setup()
+  const api = library([{ ...model, category: 'uncensored', redsteinUncensored: true }])
+  const gib = 2 ** 30
+  let finish!: (result: RuntimeStatus) => void
+  let stop!: (result: RuntimeStatus) => void
+  api.load.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  api.unload.mockImplementationOnce(() => new Promise(resolve => { stop = resolve }))
+  render(<LocalModelLibraryCard library={api} />)
+  await user.click(await screen.findByRole('button', { name: 'Load model' }))
+  await user.click(screen.getByRole('checkbox', { name: 'Load with vision' }))
+  await user.click(screen.getByRole('button', { name: 'Load automatically' }))
+  expect(api.load).toHaveBeenCalledExactlyOnceWith(model.id, 'auto', true)
+  expect(screen.getByRole('status')).toHaveTextContent('Checking available memory')
+  expect(screen.getByRole('status')).not.toHaveTextContent(/CPU|CUDA/)
+  expect(screen.queryByText(/Automatic split/)).toBeNull()
+  await act(async () => finish({
+    phase: 'ready', id: model.id, backend: 'cuda', vision: true, contextSize: 4096,
+    split: { gpuLayers: 18, totalLayers: 33 },
+    memory: { freeRam: 9 * gib, requiredRam: 8 * gib, freeVram: 8 * gib, requiredVram: 7 * gib },
+  }))
+  expect(screen.getByRole('status')).toHaveTextContent('Loaded on CPU + NVIDIA CUDA. Local chat check passed. Vision is active.')
+  expect(screen.getByText('Automatic split · GPU layers 18 · CPU layers 15')).toBeVisible()
+  expect(screen.getByText('Context window · 4,096 tokens')).toBeVisible()
+  expect(screen.getByText(/RAM at load time/)).toHaveTextContent('9.0 GiB free · 8.0 GiB estimated need')
+  expect(screen.getByText(/VRAM at load time/)).toHaveTextContent('8.0 GiB free · 7.0 GiB estimated need')
+  await user.click(screen.getByRole('button', { name: 'Unload' }))
+  expect(screen.queryByText(/Automatic split/)).toBeNull()
+  await act(async () => stop({ phase: 'idle' }))
+  expect(screen.queryByText(/Automatic split/)).toBeNull()
+})
+
+test('automatic loading without vision keeps the ordinary CUDA label when the full model fits', async () => {
+  const user = userEvent.setup()
+  const api = library([model])
+  api.load.mockResolvedValueOnce({ phase: 'ready', id: model.id, backend: 'cuda' })
+  render(<LocalModelLibraryCard library={api} />)
+  await user.click(await screen.findByRole('button', { name: 'Load model' }))
+  await user.click(screen.getByRole('button', { name: 'Load automatically' }))
+  expect(api.load).toHaveBeenCalledExactlyOnceWith(model.id, 'auto')
+  expect(screen.getByRole('status')).toHaveTextContent('Loaded on NVIDIA CUDA. Local chat check passed.')
+  expect(screen.queryByText(/Automatic split/)).toBeNull()
+})
+
+test('explicit CUDA selection explains memory failure and allows a manual CPU retry', async () => {
   const user = userEvent.setup()
   const api = library([model])
   const gib = 2 ** 30

@@ -1,9 +1,9 @@
-import { mkdtemp, open, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, test, vi } from 'vitest'
-import { inspectGguf } from '../electron/local-models/gguf.cjs'
-import { entry, ggufFixture, string, uint } from './gguf-fixture'
+import { expect, onTestFinished, test, vi } from 'vitest'
+import { inspectGguf, readLayerLayout } from '../electron/local-models/gguf.cjs'
+import { entry, ggufFixture, layerFixture, string, uint } from './gguf-fixture'
 
 function reader(buffer, chunk = buffer.length) {
   return {
@@ -97,4 +97,65 @@ test('rejects invalid magic, truncated tensors, short files and unsafe counters'
     bytes.writeBigUInt64LE(count, 8)
     await expect(inspectGguf(reader(bytes), bytes.length)).rejects.toThrow()
   }
+})
+
+async function layoutFile(buffer) {
+  const root = await mkdtemp(join(tmpdir(), 'redstein-layout-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const file = join(root, 'weights.gguf')
+  await writeFile(file, buffer)
+  return realpath(file)
+}
+
+const embedding = 'token_embd.weight'
+const first = 'blk.0.attn_q.weight'
+const second = 'blk.1.attn_q.weight'
+const signal = new AbortController().signal
+
+test.each([false, true])('sums layer payloads without padding, separate output = %s', async separate => {
+  const names = [embedding, second, first, 'output_norm.weight', 'blk.0.attn_k.weight']
+  if (separate) names.push('output.weight')
+  const buffer = layerFixture(names)
+  const file = await layoutFile(buffer)
+  expect(await readLayerLayout(file, buffer.length, signal)).toEqual({
+    layers: [36, 18], embeddingBytes: 18, outputBytes: separate ? 22 : 0,
+  })
+})
+
+test('accepts 1,024 contiguous layers and respects the GGUF tensor name limit', async () => {
+  const names = [embedding, ...Array.from({ length: 1024 }, (_, i) => `blk.${i}.weight`)]
+  const buffer = layerFixture(names)
+  const file = await layoutFile(buffer)
+  expect((await readLayerLayout(file, buffer.length, signal)).layers).toEqual(Array(1024).fill(18))
+  const invalid = layerFixture([embedding, first, second, 'blk.0.' + 'x'.repeat(58)])
+  await writeFile(file, invalid)
+  await expect(readLayerLayout(file, invalid.length, signal)).rejects.toThrow(/GGUF/)
+})
+
+test.each([
+  ['missing embedding', [first, second]],
+  ['one layer', [embedding, first]],
+  ['missing first layer', [embedding, second, 'blk.2.weight']],
+  ['gap', [embedding, first, 'blk.2.weight']],
+  ['large index', [embedding, first, second, 'blk.1024.weight']],
+  ['unsafe index', [embedding, first, second, 'blk.9007199254740993.weight']],
+  ['invalid index', [embedding, first, second, 'blk.-1.weight']],
+])('rejects a split with %s while ordinary inspection still works', async (_, names) => {
+  const buffer = layerFixture(names)
+  const file = await layoutFile(buffer)
+  expect(await inspectGguf(reader(buffer), buffer.length)).toEqual({ architecture: 'gemma4', hasChatTemplate: false })
+  await expect(readLayerLayout(file, buffer.length, signal)).rejects.toThrow(/GGUF/)
+})
+
+test('refuses a changed size, invalid tensor data and cancellation during layout inspection', async () => {
+  const buffer = layerFixture([embedding, first, second])
+  const file = await layoutFile(buffer)
+  await expect(readLayerLayout(file, buffer.length + 1, signal)).rejects.toThrow(/GGUF/)
+  const controller = new AbortController()
+  const reading = readLayerLayout(file, buffer.length, controller.signal)
+  controller.abort()
+  await expect(reading).rejects.toMatchObject({ name: 'AbortError' })
+  const short = buffer.subarray(0, buffer.length - 15)
+  await writeFile(file, short)
+  await expect(readLayerLayout(file, short.length, signal)).rejects.toThrow(/GGUF/)
 })
