@@ -5,7 +5,10 @@ export async function localPayload(files: DraftAttachment[], signal: AbortSignal
   const payload: LocalAttachment[] = []
   for (const file of files) {
     const { name, mime, size } = file
-    if ('image' in file) {
+    if ('image' in file && file.printedText !== undefined) {
+      if (!file.printedText?.trim()) throw new Error('Review the printed text before sending.')
+      payload.push({ name, mime, size, printedText: file.printedText })
+    } else if ('image' in file) {
       const image = new Uint8Array(await readImageBytes(file.image, signal))
       signal.throwIfAborted()
       if (!image.byteLength || image.byteLength !== file.image.size) throw new Error('Image unavailable')

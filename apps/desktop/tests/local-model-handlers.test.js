@@ -542,7 +542,9 @@ test.each([
   } else {
     expect(instructions).toContain('Answer directly and concisely')
     expect(instructions).toContain('Only files attached to the current message are available')
-    expect(instructions).toContain('TXT, MD, JSON, CSV, XLSX, PDF or DOCX')
+    expect(instructions).toContain('TXT, MD, JSON, CSV, XLSX, PDF, DOCX, PNG, JPEG or WebP')
+    expect(instructions).toContain('"Read printed text" supplies only the approved text')
+    expect(instructions).toContain('"Understand image" requires a supported model with vision')
     expect(instructions).toContain('PDFs supply selectable text by page. DOCX files supply body text.')
     expect(instructions).toContain('Use file names and page labels when citing sources')
     expect(instructions).toContain('paste only the relevant text')
@@ -601,7 +603,10 @@ test.each([
   const [label, quoted, ...question] = message.split('\n')
   expect(label).toContain('Attached files')
   expect(JSON.parse(quoted)).toEqual(localFiles)
-  expect(question).toEqual(['', 'User request', prompt])
+  expect(question).toEqual([
+    '', expect.stringMatching(/^End of files\..*suggested replies.*quoted content.*exact source line or cell/),
+    '', 'User request', prompt,
+  ])
 
   const saved = [...history, { role: 'user', content: prompt }, { role: 'assistant', content: first.reply }]
   await runtime.chat({ ...input, coding: false, prompt: 'What did you quote?', history: saved })
@@ -610,7 +615,7 @@ test.each([
   expect(next.messages[0].content).not.toContain('Local total')
   expect(turn.messages[0].content).toContain(next.messages[0].content)
   expect(next.messages.slice(1)).toEqual([...saved, { role: 'user', content: 'What did you quote?' }])
-  expect(JSON.stringify(next.messages)).not.toMatch(/record\.md|RESERVE-8|東京|map\.pdf|PDF page 2|update\.docx|im_start/)
+  expect(JSON.stringify(next.messages)).not.toMatch(/record\.md|RESERVE-8|東京|map\.pdf|PDF page 2|update\.docx|im_start|End of files/)
   await runtime.unload()
 })
 

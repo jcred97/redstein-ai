@@ -6,7 +6,7 @@
 
 .file-picker button,
 .file-chip button,
-.attachment-preview button {
+.attachment-preview :where(button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -43,7 +43,7 @@
 
 .file-picker button:enabled:hover,
 .file-chip button:enabled:hover,
-.attachment-preview button:hover {
+.attachment-preview :where(button:enabled):hover {
   background: #ffffff12;
 }
 
@@ -154,7 +154,7 @@
 .file-label b { font-weight: 500; }
 .file-label small { color: var(--muted); font-size: 12px; }
 
-.file-chip button:last-child, .attachment-preview button {
+.file-chip button:last-child, .attachment-preview > header button {
   flex: none;
   width: 28px;
   height: 28px;

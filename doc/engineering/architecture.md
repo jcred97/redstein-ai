@@ -237,7 +237,7 @@ For [M2 and M7](../plan.md#maintainability-and-performance), compare both layout
 
 - Overview and group dashboards use the same [report calculations](../../apps/desktop/src/finance/reporting/summary.ts), spending chart and card styles. Put shared Finance dialog and list styles in [ui/](../../apps/desktop/src/finance/ui/).
 - [Sample records and storage](../../apps/desktop/src/finance/sample/) stay together. [SampleExpensesProvider](../../apps/desktop/src/finance/sample/sampleExpenses.tsx) supplies the workflows with session data. [Budget edits](../../apps/desktop/src/finance/sample/sampleBudgets.ts) for the original groups persist locally. Budgets for copied or newly created groups last for the window session.
-- [Import previews](../../apps/desktop/src/finance/imports/importRows.ts) and sample storage share the [expense row type and row limit](../../apps/desktop/src/finance/expenseImport.ts). File parsing and [exports](../../apps/desktop/src/finance/exports/exportFiles.ts) stay outside the sample store. [Receipt scanning](../../apps/desktop/src/finance/receipts/) keeps its own model preferences and on-device reader.
+- [Import previews](../../apps/desktop/src/finance/imports/importRows.ts) and sample storage share the [expense row type and row limit](../../apps/desktop/src/finance/expenseImport.ts). File parsing and [exports](../../apps/desktop/src/finance/exports/exportFiles.ts) stay outside the sample store. [Receipt scanning](../../apps/desktop/src/finance/receipts/) keeps its own model preferences, receipt fields and optional shop footer pass. It shares the [offline English OCR worker](../../apps/desktop/src/shared/englishOcr.ts) with [Read printed text](../setup.md#read-printed-text) in Ask Redstein.
 
 ### Chat and Coding workspaces
 

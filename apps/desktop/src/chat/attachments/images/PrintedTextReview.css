@@ -1,0 +1,96 @@
+.attachment-preview:has(.printed-text-review) {
+  box-sizing: border-box;
+  width: min(46rem, 100vw - 24px);
+  max-width: none;
+  max-height: calc(100vh - 32px);
+}
+
+.attachment-preview:has(.printed-text-review[data-selected]) { width: min(64rem, 100vw - 24px); }
+
+.image-modes {
+  display: flex;
+  width: fit-content;
+  margin: 16px auto 4px;
+  border-radius: 10px;
+  background: var(--pane-background);
+  padding: 3px;
+  gap: 3px;
+}
+
+.printed-text-review button {
+  padding: 8px 12px;
+  font: 500 14px/1.35 "Segoe UI", sans-serif;
+  color: var(--muted);
+}
+
+.image-modes button[aria-pressed="true"] {
+  color: white;
+  background: #41434b;
+  cursor: default;
+}
+
+.image-review-content {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.print-source { min-width: 0; text-align: center; }
+.print-source button { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.enlarged-print { overflow: auto; max-height: 50vh; }
+.printed-text-review .enlarged-print img {
+  margin: 0;
+  zoom: 1.5;
+  max-width: none;
+  max-height: none;
+}
+
+.print-editor {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+}
+
+.print-editor label { width: 100%; font: 500 14px/1.5 "Segoe UI", sans-serif; }
+
+.printed-text-review .print-editor textarea {
+  display: block;
+  box-sizing: border-box;
+  field-sizing: fixed;
+  width: 100%;
+  height: clamp(110px, 36vh, 23rem);
+  min-height: 80px;
+  max-height: 55vh;
+  margin-top: 6px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--pane-background);
+  color: inherit;
+  font: 400 14px/1.5 "Segoe UI", sans-serif;
+  resize: vertical;
+  scrollbar-width: thin;
+}
+
+.printed-text-review textarea:focus { border-color: var(--focus); }
+.print-editor p { line-height: 1.5; margin: 0; }
+.print-editor button { color: inherit; border: 1px solid var(--border); }
+.print-editor button:disabled { opacity: .5; cursor: default; }
+.print-editor .use-printed-text { justify-self: end; background: #a33344; border: 0; }
+.print-editor .use-printed-text:enabled:hover { background: #bb3d50; }
+.printed-text-review [role="alert"] { color: #ffaaaa; overflow-wrap: anywhere; }
+
+@media (min-width: 760px) {
+  .printed-text-review[data-selected] .image-review-content {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+@media (max-width: 759px) {
+  .printed-text-review[data-selected] img { max-height: 30vh; }
+  .enlarged-print { max-height: 30vh; }
+  .printed-text-review[data-selected] .enlarged-print img { max-height: none; }
+  .printed-text-review .print-editor textarea { height: 20vh; }
+  .image-modes button { flex: auto; padding: 7px 10px; }
+}

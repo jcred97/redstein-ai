@@ -176,6 +176,10 @@ Local drafts also support [still image previews](../setup.md#preview-local-image
 
 With a verified default model, the composer shows [Understand image](../setup.md#understand-image) when you attach an image. Add a question and send it with the images and any other selected files. If the current model needs to reload with vision, confirm the reload to continue. Declining keeps the draft. Image generation and Canvas commands remain separate.
 
+The preview offers [Read printed text](../setup.md#read-printed-text) for each local image, including with text-only models. Review or correct the English text beside the source, then choose **Use text**. This marks the image **Text only** for the current message. **Review needed** blocks sending until you approve the text, choose **Understand image** or remove that attachment. A mixed draft can include reviewed text and images for vision.
+
+For a [mixed selection](../engineering/local-chat-rollout.md#l365-local-attachment-verification), the notice below the message box names each kind of content the local model will receive. It updates when you remove a file or change how an image is read.
+
 Local files stay on this PC for one message. Redstein saves the question and completed reply. A reply may quote the file, and those quotes remain in the chat. Reattach the file to read it again. If you switch a draft between a local model and the API, switch back or remove the files and choose them again. A [context warning](../setup.md#recover-from-a-local-context-limit) restores the files with the draft.
 
 **OpenAI API** accepts PNG, JPEG, WebP, PDF, DOCX, TXT, Markdown (.md), JSON and whole CSV files. XLSX and the range picker are available only for local models. You can paste screenshots and preview images or UTF-8 text. In API chats, PDF and DOCX cards show the name and size only. **ChatGPT** does not accept attachments.

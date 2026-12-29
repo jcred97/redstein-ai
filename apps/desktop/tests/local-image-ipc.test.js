@@ -19,6 +19,7 @@ const chart = png(false, 2)
 const picture = { name: 'chart.PNG', mime: 'image/png', size: 160, image: new Uint8Array(chart) }
 const photo = { name: 'photo.Jpg', mime: 'image/jpeg', size: 930, image: new Uint8Array(jpeg) }
 const note = { name: 'code.txt', mime: 'text/plain', size: 2, data: 'SGk=' }
+const printed = { name: 'card.WebP', mime: 'image/webp', size: 385, printedText: '  Order 42\nItem 1   ' }
 
 function decoded(width, height) {
   return { isEmpty: () => false, getSize: () => ({ width, height }) }
@@ -45,6 +46,46 @@ test('local image bytes are copied from the exact view in selection order alongs
   expect(createFromBuffer).toHaveBeenCalledTimes(3)
   for (const [bytes] of createFromBuffer.mock.calls) expect(Buffer.isBuffer(bytes)).toBe(true)
   expect(previewLocalSheet(picture)).toHaveProperty('error')
+})
+
+test('approved printed text retains corrections and spacing and only actual images are decoded', () => {
+  const createFromBuffer = vi.fn(() => decoded(2, 2))
+  const invoice = { ...printed, name: 'bill.PNG', mime: 'image/png', printedText: 'Cost: 25.00' }
+  const label = { ...printed, name: 'label.jpeg', mime: 'image/jpeg', printedText: 'Batch B' }
+  const { localFiles } = decodeLocalFiles([printed, picture, invoice, label], { createFromBuffer })
+  expect(localFiles).toEqual([
+    { name: printed.name, text: printed.printedText },
+    { name: picture.name, mime: 'image/png', image: chart },
+    { name: invoice.name, text: invoice.printedText },
+    { name: label.name, text: label.printedText },
+  ])
+  expect(createFromBuffer).toHaveBeenCalledExactlyOnceWith(chart)
+  expect(previewLocalSheet(printed)).toHaveProperty('error')
+})
+
+test('printed text requires original image metadata and rejects extra data or invalid text', () => {
+  const createFromBuffer = vi.fn()
+  const invalid = [
+    { ...printed, name: 'card.pdf', mime: 'application/pdf' }, { ...printed, name: 'card.jpg' },
+    { ...printed, name: '../card.webp' }, { ...printed, size: 0 }, { ...printed, image: picture.image },
+    { ...printed, data: note.data }, { ...printed, extractedText: 'original' }, { ...printed, path: 'card.webp' },
+    ...[undefined, null, 10, picture.image, ['ok'], '', ' \n\t', 'word\0word', '\ud800']
+      .map(printedText => ({ ...printed, printedText })),
+  ]
+  for (const file of invalid) expect(decodeLocalFiles([file], { createFromBuffer })).toHaveProperty('error')
+  expect(createFromBuffer).not.toHaveBeenCalled()
+})
+
+test('printed text shares source bytes, prepared UTF-8 bytes and Unicode character limits with other files', () => {
+  const limit = 10 * 1024 * 1024
+  const full = { ...printed, size: limit - note.size, printedText: '🌏'.repeat(99_998) }
+  expect(decodeLocalFiles([full, note])).toHaveProperty('localFiles')
+  expect(decodeLocalFiles([note, { ...full, size: full.size + 1 }]).error).toContain('10 MiB')
+  expect(decodeLocalFiles([note, { ...full, printedText: full.printedText + 'a' }]).error).toContain('100,000')
+  const pdf = { name: 'doc.pdf', mime: 'application/pdf', size: limit - 4, extractedText: '[PDF page 1]\nHi' }
+  const short = { ...printed, size: 1, printedText: '🌏' }
+  expect(decodeLocalFiles([pdf, short])).toHaveProperty('localFiles')
+  expect(decodeLocalFiles([short, { ...pdf, size: pdf.size + 1 }]).error).toContain('10 MiB')
 })
 
 test('rejects paths, URLs, extra properties, non-byte views and unconverted WebP before native decode', () => {

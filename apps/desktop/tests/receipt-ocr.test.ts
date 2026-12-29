@@ -45,17 +45,22 @@ test('a stalled recognition times out and terminates its local worker', async ()
   expect(worker.terminate).toHaveBeenCalledOnce()
 })
 
-test('a failed second pass on the shop footer keeps the first result', async () => {
+test.each(['success', 'failure'])('receipt scanning keeps the first result on shop footer %s', async outcome => {
   const text = 'Merchandise subtotal 75.00\nOrder total 98.00'
   const lines = [{ text: 'View shop', bbox: { y0: 210, y1: 230 } }]
   const worker = {
-    recognize: vi.fn().mockResolvedValueOnce({ data: { text, blocks: [{ paragraphs: [{ lines }] }] } })
-      .mockRejectedValueOnce(new Error('Unreadable footer')),
+    recognize: vi.fn().mockResolvedValueOnce({ data: { text, blocks: [{ paragraphs: [{ lines }] }] } }),
     setParameters: vi.fn(),
     terminate: vi.fn(),
   }
+  const shopFooter = 'Little Shop'
+  if (outcome === 'success') worker.recognize.mockResolvedValueOnce({ data: { text: shopFooter } })
+  else worker.recognize.mockRejectedValueOnce(new Error('Unreadable footer'))
   createWorker.mockResolvedValue(worker)
-  await expect(readReceiptText(image, size, new AbortController().signal)).resolves.toEqual({ text })
+  const result = await readReceiptText(image, size, new AbortController().signal)
+  expect(result).toEqual(outcome === 'success' ? { text, shopFooter } : { text })
+  expect(worker.recognize).toHaveBeenNthCalledWith(1, image, {}, { text: true, blocks: true })
+  expect(worker.setParameters).toHaveBeenCalledExactlyOnceWith({ tessedit_pageseg_mode: 11 })
   expect(worker.recognize).toHaveBeenLastCalledWith(image, { rectangle: { left: 0, top: 190, width: 640, height: 710 } })
   expect(worker.terminate).toHaveBeenCalledOnce()
 })

@@ -2,6 +2,8 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import type { DraftAttachment, LocalImageDraft } from '../src/bridge/attachments'
 import { addFiles, combineAttachments, previewText } from '../src/chat/attachments/attachmentFiles'
+import { changeImageMode, imageModes } from '../src/chat/attachments/images/imageModes'
+import { localPayload } from '../src/chat/attachments/localPayload'
 import { useChatSession } from '../src/chat/session/useChatSession'
 
 const limit = 10 * 1024 * 1024
@@ -39,6 +41,43 @@ test('local image previews cannot become API attachments or bypass text checks',
   expect(() => combineAttachments(draft, [{ ...note, data: btoa('\0') }], 'local')).toThrow('NUL')
   const long = { name: 'paper.pdf', mime: 'application/pdf', size: 42, extractedText: 'x'.repeat(100_000) }
   expect(() => combineAttachments(draft, [long, note], 'local')).toThrow('100,000')
+})
+
+test('reviewed text shares the draft limits and never reads the image for a text-only request', async () => {
+  const file = photo()
+  const draft = [note, file]
+  const response = 'a'.repeat(99_998) + '💡'
+  const approved = changeImageMode(draft, file, response)
+  expect(imageModes(approved)).toMatchObject({ requireVision: false, needsReview: false, hasPrintedText: true })
+  expect(previewText(approved[1])).toBe(response)
+  expect(previewText(file)).toBeNull()
+  expect(() => changeImageMode(draft, file, response + 'b')).toThrow('100,000')
+  expect(() => changeImageMode(draft, file, 'a\0b')).toThrow('NUL')
+  expect(() => changeImageMode(draft, file, '\uDFFF')).toThrow('invalid characters')
+  expect(() => changeImageMode(draft, file, '   ')).toThrow('no text')
+  expect(() => combineAttachments(approved, [], 'api')).toThrow('local image')
+  expect(() => changeImageMode(approved, file, 'stale text')).toThrow('Reopen')
+  const image = photo(2, 2)
+  const nearLimit = [image, photo(limit - 2, limit - 2)]
+  expect(() => changeImageMode(nearLimit, image, 'é')).not.toThrow()
+  expect(() => changeImageMode(nearLimit, image, 'éa')).toThrow('10 MiB')
+  const read = vi.spyOn(FileReader.prototype, 'readAsArrayBuffer')
+  onTestFinished(() => { read.mockRestore() })
+  expect(await localPayload(approved, new AbortController().signal)).toEqual([
+    note, { name: file.name, mime: file.mime, size: file.size, printedText: response },
+  ])
+  expect(read).not.toHaveBeenCalled()
+})
+
+test('an unapproved scan cannot start a local request or fall back to image bytes', async () => {
+  const { files, result, send, askLlama, lockLocal } = imageSession()
+  const pending = changeImageMode(files, files[0] as LocalImageDraft, null)
+  act(() => result.current.changeDraftFiles(pending, 'local'))
+  await act(send)
+  expect(askLlama).not.toHaveBeenCalled()
+  expect(lockLocal).not.toHaveBeenCalled()
+  expect(result.current.draftFiles?.files).toBe(pending)
+  await expect(localPayload(pending, new AbortController().signal)).rejects.toThrow('Review')
 })
 
 test('an image cannot be sent to unsupported models, cloud, Coding or image generation', async () => {

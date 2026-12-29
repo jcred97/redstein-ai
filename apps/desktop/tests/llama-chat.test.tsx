@@ -248,6 +248,7 @@ test.each([false, true])('Ask sends selected files once and reopens a text-only 
   expect(preview).toHaveTextContent('Selectable text only')
   expect(preview.querySelector('pre')?.textContent).toBe('[PDF page 1]\nSchedule\n\n[PDF page 2]\nApproved 14:00')
   await user.click(button('Close preview'))
+  expect(input()).toHaveAccessibleDescription(/text file contents.*selected spreadsheet ranges.*extracted document text/)
   expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
   await user.type(input(), 'Review files{Enter}')

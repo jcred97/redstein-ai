@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Attachment, DraftAttachment, LocalAttachment } from '../../bridge/attachments'
+import { imageModes } from '../attachments/images/imageModes'
 import { localPayload } from '../attachments/localPayload'
 import type { RepositoryContext } from '../../bridge/projects'
 import type { ActivityEvent, ChatGPTFailureReason, ChatMetadata, ChatSaveOptions, Exchange, LocalImageRequest, MessageTimes, LocalUsage, ReplyStatistics, ReplyUsage } from '../../bridge/chat'
@@ -306,7 +307,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     if (connection && isLlama(connection) !== isLlama(target)) return
     if (draftFiles && (draftFiles.destination !== 'local' || !isLlama(target) || request.projectId || image)) return
     const files = draftFiles?.files
-    if (files?.some(file => 'image' in file) && !('visionSupported' in request && request.visionSupported)) return
+    const { requireVision, needsReview } = imageModes(files)
+    if (needsReview || (requireVision && !('visionSupported' in request && request.visionSupported))) return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, target, true)
     if (files) {
       reply.localFiles = files

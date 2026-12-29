@@ -6,6 +6,7 @@ import type { ChatMetadata, Exchange, MessageTimes } from '../../bridge/chat'
 import { modelName } from '../../shared/modelName'
 import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { playComposerTransition } from '../../shared/motion'
+import { imageModes } from '../attachments/images/imageModes'
 import { ChatComposer } from '../composer/ChatComposer'
 import type { ChatModelSelection } from '../models/useChatModel'
 import { useChatBinding, type ApiChoice } from '../models/useChatBinding'
@@ -153,8 +154,9 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
 
   function submit(exchange?: Exchange) {
     if (preparing || fileDestinationMismatch) return
-    const requireVision = attachments.some(file => 'image' in file)
-    if (requireVision && (exchange || intent === 'open' || draftFiles?.destination !== 'local' || !binding.localChoice?.visionSupported)) return
+    const { hasImages, requireVision, needsReview } = imageModes(attachments)
+    if (needsReview || (requireVision && !binding.localChoice?.visionSupported)) return
+    if (hasImages && (exchange || intent === 'open' || draftFiles?.destination !== 'local' || !binding.localChoice)) return
     setBranchError('')
     if (!exchange && intent === 'open') {
       if (canvasDisabled) return

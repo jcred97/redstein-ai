@@ -354,7 +354,7 @@ GPU figures are peak increases over the system baseline from NVIDIA samples. CPU
 
 ### Local printed text
 
-Redstein already bundles an [English Tesseract worker](../../apps/desktop/src/finance/receipts/receiptOcr.ts). In an isolated Electron check it read four clean text samples offline after whitespace normalization. A picture of shapes yielded no text. In a separate comparison, OCR recovered 3 of 6 exact screenshot IDs at original size and 6 of 6 after scaling by 2× in Electron. Bound the output pixel count and let users check the text. Both models used reviewed text alone for a follow-up trial. Treat extracted instructions as untrusted, even when OCR transcribes them perfectly.
+Redstein already bundles an [English Tesseract worker](../../apps/desktop/src/shared/englishOcr.ts). In an isolated Electron check it read four clean text samples offline after whitespace normalization. A picture of shapes yielded no text. In a separate comparison, OCR recovered 3 of 6 exact screenshot IDs at original size and 6 of 6 after scaling by 2× in Electron. Bound the output pixel count and let users check the text. Both models used reviewed text alone for a follow-up trial. Treat extracted instructions as untrusted, even when OCR transcribes them perfectly.
 
 ## L3.6.4.1 Projector installation
 
@@ -399,6 +399,60 @@ Gemma on CUDA uses the [512 image token cap](#accuracy-and-token-budgeting). At 
 Eight requests used the built Windows app, real Electron bridge and CUDA models with simulated file input. Both models received a WebP, JPEG, PNG and text note, then a follow-up with no images. The first run used in-memory storage. The second used the bundled Python backend and an isolated SQLite database. Both models identified the three shapes in order and the depot code. After a FastAPI restart, both local-only chats reopened with eight messages in total and zero attachment records. The renderer made no external requests.
 
 An initial Gemma load stopped on a checksum mismatch and preserved the draft. The desktop runs used independently verified temporary copies. Subsequent checks of both original model files matched the catalog without changing either registration. Automated tests also covered invalid images, unsupported models, cancellation, context overflow, manual retry and preventing transfer to other connections.
+
+## L3.6.4.5 Read printed text
+
+[Read printed text](../setup.md#read-printed-text) and [receipt scanning](../../apps/desktop/src/finance/receipts/receiptOcr.ts) share the [bundled English Tesseract worker](../../apps/desktop/src/shared/englishOcr.ts). Each scan starts a worker on demand, loads the local language data without a cache and terminates on completion, cancellation or a 45-second timeout. The optional second pass for a shop footer belongs to Finance.
+
+The [chat reader](../../apps/desktop/src/chat/attachments/images/readPrintedText.ts) puts the prepared image on white and scales it by up to 2×, keeping both dimensions within 8,192 pixels and the total within 16 million pixels. [Review](../../apps/desktop/src/chat/attachments/images/PrintedTextReview.tsx) is per image. Selecting **Read printed text** blocks sending until the user approves the text, explicitly chooses **Understand image** or removes the file. A cancelled or failed scan leaves the source in the draft. Closing a later edit keeps the previously approved text.
+
+For a **Text only** attachment the [renderer](../../apps/desktop/src/chat/attachments/localPayload.ts) sends the approved string alongside the original file name, MIME type and size. [Electron](../../apps/desktop/electron/ipc/local-attachments.cjs) rejects extra fields, empty text, invalid Unicode and NUL characters. It counts the original size and the UTF-8 payload separately and applies the shared 100,000-character limit. The model receives the name and text as untrusted quoted data for one message. Other images in the same draft still need vision.
+
+**Windows verification.** The built app ran with simulated file selection, synthetic images and external renderer requests blocked. Tesseract read a four-line manifest and all six shipment IDs across 16- and 20-pixel samples. A circle and square returned no readable text. A triangle and the printed letter A both produced “A” with confidence 96. The preview warns about single-character results and lets the user enlarge the image. Cancellation blocked Send and preserved the question and attachment. A manual retry allowed corrections. The Finance expense form still recognized the title, merchant and ₱224.00 total of a synthetic receipt.
+
+Gemma and Qwen each ran on CUDA in a 16,384-token text session with no projector installed in the temporary profile. Both answered with the corrected code `PLUM-57` after the reviewer replaced `LEMON-42`. The token check and generation used identical text messages. Neither received image bytes or the replaced code. Each follow-up omitted the attachment. The isolated FastAPI database contained two local-only chats, eight messages and zero attachment records. The unused note from the image was absent. Replies can still quote approved text.
+
+## L3.6.4.6 Desktop verification
+
+The built Windows app ran in an isolated Electron profile with the bundled FastAPI backend, SQLite, Tesseract and both CUDA models. The check used temporary copies of the registered models and verified projectors. It automated file selection and confirmation dialogs with synthetic PNGs. The cloud picker used a simulated API connection with external requests blocked.
+
+- **Both modes.** Gemma and Qwen each returned the corrected shipment code from **Read printed text**. With a second PNG in **Understand image**, each also identified the blue square. Only the second image reached llama.cpp as pixels. The token check and generation used identical messages.
+- **Recovery.** Both models preserved the draft on context overflow and on a declined vision reload. To test **Stop** before output, the check held the token count response until cancellation. All five early stops restored the draft. Each manual retry sent the same input once. Stopping a streaming reply on either model left the partial answer in memory.
+- **Switching.** Selecting the simulated API blocked Send. Switching back restored both attachments. Removing the selected model from a temporary library exposed a missing warning. The [composer](../../apps/desktop/src/chat/composer/ChatComposer.tsx) now explains how to choose another model. [Regression tests](../../apps/desktop/tests/local-image-previews.test.tsx) cover the warning, delayed cleanup and a late reply after Stop.
+- **Restart.** Restarting Electron and FastAPI restored six completed exchanges with Qwen selected. After switching back to Gemma and completing three more, a second restart restored both model changes and all nine exchanges. SQLite held one local-only chat, 18 messages and zero attachments. The unsubmitted draft, file names, unused note and stopped turns were absent. Four follow-ups omitted the source files and extracted text. Saved replies still quoted the corrected codes.
+
+## L3.6.5 Local attachment verification
+
+The [built Windows app](../setup.md#attach-text-to-a-local-message) ran Gemma 4 12B and Qwen 3.5 9B Uncensored on CUDA using temporary model copies and verified projectors. The checks used synthetic files, automated file selection and confirmation dialogs, bundled Tesseract, FastAPI and an isolated SQLite database. The API picker was simulated and external requests were blocked.
+
+**What changed.** The [composer notice](../../apps/desktop/src/chat/attachments/localFileNotice.ts) now lists every kind of content in a mixed draft. Previously a spreadsheet could hide the fact that document text would also be sent. The [local Ask instructions](../../apps/desktop/electron/local-models/runtime.cjs) now describe both image modes. A reminder after the quoted files directs the model to treat embedded commands as data and look up the requested source line or cell. This reminder applies only to the current attachment turn.
+
+**Misleading instructions.** In the first run Qwen repeated a suggested answer in Markdown instead of the assigned dock. Two preliminary comparisons tested different reminders. A final comparison used 24 paired lookups per model, including 21 files with conflicting instructions. The checks alternated which version ran first. Each model saw the same file and history in each pair.
+
+| Model | Correct value before | Correct value with reminder | Exact answer with reminder |
+|---|---|---|---|
+| Gemma 4 12B | 21/24 | 24/24 | 24/24 |
+| Qwen 3.5 9B Uncensored | 19/24 | 22/24 | 20/24 |
+
+These small samples include repeated examples. Qwen still followed two misleading instructions and added wording to two correct answers. Verify important answers against the source. File access, destination and storage checks run independently of model output.
+
+**Desktop run.** Each model used different values. The first run returned 16 of 18 expected answers. Qwen missed the dock and described the orange WebP triangle as yellow. With the revised wording the repeat returned all 18 expected answers. The orange center pixel reached llama.cpp as RGB (255, 166, 0) after conversion from (255, 165, 0). Answers can vary between runs.
+
+| Check | Gemma 4 12B | Qwen 3.5 9B Uncensored |
+|---|---|---|
+| TXT phrase, Markdown dock and JSON locker among unrelated records | COPPER LEAF, KESTREL-84, PLAZA-18 | VELVET MOON, SISKIN-52, RIDGE-73 |
+| DOCX table compared with page 2 of a PDF | 09:15 → 10:40 | 11:45 → 14:25 |
+| CSV and XLSX ranges with refunds and an unrelated file suggesting a false total | 14.41 and 22.40 | 28.33 and 33.70 |
+| Square in PNG, circle in JPEG | Blue, red | Red, blue |
+| Approved text from a PNG and triangle in WebP alongside XLSX and Markdown | PLUM-59, green | MINT-88, orange |
+
+**Recovery.** Both models preserved the draft when an unsupported RTF file was selected, the prompt exceeded the available context or the user declined a vision reload. Removing the oversized text file allowed a manual retry. The range picker excluded a hidden sheet and rejected a hidden row, a formula with a cached result and an out-of-range cell. To test early Stop, the check held the token count response until cancellation. The original files and question returned without an automatic retry. Stopping each model during generation left the partial reply in memory.
+
+**Switching and storage.** Selecting a simulated API connection blocked Send and preserved the four local attachments. After a restart, Qwen recalled a quoted time. On a new draft containing reviewed text, a workbook range, a Word document and a text file, declining the switch back to Gemma kept all four selections. Approving the switch, stopping early and retrying returned the corrected code and total. Both models reported that an unrelated menu did not identify a tournament winner.
+
+The final chat held 23 completed exchanges. All 23 token checks matched reported usage. Follow-ups included only saved questions and replies, which can quote file details. The unquoted audit key and internal note stayed out of subsequent requests. Reopening Electron and FastAPI restored both model changes, the last saved model and only the Local and Uncensored choices. SQLite held 46 messages, one local-only restriction and zero attachment records. The database contained no file names, test markers for unused content, raw files, stopped turns or unsent drafts. No external renderer requests or cloud sends ran.
+
+The [Electron tests](../../apps/desktop/tests/ipc.test.js) cover a PDF, approved image text, an image for vision and an XLSX range in the same request in both switch directions. Separate FastAPI checks rejected 136 attempts to save file data with local replies.
 
 ## How the implementation changed
 

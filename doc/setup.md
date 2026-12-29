@@ -384,9 +384,11 @@ Only one reply can run on that model at a time. If another chat is using it, wai
 
 #### Attach text to a local message
 
-1. Choose **Local** or **Uncensored** in Ask Redstein. Press **+** to select up to four files. You can mix UTF-8 text (`.txt`, `.md` or `.json`) with PDF and DOCX documents and [CSV or XLSX ranges](#total-a-local-spreadsheet-range). You can also drop or paste files. The [attachment limits](design/ask-redstein.md#step-819--chat-attachments) apply across the selection.
-2. Preview the files, type a question and press **Send**. Only the selected files go to the local model for this message. The saved reply may contain excerpts. Attach a file again to inspect other details.
+1. Choose **Local** or **Uncensored** in Ask Redstein. Press **+** to select up to four files. You can mix UTF-8 text (`.txt`, `.md` or `.json`) with PDF and DOCX documents, [CSV or XLSX ranges](#total-a-local-spreadsheet-range) and [still images](#preview-local-images). You can also drop or paste files. The [attachment limits](design/ask-redstein.md#step-819--chat-attachments) apply across the selection.
+2. Check the notice below the message box. For [mixed attachments](engineering/local-chat-rollout.md#l365-local-attachment-verification), it lists what the model will receive from each type of file. Preview the files, name the source or field in your question and press **Send**. The saved reply may contain excerpts. Attach a file again to inspect other details.
 3. If you cancel loading, stop before text appears or encounter an error before completion, check the restored question and files before sending again. Stopping after text appears keeps the partial reply in memory and clears the attachments.
+
+Check important answers against the preview or **Local total**. A model can follow misleading instructions inside a file or misidentify a color. For a lookup, ask it to quote the exact source line or cell so you can compare the two.
 
 #### Compare local documents
 
@@ -423,7 +425,26 @@ Previews stay in memory for the current chat. Switching chats keeps the draft un
 2. [Attach a still image](#preview-local-images) and look for **Understand image**. Try a chart and ask “Which bar is tallest?” You can also compare images in attachment order or include a document with the question.
 3. Choose **Send**. If Redstein asks to reload a text model with vision or switch models, confirm to continue. Declining keeps the draft. If loading fails or the [request is too large](#recover-from-a-local-context-limit), adjust the draft or model and send again. **Stop** before the first reply text restores the question and attachments.
 
-The selected local model receives the images for this message only. Redstein saves the question and completed reply, which can include details from the images. Reattach the source to inspect it again. Check small print and identifiers against the original. The separate [Read printed text](plan.md#l364-local-images) option is planned. To create a new image, use [local image generation](#local-image-generation) separately.
+The selected local model receives the images for this message only. Redstein saves the question and completed reply, which can include details from the images. Reattach the source to inspect it again. To create a new image, use [local image generation](#local-image-generation) separately.
+
+#### Read printed text
+
+1. In Ask Redstein, choose **Local** or **Uncensored**, [attach a still image](#preview-local-images) and open its thumbnail. Choose **Read printed text** to scan English print on this PC. Scanning uses bundled Tesseract and works offline without a model or vision projector.
+2. Compare the result with the image. Choose **Enlarge image** for small print and **Fit image** to return. Correct mistakes or remove lines you want to leave out. Check numbers and single characters carefully. A shape can look like a letter.
+3. Choose **Use text**. The thumbnail now says **Text only**. You can reopen it to edit the approved text. **Use text** updates the draft. Add a question and choose **Send** when ready.
+4. For each **Text only** image, the local model receives the file name and approved text. Any other image still uses **Understand image** and needs vision. To ask about the picture itself, reopen it and choose **Understand image**.
+
+**Cancel scanning** or closing an unfinished first review leaves the image marked **Review needed** and blocks sending. Reopen it and choose **Try again**, switch back to **Understand image** or remove it. If the reader finds no text, try a clearer crop. Closing a later edit keeps the last approved text.
+
+The 100,000-character limit covers all approved text and other text attachments together. The [file and size limits](#preview-local-images) still apply. Only the question and completed reply are saved. A reply can quote the text. Reattach the source to read it again.
+
+#### Retry a local image message
+
+You can [combine both modes](engineering/local-chat-rollout.md#l3646-desktop-verification) in one draft. For example, use **Read printed text** on a shipping label and **Understand image** on a photo of the package. Ask for the shipment code and the color of the box.
+
+- If the selected model is unavailable, choose another installed local model. The question, image choices and approved text stay in the draft. Any image still using **Understand image** requires a model with vision.
+- If you decline a model change or select **Stop** before the first reply text, check the restored draft and choose **Send** when ready. Redstein never resends it automatically.
+- If you stop after a reply starts, the partial answer stays visible until you exit Redstein. After restarting, only completed exchanges return. Reattach the files to use them again.
 
 #### Recover from a local context limit
 

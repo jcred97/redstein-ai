@@ -37,13 +37,17 @@ function decodeLocalFiles(files, nativeImage, preview = false) {
     if (!Number.isSafeInteger(size) || size < 1) return invalid
     const label = documentLabels.get(extension)
     const sheet = extension === 'xlsx' || extension === 'csv'
-    const image = mime.startsWith('image/')
-    const field = image ? 'image' : sheet ? 'selection' : label ? 'extractedText' : 'data'
+    const field = mime.startsWith('image/')
+      ? (Object.hasOwn(file, 'printedText') ? 'printedText' : 'image')
+      : sheet ? 'selection' : label ? 'extractedText' : 'data'
     if (!['name', 'mime', 'size', field].every(key => Object.hasOwn(file, key))) return invalid
+    const image = field === 'image'
+    const printed = field === 'printedText'
     if (image && (preview || !types.isUint8Array(file.image) || !file.image.byteLength ||
         types.isSharedArrayBuffer(file.image.buffer))) return invalid
+    if (printed && typeof file.printedText !== 'string') return invalid
     sourceBytes += size
-    preparedBytes += image ? file.image.byteLength : size
+    preparedBytes += image ? file.image.byteLength : printed ? Buffer.byteLength(file.printedText) : size
     if (sourceBytes > maxBytes || preparedBytes > maxBytes) return { error: 'Attachments must total 10 MiB or less.' }
     if (image) {
       localFiles.push({ name, mime: mime === 'image/webp' ? 'image/png' : mime, image: Buffer.from(file.image) })
@@ -56,6 +60,8 @@ function decodeLocalFiles(files, nativeImage, preview = false) {
       text = selection.text
     } else if (preview) {
       return invalid
+    } else if (printed) {
+      text = file.printedText
     } else if (label) {
       text = file.extractedText
       if (typeof text !== 'string' || !text.startsWith(label)) return invalid
@@ -76,7 +82,7 @@ function decodeLocalFiles(files, nativeImage, preview = false) {
     }
     const content = label ? text.slice(label.length) : text
     if (!content.trim() || content.includes('\0') || !content.isWellFormed()) {
-      return label ? invalid : { error: 'Choose nonempty UTF-8 text files.' }
+      return label || printed ? invalid : { error: 'Choose nonempty UTF-8 text files.' }
     }
     if (preview) return selection
     localFiles.push({ name, text })

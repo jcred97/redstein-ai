@@ -1,8 +1,10 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
-import type { DraftAttachment } from '../../bridge/attachments'
+import type { DraftAttachment, LocalImageDraft } from '../../bridge/attachments'
 import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
 import { acceptedFiles, acceptedLocalFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
+import { changeImageMode, imageModes } from '../attachments/images/imageModes'
+import { localFileNotice } from '../attachments/localFileNotice'
 import { useSpreadsheetSelection } from '../attachments/spreadsheets/useSpreadsheetSelection'
 import { IntelligencePicker, ModelPicker, type PlanPickerProps } from '../models/ModelPicker'
 import { canSendLocal } from '../models/localConnections'
@@ -110,9 +112,11 @@ export function ChatComposer({
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const localFiles = allowLocalFiles && !!localChoice
-  const hasLocalImage = attachments.some(file => 'image' in file)
-  const understandImage = hasLocalImage && localFiles && !fileDestinationMismatch && !canvasCommand && !imageNotice
-  const imageAllowed = !hasLocalImage || (understandImage && localChoice?.visionSupported === true)
+  const { hasImages, needsReview, requireVision, hasPrintedText } = imageModes(attachments)
+  const showMode = hasImages && localFiles && !fileDestinationMismatch && !canvasCommand && !imageNotice
+  const imageAllowed = !hasImages || (showMode && !needsReview && (!requireVision || localChoice?.visionSupported === true))
+  const modeLabel = needsReview || !requireVision ? 'Read printed text'
+    : hasPrintedText ? 'Understand image + Read printed text' : 'Understand image'
   const attachmentsBlocked = blocked || fileDestinationMismatch || (plan && !localFiles)
   const hasDraft = Boolean(question.trim())
   const textReady = localChoice ? canSendLocal(localChoice) : !!planModel && !!planAccountKey
@@ -129,6 +133,15 @@ export function ChatComposer({
       fileRead.current = null
     }
   }, [editing, attachmentsBlocked, attachments.length, localFiles, localChoice?.connection])
+
+  function updateImage(file: LocalImageDraft, text: string | null | undefined) {
+    try {
+      onAttachmentsChange(changeImageMode(attachments, file, text))
+      setFileError('')
+    } catch (error) {
+      return error instanceof Error ? error.message : 'Could not update the image. Reopen the preview.'
+    }
+  }
 
   async function attach(files: File[]) {
     if (attachmentsBlocked || fileRead.current || !files.length) return
@@ -151,34 +164,32 @@ export function ChatComposer({
   const efforts = plan ? planModel?.reasoningEfforts ?? [] : selection.list?.reasoning_efforts[model] ?? []
   const label = `Message ${assistantName}`
   const sendLabel = canvasCommand ? 'Open canvas' : onCancelEdit ? 'Send in new chat' : 'Send message'
+  const localModelNotice = localChoice && !localChoice.model ? 'Select an installed model to continue.' : localChoice?.notice
   let fileNotice: string | undefined
   if (fileDestinationMismatch) {
     fileNotice = isChatGPT ? 'Remove attachments to send with ChatGPT or switch back to the original connection.'
       : 'These files were selected for a different connection. Switch back or remove them and attach them again.'
-  } else if (hasLocalImage) {
+  } else if (hasImages) {
     if (imageNotice) fileNotice = imageNotice
     else if (canvasCommand) fileNotice = 'Remove the images to open Canvas, or ask a question about them.'
+    else if (needsReview) fileNotice = 'Open each image marked Review needed to check the text and choose Use text before sending.'
     else if (localChoice?.checking) fileNotice = 'Checking the selected model…'
-    else if (!imageAllowed) fileNotice = 'This model cannot read images. Choose Gemma 4 12B or Qwen 3.5 9B Uncensored, or remove the images to send text.'
-    else fileNotice = 'The local model uses these images and other selected content for one message. Redstein saves only your question and reply, which may include details from the files.'
+    else if (localModelNotice) fileNotice = localModelNotice
+    else if (!imageAllowed) fileNotice = 'This model cannot read images. Open a preview and choose Read printed text, switch to Gemma 4 12B or Qwen 3.5 9B Uncensored, or remove the images.'
+    else fileNotice = localFileNotice(attachments)
   } else if (!canvasCommand && attachments.length) {
-    if (localFiles && attachments.some(file => 'selection' in file)) {
-      fileNotice = 'Only selected spreadsheet ranges go to the local model for this message. Saved replies may quote them.'
-    } else if (localFiles && attachments.some(file => 'extractedText' in file)) {
-      fileNotice = 'Only file names and text go to the local model for one message. Preview the text before sending. Saved replies may quote it.'
-    } else if (localFiles) fileNotice = 'Files stay on this PC for one message. Redstein saves only your question and reply. Reattach the files to use them again.'
+    if (localFiles) fileNotice = localFileNotice(attachments)
     else if (!plan) fileNotice = 'Sending saves these files locally and shares them with OpenAI.'
   }
-  const fileDescription = understandImage ? `Understand image · ${fileNotice}` : fileNotice
+  const fileDescription = showMode ? `${modeLabel} · ${fileNotice}` : fileNotice
   const attachTitle = localFiles ? 'Attach PNG, JPEG or WebP images, PDF, DOCX, XLSX, TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
     : plan ? `Attachments are unavailable with ${connectionLabel}.` : 'Attach files · Up to 4 files, 10 MB total'
   const planMessage = planNotice || (attachments.length && !localFiles ? `Remove attachments to send with ${connectionLabel}.`
-    : codex ? 'Codex uses this chat’s saved messages. Text only.'
-    : localChoice && !localChoice.model ? 'Select an installed model to continue.' : undefined)
+    : codex ? 'Codex uses this chat’s saved messages. Text only.' : localModelNotice)
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
     : undefined
-  const notice = canvasCommand || fileDestinationMismatch || hasLocalImage ? undefined : imageNotice || (plan ? planMessage : modelMessage) ||
+  const notice = canvasCommand || fileDestinationMismatch || hasImages ? undefined : imageNotice || (plan ? planMessage : modelMessage) ||
     (apiImage ? 'OpenAI API charges apply separately from ChatGPT. Only this prompt goes to GPT Image.' : undefined)
 
   const form = (
@@ -203,6 +214,7 @@ export function ChatComposer({
         if (canSend) onSend()
       }}>
       {!!attachments.length && <DraftFiles files={attachments} disabled={blocked}
+        onImageMode={localFiles && !attachmentsBlocked && !reading ? updateImage : undefined}
         onRemove={index => {
           setFileError('')
           onAttachmentsChange(attachments.filter((_, i) => index !== i))
@@ -258,7 +270,7 @@ export function ChatComposer({
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (
-          <SendButton label={sendLabel} title={canvasCommand && !hasLocalImage ? 'Open Canvas locally without sending a message' : fileDescription} disabled={!canSend} />
+          <SendButton label={sendLabel} title={canvasCommand && !hasImages ? 'Open Canvas locally without sending a message' : fileDescription} disabled={!canSend} />
         )}
       </div>
     </form>
@@ -273,7 +285,7 @@ export function ChatComposer({
           <span role="status">Sending with this model will permanently limit this chat to Local and Uncensored models.</span>
         )}
         {!pending && (localFiles || fileDestinationMismatch) && fileNotice && (
-          <span role="status">{understandImage && <><strong>Understand image</strong> · </>}{fileNotice}</span>
+          <span role="status">{showMode && <><strong>{modeLabel}</strong> · </>}{fileNotice}</span>
         )}
         {onCancelEdit && (
           <div className="editing-message">

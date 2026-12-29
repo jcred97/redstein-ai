@@ -30,7 +30,7 @@ export function bytes(file: Attachment) {
 }
 
 export function previewText(file: DraftAttachment) {
-  if ('image' in file) return null
+  if ('image' in file) return file.printedText ?? null
   if ('selection' in file) return file.preview.text
   if ('extractedText' in file) return file.extractedText
   if (!file.mime.startsWith('text/') && file.mime !== 'application/json') return null
@@ -123,11 +123,14 @@ export function combineAttachments<T extends DraftAttachment>(previous: T[], fil
   if (preparedBytes > maxAttachmentBytes) {
     throw new Error('Preparing the images brings the attachments over 10 MiB. Choose smaller images or remove a file.')
   }
+  let payloadBytes = preparedBytes
   let characters = 0
   for (const file of attachments) {
     if ('image' in file) {
       if (destination !== 'local') throw new Error('Remove local image previews before attaching files for another connection.')
-      continue
+      if (file.printedText == null) continue
+      if (/[\uD800-\uDFFF]/u.test(file.printedText)) throw new Error('Check the printed text for invalid characters.')
+      payloadBytes += new TextEncoder().encode(file.printedText).length - file.image.size
     }
     const text = previewText(file)
     if (destination === 'local') {
@@ -140,5 +143,6 @@ export function combineAttachments<T extends DraftAttachment>(previous: T[], fil
       }
     }
   }
+  if (payloadBytes > maxAttachmentBytes) throw new Error('Attachments must total 10 MiB or less. Shorten the text or remove a file.')
   return attachments
 }

@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import type { LocalImageDraft } from '../src/bridge/attachments'
 import * as images from '../src/chat/attachments/images/readLocalImage'
+import * as print from '../src/chat/attachments/images/readPrintedText'
 import { setupDesktop } from './desktop'
 
 const input = () => screen.getByRole('textbox', { name: 'Message Redstein' })
@@ -25,12 +26,14 @@ async function setup(uncensored = false) {
     { id: 'custom', name: custom, category: 'standard', status: 'available' },
   ]
   const runtimeStatus = vi.fn().mockResolvedValue({ phase: 'idle' })
-  const load = vi.fn(async (id: string, _backend: string, vision?: true) => {
+  async function readyModel(id: string, _backend: string, vision?: true) {
     const ready = { phase: 'ready', id, vision }
     runtimeStatus.mockResolvedValue(ready)
     return ready
-  })
-  vi.stubGlobal('localModelLibrary', { list: async () => ({ models }), load, runtimeStatus })
+  }
+  const load = vi.fn(readyModel)
+  const switchModel = vi.fn((_from: string, ...args: Parameters<typeof readyModel>) => readyModel(...args))
+  vi.stubGlobal('localModelLibrary', { list: async () => ({ models }), load, switchModel, runtimeStatus })
   localStorage.setItem('chat.connection', uncensored ? 'llama-cpp-uncensored' : 'llama-cpp')
   const read = vi.spyOn(images, 'readLocalImage').mockImplementation(async (file, mime) => ({
     name: file.name, size: file.size, mime, width: 640, height: 480,
@@ -49,7 +52,7 @@ async function setup(uncensored = false) {
   await selected(uncensored ? qwen : gemma)
 
   async function choose(provider: string, model: string) {
-    await user.click(screen.getByRole('button', { name: /Select model, current model/ }))
+    await user.click(screen.getByRole('button', { name: /^Select model(, current model |$)/ }))
     const menu = within(screen.getByRole('group', { name: 'Select model' }))
     const providers = within(menu.getByRole('group', { name: 'AI providers' }))
     await user.click(providers.getByRole('button', { name: provider }))
@@ -57,7 +60,7 @@ async function setup(uncensored = false) {
     await selected(model)
   }
 
-  return { user, bridge, chats, planRequests, remount, choose, read, create, revoke, load }
+  return { user, bridge, chats, planRequests, remount, choose, read, create, revoke, load, switchModel, models }
 }
 
 test.each([false, true])('only the current question receives a mixed local image draft, uncensored=%s', async uncensored => {
@@ -74,7 +77,7 @@ test.each([false, true])('only the current question receives a mixed local image
     ['scene.webp', 'image/webp'], ['photo.JPG', 'image/jpeg'], ['Screenshot.png', 'image/png'],
   ])
   expect(screen.getByText('Understand image')).toBeVisible()
-  expect(input()).toHaveAccessibleDescription(/Understand image.*local model.*one message.*saves only your question and reply/)
+  expect(input()).toHaveAccessibleDescription(/Understand image.*local model.*one message.*Saved replies may quote the files/)
   await user.type(input(), '   {Enter}')
   expect(button('Send message')).toBeDisabled()
   fireEvent.submit(input().closest('form')!)
@@ -115,6 +118,147 @@ test.each([false, true])('only the current question receives a mixed local image
   expect(load).toHaveBeenCalledOnce()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
+})
+
+async function approvePrint(user: Awaited<ReturnType<typeof setup>>['user'], corrected: string) {
+  const scan = vi.spyOn(print, 'readPrintedText').mockResolvedValue('Original scan')
+  onTestFinished(() => { scan.mockRestore() })
+  await user.click(await screen.findByRole('button', { name: 'Preview scene.webp' }))
+  await user.click(button('Read printed text'))
+  const editor = await screen.findByRole('textbox', { name: 'Printed text' })
+  expect(editor).toHaveValue('Original scan')
+  expect(input()).toHaveAccessibleDescription(/Review needed/)
+  expect(button('Send message')).toBeDisabled()
+  fireEvent.change(editor, { target: { value: corrected } })
+  await user.click(button('Use text'))
+  expect(screen.getByText('Text only')).toBeVisible()
+}
+
+test.each([false, true])('sends approved text with no projector, uncensored=%s', async uncensored => {
+  const { user, bridge, load, choose, planRequests, chats } = await setup(uncensored)
+  if (!uncensored) await choose('Local', custom)
+  await user.type(input(), 'Find the shipment')
+  await user.upload(picker(), scene())
+  await approvePrint(user, 'Shipment A-42')
+  expect(input()).toHaveAccessibleDescription(/Read printed text.*approved text/)
+  expect(load).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  expect(load).toHaveBeenCalledExactlyOnceWith(uncensored ? qwenId : 'custom', 'auto')
+  const request = bridge.askLlama.mock.calls[0][1]
+  expect(request.localFiles).toEqual([{ name: 'scene.webp', mime: 'image/webp', size: 4, printedText: 'Shipment A-42' }])
+  await act(async () => planRequests[0].resolve({ reply: 'Found.' }))
+  await waitFor(() => expect(chats.get(request.chatId)?.exchanges).toHaveLength(1))
+  expect(JSON.stringify(chats.get(request.chatId))).not.toMatch(/Original scan|A-42|scene\.webp|printedText/)
+  await user.type(input(), 'Next{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
+  expect(bridge.askLlama.mock.calls[1][1]).not.toHaveProperty('localFiles')
+})
+
+test('the notice tracks both image modes alongside text files and selected ranges', async () => {
+  const { user, bridge, load } = await setup()
+  bridge.previewLocalSheet.mockResolvedValue({ text: 'Local total: 3', total: '3' })
+  await user.upload(picker(), [
+    scene(), new File(['pic'], 'map.png'), new File(['memo'], 'note.md'), new File(['1,2'], 'rows.csv'),
+  ])
+  await user.type(await screen.findByRole('textbox', { name: 'Range' }), 'A1:B1')
+  await waitFor(() => expect(button('Attach range')).toBeEnabled())
+  await user.click(button('Attach range'))
+  await screen.findByText('rows.csv')
+  expect(input()).toHaveAccessibleDescription(/images set to Understand image.*text file contents.*selected spreadsheet ranges/)
+  await approvePrint(user, 'Parcel 53')
+  expect(input()).toHaveAccessibleDescription(/approved text from images marked Text only.*images set to Understand image/)
+  expect(input()).toHaveAccessibleDescription(/text file contents.*selected spreadsheet ranges/)
+  await user.click(button('Remove map.png'))
+  expect(input()).toHaveAccessibleDescription(/approved text from images marked Text only.*text file contents.*selected spreadsheet ranges/)
+  expect(input()).not.toHaveAccessibleDescription(/Understand image/)
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(load).not.toHaveBeenCalled()
+})
+
+test('approved text stays local when switching and a second image still needs vision', async () => {
+  const { user, bridge, load, choose } = await setup()
+  await user.type(input(), 'Compare')
+  await user.upload(picker(), [scene(), new File(['pic'], 'map.png')])
+  await approvePrint(user, 'Parcel 53')
+  expect(input()).toHaveAccessibleDescription(/Understand image.*Read printed text/)
+  await choose('Local', custom)
+  expect(button('Send message')).toBeDisabled()
+  await choose('ChatGPT', 'GPT-6.2 Sol')
+  expect(button('Send message')).toBeDisabled()
+  fireEvent.submit(input().closest('form')!)
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  await choose('Local', gemma)
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  expect(load).toHaveBeenCalledExactlyOnceWith(gemmaId, 'auto', true)
+  expect(bridge.askLlama.mock.calls[0][1].localFiles).toEqual([
+    { name: 'scene.webp', mime: 'image/webp', size: 4, printedText: 'Parcel 53' },
+    { name: 'map.png', mime: 'image/png', size: 3, image: bytes('image/png') },
+  ])
+})
+
+test('Stop restores both image modes for a manual retry on another local model', async () => {
+  const { user, bridge, choose, switchModel, planRequests, chats, remount } = await setup()
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.stubGlobal('confirm', confirm)
+  await user.upload(picker(), [scene(), new File(['pic'], 'map.png')])
+  await approvePrint(user, 'Corrected ID 321')
+  fireEvent.change(input(), { target: { value: 'Locate parcel' } })
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  const [firstId, first] = bridge.askLlama.mock.calls[0]
+  expect(first.model).toBe(gemmaId)
+  let finishStop!: () => void
+  bridge.stopRedstein.mockImplementationOnce(() => new Promise<void>(resolve => { finishStop = resolve }))
+  await user.click(button('Stop response'))
+  expect(bridge.stopRedstein).toHaveBeenCalledExactlyOnceWith(firstId)
+  expect(button('Send message')).toBeDisabled()
+  expect(input()).toHaveValue('Locate parcel')
+  expect(button('Preview scene.webp')).toHaveAccessibleDescription('Text only')
+  expect(button('Preview map.png')).toBeVisible()
+  await act(async () => finishStop())
+  await choose('Uncensored', qwen)
+  expect(confirm).not.toHaveBeenCalled()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(confirm).toHaveBeenCalledOnce())
+  expect(switchModel).not.toHaveBeenCalled()
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(input()).toHaveValue('Locate parcel')
+
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
+  expect(switchModel).toHaveBeenCalledExactlyOnceWith(gemmaId, qwenId, 'auto', true)
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
+  const [retryId, retry] = bridge.askLlama.mock.calls[1]
+  expect(retryId).not.toBe(firstId)
+  expect(retry).toEqual({ ...first, connection: 'llama-cpp-uncensored', model: qwenId })
+  expect(print.readPrintedText).toHaveBeenCalledOnce()
+  expect(retry.localFiles).toEqual([
+    { name: 'scene.webp', mime: 'image/webp', size: 4, printedText: 'Corrected ID 321' },
+    { name: 'map.png', mime: 'image/png', size: 3, image: bytes('image/png') },
+  ])
+  await act(async () => planRequests[0].resolve({ reply: 'Late answer' }))
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(screen.queryByText('Late answer')).toBeNull()
+  await act(async () => planRequests[1].resolve({ reply: 'Located.' }))
+  await waitFor(() => expect(chats.get(first.chatId)?.exchanges).toHaveLength(1))
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save.mock.calls[0].slice(0, 6)).toEqual([
+    first.chatId, retryId, 'Locate parcel', 'Located.', qwenId, undefined,
+  ])
+  expect(JSON.stringify(bridge.desktopChats.save.mock.calls)).not.toMatch(/Original scan|Corrected ID|scene\.webp|map\.png|localFiles/)
+  remount()
+  await user.click(await screen.findByRole('button', { name: 'Locate parcel' }))
+  await screen.findByText('Located.')
+  await user.type(input(), 'Next{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(3))
+  expect(bridge.askLlama.mock.calls[2][1]).toEqual({
+    chatId: first.chatId, previousTurnId: retryId, connection: 'llama-cpp-uncensored', model: qwenId, prompt: 'Next',
+  })
 })
 
 test('thumbnail and preview use the same prepared blob and release both URLs on navigation', async () => {
@@ -175,6 +319,31 @@ test('local previews survive model switches and cannot be forwarded to the API',
   await user.click(button('Send message'))
   await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
   expect(bridge.askLlama.mock.calls[0][1].localFiles).toEqual([preparedScene])
+})
+
+test.each([
+  ['missing', /Choose another local model/],
+  ['unselected', /Select an installed model/],
+] as const)('explains why Send is disabled for images and approved text when the model is %s', async (state, notice) => {
+  const { user, bridge, choose, remount, models, load } = await setup()
+  models.shift()
+  if (state === 'unselected') remount()
+  else await act(async () => { window.dispatchEvent(new Event('local-model-library-changed')) })
+  await user.type(input(), 'Check the label')
+  await user.upload(picker(), scene())
+  await screen.findByText('scene.webp')
+  expect(input()).toHaveAccessibleDescription(notice)
+  expect(button('Send message')).toBeDisabled()
+  await approvePrint(user, 'Parcel 53')
+  expect(input()).toHaveAccessibleDescription(notice)
+  expect(button('Send message')).toBeDisabled()
+  await choose('Uncensored', qwen)
+  expect(input()).toHaveValue('Check the label')
+  expect(button('Send message')).toBeEnabled()
+  await user.click(button('Preview scene.webp'))
+  expect(screen.getByRole('textbox', { name: 'Printed text' })).toHaveValue('Parcel 53')
+  expect(load).not.toHaveBeenCalled()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
 })
 
 test('an unsupported model keeps the draft until the user selects a vision model or removes the image', async () => {

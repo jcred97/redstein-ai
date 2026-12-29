@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
 import type { Attachment, AttachmentInfo, DraftAttachment, LocalImageDraft, SheetDraft } from '../../bridge/attachments'
 import { bytes, previewText } from './attachmentFiles'
+import { PrintedTextReview, type ImageModeChange } from './images/PrintedTextReview'
 import { columnLabel, point } from './spreadsheets/sheetRange'
 import './Attachments.css'
 
@@ -11,19 +12,20 @@ export function sizeLabel(size: number) {
 }
 
 function ImagePreview({ file }: { file: Attachment | LocalImageDraft }) {
-  const [preview, setPreview] = useState<{ file: Attachment | LocalImageDraft; url: string }>()
+  const source = 'image' in file ? file.image : file
+  const [preview, setPreview] = useState<{ source: Blob | Attachment; url: string }>()
   useEffect(() => {
     if (!URL.createObjectURL) return
-    const image = 'image' in file ? file.image : new Blob([bytes(file)], { type: file.mime })
+    const image = 'data' in source ? new Blob([bytes(source)], { type: source.mime }) : source
     const url = URL.createObjectURL(image)
-    setPreview({ file, url })
+    setPreview({ source, url })
     return () => URL.revokeObjectURL(url)
-  }, [file])
-  if (preview?.file !== file) return null
+  }, [source])
+  if (preview?.source !== source) return null
   return <img className={'image' in file ? 'local-draft-image' : undefined} src={preview.url} alt={file.name} />
 }
 
-export function FileLabel({ file }: { file: AttachmentInfo | SheetDraft }) {
+export function FileLabel({ file, detail }: { file: AttachmentInfo | SheetDraft; detail?: string }) {
   return (
     <>
       <svg aria-hidden="true" width="18" height="20" viewBox="0 0 18 20" stroke="currentColor" fill="none" strokeWidth="1.4">
@@ -33,7 +35,7 @@ export function FileLabel({ file }: { file: AttachmentInfo | SheetDraft }) {
         <b dir="auto">{file.name}</b>
         {'selection' in file ? <small>{file.selection.range} · {file.preview.total === undefined
           ? 'Values only' : 'Total ' + file.preview.total}</small>
-          : <small>{file.name.split('.').pop()?.toUpperCase()} · {sizeLabel(file.size)}</small>}
+          : <small>{detail ?? `${file.name.split('.').pop()?.toUpperCase()} · ${sizeLabel(file.size)}`}</small>}
       </span>
     </>
   )
@@ -106,6 +108,13 @@ export function AttachmentList({ chatId, turnId, files }: MessageLocation & { fi
   )
 }
 
+function preventFileDrop(event: DragEvent) {
+  if (!event.dataTransfer.types?.includes('Files') && !event.dataTransfer.files?.length) return
+  event.preventDefault()
+  event.stopPropagation()
+  event.dataTransfer.dropEffect = 'none'
+}
+
 function PreviewDialog({ file, children, close }: { file: AttachmentInfo; children: ReactNode; close: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -114,7 +123,8 @@ function PreviewDialog({ file, children, close }: { file: AttachmentInfo; childr
     return () => current.close()
   }, [])
   return (
-    <dialog className="attachment-preview" ref={dialog} aria-label="Attachment preview" onCancel={close}>
+    <dialog className="attachment-preview" ref={dialog} aria-label="Attachment preview" onCancel={close}
+      onDragOver={preventFileDrop} onDrop={preventFileDrop}>
       <header>
         <FileLabel file={file} />
         <button type="button" aria-label="Close preview" onClick={close}>×</button>
@@ -144,17 +154,26 @@ function SelectedCells({ file }: { file: SheetDraft }) {
   </>
 }
 
-export function AttachmentPreview({ file, close }: { file: DraftAttachment; close: () => void }) {
+export function AttachmentPreview({ file, close, onImageMode }: {
+  file: DraftAttachment
+  close: () => void
+  onImageMode?: ImageModeChange
+}) {
   if ('selection' in file) return <PreviewDialog file={file} close={close}><SelectedCells file={file} /></PreviewDialog>
-  if ('image' in file) return (
-    <PreviewDialog file={file} close={close}>
+  if ('image' in file) {
+    const image = <>
       <ImagePreview file={file} />
       <p className="local-image-details">
         {file.width} × {file.height} px · {file.image.type !== file.mime && 'Converted to '}
         {file.image.type.slice(6).toUpperCase()} · {sizeLabel(file.image.size)}
       </p>
+    </>
+    return <PreviewDialog file={file} close={close}>
+      {onImageMode
+        ? <PrintedTextReview file={file} onImageMode={onImageMode} close={close}>{image}</PrintedTextReview>
+        : image}
     </PreviewDialog>
-  )
+  }
   const text = previewText(file)
   return (
     <PreviewDialog file={file} close={close}>
@@ -167,24 +186,34 @@ export function AttachmentPreview({ file, close }: { file: DraftAttachment; clos
   )
 }
 
-export function DraftFiles({ files, disabled, onRemove }: {
+function imageDetail(file: DraftAttachment) {
+  if ('image' in file && file.printedText !== undefined) return file.printedText === null ? 'Review needed' : 'Text only'
+}
+
+export function DraftFiles({ files, disabled, onRemove, onImageMode }: {
   files: DraftAttachment[]
   disabled: boolean
   onRemove: (index: number) => void
+  onImageMode?: ImageModeChange
 }) {
-  const [preview, setPreview] = useState<DraftAttachment | null>(null)
+  const [preview, setPreview] = useState<{ index: number; source: DraftAttachment | Blob }>()
+  const current = preview && files[preview.index]
   return (
     <div className="attachment-strip draft-files">
       {files.map((file, index) => (
         <div className="file-chip" key={index}>
-          <button type="button" aria-label={`Preview ${file.name}`} title={file.name} onClick={() => setPreview(file)}>
+          <button type="button" aria-label={`Preview ${file.name}`} aria-description={imageDetail(file)} title={file.name}
+            onClick={() => setPreview({ index, source: 'image' in file ? file.image : file })}>
             {('image' in file || ('data' in file && file.mime.startsWith('image/'))) && <ImagePreview file={file} />}
-            <FileLabel file={file} />
+            <FileLabel file={file} detail={imageDetail(file)} />
           </button>
           <button type="button" disabled={disabled} aria-label={`Remove ${file.name}`} onClick={() => onRemove(index)}>×</button>
         </div>
       ))}
-      {preview && files.includes(preview) && <AttachmentPreview file={preview} close={() => setPreview(null)} />}
+      {preview && current && preview.source === ('image' in current ? current.image : current) && (
+        <AttachmentPreview key={preview.index} file={current} close={() => setPreview(undefined)}
+          onImageMode={disabled ? undefined : onImageMode} />
+      )}
     </div>
   )
 }
