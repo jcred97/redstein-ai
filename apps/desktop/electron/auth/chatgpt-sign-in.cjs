@@ -219,7 +219,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     return operation
   }
 
-  async function requestText(input, { signal: callerSignal, onDelta, history } = {}) {
+  async function requestText(input, { signal: callerSignal, onDelta, history, images } = {}) {
     const { accountKey, model, effort, speed, prompt } = input ?? {}
     if (typeof prompt !== 'string' || !prompt.trim() || typeof model !== 'string' || !model.trim() ||
         typeof accountKey !== 'string' || !accountKey) return { error: 'invalid-request' }
@@ -241,13 +241,16 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
       if (!models) return { error: 'catalog-unavailable' }
       const selected = models.find(item => item.slug === model)
       if (!selected) return { error: 'model-unavailable' }
+      if (images?.length && selected.supportsImages === false) return { error: 'image-unavailable' }
       if (effort !== undefined && !selected.reasoningEfforts?.includes(effort)) {
         return { error: 'effort-unavailable' }
       }
       if (speed !== undefined && !selected.speeds?.includes(speed)) return { error: 'speed-unavailable' }
       const requestedTier = speed === 'fast' ? selected.fastTier ?? 'fast' : speed
       const serviceTier = requestedTier ?? (selected.speeds?.length ? 'default' : undefined)
-      const result = await fetchChatGPTResponse(owner.accessToken, { model, effort, serviceTier, prompt, history }, fetchImpl, signal, onDelta)
+      const result = await fetchChatGPTResponse(owner.accessToken, {
+        model, effort, serviceTier, prompt, history, images,
+      }, fetchImpl, signal, onDelta)
       if (owner !== session || pendingDisconnect || signal.aborted) {
         return { error: signal.reason?.name === 'TimeoutError' ? 'timeout' : 'unavailable' }
       }

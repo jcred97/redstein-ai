@@ -83,7 +83,8 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
     const revision = historyRevision.current
     const result = await saveDesktopTurn(turn)
     if ('error' in result) throw new Error(result.error)
-    if (turn.files && result.attachments?.length !== turn.files.length) {
+    const attachments = turn.files ?? turn.attachments
+    if (attachments && result.attachments?.length !== attachments.length) {
       throw new Error('Attachments were not saved. Restart the local API and try again.')
     }
     replyStatistics.remember(turn.chatId, turn.id, turn.statistics)

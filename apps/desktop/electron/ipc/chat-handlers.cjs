@@ -1,5 +1,6 @@
 const { isLegacyConnection, validLegacyTurn, inheritedCount } = require('./legacy-history.cjs')
 const { decodeLocalFiles, previewLocalSheet } = require('./local-attachments.cjs')
+const { validChatGPTImages, encodeChatGPTImages } = require('./chatgpt-images.cjs')
 const { isReasoningEffort } = require('../auth/chatgpt-models.cjs')
 const { registerRepositoryHandlers, validLogo } = require('./repository-handlers.cjs')
 const { createTurnCoordinator } = require('../agent-harness/turn-coordinator.cjs')
@@ -42,6 +43,7 @@ function completedReply(reply, { outputTokens, reportedSpeed }) {
 
 function chatGPTFailure(reason) {
   switch (reason) {
+    case 'image-unavailable': return { error: 'ChatGPT could not accept this image request. Try a smaller image or a ChatGPT model that accepts images.' }
     case 'model-unavailable': return { reason, error: 'This ChatGPT model is currently unavailable.' }
     case 'catalog-unavailable': return { reason, error: 'Could not load ChatGPT models.' }
     case 'effort-unavailable': return { reason, error: 'This intelligence level is unavailable. Refresh models to check the available levels.' }
@@ -449,8 +451,8 @@ function registerChatHandlers({
         if (!isChatId(accountKey) || (previousTurnId !== undefined && !isChatId(previousTurnId))) {
           return { error: 'Invalid ChatGPT conversation.' }
         }
-        if (!model || !question.trim() || !reply.trim() || attachments?.length) {
-          return { error: 'Only completed ChatGPT text replies can be saved.' }
+        if (!model || !question.trim() || !reply.trim() || files !== undefined) {
+          return { error: 'Only completed ChatGPT replies can be saved.' }
         }
         Object.assign(body, { accountKey, previousTurnId })
       } else {
@@ -462,11 +464,13 @@ function registerChatHandlers({
       Object.assign(body, { provider: 'openai', connection, mode: 'chat', effort })
     }
     const text = completedText.get(chatId)
-    if (reply && (!text || text.turnId !== turnId || text.connection !== (body.connection ?? 'openai-api') ||
+    const planImages = text?.turnId === turnId && text.attachments
+    if ((reply || planImages) && (!text || text.turnId !== turnId || text.connection !== (body.connection ?? 'openai-api') ||
         text.question !== question || text.reply !== reply || text.model !== model || attachments?.length ||
         text.accountKey !== body.accountKey || text.previousTurnId !== body.previousTurnId || text.effort !== body.effort)) {
       return { error: 'Could not verify the completed reply.' }
     }
+    if (planImages) body.attachments = planImages
     const suffix = body.connection === 'chatgpt' ? '/chatgpt' : ''
     const result = await historyRequest(`/${chatId}/turns/${turnId}${suffix}`, {
       method: 'PUT', headers: { 'Content-Type': 'application/json' },
@@ -584,9 +588,13 @@ function registerChatHandlers({
       } else if (source === 'chatgpt') {
         if (!isChatId(chat.accountKey)) return null
       } else if (source !== 'openai-api') return null
-      if (!isChatId(turn?.id) || seen.has(turn.id) || turn.attachments?.length
+      if (!isChatId(turn?.id) || seen.has(turn.id)
           || typeof turn.question !== 'string' || !turn.question.trim()
           || typeof turn.reply !== 'string') return null
+      if (turn.attachments !== undefined) {
+        if (!Array.isArray(turn.attachments)) return null
+        if (turn.attachments.length && (llama || turn.connection !== 'chatgpt' || !validChatGPTImages(turn.attachments))) return null
+      }
       seen.add(turn.id)
       if (!turn.reply.trim()) {
         if (connection === 'chatgpt' && source === 'openai-api') continue
@@ -599,7 +607,8 @@ function registerChatHandlers({
   ipcMain.handle('codex-turn', async (event, requestId, input) => {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
     const chatId = input?.chatId
-    if (!isChatId(requestId) || !isChatId(chatId) || input.localFiles !== undefined) return { status: 'invalid' }
+    if (!isChatId(requestId) || !isChatId(chatId) || input.localFiles !== undefined ||
+        input.chatGPTImages !== undefined) return { status: 'invalid' }
     const turn = beginTurn(event, requestId, chatId)
     if (turn.error) return { status: 'busy' }
     try {
@@ -640,6 +649,8 @@ function registerChatHandlers({
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
+        || (input?.chatGPTImages !== undefined && (llama || Object.keys(input).some(key =>
+          !['chatId', 'previousTurnId', 'accountKey', 'model', 'effort', 'speed', 'prompt', 'chatGPTImages'].includes(key))))
         || (input?.localFiles !== undefined && (!llama || coding || input.imageCheckpoint !== undefined))
         || (input?.imageCheckpoint !== undefined && (!llama || coding || typeof input.imageCheckpoint !== 'string'))
         || (input?.imageSubject !== undefined && (!input.imageCheckpoint || !previousTurnId ||
@@ -652,6 +663,8 @@ function registerChatHandlers({
     }
     const attachments = input.localFiles === undefined ? undefined : decodeLocalFiles(input.localFiles, nativeImage)
     if (attachments?.error) return attachments
+    const planImages = input.chatGPTImages === undefined ? undefined : encodeChatGPTImages(input.chatGPTImages, nativeImage)
+    if (planImages === null) return { error: 'Choose up to four valid images totaling 10 MiB or less.' }
     const turn = beginTurn(event, requestId, chatId)
     if (turn.error) return turn
     const { current, signal } = turn
@@ -689,7 +702,7 @@ function registerChatHandlers({
       }
       if (previousTurnId) {
         history = textHistory(route, connection, accountKey, previousTurnId, requestId, model, coding)
-        if (!history && route.exchanges?.some(turn => turn?.attachments?.length)) {
+        if (!history && route.exchanges?.some(turn => turn?.connection === 'openai-api' && turn.attachments?.length)) {
           return { error: 'This chat contains attachments. Continue with the OpenAI API or start a new chat.' }
         }
         if (llama && !history) return { error: 'Could not verify the local conversation. Reopen it and try again.' }
@@ -783,14 +796,14 @@ function registerChatHandlers({
         return result
       }
       const result = await chatGPTSignIn.requestText({ accountKey, model, effort, ...(speed && { speed }), prompt: message }, {
-        history, signal, onDelta,
+        history, signal, onDelta, ...(planImages && { images: planImages }),
       })
       if (!current()) return interrupted
       if (result.error) return chatGPTFailure(result.error)
       if (typeof result.text !== 'string' || !result.text.trim()) return interrupted
       completedText.set(chatId, {
         turnId: requestId, connection, model, accountKey, previousTurnId, effort,
-        question: prompt.trim(), reply: result.text,
+        question: prompt.trim(), reply: result.text, ...(planImages && { attachments: planImages }),
       })
       return completedReply(result.text, result)
     } catch {

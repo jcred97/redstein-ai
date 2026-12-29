@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type Ref } from 'react'
 import type { DraftAttachment, LocalImageDraft } from '../../bridge/attachments'
 import { ManageChatGPTUsage } from '../../shared/ui/ManageChatGPTUsage'
-import { acceptedFiles, acceptedLocalFiles, addFiles } from '../attachments/attachmentFiles'
+import { acceptedFiles, acceptedImages, acceptedLocalFiles, addFiles } from '../attachments/attachmentFiles'
 import { DraftFiles } from '../attachments/Attachments'
 import { changeImageMode, imageModes } from '../attachments/images/imageModes'
 import { localFileNotice } from '../attachments/localFileNotice'
@@ -112,15 +112,22 @@ export function ChatComposer({
   const blocked = pending || historyBusy || !!onRetrySave || !!keepOriginalFiles
   const modelLocked = !!planTurn && (blocked || (!onPlanModelChange && !onLocalModelChange))
   const localFiles = allowLocalFiles && !!localChoice
+  const directChatGPT = isChatGPT && !codex && !localOnly && !editing
+  const chatGPTFiles = directChatGPT && !!planAccountKey && !!planModel
+  const hasChatGPTImages = attachments.some(file => 'forChatGPT' in file)
   const { hasImages, needsReview, requireVision, hasPrintedText } = imageModes(attachments)
   const showMode = hasImages && localFiles && !fileDestinationMismatch && !canvasCommand && !imageNotice
-  const imageAllowed = !hasImages || (showMode && !needsReview && (!requireVision || localChoice?.visionSupported === true))
+  const imageAllowed = hasChatGPTImages ? chatGPTFiles && !fileDestinationMismatch && !canvasCommand && !imageNotice
+    : !hasImages || (showMode && !needsReview && (!requireVision || localChoice?.visionSupported === true))
+  const imagePlaceholder = (requireVision || hasChatGPTImages) && imageAllowed
+    ? attachments.length === 1 ? 'Ask about this image…' : 'Ask about these attachments…'
+    : undefined
   const modeLabel = needsReview || !requireVision ? 'Read printed text'
     : hasPrintedText ? 'Understand image + Read printed text' : 'Understand image'
-  const attachmentsBlocked = blocked || fileDestinationMismatch || (plan && !localFiles)
+  const attachmentsBlocked = blocked || fileDestinationMismatch || (plan && !localFiles && !chatGPTFiles)
   const hasDraft = Boolean(question.trim())
   const textReady = localChoice ? canSendLocal(localChoice) : !!planModel && !!planAccountKey
-  const ready = plan ? textReady && (!attachments.length || localFiles) && !editing : !!model
+  const ready = plan ? textReady && (!attachments.length || localFiles || chatGPTFiles) && !editing : !!model
   const canSubmit = hasDraft && !reading && !fileDestinationMismatch && !pending && !historyBusy && !onRetrySave
   const canSend = canSubmit && imageAllowed && !imageNotice && (canvasCommand ? !canvasDisabled : ready)
   const fileRead = useRef<AbortController | null>(null)
@@ -132,7 +139,7 @@ export function ChatComposer({
       fileRead.current?.abort()
       fileRead.current = null
     }
-  }, [editing, attachmentsBlocked, attachments.length, localFiles, localChoice?.connection])
+  }, [editing, attachmentsBlocked, attachments.length, localFiles, localChoice?.connection, directChatGPT, planAccountKey])
 
   function updateImage(file: LocalImageDraft, text: string | null | undefined) {
     try {
@@ -150,7 +157,8 @@ export function ChatComposer({
     setReading(true)
     setFileError('')
     try {
-      const next = await addFiles(attachments, files, localFiles ? 'local' : 'api', { signal: request.signal, selectRange })
+      const destination = localFiles ? 'local' : directChatGPT ? 'chatgpt' : 'api'
+      const next = await addFiles(attachments, files, destination, { signal: request.signal, selectRange })
       if (!request.signal.aborted && next !== attachments) onAttachmentsChange(next)
     } catch (failure) {
       if (!request.signal.aborted) setFileError(failure instanceof Error ? failure.message : 'Could not read the files.')
@@ -167,11 +175,13 @@ export function ChatComposer({
   const localModelNotice = localChoice && !localChoice.model ? 'Select an installed model to continue.' : localChoice?.notice
   let fileNotice: string | undefined
   if (fileDestinationMismatch) {
-    fileNotice = isChatGPT ? 'Remove attachments to send with ChatGPT or switch back to the original connection.'
+    fileNotice = directChatGPT && hasChatGPTImages ? 'These images belong to another ChatGPT account. Switch back or remove them and attach them again.'
+      : isChatGPT ? 'Remove attachments to send with ChatGPT or switch back to the original connection.'
       : 'These files were selected for a different connection. Switch back or remove them and attach them again.'
-  } else if (hasImages) {
+  } else if (hasImages || hasChatGPTImages) {
     if (imageNotice) fileNotice = imageNotice
     else if (canvasCommand) fileNotice = 'Remove the images to open Canvas, or ask a question about them.'
+    else if (hasChatGPTImages) fileNotice = 'Sending shares these images with ChatGPT for this message. Redstein saves a local copy with the completed reply.'
     else if (needsReview) fileNotice = 'Open each image marked Review needed to check the text and choose Use text before sending.'
     else if (localChoice?.checking) fileNotice = 'Checking the selected model…'
     else if (localModelNotice) fileNotice = localModelNotice
@@ -183,13 +193,14 @@ export function ChatComposer({
   }
   const fileDescription = showMode ? `${modeLabel} · ${fileNotice}` : fileNotice
   const attachTitle = localFiles ? 'Attach PNG, JPEG or WebP images, PDF, DOCX, XLSX, TXT, MD, CSV or JSON files · Up to 4 files, 10 MiB total'
+    : chatGPTFiles ? 'Attach PNG, JPEG or WebP images · Up to 4 images, 10 MiB total'
     : plan ? `Attachments are unavailable with ${connectionLabel}.` : 'Attach files · Up to 4 files, 10 MB total'
-  const planMessage = planNotice || (attachments.length && !localFiles ? `Remove attachments to send with ${connectionLabel}.`
+  const planMessage = planNotice || (attachments.length && !localFiles && !directChatGPT ? `Remove attachments to send with ${connectionLabel}.`
     : codex ? 'Codex uses this chat’s saved messages. Text only.' : localModelNotice)
   const modelMessage = hasDraft && !model && !selection.loading
     ? selection.error || 'Select an available model to send your message.'
     : undefined
-  const notice = canvasCommand || fileDestinationMismatch || hasImages ? undefined : imageNotice || (plan ? planMessage : modelMessage || planNotice) ||
+  const notice = canvasCommand || fileDestinationMismatch || hasImages || (hasChatGPTImages && imageNotice) ? undefined : imageNotice || (plan ? planMessage : modelMessage || planNotice) ||
     (apiImage ? 'OpenAI API charges apply separately from ChatGPT. Only this prompt goes to GPT Image.' : undefined)
 
   const form = (
@@ -231,7 +242,7 @@ export function ChatComposer({
         }}
         aria-label={label}
         aria-description={fileDescription}
-        placeholder={placeholder ?? `${label}…`}
+        placeholder={imagePlaceholder ?? placeholder ?? `${label}…`}
         ref={inputRef}
         readOnly={preparing || historyBusy || (responding && !allowDraftWhileReplying)}
         value={question}
@@ -247,7 +258,7 @@ export function ChatComposer({
         {!keepOriginalFiles && (
           <div className="file-picker">
             <input ref={picker} type="file" hidden multiple aria-label="Choose attachments"
-              accept={localFiles ? acceptedLocalFiles : acceptedFiles}
+              accept={localFiles ? acceptedLocalFiles : directChatGPT ? acceptedImages : acceptedFiles}
               disabled={attachmentsBlocked || reading} onChange={event => {
                 void attach(Array.from(event.currentTarget.files ?? []))
                 event.currentTarget.value = ''
@@ -270,7 +281,7 @@ export function ChatComposer({
             <span className="stop-icon" aria-hidden="true" />
           </button>
         ) : (
-          <SendButton label={sendLabel} title={canvasCommand && !hasImages ? 'Open Canvas locally without sending a message' : fileDescription} disabled={!canSend} />
+          <SendButton label={sendLabel} title={canvasCommand && !hasImages && !hasChatGPTImages ? 'Open Canvas locally without sending a message' : fileDescription} disabled={!canSend} />
         )}
       </div>
     </form>
@@ -284,7 +295,7 @@ export function ChatComposer({
         {!canvasCommand && !fileDestinationMismatch && imageAllowed && !localOnly && !pending && localChoice?.model && (
           <span role="status">Sending with this model will permanently limit this chat to Local and Uncensored models.</span>
         )}
-        {!pending && (localFiles || fileDestinationMismatch) && fileNotice && (
+        {!pending && (localFiles || hasChatGPTImages || fileDestinationMismatch) && fileNotice && (
           <span role="status">{showMode && <><strong>{modeLabel}</strong> · </>}{fileNotice}</span>
         )}
         {onCancelEdit && (

@@ -1,11 +1,9 @@
 .attachment-preview:has(.printed-text-review) {
   box-sizing: border-box;
-  width: min(46rem, 100vw - 24px);
+  width: min(64rem, 100vw - 24px);
   max-width: none;
   max-height: calc(100vh - 32px);
 }
-
-.attachment-preview:has(.printed-text-review[data-selected]) { width: min(64rem, 100vw - 24px); }
 
 .image-modes {
   display: flex;
@@ -37,6 +35,7 @@
 }
 
 .print-source { min-width: 0; text-align: center; }
+.printed-text-review:not([data-selected]) img { max-height: clamp(12rem, 100vh - 266px, 64vh); }
 .print-source button { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
 .enlarged-print { overflow: auto; max-height: 50vh; }
 .printed-text-review .enlarged-print img {

@@ -69,9 +69,9 @@ export function PrintedTextReview({ file, children, onImageMode, close }: Review
       <div className="image-review-content">
         <div className="print-source">
           <div className={enlarged ? 'enlarged-print' : undefined} tabIndex={enlarged ? 0 : undefined}>{children}</div>
-          {selected && <button type="button" onClick={() => setEnlarged(!enlarged)}>
+          <button type="button" onClick={() => setEnlarged(!enlarged)}>
             {enlarged ? 'Fit image' : 'Enlarge image'}
-          </button>}
+          </button>
         </div>
         {selected && <div className="print-editor">
           {reading ? <>

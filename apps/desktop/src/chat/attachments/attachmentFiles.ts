@@ -19,7 +19,8 @@ const formats = new Map([...imageFormats, ...documentFormats, ...textFormats])
 
 export const acceptedFiles = Array.from(formats.keys(), extension => '.' + extension).join(',')
 export const acceptedLocalFiles = Array.from(localFormats.keys(), extension => '.' + extension).join(',')
-type Destination = 'api' | 'local'
+export const acceptedImages = Array.from(imageFormats.keys(), extension => '.' + extension).join(',')
+export type Destination = 'api' | 'local' | 'chatgpt'
 type FileReview = { signal: AbortSignal; selectRange: SelectRange }
 
 export function bytes(file: Attachment) {
@@ -48,20 +49,28 @@ async function readFile(file: File, destination: Destination, review?: FileRevie
     throw new Error('Remove path separators, colons and control characters from the file name.')
   }
   const extension = file.name.slice(file.name.lastIndexOf('.') + 1).toLowerCase()
-  const allowed = destination === 'local' ? localFormats : formats
+  const allowed = destination === 'local' ? localFormats : destination === 'chatgpt' ? imageFormats : formats
   const mime = allowed.get(extension)
   if (!mime || !file.name.includes('.')) {
+    if (destination === 'chatgpt') throw new Error('Choose a PNG, JPEG or WebP image for ChatGPT.')
     if (destination === 'local') throw new Error('Choose PNG, JPEG, WebP, PDF, DOCX, XLSX, TXT, MD, CSV or JSON files for local chat.')
     throw new Error('Choose PNG, JPEG, WebP, PDF, DOCX, TXT, MD, CSV or JSON files.')
   }
+  if (destination === 'chatgpt' && (!file.name.slice(0, file.name.lastIndexOf('.')).trim() ||
+      /[\\/:*?"<>|\p{C}]|[^\S ]/u.test(file.name))) {
+    throw new Error('Choose an image with a valid file name and no folder path.')
+  }
   if (!file.size) throw new Error(file.name + ' is empty.')
   const spreadsheet = extension === 'csv' || extension === 'xlsx'
-  if (destination === 'local' && (imageFormats.has(extension) || documentFormats.has(extension) || spreadsheet)) {
+  if (destination === 'chatgpt' || (destination === 'local' && (imageFormats.has(extension) || documentFormats.has(extension) || spreadsheet))) {
     try {
       if (imageFormats.has(extension)) {
         const { readLocalImage } = await import('./images/readLocalImage')
         signal?.throwIfAborted()
-        return await readLocalImage(file, mime, signal)
+        const prepared = await readLocalImage(file, mime, signal)
+        if (destination === 'local') return prepared
+        const { image, width, height } = prepared
+        return { name: file.name, mime, size: file.size, image, width, height, forChatGPT: true }
       }
       if (spreadsheet) {
         const { readWorkbook } = await import('./spreadsheets/readWorkbook')
@@ -94,7 +103,7 @@ const maxAttachmentBytes = 10 * 1024 * 1024
 export function attachmentLimit(all: { size: number }[], destination: Destination = 'api') {
   if (all.length > 4) return 'Attach up to 4 files per message.'
   if (all.reduce((size, file) => size + file.size, 0) > maxAttachmentBytes) {
-    return destination === 'local' ? 'Attachments must total 10 MiB or less.' : 'Attachments must total 10 MB or less.'
+    return destination === 'api' ? 'Attachments must total 10 MB or less.' : 'Attachments must total 10 MiB or less.'
   }
   return ''
 }
@@ -126,6 +135,11 @@ export function combineAttachments<T extends DraftAttachment>(previous: T[], fil
   let payloadBytes = preparedBytes
   let characters = 0
   for (const file of attachments) {
+    if (destination === 'chatgpt') {
+      if (!('forChatGPT' in file)) throw new Error('Choose images for this ChatGPT message.')
+      continue
+    }
+    if ('forChatGPT' in file) throw new Error('Remove ChatGPT images before attaching files for another connection.')
     if ('image' in file) {
       if (destination !== 'local') throw new Error('Remove local image previews before attaching files for another connection.')
       if (file.printedText == null) continue

@@ -69,7 +69,7 @@ Search by name or model ID. Search filters the loaded list locally. **Refresh** 
 
 In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection. If you explicitly chose ChatGPT and then switch to an account without a saved model, select a model for that account before sending.
 
-**ChatGPT** supports text follow-ups. Continue in the same chat or reopen it from **Active chats**. Each message includes that chat’s saved questions and completed replies. Choose **New chat** for a fresh conversation. Attachments, branching and regeneration are unavailable for ChatGPT.
+**ChatGPT** accepts questions with [images](#step-819--chat-attachments). Continue in the same chat or reopen it from **Active chats**. Follow-ups include saved questions and completed replies. Attach the image again to ask the model to inspect it again. Branching and regeneration are unavailable for ChatGPT.
 
 You can switch chats while a reply streams. If the stream fails, Redstein restores your draft and keeps earlier messages. Redstein saves the question and completed reply together. If saving fails, choose **Retry saving reply** before continuing. This retries the local save without sending another prompt.
 
@@ -174,7 +174,7 @@ Choose **+** beside the model picker, drop files into the composer or paste file
 
 Choose one visible range per spreadsheet attachment. When every cell contains a plain number, Redstein shows the **Local total** with the sheet and range before sending and above the question. Text and blanks allow a values-only preview. A hidden cell or formula blocks the range. The 100,000-character limit includes document labels, extracted text, formatted rows and totals.
 
-Local drafts also support [still image previews](../setup.md#preview-local-images). PNG, JPEG and WebP share the four-file limit with other attachments. The 10 MiB limit applies to the original files and again after image preparation. Select a thumbnail to check the orientation, transparent areas and prepared image details.
+Local drafts also support [still image previews](../setup.md#preview-local-images). PNG, JPEG and WebP share the four-file limit with other attachments. The 10 MiB limit applies to the original files and again after image preparation. The thumbnail shows the whole image. Open it and choose **Enlarge image** to inspect details or **Fit image** to return.
 
 With a verified default model, the composer shows [Understand image](../setup.md#understand-image) when you attach an image. Add a question and send it with the images and any other selected files. If the current model needs to reload with vision, confirm the reload to continue. Declining keeps the draft. Image generation and Canvas commands remain separate.
 
@@ -184,7 +184,11 @@ For a [mixed selection](../engineering/local-chat-rollout.md#l365-local-attachme
 
 Local files stay on this PC for one message. Redstein saves the question and completed reply. A reply may quote the file, and those quotes remain in the chat. Reattach the file to read it again. If you switch a draft between a local model and the API, switch back or remove the files and choose them again. A [context warning](../setup.md#recover-from-a-local-context-limit) restores the files with the draft.
 
-**OpenAI API** accepts PNG, JPEG, WebP, PDF, DOCX, TXT, Markdown (.md), JSON and whole CSV files. XLSX and the range picker are available only for local models. You can paste screenshots and preview images or UTF-8 text. In API chats, PDF and DOCX cards show the name and size only. **ChatGPT** does not accept attachments.
+**ChatGPT** accepts still PNG, JPEG and WebP images in Ask Redstein. Paste a screenshot with **Ctrl+V**, drop an image or choose **+**. Open the thumbnail to review the prepared copy. Redstein converts WebP to PNG on this PC. Sending shares the images with the selected ChatGPT model for this question and saves them locally with the completed reply. Select a saved image above the question to reopen it. If the model declines the image, the draft stays available for another attempt.
+
+Images in a ChatGPT draft stay with the account that selected them. To send through another account or connection, remove the images and attach them again after switching.
+
+**OpenAI API** accepts PNG, JPEG, WebP, PDF, DOCX, TXT, Markdown (.md), JSON and whole CSV files. XLSX and the range picker are available only for local models. You can paste screenshots and preview images or UTF-8 text. In API chats, PDF and DOCX cards show the name and size only.
 
 API drafts stay in memory while you switch chats. Sending saves a copy of each file with the question in local SQLite and shares those files with the selected OpenAI model. Images appear above the message, including when you reopen the chat. Select an image for a larger local preview. Documents and unavailable images show their file names and sizes.
 

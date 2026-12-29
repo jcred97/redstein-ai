@@ -97,6 +97,19 @@ test.each([
   expect(fetchImpl).toHaveBeenCalledTimes(1)
 })
 
+test.each([
+  ['invalid_image', 'image-unavailable'],
+  ['unsupported_image_input', 'image-unavailable'],
+  ['context_length_exceeded', 'context-limit'],
+  ['subscription_sharing_usage_limit_exceeded', 'usage-limit'],
+])('image stream failure %s discards partial text without resending', async (code, error) => {
+  const images = [{ name: 'test.png', mime: 'image/png', data: 'SGk=' }]
+  const body = delta('Partial') + event({ type: 'response.failed', response: { error: { code } } })
+  const fetchImpl = vi.fn().mockResolvedValueOnce(new Response(body))
+  expect(await fetchChatGPTResponse('synthetic', { ...request, images }, fetchImpl, signal)).toEqual({ error })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+})
+
 test('an expired deadline discards even a late completed response', async () => {
   const controller = new AbortController()
   const fetchImpl = vi.fn(async () => {

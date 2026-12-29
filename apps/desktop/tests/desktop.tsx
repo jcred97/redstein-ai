@@ -89,6 +89,8 @@ export function setupDesktop() {
   const listeners = new Set<UpdateListener>()
   const requests: Request[] = []
   const planRequests: { id: string; resolve: (result: Result) => void }[] = []
+  const askChatGPT = vi.fn<Window['askChatGPT']>(id =>
+    new Promise<Result>(resolve => planRequests.push({ id, resolve })))
   const levels = ['low', 'medium', 'high', 'xhigh', 'max']
   const bridge = {
     openChatSource: vi.fn<Window['openChatSource']>().mockResolvedValue(true),
@@ -199,7 +201,10 @@ export function setupDesktop() {
         chat.accountKey ??= options?.accountKey
         if (locks.has(chatId)) chat.localOnly = true
         const turn = chat.exchanges.find(item => item.id === id)
-        const attachments = files?.map(({ name, mime, size }) => ({ name, mime, size })) ?? turn?.attachments
+        const planFiles = options?.connection === 'chatgpt'
+          ? askChatGPT.mock.calls.find(([requestId]) => requestId === id)?.[1].chatGPTImages
+          : undefined
+        const attachments = (files ?? planFiles)?.map(({ name, mime, size }) => ({ name, mime, size })) ?? turn?.attachments
         if (turn) turn.reply = reply
         else chat.exchanges.push({ id, question, reply, model, connection: chat.connection, attachments,
           ...(options?.replyImage && { replyImage: true }), effort: options?.effort })
@@ -229,8 +234,7 @@ export function setupDesktop() {
     previewLocalSheet: vi.fn<Window['previewLocalSheet']>(),
     askLlama: vi.fn<Window['askLlama']>(id =>
       new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
-    askChatGPT: vi.fn<Window['askChatGPT']>(id =>
-      new Promise<Result>(resolve => planRequests.push({ id, resolve }))),
+    askChatGPT,
     askRedstein: vi.fn<Window['askRedstein']>((question, chatId, id, model, effort) =>
       new Promise<Result>(resolve => requests.push({ id, chatId, question, model, effort, resolve }))),
     stopRedstein: vi.fn(async (id: string) => {

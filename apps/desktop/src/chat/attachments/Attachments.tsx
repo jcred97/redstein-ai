@@ -201,10 +201,11 @@ export function DraftFiles({ files, disabled, onRemove, onImageMode }: {
   return (
     <div className="attachment-strip draft-files">
       {files.map((file, index) => (
-        <div className="file-chip" key={index}>
+        <div className={'image' in file ? 'file-chip local-image-chip' : 'file-chip'} key={index}>
           <button type="button" aria-label={`Preview ${file.name}`} aria-description={imageDetail(file)} title={file.name}
             onClick={() => setPreview({ index, source: 'image' in file ? file.image : file })}>
-            {('image' in file || ('data' in file && file.mime.startsWith('image/'))) && <ImagePreview file={file} />}
+            {'image' in file ? <span className="image-thumbnail"><ImagePreview file={file} /></span>
+              : 'data' in file && file.mime.startsWith('image/') && <ImagePreview file={file} />}
             <FileLabel file={file} detail={imageDetail(file)} />
           </button>
           <button type="button" disabled={disabled} aria-label={`Remove ${file.name}`} onClick={() => onRemove(index)}>×</button>

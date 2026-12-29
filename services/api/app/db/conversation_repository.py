@@ -20,6 +20,7 @@ class TurnConflict(Exception):
 
 
 IMAGE_REFERENCE_MIME = "application/x-redstein-image-reference"
+CHATGPT_IMAGE_MIMES = ("image/png", "image/jpeg")
 LLAMA_CONNECTIONS = ("llama-cpp", "llama-cpp-uncensored")
 ROUTING_COLUMNS = """desktop_provider AS provider, desktop_connection AS connection, desktop_mode AS mode,
                      desktop_id IN (SELECT chat_id FROM desktop_local_only) AS localOnly"""
@@ -491,14 +492,15 @@ def chat_route(chat_id: UUID, *, workspace: Workspace = "chat", project_id: UUID
 def _check_chatgpt_history(connection, conversation_id: int):
     unsupported = connection.execute(
         """SELECT 1 FROM messages q WHERE q.conversation_id = ? AND q.role = 'user' AND (
-             EXISTS (SELECT 1 FROM desktop_attachments WHERE message_id = q.id)
+             EXISTS (SELECT 1 FROM desktop_attachments WHERE message_id = q.id
+                     AND (COALESCE(q.turn_connection, 'openai-api') != 'chatgpt' OR mime NOT IN (?, ?)))
              OR (COALESCE(q.turn_connection, 'openai-api') != 'openai-api'
                  AND NOT EXISTS (SELECT 1 FROM messages r WHERE r.conversation_id = q.conversation_id
                     AND r.desktop_turn_id = q.desktop_turn_id AND r.role = 'assistant' AND trim(r.content) != ''))
-           ) LIMIT 1""", (conversation_id,)
+           ) LIMIT 1""", (conversation_id, *CHATGPT_IMAGE_MIMES)
     ).fetchone()
     if unsupported:
-        raise TurnConflict("This history cannot be used with ChatGPT. Check for attachments or incomplete non-API replies.")
+        raise TurnConflict("This history cannot be used with ChatGPT. Check for unsupported attachments or incomplete replies.")
 
 
 def _mark_local_only(connection, chat_id: UUID, workspace: Workspace):
@@ -614,8 +616,14 @@ def save_turn(chat_id: UUID, turn_id: UUID, question: str, reply: str, model: st
         raise TurnConflict("ChatGPT conversations require an account key.")
     if reply and not reply.strip():
         raise TurnConflict("A completed reply cannot be blank.")
-    if save_together and (not reply or not model or not model.strip() or attachments):
-        raise TurnConflict("This connection requires a completed text reply and a model without attachments.")
+    if save_together and (not reply or not model or not model.strip()):
+        raise TurnConflict("This connection requires a completed reply and a model.")
+    if plan and mode == "chat" and workspace == "chat":
+        attachments = attachments or []
+        if any(file["mime"] not in CHATGPT_IMAGE_MIMES for file in attachments):
+            raise TurnConflict("ChatGPT accepts only PNG and JPEG images.")
+    elif save_together and attachments:
+        raise TurnConflict("This connection does not support saved attachments.")
     with get_connection() as connection:
         connection.execute("BEGIN IMMEDIATE")
         chat = _workspace_chat(connection, chat_id, workspace)

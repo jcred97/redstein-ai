@@ -21,4 +21,6 @@ export type LocalImageDraft = AttachmentInfo & {
   height: number
   printedText?: string | null
 }
-export type DraftAttachment = FileAttachment | SheetDraft | LocalImageDraft
+export type ChatGPTImageDraft = LocalImageDraft & { forChatGPT: true; printedText?: never }
+export type ChatGPTImage = AttachmentInfo & { mime: 'image/png' | 'image/jpeg'; image: Uint8Array }
+export type DraftAttachment = FileAttachment | SheetDraft | LocalImageDraft | ChatGPTImageDraft

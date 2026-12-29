@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Attachment, DraftAttachment, LocalAttachment } from '../../bridge/attachments'
+import type { Attachment, ChatGPTImage, DraftAttachment, LocalAttachment } from '../../bridge/attachments'
+import type { Destination } from '../attachments/attachmentFiles'
+import { chatGPTImagePayload } from '../attachments/images/chatGPTImages'
 import { imageModes } from '../attachments/images/imageModes'
 import { localPayload } from '../attachments/localPayload'
 import type { RepositoryContext } from '../../bridge/projects'
@@ -13,12 +15,12 @@ import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
 const MAX_DISPLAY_LAG_MS = 120
 
-type DraftFiles = { destination: 'local' | 'api'; files: DraftAttachment[] }
+type DraftFiles = { destination: Destination; files: DraftAttachment[]; accountKey?: string }
 type IncomingReply = {
   activity: ActivityEvent[]
   draft: string
   savedQuestion?: Exchange
-  localFiles?: DraftAttachment[]
+  draftFiles?: DraftFiles
   reading?: AbortController
   id: string
   text: string
@@ -34,21 +36,22 @@ type DocumentHandler = (markdown: string) => void
 
 async function askPlan(id: string, request: SessionRequest, input: Partial<LocalImageRequest> & {
   chatId: string; prompt: string; model: string; previousTurnId?: string
-}, localFiles?: LocalAttachment[]): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
+}, files: { localFiles?: LocalAttachment[]; chatGPTImages?: ChatGPTImage[] }): Promise<CompletedReply | { error: string; reason?: ChatGPTFailureReason }> {
   const context: RepositoryContext = !request.projectId ? {}
     : request.accessId ? { accessId: request.accessId }
     : request.contextFiles?.length ? { contextFiles: request.contextFiles } : {}
   if (request.connection !== 'chatgpt' && request.connection !== 'openai-api') {
     const local = request.projectId
       ? { ...input, ...context, workspace: 'coding' as const, projectId: request.projectId }
-      : localFiles ? { ...input, localFiles } : input
+      : files.localFiles ? { ...input, localFiles: files.localFiles } : input
     if (request.accessId) return { error: 'Review files before sending to llama.cpp.' }
     return window.askLlama(id, { ...local, connection: request.connection })
       .catch(() => ({ error: 'Could not reach llama.cpp. Check the loaded model in Local settings.' }))
   }
   const turn = { ...input, ...(request.effort && { effort: request.effort }), ...(request.speed && { speed: request.speed }) }
   if (request.mode !== 'codex') {
-    return window.askChatGPT(id, { ...turn, accountKey: request.accountKey, effort: request.effort })
+    return window.askChatGPT(id, { ...turn, accountKey: request.accountKey, effort: request.effort,
+      ...(files.chatGPTImages && { chatGPTImages: files.chatGPTImages }) })
       .catch(() => ({ error: 'ChatGPT could not complete the reply. Try again.' }))
   }
   const errors = {
@@ -141,8 +144,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       setConnection(turn.connection)
       if (turn.accountKey) setAccountKey(turn.accountKey)
       hasUnsavedReply.current = false
-      if (questionAt || replyAt || turn.replyImage) setExchanges(previous => previous.map(item =>
-        item.id === turn.id ? { ...item, ...(turn.replyImage && { replyImage: true }), questionAt: questionAt ?? item.questionAt, replyAt: replyAt ?? item.replyAt } : item
+      if (questionAt || replyAt || turn.replyImage || turn.attachments) setExchanges(previous => previous.map(item =>
+        item.id === turn.id ? { ...item, ...(turn.replyImage && { replyImage: true }),
+          ...(turn.attachments && { attachments: turn.attachments }),
+          questionAt: questionAt ?? item.questionAt, replyAt: replyAt ?? item.replyAt } : item
       ))
       setUnsavedTurn(null)
       recordSave('saved')
@@ -259,7 +264,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       setQuestion(current => current || reply.draft)
     } else {
       setExchanges(previous => previous.filter(item => item.id !== reply.id))
-      if (reply.localFiles) setDraftFiles({ destination: 'local', files: reply.localFiles })
+      if (reply.draftFiles) setDraftFiles(reply.draftFiles)
       setQuestion(current => current ? `${reply.draft}\n\n${current}` : reply.draft)
     }
   }
@@ -272,13 +277,19 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     const target = request.connection
     if (localOnly && !isLlama(target)) return
     if (connection && isLlama(connection) !== isLlama(target)) return
-    if (draftFiles && (draftFiles.destination !== 'local' || !isLlama(target) || request.projectId || image)) return
+    if (draftFiles) {
+      if (request.projectId || image) return
+      const direct = target === 'chatgpt' && request.mode !== 'codex' && !!request.accountKey
+      if (draftFiles.destination === 'chatgpt') {
+        if (!direct || request.accountKey !== draftFiles.accountKey) return
+      } else if (draftFiles.destination !== 'local' || !isLlama(target)) return
+    }
     const files = draftFiles?.files
     const { requireVision, needsReview } = imageModes(files)
     if (needsReview || (requireVision && !('visionSupported' in request && request.visionSupported))) return
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, target)
-    if (files) {
-      reply.localFiles = files
+    if (draftFiles) {
+      reply.draftFiles = draftFiles
       setDraftFiles(undefined)
     }
     function restoreFailedDraft() {
@@ -289,10 +300,12 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     setQuestion('')
     const previousTurnId = lastSavedId.current
     let localFiles: LocalAttachment[] | undefined
+    let chatGPTImages: ChatGPTImage[] | undefined
     if (files) {
       reply.reading = new AbortController()
       try {
-        localFiles = await localPayload(files, reply.reading.signal)
+        if (draftFiles?.destination === 'chatgpt') chatGPTImages = await chatGPTImagePayload(files, reply.reading.signal)
+        else localFiles = await localPayload(files, reply.reading.signal)
         if (incoming.current !== reply || reply.reading.signal.aborted) return
       } catch {
         if (incoming.current !== reply || reply.reading.signal.aborted) return
@@ -320,7 +333,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     }
     if (image) updateActivity(reply, 'creatingImage')
     const input = { model: request.model, prompt, chatId, previousTurnId, ...image }
-    const result = await askPlan(reply.id, request, input, localFiles)
+    const result = await askPlan(reply.id, request, input, { localFiles, chatGPTImages })
     if (incoming.current !== reply) return
     if ('error' in result) {
       restoreFailedDraft()
@@ -336,6 +349,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     const statistics = finishReply(reply, request, result)
     void saveReply({
       ...(request.projectId && { workspace: 'coding' as const }),
+      ...(chatGPTImages && { attachments: chatGPTImages.map(({ name, mime, size }) => ({ name, mime, size })) }),
       ...('mode' in request && request.mode === 'codex' && { mode: request.mode }),
       chatId, id: reply.id, question: prompt, reply: result.reply, stage: 'completed', statistics, ...(result.replyImage && { replyImage: true }),
       connection: target, accountKey: request.accountKey, previousTurnId, model: request.model, effort: request.effort,
@@ -370,7 +384,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
 
   async function send(request: ApiChoice, onSent: () => void, saved?: Exchange, files?: Attachment[],
     linkedAccount = accountKey ?? undefined, onDocument?: DocumentHandler) {
-    if (draftFiles?.destination === 'local' || localOnly || isLocal(connection) || request.connection !== 'openai-api') return
+    if ((draftFiles && draftFiles.destination !== 'api') || localOnly || isLocal(connection) || request.connection !== 'openai-api') return
     const { model, effort } = request
     const prompt = composePrompt(question, !!onDocument)
     const submitted = saved?.question ?? prompt
@@ -465,10 +479,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     clearDraftError()
   }
 
-  function changeDraftFiles(files: DraftAttachment[], destination: DraftFiles['destination']) {
-    const target = draftFiles?.destination ?? destination
-    setDraftFiles(files.length ? { files, destination: target } : undefined)
-    if (target === 'local') clearDraftError()
+  function changeDraftFiles(files: DraftAttachment[], destination: Destination, planAccountKey?: string) {
+    const target = draftFiles ?? { destination, ...(destination === 'chatgpt' && { accountKey: planAccountKey }) }
+    setDraftFiles(files.length ? { ...target, files } : undefined)
+    if (target.destination !== 'api') clearDraftError()
   }
 
   function retrySave() {

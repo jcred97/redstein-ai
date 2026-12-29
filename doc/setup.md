@@ -412,7 +412,7 @@ Hidden rows and columns, formulas and unsupported cells block the range. A saved
 #### Preview local images
 
 1. In Ask Redstein, choose **Local** or **Uncensored**. Press **+** to pick a still PNG, JPEG or WebP image. You can also drop files into the composer or paste a screenshot.
-2. Select the thumbnail to see the whole image. The header identifies the original file. Beneath the preview, check the prepared dimensions, format and size. Redstein applies photo orientation and converts WebP to PNG on this PC. The checkerboard shows transparent areas.
+2. The thumbnail shows the whole image. Select it and use **Enlarge image** or **Fit image** to check details. The header identifies the original file. Beneath the preview, check the prepared dimensions, format and size. Redstein applies photo orientation and converts WebP to PNG on this PC. The checkerboard shows transparent areas.
 3. Close the preview to keep the image in the draft. [Ask a question](#understand-image) or use **×** beside a thumbnail to remove that image.
 
 Your draft can contain up to four files totaling 10 MiB, including any documents. The total must fit both before and after image conversion. Each image can be up to 8,192 pixels wide or tall and 16 megapixels in total. If a selection fails, the existing draft stays intact. Choose a smaller still image or export a fresh copy.
@@ -534,7 +534,9 @@ To check **ChatGPT** streaming, use an account with plan access. Each prompt con
 4. Choose **New chat**, send a short question and let the reply finish saving. If saving fails, use **Retry saving reply** to retry the local write without resending the prompt.
 5. Restart Redstein. Reopen the completed exchange in **Active chats** and verify the ChatGPT connection, model and reply. The stopped partial reply should be gone. Saved ChatGPT exchanges remain available offline. Older API chats keep their **OpenAI API** connection.
 
-**What leaves the device.** When you send a ChatGPT follow-up, Redstein sends OpenAI the new prompt, model settings and all completed exchanges saved in the active chat. Stopped or failed attempts and other chats stay out of the request. It never falls back to your API key. OpenAI API chats send your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
+To check [ChatGPT images](design/ask-redstein.md#step-819--chat-attachments), paste a screenshot into the message box, add a question and send it. Reopen the completed chat and select the image above your question. The desktop tests in `tests/chatgpt-images.test.tsx` simulate this workflow without using plan allowance.
+
+**What leaves the device.** Redstein sends OpenAI the new ChatGPT prompt, any images attached to this message, model settings and the text of completed exchanges from the active chat. Earlier images, stopped or failed attempts and other chats stay out of the request. It never falls back to your API key. OpenAI API chats send your message and relevant conversation history to OpenAI. Redstein can request a title from an excerpt of the first exchange, summarize older messages and search the web. Searches may include details from [attachments](design/ask-redstein.md#step-819--chat-attachments). Review sensitive content before sending. API charges may apply.
 
 Use the [Ask Redstein guide](design/ask-redstein.md) for message actions, Canvas and exports. See the [sidebar and Canvas checks](#ask-redstein-sidebar-and-canvas-checks) for local verification without sending a prompt.
 

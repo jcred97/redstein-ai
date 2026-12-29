@@ -57,6 +57,10 @@ async function fetchChatGPTModels(accessToken, fetchImpl, signal) {
       reasoningEfforts: Array.isArray(levels) ? levels.map(level => level?.effort) : undefined,
       defaultReasoningEffort: model.default_reasoning_level,
     })
+    const inputs = model.input_modalities
+    if (Array.isArray(inputs) && inputs.length && inputs.every(value => typeof value === 'string')) {
+      row.supportsImages = inputs.includes('image')
+    }
     models.push({ ...row, ...planSpeeds(tierIds) })
   }
   return models

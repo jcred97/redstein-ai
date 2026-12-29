@@ -1,4 +1,4 @@
-import type { Attachment, AttachmentInfo, LocalAttachment, SheetAttachment, SheetPreview, SheetSummary } from './attachments'
+import type { Attachment, AttachmentInfo, ChatGPTImage, LocalAttachment, SheetAttachment, SheetPreview, SheetSummary } from './attachments'
 import type { Speed } from './models'
 import type { CanvasBridge } from './canvas'
 import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace, RepositoryContext } from './projects'
@@ -106,6 +106,7 @@ export interface ChatBridge {
   previewLocalSheet(file: SheetAttachment): Result<SheetPreview>
   askLlama(requestId: string, input: LocalRequest): Result<{ reply: string; replyImage?: boolean } & LocalUsage>
   askChatGPT(requestId: string, input: {
+    chatGPTImages?: ChatGPTImage[]
     chatId: string
     previousTurnId?: string
     accountKey: string

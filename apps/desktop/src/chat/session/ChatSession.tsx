@@ -79,8 +79,10 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   const { request, planRequest, planTurn, onPlanFailure, refreshLocalChoice, ...binding } = useChatBinding(
     active, selection, exchanges, chatId, !!question || !!attachments.length, accountKey, start?.request, connection, localOnly, initialMode, initialModel
   )
-  const fileDestination = binding.localChoice ? 'local' : 'api'
-  const fileDestinationMismatch = !edit && !!draftFiles && draftFiles.destination !== fileDestination
+  const directChatGPT = binding.isChatGPT && binding.planMode === 'chat'
+  const fileDestination = binding.localChoice ? 'local' : directChatGPT ? 'chatgpt' : 'api'
+  const fileDestinationMismatch = !edit && !!draftFiles && (draftFiles.destination !== fileDestination ||
+    (directChatGPT && !!binding.planAccountKey && binding.planAccountKey !== draftFiles.accountKey))
   const last = exchanges.at(-1)
   const localTextPending = last?.id === pending && isLlama(last.connection)
     && !last.activity?.some(event => event.stage === 'creatingImage')
@@ -158,6 +160,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
     const { hasImages, requireVision, needsReview } = imageModes(attachments)
     if (needsReview || (requireVision && !binding.localChoice?.visionSupported)) return
     if (hasImages && (exchange || intent === 'open' || draftFiles?.destination !== 'local' || !binding.localChoice)) return
+    if (draftFiles?.destination === 'chatgpt' && (exchange || intent === 'open' || !directChatGPT)) return
     setBranchError('')
     if (!exchange && intent === 'open') {
       if (canvasDisabled) return
@@ -180,7 +183,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
     }
     const openDraft = wantsDocument ? onDocument : undefined
     if (planRequest && !exchange) {
-      if (attachments.length && !isLlama(planRequest.connection)) return
+      if (attachments.length && !isLlama(planRequest.connection) && !directChatGPT) return
       followLatest.current = true
       if (localImage) {
         if (!isLlama(planRequest.connection) || !checkpoint || checkpoint !== localImageCheckpoint()) return
@@ -282,7 +285,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         attachments={edit?.files ?? attachments}
         keepOriginalFiles={edit?.keepOriginalFiles}
         onAttachmentsChange={files => {
-          if (!edit) changeDraftFiles(files, fileDestination)
+          if (!edit) changeDraftFiles(files, fileDestination, binding.planAccountKey)
           else if (files.every(file => 'data' in file)) setEdit(current => current && { ...current, files })
         }}
         placeholder={isNewChat ? 'What would you like to work on?' : undefined}

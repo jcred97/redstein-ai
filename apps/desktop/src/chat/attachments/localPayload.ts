@@ -4,6 +4,7 @@ import { readImageBytes } from './images/readImageBytes'
 export async function localPayload(files: DraftAttachment[], signal: AbortSignal) {
   const payload: LocalAttachment[] = []
   for (const file of files) {
+    if ('forChatGPT' in file) throw new Error('Remove ChatGPT images before sending to a local model.')
     const { name, mime, size } = file
     if ('image' in file && file.printedText !== undefined) {
       if (!file.printedText?.trim()) throw new Error('Review the printed text before sending.')

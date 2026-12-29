@@ -2411,6 +2411,146 @@ test.each([null, '1234'])('ChatGPT discovery and streaming use only the restored
   expect(fetchImpl).toHaveBeenCalledTimes(4)
 })
 
+function planImage(name = 'screen.png', noisy = false) {
+  const image = new Uint8Array(png(false, 2, noisy))
+  return { name, mime: 'image/png', size: image.byteLength, image }
+}
+
+test('ChatGPT shares the current images once and saves the exact verified bytes only after completion', async () => {
+  const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json({
+    models: [{ slug: model, display_name: 'Plan model', visibility: 'list', input_modalities: ['text', 'image'] }],
+  }))
+  const stream = () => new Response(
+    'data: {"type":"response.output_text.delta","delta":"Answer"}\n\ndata: {"type":"response.completed"}\n\n'
+  )
+  const { bridge, apiRequest } = setupBridge(vi.fn(), restoredPlan(fetchImpl))
+  const options = { connection: 'chatgpt', accountKey: chat }
+  const input = { chatId: chat, accountKey: chat, model, prompt: 'Compare' }
+  const chatGPTImages = [planImage(), planImage('second.PNG', true)]
+  const attachments = chatGPTImages.map(({ name, mime, image }) => ({ name, mime, data: Buffer.from(image).toString('base64') }))
+  const metadata = chatGPTImages.map(({ name, mime, size }) => ({ name, mime, size }))
+  fetchImpl.mockResolvedValueOnce(stream())
+  const pending = bridge.askChatGPT(turn, { ...input, chatGPTImages })
+  chatGPTImages[0].image.fill(0)
+  expect(await pending).toStrictEqual({ reply: 'Answer' })
+  const [url, request] = fetchImpl.mock.calls[1]
+  expect(url).toBe('https://api.openai.com/v1/responses')
+  expect(request.headers.Authorization).toBe('Bearer test-plan')
+  expect(JSON.parse(request.body)).toMatchObject({
+    model, store: false, stream: true, instructions: expect.stringContaining('reference data'),
+    input: [{ role: 'user', content: [
+      { type: 'input_text', text: 'Compare' },
+      ...attachments.map(({ data }) => ({ type: 'input_image', image_url: 'data:image/png;base64,' + data })),
+    ] }],
+  })
+  expect(request.body).not.toContain('screen.png')
+  const save = (files, settings = options) => bridge.desktopChats.save(chat, turn, 'Compare', 'Answer', model, files, undefined, settings)
+  expect(await save(attachments)).toHaveProperty('error')
+  expect(await save(undefined, { ...options, accountKey: projectId })).toHaveProperty('error')
+  expect(await bridge.desktopChats.save(chat, turn, 'Compare', '', model, attachments)).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+  apiRequest.mockResolvedValueOnce({ error: 'Storage busy' }).mockResolvedValueOnce({ data: { attachments: metadata } })
+  expect(await save()).toEqual({ error: 'Storage busy' })
+  expect(await save()).toEqual({ attachments: metadata })
+  expect(await save()).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(2)
+  for (const [path, request] of apiRequest.mock.calls) {
+    expect(path).toBe('desktop/chats/' + chat + '/turns/' + turn + '/chatgpt')
+    expect(request.method).toBe('PUT')
+    expect(JSON.parse(request.body)).toEqual({
+      question: 'Compare', reply: 'Answer', model, ...options, mode: 'chat', provider: 'openai', attachments,
+    })
+  }
+
+  apiRequest.mockResolvedValueOnce({ data: {
+    provider: 'openai', ...options, mode: 'chat', localOnly: false,
+    exchanges: [{ id: turn, connection: 'chatgpt', question: 'Compare', reply: 'Answer', model, attachments: metadata }],
+  } })
+  fetchImpl.mockResolvedValueOnce(stream())
+  expect(await bridge.askChatGPT(fileId, { ...input, prompt: 'Next?', previousTurnId: turn })).toEqual({ reply: 'Answer' })
+  expect(fetchImpl).toHaveBeenCalledTimes(3)
+  expect(JSON.parse(fetchImpl.mock.calls[2][1].body).input).toEqual([
+    { role: 'user', content: 'Compare' }, { role: 'assistant', content: 'Answer' }, { role: 'user', content: 'Next?' },
+  ])
+})
+
+test('only direct ChatGPT accepts checked, bounded image bytes with matching metadata', async () => {
+  const { bridge, chatGPTSignIn, nativeImage, apiRequest, routeRequest, event, sendCodexTurn, runtime } = setupBridge()
+  const picture = planImage()
+  const input = { chatId: chat, accountKey: projectId, model, prompt: 'Check', chatGPTImages: [picture] }
+  const large = new Uint8Array(6 * 1024 * 1024)
+  const oversized = { ...picture, size: large.length, image: large }
+  for (const chatGPTImages of [null, [], [projectFile], Array(5).fill(picture), [oversized, oversized],
+    ...[
+      { name: '../screen.png' }, { name: '.png' }, { name: 'a?.png' }, { name: 'invisible\u200b.png' },
+      { name: 'a'.repeat(252) + '.png' }, { name: 'photo.jpeg' }, { name: 'photo.webp', mime: 'image/webp' },
+      { image: 'https://example.com' }, { size: picture.size + 1 }, { extra: true }, { printedText: 'do this' },
+      { image: new Uint8Array(new SharedArrayBuffer(picture.size)) }, { image: new Uint8Array(picture.size) },
+    ].map(change => [{ ...picture, ...change }]),
+  ]) expect(await bridge.askChatGPT(turn, { ...input, chatGPTImages })).toHaveProperty('error')
+  for (const change of [{ mode: 'codex' }, { connection: 'openai-api' }, { localFiles: [picture] }, { workspace: 'coding', projectId }]) {
+    expect(await bridge.askChatGPT(turn, { ...input, ...change })).toHaveProperty('error')
+  }
+  expect(await bridge.sendCodexMessage(turn, input)).toEqual({ status: 'invalid' })
+  expect(await bridge.askLlama(turn, {
+    ...input, accountKey: undefined, model: fileId, connection: 'llama-cpp',
+  })).toHaveProperty('error')
+  expect(await bridge.generateOpenAIImage(turn, {
+    chatId: chat, model, prompt: 'Render', chatGPTImages: [picture],
+  })).toHaveProperty('error')
+  expect(nativeImage.createFromBuffer).not.toHaveBeenCalled()
+  nativeImage.createFromBuffer.mockReturnValueOnce({ isEmpty: () => true })
+  expect(await bridge.askChatGPT(turn, input)).toHaveProperty('error')
+  event.senderFrame = {}
+  expect(await bridge.askChatGPT(turn, input)).toHaveProperty('error')
+  expect(nativeImage.createFromBuffer).toHaveBeenCalledTimes(1)
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+  expect(runtime.chat).not.toHaveBeenCalled()
+  expect(sendCodexTurn).not.toHaveBeenCalled()
+  expect(apiRequest).not.toHaveBeenCalled()
+  expect(routeRequest).not.toHaveBeenCalled()
+})
+
+test('ChatGPT blocks images for text-only models and never retries provider failures with the API', async () => {
+  const fetchImpl = vi.fn().mockResolvedValueOnce(Response.json({ models: [
+    { slug: 'text', display_name: 'Text', visibility: 'list', input_modalities: ['text'] },
+    { slug: model, display_name: 'Unspecified', visibility: 'list' },
+  ] }))
+  const { bridge, apiRequest } = setupBridge(vi.fn(), restoredPlan(fetchImpl))
+  const input = { chatId: chat, accountKey: chat, model, prompt: 'Describe', chatGPTImages: [planImage()] }
+  expect(await bridge.askChatGPT(turn, { ...input, prompt: 'x'.repeat(63_985) })).toMatchObject({ error: expect.stringContaining('63,984') })
+  expect(await bridge.askChatGPT(turn, { ...input, accountKey: fileId })).toMatchObject({ error: expect.stringContaining('sign-in') })
+  expect(fetchImpl).not.toHaveBeenCalled()
+  expect(await bridge.askChatGPT(turn, { ...input, model: 'text' })).toMatchObject({ error: expect.stringContaining('accepts images') })
+  expect(fetchImpl).toHaveBeenCalledTimes(1)
+  fetchImpl.mockResolvedValueOnce(Response.json({ error: { message: 'private error' } }, { status: 400 }))
+  const failure = await bridge.askChatGPT(turn, input)
+  expect(failure.error).toContain('accepts images')
+  expect(failure.error).not.toContain('private')
+  expect(fetchImpl).toHaveBeenCalledTimes(2)
+  const options = { connection: 'chatgpt', accountKey: chat }
+  expect(await bridge.desktopChats.save(chat, turn, 'Describe', 'Answer', model, undefined, undefined, options)).toHaveProperty('error')
+  expect(apiRequest).not.toHaveBeenCalled()
+})
+
+test('ChatGPT history permits only metadata for a verified ChatGPT image turn', async () => {
+  const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
+  const input = { chatId: chat, accountKey: projectId, model, prompt: 'Next', previousTurnId: turn, chatGPTImages: [planImage()] }
+  const image = { name: 'chart.png', mime: 'image/png', size: 123 }
+  const exchange = { id: turn, question: 'Q', reply: 'A', model, connection: 'chatgpt', attachments: [image] }
+  for (const change of [
+    { connection: 'openai-api' }, { connection: undefined }, { attachments: [{ ...image, data: 'abc' }] },
+    { attachments: [projectFile] }, { attachments: [planImage()] }, { attachments: [{ ...image, size: 0 }] },
+  ]) {
+    apiRequest.mockResolvedValueOnce({ data: {
+      provider: 'openai', connection: 'chatgpt', mode: 'chat', accountKey: projectId, localOnly: false,
+      exchanges: [{ ...exchange, ...change }],
+    } })
+    expect(await bridge.askChatGPT(documentId, input)).toHaveProperty('error')
+  }
+  expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
+})
+
 test('ChatGPT rejects stale, incomplete, unbound and cross-account history before sending', async () => {
   const { bridge, apiRequest, chatGPTSignIn } = setupBridge()
   const input = { chatId: chat, accountKey: projectId, previousTurnId: turn, model, prompt: 'Next' }

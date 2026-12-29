@@ -261,6 +261,21 @@ test('Stop restores both image modes for a manual retry on another local model',
   })
 })
 
+test.each([false, true])('image previews zoom without switching to OCR or sending, uncensored=%s', async uncensored => {
+  const { user, bridge } = await setup(uncensored)
+  fireEvent.paste(input(), { clipboardData: { files: [scene()] } })
+  await screen.findByPlaceholderText('Ask about this image…')
+  expect(button('Send message')).toBeDisabled()
+  await user.click(button('Preview scene.webp'))
+  await user.click(button('Enlarge image'))
+  expect(button('Understand image')).toHaveAttribute('aria-pressed', 'true')
+  await user.click(button('Fit image'))
+  await user.click(button('Close preview'))
+  await user.click(button('Remove scene.webp'))
+  expect(input()).toHaveAttribute('placeholder', 'What would you like to work on?')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+})
+
 test('thumbnail and preview use the same prepared blob and release both URLs on navigation', async () => {
   const { user, read, create, revoke } = await setup()
   await user.type(input(), 'Private')

@@ -1,3 +1,4 @@
+import base64
 import json
 import unittest
 from contextlib import closing, contextmanager
@@ -13,6 +14,10 @@ from fastapi.testclient import TestClient
 from app.api import ask, desktop_chats, desktop_projects
 from app.db import conversation_repository, project_repository, session
 from migration_fixture import remove_desktop_routing, remove_turn_routing, seed_history
+
+
+PNG = {"name": "shot.png", "mime": "image/png", "data": base64.b64encode(b"\x89PNG\r\n\x1a\n").decode()}
+JPEG = {"name": "photo.jpg", "mime": "image/jpeg", "data": base64.b64encode(b"\xff\xd8\xff").decode()}
 
 
 class ChatGPTHistoryTests(unittest.TestCase):
@@ -88,7 +93,7 @@ class ChatGPTHistoryTests(unittest.TestCase):
     def test_codex_rejects_mismatched_history_and_other_routes(self):
         first = {**self.body, "connection": "chatgpt", "mode": "codex",
                  "accountKey": self.message["accountKey"], "codexThreadId": str(uuid4())}
-        for change in [{"codexThreadId": None}, {"reply": ""}, {"mode": "chat"}, {"effort": "low"},
+        for change in [{"codexThreadId": None}, {"reply": ""}, {"mode": "chat"}, {"effort": "low"}, {"attachments": [PNG]},
                        {"previousCodexThreadId": str(uuid4())}, {"previousTurnId": str(uuid4())}]:
             self.assertEqual(self.client.put(self.plan, json={**first, **change}).status_code, 409)
         self.assertEqual(self.client.put(self.plan, json=first).status_code, 200)
@@ -171,6 +176,54 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertTrue(self.client.patch(self.chat, json={"pinned": True}).json()["localOnly"])
         next_turn = f"{self.chat}/turns/{uuid4()}"
         self.assertEqual(self.client.put(next_turn, json={**self.body, "previousTurnId": self.turn_id}).status_code, 409)
+
+    def test_completed_chatgpt_images_reopen_and_require_identical_retries(self):
+        message = {**self.message, "attachments": [PNG, JPEG]}
+        expected = [
+            {"name": "shot.png", "mime": "image/png", "size": 8},
+            {"name": "photo.jpg", "mime": "image/jpeg", "size": 3},
+        ]
+        saved = self.client.put(self.plan, json=message)
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["attachments"], expected)
+        self.assertFalse(saved.json()["needs_title"])
+        session.init_db()
+        self.assertEqual(self.client.put(self.plan, json=message).json(), saved.json())
+        other = {**JPEG, "data": base64.b64encode(b"\xff\xd8\xff\x00").decode()}
+        for files in (None, [], [JPEG, PNG], [PNG, other], [{**PNG, "name": "new.png"}, JPEG]):
+            result = self.client.put(self.plan, json={**message, "attachments": files})
+            self.assertEqual(result.status_code, 409)
+        turn, = self.client.get(self.chat).json()["exchanges"]
+        self.assertEqual(turn["attachments"], expected)
+        for index, image in enumerate((PNG, JPEG)):
+            response = self.client.get(f"{self.turn}/images/{index}")
+            self.assertEqual(response.json(), {"mime": image["mime"], "data": image["data"]})
+            self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertEqual(self.client.get(self.turn + "/images/0?workspace=coding").status_code, 404)
+
+    def test_chatgpt_images_are_not_replayed_across_connection_switches(self):
+        self.assertEqual(self.client.put(self.plan, json={**self.message, "attachments": [PNG]}).status_code, 200)
+        api_id = str(uuid4())
+        api_turn = f"{self.chat}/turns/{api_id}"
+        api = {**self.body, "question": "Next", "reply": "", "previousTurnId": self.turn_id,
+               "accountKey": self.message["accountKey"]}
+        self.assertEqual(self.client.put(api_turn, json=api).status_code, 200)
+        request = ask.AskRequest(question="Next", model=api["model"], chat_id=self.chat_id, turn_id=api_id,
+                                 account_key=api["accountKey"])
+        self.assertEqual(ask.active_history(request, "Next"), [
+            {"role": "user", "content": "Plan"}, {"role": "assistant", "content": "Reply"},
+        ])
+        self.assertEqual(conversation_repository.turn_attachments(self.chat_id, api_id), [])
+        with patch.object(ask, "read_openai_key") as key:
+            replay = {**self.body, "chat_id": self.chat_id, "turn_id": self.turn_id, "account_key": api["accountKey"]}
+            self.assertEqual(self.client.post("/api/ask", json=replay).status_code, 404)
+            key.assert_not_called()
+        self.assertEqual(self.client.put(api_turn, json={**api, "reply": "Done"}).status_code, 200)
+        follow_up = {**self.message, "previousTurnId": api_id}
+        path = f"{self.chat}/turns/{uuid4()}/chatgpt"
+        self.assertEqual(self.client.put(path, json=follow_up).status_code, 200)
+        turns = self.client.get(self.chat).json()["exchanges"]
+        self.assertEqual(["attachments" in turn for turn in turns], [True, False, False])
 
     def test_openai_switches_preserve_history_account_and_turn_routes(self):
         self.assertEqual(self.client.put(self.turn, json=self.body).status_code, 200)
@@ -259,8 +312,9 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(loaded["connection"], "chatgpt")
         self.assertEqual(loaded["exchanges"][:-1], saved)
 
-    def test_text_only_connections_reject_unsupported_history_without_changing_the_chat(self):
+    def test_unsupported_api_history_blocks_switching_without_changing_the_chat(self):
         histories = {
+            "image": {"attachments": [PNG]},
             "attachment": {"attachments": [{"name": "a.txt", "mime": "text/plain", "data": "YQ=="}]},
             "unanswered_attachment": {"reply": "", "attachments": [{"name": "a.txt", "mime": "text/plain", "data": "YQ=="}]},
             "unanswered": {"reply": ""},
@@ -450,7 +504,10 @@ class ChatGPTHistoryTests(unittest.TestCase):
         self.assertEqual(self.client.put(self.plan, json=self.body).status_code, 400)
         self.assertEqual(self.client.put(self.plan, json={**self.body, "connection": "chatgpt"}).status_code, 400)
         self.assertEqual(self.client.put(self.plan, json={**self.message, "accountKey": "bad"}).status_code, 422)
+        webp = {"name": "image.webp", "mime": "image/webp", "data": base64.b64encode(b"RIFF1234WEBP").decode()}
         for change in [{"model": ""}, {"reply": "  "}, {"mode": "codex"}, {"provider": "unknown"},
+                       {"reply": "", "attachments": [PNG]}, {"attachments": [PNG, webp]},
+                       {"attachments": [PNG] * 5}, {"attachments": [{**JPEG, "data": PNG["data"]}]},
                        {"effort": "bogus"}, {"attachments": [{"name": "a.txt", "mime": "text/plain", "data": "YQ=="}]}]:
             result = self.client.put(self.plan, json={**self.message, **change})
             self.assertIn(result.status_code, (400, 409, 422))

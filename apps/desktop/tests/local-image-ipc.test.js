@@ -1,6 +1,7 @@
 import { crc32 } from 'node:zlib'
 import { expect, test, vi } from 'vitest'
 import { decodeLocalFiles, previewLocalSheet } from '../electron/ipc/local-attachments.cjs'
+import { encodeChatGPTImages } from '../electron/ipc/chatgpt-images.cjs'
 import { png } from './image-fixture.js'
 
 const jpeg = Buffer.from(
@@ -32,6 +33,18 @@ function pngDimensions(width, height) {
   data.writeUInt32BE(crc32(data.subarray(12, 29)), 29)
   return data
 }
+
+test('direct ChatGPT checks the prepared JPEG and PNG sizes and encodes only the submitted byte views', () => {
+  const createFromBuffer = vi.fn(() => decoded(2, 2)).mockReturnValueOnce(decoded(2, 1))
+  const image = Uint8Array.of(1, ...jpeg, 2).subarray(1, jpeg.length + 1)
+  const files = [{ ...photo, image, size: image.length }, { ...picture, size: chart.length }]
+  expect(encodeChatGPTImages(files, { createFromBuffer })).toEqual([
+    { name: photo.name, mime: photo.mime, data: jpeg.toString('base64') },
+    { name: picture.name, mime: picture.mime, data: chart.toString('base64') },
+  ])
+  expect(encodeChatGPTImages([photo, picture], { createFromBuffer })).toBeNull()
+  expect(createFromBuffer).toHaveBeenCalledTimes(2)
+})
 
 test('local image bytes are copied from the exact view in selection order alongside text', () => {
   const createFromBuffer = vi.fn(() => decoded(2, 2)).mockReturnValueOnce(decoded(2, 1))

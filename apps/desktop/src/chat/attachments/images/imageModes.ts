@@ -2,7 +2,7 @@ import type { DraftAttachment, LocalImageDraft } from '../../../bridge/attachmen
 import { combineAttachments } from '../attachmentFiles'
 
 export function imageModes(files: DraftAttachment[] = []) {
-  const images = files.filter(file => 'image' in file)
+  const images = files.filter((file): file is LocalImageDraft => 'image' in file && !('forChatGPT' in file))
   return {
     hasImages: images.length > 0,
     requireVision: images.some(file => file.printedText === undefined),
