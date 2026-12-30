@@ -18,6 +18,8 @@ const MAX_DISPLAY_LAG_MS = 120
 type DraftFiles = { destination: Destination; files: DraftAttachment[]; accountKey?: string }
 type IncomingReply = {
   activity: ActivityEvent[]
+  apiRequest?: 'text' | 'image'
+  cancellationNotice?: string
   draft: string
   savedQuestion?: Exchange
   draftFiles?: DraftFiles
@@ -269,6 +271,18 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     }
   }
 
+  useEffect(() => window.onOpenAIKeyChanging?.(operation => {
+    const reply = incoming.current
+    if (!reply?.apiRequest || reply.cancellationNotice) return
+    const reason = operation === 'disconnect' ? 'OpenAI API disconnect requested.' : 'OpenAI API key change requested.'
+    const warning = reply.apiRequest === 'image' ? ' The image request may still be billed.' : ''
+    reply.cancellationNotice = reason + ' Your draft was restored.' + warning
+    if (reply.apiRequest === 'text' && !reply.savedQuestion) return
+    restoreDraft(reply)
+    setError(reply.cancellationNotice)
+    void stopRequest(reply.id)
+  }), [])
+
   async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void,
     onDocument?: DocumentHandler, image?: LocalImageRequest) {
     if (isOllama(connection)) return
@@ -362,6 +376,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
         draftFiles || localOnly || (connection && connection !== 'openai-api')) return
     const previousTurnId = lastSavedId.current
     const reply = beginReply(crypto.randomUUID(), prompt, request.model, 'openai-api')
+    reply.apiRequest = 'image'
     incoming.current = reply
     setQuestion('')
     updateActivity(reply, 'creatingImage')
@@ -394,6 +409,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     const retry = !files && failed?.question === submitted && failed.model === model
     const requestId = saved?.id ?? (retry ? failed.id : crypto.randomUUID())
     const reply = beginReply(requestId, submitted, model, request.connection, saved)
+    reply.apiRequest = 'text'
     if (saved && !question && !draftFiles) reply.draft = savedDocumentDraft(submitted) ?? submitted
     incoming.current = reply
     if (!preserveDraft) setQuestion('')
@@ -418,6 +434,11 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       return
     } finally {
       setHistoryBusy(false)
+    }
+    if (reply.cancellationNotice) {
+      restoreDraft(reply)
+      setError(reply.cancellationNotice)
+      return
     }
     try {
       if (files?.length) setDraftFiles(undefined)
@@ -457,9 +478,13 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       reply.reading.abort()
       return
     }
+    await stopRequest(reply.id)
+  }
+
+  async function stopRequest(requestId: string) {
     setHistoryBusy(true)
     try {
-      await window.stopRedstein(reply.id)
+      await window.stopRedstein(requestId)
     } catch {
       setError('The cancellation could not be confirmed.')
     } finally {

@@ -48,6 +48,7 @@ export interface ProviderBridge {
     cancel(): Promise<void>
     disconnect(): Promise<{ status: 'disconnected' | 'storage-error' | 'error' }>
   }
+  onOpenAIKeyChanging(callback: (operation: 'disconnect' | 'replace') => void): () => void
   openAISettings: {
     status(): Promise<ProviderResult>
     testAndSave(key: string): Promise<ProviderResult>

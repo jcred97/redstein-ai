@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
-import { setupDesktop } from './desktop'
+import { setupDesktop, simulateKeyChange } from './desktop'
 
 const prompt = 'Can you generate a random image?'
 const model = 'gpt-6.2-sol'
@@ -117,6 +117,23 @@ test('a failed API image request restores the draft without retrying or switchin
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
   expect(generate).toHaveBeenCalledOnce()
   expect(read).not.toHaveBeenCalled()
+  expectNoFallback()
+})
+
+test('API disconnect restores the image prompt and ignores a late image without switching providers', async () => {
+  const changeKey = simulateKeyChange()
+  const { user, input, generate, complete, bridge, read, expectNoFallback } = await openAsk()
+  await user.type(input, prompt + '{Enter}')
+  await waitFor(() => expect(generate).toHaveBeenCalledOnce())
+  await changeKey('disconnect')
+  expect(input).toHaveValue(prompt)
+  expect(screen.getByRole('alert')).toHaveTextContent(/may still be billed/i)
+  await complete()
+  expect(input).toHaveValue(prompt)
+  expect(generate).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(read).not.toHaveBeenCalled()
+  expect(screen.queryByRole('complementary', { name: 'Image Canvas' })).toBeNull()
   expectNoFallback()
 })
 

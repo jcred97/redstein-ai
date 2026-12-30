@@ -51,7 +51,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   const testCodexPlan = vi.fn()
   const listCodexModels = vi.fn()
   const sendCodexTurn = vi.fn()
-  const runCodexTurn = registerProviderHandlers({
+  const { runCodexTurn, apiChatSignal } = registerProviderHandlers({
     ipcMain, window, shell, apiRequest: chatRequest, chatGPTSignIn, detectCodexCli, testCodexConnection, testCodexPlan, listCodexModels, sendCodexTurn,
   })
 
@@ -59,7 +59,7 @@ function setupBridge(apiRequest = vi.fn(), chatGPTSignIn = {
   const runtime = { chat: vi.fn(), status: vi.fn(() => ({ phase: 'idle' })) }
   const nativeImage = { createFromBuffer: vi.fn(() => ({ isEmpty: () => false, getSize: () => ({ width: 2, height: 2 }) })) }
   registerChatHandlers({ ipcMain, window, dialog, shell, runtime, directory, safeStorage, apiRequest: chatRequest, chatGPTSignIn, runCodexTurn,
-    supportsRepositoryTools, nativeImage })
+    supportsRepositoryTools, nativeImage, apiChatSignal })
   const bridge = {}
   const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
   const event = { senderFrame: webContents.mainFrame }
@@ -3620,6 +3620,74 @@ function openAIImageBridge() {
   const output = { image: png, reply: 'Generated with OpenAI.' }
   return { ...setupBridge(), input, output }
 }
+
+test.each(['disconnect', 'replace'])('OpenAI key %s cancels pending API text and image requests across chats', async operation => {
+  const { bridge, apiRequest, input, output } = openAIImageBridge()
+  const text = Promise.withResolvers()
+  const image = Promise.withResolvers()
+  const change = Promise.withResolvers()
+  apiRequest.mockReturnValueOnce(text.promise).mockReturnValueOnce(image.promise).mockReturnValueOnce(change.promise)
+  const keyChanging = vi.fn()
+  const unsubscribe = bridge.onOpenAIKeyChanging(keyChanging)
+  const updates = vi.fn()
+  bridge.onRedsteinUpdate(updates)
+  const ask = () => bridge.askRedstein('Hi', projectId, documentId, model)
+  const generate = () => bridge.generateOpenAIImage(turn, input)
+  const pendingText = ask()
+  const pendingImage = generate()
+  const [, textRequest, , update] = apiRequest.mock.calls[0]
+  const [, imageRequest] = apiRequest.mock.calls[1]
+  const changing = operation === 'disconnect'
+    ? bridge.openAISettings.disconnect()
+    : bridge.openAISettings.testAndSave('test-1234')
+  expect(keyChanging.mock.calls).toEqual([[operation]])
+  unsubscribe()
+  expect(textRequest.signal.aborted).toBe(true)
+  expect(imageRequest.signal.aborted).toBe(true)
+  update({ delta: 'Late' })
+  expect(updates).not.toHaveBeenCalled()
+  text.resolve({ data: { reply: 'Late' } })
+  image.resolve({ data: output })
+  expect(await pendingText).toHaveProperty('error')
+  expect(await pendingImage).toHaveProperty('error')
+  expect(await bridge.desktopChats.save(projectId, documentId, 'Hi', 'Late', model)).toHaveProperty('error')
+  expect(await bridge.desktopChats.save(chat, turn, input.prompt, output.reply, model,
+    undefined, undefined, { connection: 'openai-api', previousTurnId: fileId, replyImage: true })).toHaveProperty('error')
+  expect(await ask()).toHaveProperty('error')
+  expect(await generate()).toHaveProperty('error')
+  expect(apiRequest).toHaveBeenCalledTimes(3)
+  change.resolve({ data: { key_suffix: operation === 'disconnect' ? null : '1234' } })
+  await changing
+  if (operation === 'disconnect') {
+    apiRequest.mockResolvedValueOnce({ data: { key_suffix: '1234' } })
+    await bridge.openAISettings.testAndSave('test-1234')
+  }
+  apiRequest.mockResolvedValueOnce({ data: { reply: 'Retried' } }).mockResolvedValueOnce({ data: output })
+  expect(await ask()).toEqual({ reply: 'Retried' })
+  expect(await generate()).toEqual({ reply: output.reply, replyImage: true })
+  expect(keyChanging).toHaveBeenCalledOnce()
+})
+
+test('API disconnect preserves an active ChatGPT reply and a completed image awaiting save retry', async () => {
+  const { bridge, apiRequest, input, output, chatGPTSignIn } = openAIImageBridge()
+  apiRequest.mockResolvedValueOnce({ data: output }).mockResolvedValueOnce({ error: 'Failed save' })
+  const answer = await bridge.generateOpenAIImage(turn, input)
+  const save = () => bridge.desktopChats.save(chat, turn, input.prompt, answer.reply, model,
+    undefined, undefined, { connection: 'openai-api', previousTurnId: fileId, replyImage: true })
+  expect(await save()).toEqual({ error: 'Failed save' })
+
+  const plan = Promise.withResolvers()
+  chatGPTSignIn.requestText.mockReturnValueOnce(plan.promise)
+  const pending = bridge.askChatGPT(documentId, { chatId: projectId, accountKey: chat, model, prompt: 'Hello' })
+  await vi.waitFor(() => expect(chatGPTSignIn.requestText).toHaveBeenCalledOnce())
+  apiRequest.mockResolvedValueOnce({ data: { key_suffix: null } })
+  await bridge.openAISettings.disconnect()
+  expect(chatGPTSignIn.requestText.mock.calls[0][1].signal.aborted).toBe(false)
+  plan.resolve({ text: 'Hello' })
+  expect(await pending).toMatchObject({ reply: 'Hello' })
+  apiRequest.mockResolvedValueOnce({ data: { title: 'Fox' } })
+  expect(await save()).toEqual({ title: 'Fox' })
+})
 
 test('API image results stay in Electron until a matching save and can retry storage without regenerating', async () => {
   const { bridge, apiRequest, input, output, runtime, chatGPTSignIn } = openAIImageBridge()

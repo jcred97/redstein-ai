@@ -36,6 +36,7 @@ function registerProviderHandlers({
   }
 
   let pendingChange
+  let apiChat = new AbortController()
   const cachedModels = new Map()
   const pendingModels = new Map()
   let activeScan
@@ -361,6 +362,8 @@ function registerProviderHandlers({
 
   async function changeProvider(options) {
     if (pendingChange) return { error: 'A provider change is already in progress.' }
+    if (!window.isDestroyed()) window.webContents.send('openai-key-changing', options.method === 'DELETE' ? 'disconnect' : 'replace')
+    apiChat.abort()
     cancelScan()
     const pending = activeCodex?.api ? activeCodex : undefined
     pending?.controller.abort()
@@ -374,6 +377,7 @@ function registerProviderHandlers({
       }
       return result
     } finally {
+      apiChat = new AbortController()
       pendingChange = undefined
     }
   }
@@ -477,8 +481,11 @@ function registerProviderHandlers({
     return changeProvider({ method: 'DELETE' })
   })
 
-  return (event, requestId, input, signal, onUpdate, codingPrompt) =>
-    runCodex(event, 'turn', { event, requestId, input, signal, onUpdate, codingPrompt })
+  return {
+    apiChatSignal: () => apiChat.signal,
+    runCodexTurn: (event, requestId, input, signal, onUpdate, codingPrompt) =>
+      runCodex(event, 'turn', { event, requestId, input, signal, onUpdate, codingPrompt }),
+  }
 }
 
 module.exports = { registerProviderHandlers }

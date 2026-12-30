@@ -1,4 +1,4 @@
-import { render } from '@testing-library/react'
+import { act, render } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { vi } from 'vitest'
 import { App } from '../src/app/App'
@@ -15,6 +15,18 @@ type Request = {
   model: string
   effort?: string
   resolve: (result: Result) => void
+}
+
+export function simulateKeyChange() {
+  type Listener = Parameters<Window['onOpenAIKeyChanging']>[0]
+  const listeners = new Set<Listener>()
+  vi.stubGlobal('onOpenAIKeyChanging', (listener: Listener) => {
+    listeners.add(listener)
+    return () => listeners.delete(listener)
+  })
+  return (operation: 'disconnect' | 'replace') => act(async () => {
+    for (const listener of listeners) listener(operation)
+  })
 }
 
 export function setupDesktop() {

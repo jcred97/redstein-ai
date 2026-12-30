@@ -83,7 +83,7 @@ function isLlamaConnection(connection) {
 
 function registerChatHandlers({
   directory, safeStorage, nativeImage, discardPreview, comfyRoot,
-  ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime, comfyReady,
+  ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, apiChatSignal, supportsRepositoryTools, runtime, comfyReady,
 }) {
   const images = require('../local-models/image-generation.cjs')
   const imageFolder = require('../local-models/image-folder.cjs').registerImageFolder({
@@ -482,14 +482,15 @@ function registerChatHandlers({
 
   const turns = createTurnCoordinator()
   const locking = new Set()
-  function beginTurn(event, requestId, chatId) {
+  function beginTurn(event, requestId, chatId, providerSignal) {
+    if (providerSignal?.aborted) return { error: 'Wait for the OpenAI settings change to finish before sending.' }
     if (locking.has(chatId) || completedImages.has(chatId)) return { error: 'This request is already in progress.' }
     const sender = event.senderFrame
     const turn = turns.begin(requestId, chatId, (id, update) => {
       if (!window.isDestroyed() && sender === window.webContents.mainFrame) {
         window.webContents.send('redstein-update', id, update)
       }
-    })
+    }, providerSignal)
     if (!turn.error) completedText.delete(chatId)
     return turn
   }
@@ -821,7 +822,7 @@ function registerChatHandlers({
         Object.keys(input).some(key => !['chatId', 'prompt', 'model', 'previousTurnId'].includes(key))) {
       return { error: 'Invalid OpenAI image request.' }
     }
-    const turn = beginTurn(event, requestId, chatId)
+    const turn = beginTurn(event, requestId, chatId, apiChatSignal())
     if (turn.error) return turn
     try {
       const result = await turn.trackCleanup(historyRequest(`/${chatId}/generate-image`, {
@@ -855,7 +856,7 @@ function registerChatHandlers({
     if (speed !== undefined && speed !== 'fast' && speed !== 'ultrafast') {
       return { error: 'Select a valid speed.' }
     }
-    const turn = beginTurn(event, requestId, chatId)
+    const turn = beginTurn(event, requestId, chatId, apiChatSignal())
     if (turn.error) return turn
     try {
       if (accountKey !== undefined && !await matchesAccount(accountKey)) return { error: 'Check your ChatGPT account.' }

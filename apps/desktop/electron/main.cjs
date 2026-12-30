@@ -120,7 +120,7 @@ function openDesktop() {
   const runtime = createModelRuntime({ directory, chatDirectory, resources: codexOptions.resourcesPath })
   const manager = createChatManager({ directory: chatDirectory, profile: directory, runtime })
   stopLocalModels = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime, manager })
-  const runCodexTurn = registerProviderHandlers({
+  const { runCodexTurn, apiChatSignal } = registerProviderHandlers({
     ipcMain, window, shell, apiRequest, chatGPTSignIn,
     detectCodexCli: () => {
       if (stopping) return { status: 'unavailable' }
@@ -134,7 +134,7 @@ function openDesktop() {
   })
   registerChatHandlers({
     directory, safeStorage, nativeImage, discardPreview: comfy.discardPreview, comfyRoot: imageManager.root,
-    ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, supportsRepositoryTools, runtime, comfyReady,
+    ipcMain, window, dialog, shell, apiRequest, chatGPTSignIn, runCodexTurn, apiChatSignal, supportsRepositoryTools, runtime, comfyReady,
   })
 
   window.once('ready-to-show', () => window.show())

@@ -126,6 +126,11 @@ contextBridge.exposeInMainWorld('listOpenAIModels', refresh => ipcRenderer.invok
 contextBridge.exposeInMainWorld('listReceiptModels', refresh => ipcRenderer.invoke('openai-receipt-models', refresh === true))
 contextBridge.exposeInMainWorld('scanOpenAIReceipt', (model, image) => ipcRenderer.invoke('openai-receipt-scan', model, image))
 contextBridge.exposeInMainWorld('cancelReceiptScan', () => ipcRenderer.invoke('openai-receipt-cancel'))
+contextBridge.exposeInMainWorld('onOpenAIKeyChanging', callback => {
+  const listener = (_, operation) => callback(operation)
+  ipcRenderer.on('openai-key-changing', listener)
+  return () => ipcRenderer.removeListener('openai-key-changing', listener)
+})
 contextBridge.exposeInMainWorld('onOpenAIModelsChanged', callback => {
   const listener = () => callback()
   ipcRenderer.on('openai-models-changed', listener)

@@ -10,15 +10,16 @@ function createTurnCoordinator() {
     return false
   }
 
-  function begin(requestId, chatId, deliver) {
+  function begin(requestId, chatId, deliver, providerSignal) {
     if (active.has(requestId)) return { error: 'This request is already in progress.' }
     if (busy(chatId)) return { error: 'A reply is already in progress in this chat.' }
     const controller = new AbortController()
+    const signal = providerSignal ? AbortSignal.any([controller.signal, providerSignal]) : controller.signal
     const turn = { chatId, controller }
     active.set(requestId, turn)
 
     function current() {
-      return active.get(requestId) === turn && !controller.signal.aborted
+      return active.get(requestId) === turn && !signal.aborted
     }
 
     function update(event) {
@@ -36,7 +37,7 @@ function createTurnCoordinator() {
       if (active.get(requestId) === turn) active.delete(requestId)
     }
 
-    return { signal: controller.signal, current, update, trackCleanup, finish }
+    return { signal, current, update, trackCleanup, finish }
   }
 
   async function stop(requestId) {

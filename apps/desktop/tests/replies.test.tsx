@@ -2,7 +2,7 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import { AssistantReply } from '../src/chat/transcript/AssistantReply'
-import { setupDesktop } from './desktop'
+import { setupDesktop, simulateKeyChange } from './desktop'
 
 function closeBlocked() {
   const event = new Event('beforeunload', { cancelable: true })
@@ -437,6 +437,51 @@ test.each([
     { id: requests[0].id, question: 'Check my plan', reply: 'Fresh answer' },
   ])
   expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+})
+
+test('disconnect while saving the question restores the draft and waits for a manual send', async () => {
+  const changeKey = simulateKeyChange()
+  const { user, bridge, requests } = setupDesktop()
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  const input = screen.getByRole('textbox', { name: 'Message Redstein' })
+  const save = bridge.desktopChats.save
+  const persist = save.getMockImplementation()!
+  let release!: () => void
+  const delay = new Promise<void>(resolve => { release = resolve })
+  save.mockImplementationOnce(async (...args) => {
+    await delay
+    return persist(...args)
+  })
+  await user.type(input, 'Check my plan{Enter}')
+  await waitFor(() => expect(save).toHaveBeenCalledOnce())
+  await changeKey('disconnect')
+  await act(async () => release())
+  expect(input).toHaveValue('Check my plan')
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+
+  await user.type(input, '{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0].id).toBe(save.mock.calls[0][1])
+  expect(save).toHaveBeenCalledOnce()
+})
+
+test.each(['disconnect', 'replace'] as const)('API key %s discards partial text and ignores late success', async operation => {
+  const changeKey = simulateKeyChange()
+  const { emit, finish, input, bridge, requests, chats } = await startReply()
+  bridge.stopRedstein.mockResolvedValueOnce(undefined)
+  act(() => emit(0, 'Partial'))
+  await screen.findByText('Partial')
+  await changeKey(operation)
+  expect(input).toHaveValue('Check my plan')
+  expect(screen.getByRole('alert')).toHaveTextContent(/draft was restored/i)
+  expect(screen.queryByLabelText('Redstein’s reply')).toBeNull()
+  act(() => emit(0, ' late'))
+  await act(async () => finish(0, 'Partial late answer'))
+  expect(input).toHaveValue('Check my plan')
+  expect(screen.queryByLabelText('Redstein’s reply')).toBeNull()
+  expect(requests).toHaveLength(1)
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('')
 })
 
 test('Stop before API text restores the draft and reuses the staged question on Send', async () => {
