@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { chatGPTTitle } from '../src/chat/session/chatGPTTitle'
-import { setupDesktop } from './desktop'
+import { setupDesktop, simulateKeyChange } from './desktop'
 
 const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
 const model = () => screen.findByRole('button', { name: /current model Plan model/ })
@@ -37,6 +37,23 @@ function expectIsolated({ bridge }: ReturnType<typeof setupDesktop>, saves = 0) 
   expect(bridge.desktopChats.branch).not.toHaveBeenCalled()
   expect(localStorage.getItem('openai.chatModel')).toBe('gpt-6.2-sol')
 }
+
+test('disconnecting the API key leaves a streaming ChatGPT reply on the plan', async () => {
+  const changeKey = simulateKeyChange()
+  const desktop = await openChatGPT()
+  const { user, bridge, emitPlan, planRequests } = desktop
+  await user.type(composer(), 'My question{Enter}')
+  act(() => emitPlan(0, 'First'))
+  await screen.findByText('First')
+  await changeKey('disconnect')
+  expect(bridge.stopRedstein).not.toHaveBeenCalled()
+  expect(stop()).toBeEnabled()
+  await act(async () => planRequests[0].resolve({ reply: 'First answer' }))
+  await idle()
+  expect(await reply()).toHaveTextContent('First answer')
+  expect(composer()).toHaveValue('')
+  expectIsolated(desktop, 1)
+})
 
 test('ChatGPT saves the completed turn once with its model and effort, without checkpoints', async () => {
   const desktop = await openChatGPT()

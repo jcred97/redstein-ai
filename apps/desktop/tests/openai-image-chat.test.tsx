@@ -172,12 +172,16 @@ test('asking for an image prompt stays a text request', async () => {
   expect(bridge.askLlama).not.toHaveBeenCalled()
 })
 
-test('retrying a failed image save only repeats storage', async () => {
+test('retrying a failed image save after API disconnect only repeats storage', async () => {
+  const changeKey = simulateKeyChange()
   const { user, input, generate, complete, bridge, expectNoFallback } = await openAsk()
   bridge.desktopChats.save.mockResolvedValueOnce({ error: 'Could not save the image.' })
   await user.type(input, prompt + '{Enter}')
   await waitFor(() => expect(generate).toHaveBeenCalledOnce())
   await complete()
+  await screen.findByRole('button', { name: 'Retry saving reply' })
+  await changeKey('disconnect')
+  expect(bridge.stopRedstein).not.toHaveBeenCalled()
   await user.click(await screen.findByRole('button', { name: 'Retry saving reply' }))
   expect(await screen.findByRole('complementary', { name: 'Image Canvas' })).toBeVisible()
   expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)

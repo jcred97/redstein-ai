@@ -484,6 +484,54 @@ test.each(['disconnect', 'replace'] as const)('API key %s discards partial text 
   expect(chats.get(requests[0].chatId)?.exchanges[0].reply).toBe('')
 })
 
+test('API disconnect restores a background draft without changing the active chat', async () => {
+  const changeKey = simulateKeyChange()
+  const { user, emit, finish, bridge, requests } = await startReply()
+  bridge.stopRedstein.mockResolvedValueOnce(undefined)
+  await user.click(screen.getByRole('button', { name: 'New chat' }))
+  const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
+  await user.type(composer(), 'Unrelated draft')
+
+  await changeKey('disconnect')
+  expect(bridge.stopRedstein).toHaveBeenCalledExactlyOnceWith(requests[0].id)
+  act(() => emit(0, 'Late text'))
+  await act(async () => finish(0, 'Late answer'))
+  expect(composer()).toHaveValue('Unrelated draft')
+  expect(screen.queryByRole('alert')).toBeNull()
+
+  await user.click(screen.getByRole('button', { name: 'Check my plan' }))
+  expect(composer()).toHaveValue('Check my plan')
+  expect(screen.getByRole('alert')).toHaveTextContent(/draft was restored/i)
+  expect(screen.queryByLabelText('Redstein’s reply')).toBeNull()
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(requests).toHaveLength(1)
+})
+
+test('manual API retry waits for disconnect cleanup and ignores the old result on the same turn', async () => {
+  const changeKey = simulateKeyChange()
+  const { user, bridge, input, requests, finish, chats } = await startReply()
+  let release!: () => void
+  bridge.stopRedstein.mockReturnValueOnce(new Promise<void>(resolve => { release = resolve }))
+  await changeKey('disconnect')
+  const send = () => screen.getByRole('button', { name: 'Send message' })
+  expect(input).toHaveValue('Check my plan')
+  expect(send()).toBeDisabled()
+  await act(async () => release())
+  await changeKey('replace')
+  expect(requests).toHaveLength(1)
+  await user.click(send())
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1].id).toBe(requests[0].id)
+  await act(async () => finish(0, 'Old answer'))
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(screen.queryByText('Old answer')).toBeNull()
+  await act(async () => finish(1, 'Fresh answer'))
+  expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
+  expect(chats.get(requests[0].chatId)?.exchanges).toMatchObject([
+    { id: requests[0].id, question: 'Check my plan', reply: 'Fresh answer' },
+  ])
+})
+
 test('Stop before API text restores the draft and reuses the staged question on Send', async () => {
   const { user, bridge, requests, input } = await startReply()
   await user.click(screen.getByRole('button', { name: 'Stop response' }))

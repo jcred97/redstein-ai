@@ -1,7 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import type { RuntimeStatus } from '../src/bridge/localModels'
-import { setupDesktop } from './desktop'
+import { setupDesktop, simulateKeyChange } from './desktop'
 import { makePdf } from './pdfFile'
 
 const id = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
@@ -221,6 +221,22 @@ async function selectLoaded(coding: boolean, uncensored: boolean) {
   expect(document.body).not.toHaveTextContent(id)
   return { ...app, runtimeStatus, entry, switchModel }
 }
+
+test('replacing the API key leaves an active local request and its local-only lock intact', async () => {
+  const changeKey = simulateKeyChange()
+  const { user, bridge, chats, planRequests } = await selectLoaded(false, false)
+  await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Private draft{Enter}')
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  const { chatId } = bridge.askLlama.mock.calls[0][1]
+  await changeKey('replace')
+  expect(bridge.stopRedstein).not.toHaveBeenCalled()
+  await act(async () => planRequests[0].resolve({ reply: 'Local answer' }))
+  await waitFor(() => expect(chats.get(chatId)).toMatchObject({
+    localOnly: true, connection: 'llama-cpp', exchanges: [{ question: 'Private draft', reply: 'Local answer' }],
+  }))
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
 
 test.each([false, true])('Ask sends selected files once and reopens a text-only local exchange, uncensored=%s', async uncensored => {
   const { Document, Packer, Paragraph } = await import('docx')

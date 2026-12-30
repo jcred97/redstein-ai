@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { expect, test, vi } from 'vitest'
 import { addFiles } from '../src/chat/attachments/attachmentFiles'
-import { setupDesktop } from './desktop'
+import { setupDesktop, simulateKeyChange } from './desktop'
 
 const composer = () => screen.getByRole('textbox', { name: 'Message Redstein' })
 const picker = () => screen.getByLabelText('Choose attachments')
@@ -99,14 +99,18 @@ test.each(['Other question', ''])('Retry uses the saved files and preserves a ne
   expect(button('Remove next.txt')).toBeEnabled()
 })
 
-test('sending the restored question after Stop does not silently resend saved files', async () => {
+test.each(['Stop', 'API disconnect'])('sending the restored question after %s does not silently resend saved files', async action => {
+  const changeKey = simulateKeyChange()
   const { user, bridge, requests } = setupDesktop()
   await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
   await user.upload(picker(), notes())
   await screen.findByText('notes.md')
   await user.type(composer(), 'Example{Enter}')
   await waitFor(() => expect(requests).toHaveLength(1))
-  await user.click(button('Stop response'))
+  if (action === 'Stop') await user.click(button('Stop response'))
+  else await changeKey('disconnect')
+  expect(requests).toHaveLength(1)
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
   expect(composer()).toHaveValue('Example')
   expect(screen.getByText(/Choose Retry to resend the saved files/)).toBeVisible()
   expect(screen.getByTitle('Retry and resend files to OpenAI')).toBeEnabled()
@@ -116,6 +120,32 @@ test('sending the restored question after Stop does not silently resend saved fi
   expect(requests[1].id).not.toBe(requests[0].id)
   expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
   expect(bridge.desktopChats.save.mock.calls[1][5]).toBeUndefined()
+})
+
+test('API key replacement during an attachment retry preserves a different draft and its files', async () => {
+  const changeKey = simulateKeyChange()
+  const { user, bridge, requests, chats } = setupDesktop()
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  await user.upload(picker(), notes())
+  await screen.findByText('notes.md')
+  await user.type(composer(), 'Review{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  await changeKey('disconnect')
+  await user.clear(composer())
+  await user.upload(picker(), new File(['new'], 'new.txt'))
+  await screen.findByText('new.txt')
+  await user.type(composer(), 'Next question')
+  await user.click(screen.getByTitle('Retry and resend files to OpenAI'))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1].id).toBe(requests[0].id)
+  await changeKey('replace')
+  expect(composer()).toHaveValue('Next question')
+  expect(button('Remove new.txt')).toBeEnabled()
+  expect(requests).toHaveLength(2)
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(chats.get(requests[0].chatId)?.exchanges).toMatchObject([
+    { id: requests[0].id, reply: '', attachments: [{ name: 'notes.md' }] },
+  ])
 })
 
 test('keeps files in the draft when the local server cannot save them', async () => {

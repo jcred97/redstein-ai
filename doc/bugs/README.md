@@ -4,13 +4,7 @@ The [desktop plan](../plan.md) tracks active development. Entries about the reti
 
 ## Open
 
-The [code health audit](../engineering/code-health.md) reproduced these four issues with simulated providers and temporary data. Each check below describes what to verify when fixing it.
-
-### BUG-031
-
-**H1 · An OpenAI API reply can arrive after disconnect.** Start a simulated API text request, disconnect the key while the request is pending, then release the response. Repeat with image generation. The request stayed active, the late result reached the save operation and the draft stayed empty.
-
-**Expected** · [Disconnect](../../apps/desktop/electron/ipc/provider-handlers.cjs) should cancel affected requests. The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) should discard late output, restore the draft and skip saving the reply. Reconnecting should leave the draft ready for a manual send.
+Three of the four issues reproduced in the [code health audit](../engineering/code-health.md) remain open. Use simulated providers and temporary data to repeat these checks.
 
 ### BUG-032
 
@@ -43,6 +37,16 @@ No bugs are currently deferred.
 ## Fixed
 
 The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-021](#bug-021) describe earlier versions. Ask Redstein now uses [standalone Canvas](../design/ask-redstein.md#step-8113--canvas) and a single chat history.
+
+### BUG-031
+
+**H1 · OpenAI API replies could arrive after disconnect.** The audit held a simulated text request open, disconnected the key and released the response. The late reply reached the save operation and the draft stayed empty. Image generation showed the same behavior.
+
+[Fix a74788a](https://github.com/jcred97/redstein-ai/commit/a74788a4b9bce14e5a8c73bdd910d2ae025e2ee6) cancels pending API text and image requests when a key change starts. [Electron](../../apps/desktop/electron/ipc/provider-handlers.cjs) blocks new API requests during the change. Each affected [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) discards partial output and restores the draft. If the question is still saving, the session waits for that write and skips generation. Reconnecting never resends a prompt automatically.
+
+The [Electron checks](../../apps/desktop/tests/ipc.test.js) rejected late results after disconnect and key replacement. The [chat tests](../../apps/desktop/tests/replies.test.tsx) verified background drafts and manual retry on the same saved question. [Saved attachments](../../apps/desktop/tests/attachments.test.tsx) require explicit **Retry** to resend. [Image tests](../../apps/desktop/tests/openai-image-chat.test.tsx) verified that a late image never opens Canvas and that retrying a failed save does not regenerate the image. Active [ChatGPT](../../apps/desktop/tests/chatgpt-stream.test.tsx) and [local](../../apps/desktop/tests/llama-chat.test.tsx) replies continued.
+
+All 1,880 desktop tests across 129 files passed, including 16 architecture checks. TypeScript and the production build passed. The H1 checks used simulated providers. They did not verify cancellation or billing at OpenAI.
 
 ### BUG-030
 
