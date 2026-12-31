@@ -4,13 +4,7 @@ The [desktop plan](../plan.md) tracks active development. Entries about the reti
 
 ## Open
 
-Three of the four issues reproduced in the [code health audit](../engineering/code-health.md) remain open. Use simulated providers and temporary data to repeat these checks.
-
-### BUG-032
-
-**H2 · Stop can miss the first local Coding request.** Delay the write that locks a new Coding chat to local processing. Press **Stop** during that write, then let it complete. The simulation recorded one model request, one reply save and no cancellation.
-
-**Expected** · Keep the local-only restriction. The [Coding composer](../../apps/desktop/src/coding/CodingComposer.tsx) and [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) should honor Stop before generation, restore the draft and make zero model requests or reply saves.
+Two of the four issues reproduced in the [code health audit](../engineering/code-health.md) remain open. Use simulated providers and temporary data to repeat these checks.
 
 ### BUG-033
 
@@ -37,6 +31,16 @@ No bugs are currently deferred.
 ## Fixed
 
 The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-021](#bug-021) describe earlier versions. Ask Redstein now uses [standalone Canvas](../design/ask-redstein.md#step-8113--canvas) and a single chat history.
+
+### BUG-032
+
+**H2 · Stop could miss the first local Coding request.** The audit delayed the write that permanently restricts a new Coding chat to local processing. Pressing **Stop** during that write had no effect. Once the write finished, the simulation recorded one model request and one reply save.
+
+The [chat session](../../apps/desktop/src/chat/session/useChatSession.ts) now restores the original prompt immediately, followed by any text typed since sending. **Send** stays disabled until the write finishes. A successful write keeps the chat local-only. A failed write shows an error and leaves the draft intact for a manual retry.
+
+All four [Coding regression tests](../../apps/desktop/tests/coding-send.test.tsx) failed before the fix and passed afterward. For both **Local** and **Uncensored**, stopping during the write resulted in zero model requests and zero reply saves. The other checks verified that a manual retry repeats a failed write and that attached project files require a fresh review before sending.
+
+All 1,884 desktop tests across 129 files passed, including 16 architecture checks. TypeScript and the production build passed. The H2 tests simulated storage and model requests. They did not run a live llama.cpp model.
 
 ### BUG-031
 

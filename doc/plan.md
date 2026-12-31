@@ -2,7 +2,7 @@
 
 **Next planned feature** · [L4.1](#l4-persistent-memory-and-chat-history-search) will let you save a preference locally and recall it in a new local chat when memory is enabled. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
 
-**Code health** · [H1 · API disconnect during a request](bugs/README.md#bug-031) is fixed. Of the four issues reproduced in the [audit](engineering/code-health.md), [H2–H4 remain open](bugs/README.md#open). The [local model catalog](engineering/local-chat-rollout.md#catalog-verification) shipped separately.
+**Code health** · The [audit](engineering/code-health.md) reproduced four issues. [H1 · API disconnect](bugs/README.md#bug-031) and [H2 · Stop during the first local Coding request](bugs/README.md#bug-032) are fixed. [H3 and H4 remain open](bugs/README.md#open). The [local model catalog](engineering/local-chat-rollout.md#catalog-verification) shipped separately.
 
 **Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
 
@@ -156,7 +156,7 @@ The [code health audit](engineering/code-health.md) records H1–H12, [synthetic
 
 ## Chat reliability
 
-The [open issues from the audit](bugs/README.md#open) cover Stop in Coding, unsaved Coding replies and API model refresh. The four earlier checks below passed at the time. The Ollama save path and Ask Redstein project controls have since been retired.
+The [open issues from the audit](bugs/README.md#open) cover unsaved Coding replies and API model refresh. The four earlier checks below passed at the time. The Ollama save path and Ask Redstein project controls have since been retired.
 
 | Order | Issue | Regression check |
 |---|---|---|

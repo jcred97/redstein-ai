@@ -250,6 +250,75 @@ async function openLocal(tab: 'Local' | 'Uncensored') {
   return { ...desktop, codex, input, runtimeStatus, load, cancelLoad }
 }
 
+function delayLocalLock(bridge: ReturnType<typeof setupDesktop>['bridge'], error?: string) {
+  const lock = bridge.desktopChats.lockLocal
+  const persist = lock.getMockImplementation()!
+  let release!: () => void
+  const waiting = new Promise<void>(resolve => { release = resolve })
+  lock.mockImplementationOnce(async (...args) => {
+    await waiting
+    if (error) return { error }
+    return persist(...args)
+  })
+  return release
+}
+
+test.each(['Local', 'Uncensored'] as const)('Stop during the first %s lock keeps Coding local without generating', async tab => {
+  const { user, bridge, input, codex, codingChats } = await openLocal(tab)
+  const release = delayLocalLock(bridge)
+  const lock = bridge.desktopChats.lockLocal
+  bridge.askLlama.mockResolvedValue({ reply: 'Manual reply' })
+  await user.click(button('Send message'))
+  await waitFor(() => expect(lock).toHaveBeenCalledOnce())
+  const [chatId] = lock.mock.calls[0]
+  await user.type(input, 'Next task')
+  await user.click(button('Stop response'))
+  expect(input).toHaveValue('Local task\n\nNext task')
+  expect(button('Send message')).toBeDisabled()
+  await act(async () => release())
+  expect(input).toHaveValue('Local task\n\nNext task')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(bridge.stopRedstein).not.toHaveBeenCalled()
+  expect(bridge.askChatGPT).not.toHaveBeenCalled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(codex).not.toHaveBeenCalled()
+
+  const picker = screen.getByRole('button', { name: /Select model, current model Home/ })
+  await user.click(picker)
+  const menu = within(screen.getByRole('group', { name: 'Select model' }))
+  expect(menu.queryByRole('button', { name: /ChatGPT|Codex|API/ })).toBeNull()
+  await user.click(picker)
+  await user.click(button('Send message'))
+  await screen.findByText('Manual reply')
+  expect(lock).toHaveBeenCalledOnce()
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(codingChats.get(chatId)).toMatchObject({ localOnly: true, projectId: 'app' })
+})
+
+test('a failed local lock after Stop keeps one draft and retries the lock on manual Send', async () => {
+  const { user, bridge, input } = await openLocal('Local')
+  const release = delayLocalLock(bridge, 'Local lock failed')
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce())
+  await user.click(button('Stop response'))
+  expect(input).toHaveValue('Local task')
+  await act(async () => release())
+  expect(await screen.findByRole('alert')).toHaveTextContent('Local lock failed')
+  expect(input).toHaveValue('Local task')
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+
+  bridge.askLlama.mockResolvedValue({ reply: 'Retry succeeded' })
+  await user.click(button('Send message'))
+  await screen.findByText('Retry succeeded')
+  expect(bridge.desktopChats.lockLocal).toHaveBeenCalledTimes(2)
+  expect(bridge.desktopChats.lockLocal.mock.calls[1]).toEqual(bridge.desktopChats.lockLocal.mock.calls[0])
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+})
+
 test('stopping a Coding model load preserves the draft and ignores late readiness', async () => {
   const { user, bridge, input, runtimeStatus, load, cancelLoad } = await openLocal('Local')
   runtimeStatus.mockResolvedValue({ phase: 'idle' })
@@ -268,6 +337,40 @@ test('stopping a Coding model load preserves the draft and ignores late readines
   expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
+test('Stop during the local-only write keeps attached files and requires fresh confirmation', async () => {
+  const { bridge, user, input, repository } = await openLocal('Local')
+  const release = delayLocalLock(bridge)
+  repository.sources.mockResolvedValue({ paths: ['C:\\Demo'] })
+  repository.list.mockResolvedValue({ entries: [{ name: 'app.ts', kind: 'file' }] })
+  repository.preview.mockResolvedValueOnce({ text: 'first version' }).mockResolvedValue({ text: 'updated version' })
+  bridge.askLlama.mockResolvedValue({ reply: 'Local reply' })
+  await user.click(button('Files'))
+  await user.click(await screen.findByLabelText('Select app.ts'))
+  await user.click(button('Attach selected files'))
+  await user.click(button('Close files'))
+  await user.click(button('Send message'))
+  await screen.findByText('first version')
+  await user.click(button('Send with files'))
+  await waitFor(() => expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce())
+  await user.click(button('Stop response'))
+  await act(async () => release())
+  expect(input).toHaveValue('Local task')
+  expect(screen.getByLabelText('Attached files')).toHaveTextContent('app.ts')
+  expect(repository.preview).toHaveBeenCalledOnce()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+
+  await user.click(button('Send message'))
+  expect(await screen.findByText('updated version')).toBeVisible()
+  expect(bridge.askLlama).not.toHaveBeenCalled()
+  await user.click(button('Send with files'))
+  await screen.findByText('Local reply')
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(bridge.askLlama.mock.calls[0][1]).toMatchObject({
+    contextFiles: [{ source: 'C:\\Demo', path: 'app.ts', reviewedText: 'updated version' }],
+  })
 })
 
 test('local file sends require confirmation and failures restore the draft for a fresh review', async () => {

@@ -23,6 +23,7 @@ type IncomingReply = {
   draft: string
   savedQuestion?: Exchange
   draftFiles?: DraftFiles
+  lockingLocal?: boolean
   reading?: AbortController
   id: string
   text: string
@@ -331,19 +332,22 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       }
     }
     if (isLlama(target) && !localOnly) {
+      reply.lockingLocal = true
       setHistoryBusy(true)
       const lock = await (request.projectId
         ? window.desktopChats.lockLocal(chatId, previousTurnId, {
           workspace: 'coding', projectId: request.projectId, connection: target,
         })
         : window.desktopChats.lockLocal(chatId, previousTurnId)).catch(() => null)
+      reply.lockingLocal = false
       setHistoryBusy(false)
       if (!lock || !('localOnly' in lock) || !lock.localOnly) {
-        restoreFailedDraft()
+        if (incoming.current === reply) restoreFailedDraft()
         setError(lock && 'error' in lock ? lock.error : 'Could not make this chat local only. Try again.')
         return
       }
       setLocalOnly(true)
+      if (incoming.current !== reply) return
     }
     if (image) updateActivity(reply, 'creatingImage')
     const input = { model: request.model, prompt, chatId, previousTurnId, ...image }
@@ -463,7 +467,12 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
 
   async function stop() {
     const reply = incoming.current
-    if (!reply || historyBusy) return
+    if (!reply) return
+    if (reply.lockingLocal) {
+      restoreDraft(reply)
+      return
+    }
+    if (historyBusy) return
     incoming.current = null
     setPending('')
     const exchange = exchanges.find(item => item.id === reply.id)
