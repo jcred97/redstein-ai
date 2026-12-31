@@ -110,10 +110,9 @@ test('Coding preloads both catalogs and keeps them across tab, workspace and cha
   const { user, list, bridge, read, codingProjects } = setupModes()
   codingProjects.set('project', 'Example')
   await waitFor(() => expect(list).toHaveBeenCalledOnce())
-  await waitFor(() => expect(bridge.listOpenAIModels).toHaveBeenCalledWith(false))
+  await waitFor(() => expect(bridge.listOpenAIModels).toHaveBeenCalledExactlyOnceWith(false))
   for (let visit = 0; visit < 2; visit++) {
     await user.click(screen.getByRole('button', { name: 'Coding' }))
-    bridge.listOpenAIModels.mockClear()
     if (visit) {
       await user.click(screen.getByRole('button', { name: 'New chat for Example' }))
       expect(screen.getByRole('button', { name: 'Choose project' })).toHaveTextContent('Example')
@@ -128,11 +127,76 @@ test('Coding preloads both catalogs and keeps them across tab, workspace and cha
       expect(menu.getByRole('button', { name: name === 'API' ? 'GPT-6.2 Sol' : 'Coding model' })).toBeEnabled()
     }
     await user.click(trigger)
-    expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+    expect(bridge.listOpenAIModels).toHaveBeenCalledExactlyOnceWith(false)
     expect(list).toHaveBeenCalledOnce()
     expect(read).toHaveBeenCalledOnce()
     await user.click(screen.getByRole('button', { name: 'Ask Redstein' }))
   }
+  expect(bridge.listOpenAIModels).toHaveBeenCalledExactlyOnceWith(false)
+})
+
+test('API refresh in either workspace updates options and preserves independent model choices', async () => {
+  const send = vi.fn<Window['sendCodexMessage']>()
+  vi.stubGlobal('sendCodexMessage', send)
+  const { user, trigger, bridge, list } = await openCoding()
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await user.click(trigger)
+  await user.click(button('API'))
+  bridge.listOpenAIModels.mockResolvedValueOnce({
+    models: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-mini'],
+    reasoning_efforts: { 'gpt-6.2-sol': ['low', 'high'], 'gpt-6.2-astra': ['medium', 'high'] },
+    speed_tiers: { 'gpt-6.2-sol': ['fast'], 'gpt-6.2-astra': ['fast'] },
+  })
+  await user.click(button('Refresh'))
+  await user.click(button('GPT-6.2 Astra'))
+  await user.click(button('Speed, Normal'))
+  await user.click(button('Fast'))
+  await user.click(button('Intelligence level, Medium'))
+  await user.click(button('High'))
+
+  await user.click(button('Ask Redstein'))
+  expect(button('Intelligence level, Low')).toBeEnabled()
+  expect(button('Speed, Normal')).toBeEnabled()
+  await user.click(button(/current model GPT-6.2 Sol/))
+  expect(button('GPT-6 Mini')).toBeEnabled()
+  bridge.listOpenAIModels.mockResolvedValueOnce({
+    models: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-nano'],
+    reasoning_efforts: { 'gpt-6.2-astra': ['medium', 'low'] },
+  })
+  await user.click(button('Refresh'))
+  await user.click(button('Coding'))
+  expect(button('Intelligence level, Medium')).toBeEnabled()
+  expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
+  await user.click(button(/current model GPT-6.2 Astra/))
+  expect(button('GPT-6 Nano')).toBeEnabled()
+  expect(screen.queryByRole('button', { name: 'GPT-6 Mini' })).toBeNull()
+  expect(bridge.listOpenAIModels.mock.calls).toEqual([[false], [true], [true]])
+  expect(list).toHaveBeenCalledOnce()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
+})
+
+test('removing a Coding API model from Ask preserves the draft and requires a new model', async () => {
+  const { user, trigger, bridge } = await openCoding()
+  const button = (name: string | RegExp) => screen.getByRole('button', { name })
+  await user.click(trigger)
+  await user.click(button('API'))
+  await user.click(button('GPT-6.2 Astra'))
+  expect(button('Send message')).toBeEnabled()
+  await user.click(button('Ask Redstein'))
+  await user.click(button(/current model GPT-6.2 Sol/))
+  bridge.listOpenAIModels.mockResolvedValueOnce({ models: ['gpt-6.2-sol'], reasoning_efforts: {} })
+  await user.click(button('Refresh'))
+  await user.click(button('Coding'))
+  expect(button('Send message')).toBeDisabled()
+  expect(button('Explore')).toBeDisabled()
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('Keep this draft')
+  await user.click(button('Select model'))
+  expect(button('API')).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('button', { name: 'GPT-6.2 Astra' })).toBeNull()
+  await user.click(button('GPT-6.2 Sol'))
+  expect(button('Send message')).toBeEnabled()
+  expect(bridge.listOpenAIModels.mock.calls).toEqual([[false], [true]])
 })
 
 test('Coding uses Codex order and API labels while preserving connection-specific models and IDs', async () => {
