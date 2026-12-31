@@ -98,7 +98,7 @@ export function CodingComposer({ session, projectId, files, openFiles, clearFile
           </div>
           <CodexModelPicker model={model} disabled={busy}
             lockedConnection={session.lockedConnection} linkedAccountKey={session.accountKey ?? undefined}
-            apiModel={session.apiModel} onChooseApi={session.chooseApi}
+            apiSelected={session.apiSelected} apiModel={session.apiModel} onChooseApi={session.chooseApi}
             localChoice={session.localChoice} localOnly={session.localOnly} onChooseLocal={session.chooseLocal}
             onChoose={session.choose} onCatalog={session.onCatalog} />
           {session.effort && (

@@ -104,7 +104,8 @@ export function useCodingSession(
   }, [active, bound, busy, choice, catalog])
 
   const model = choice?.connection === 'chatgpt' && (bound || available) ? choice.model : undefined
-  const apiModel = choice?.connection === 'openai-api' ? choice.model : undefined
+  const apiSelected = choice?.connection === 'openai-api'
+  const apiModel = apiSelected && api.list?.models.includes(choice.model) ? choice.model : undefined
   const planModel = choice?.connection === 'chatgpt' && catalog?.preference.accountKey === choice.accountKey
     ? catalog.models.find(item => item.slug === model?.slug) : undefined
   const levels = apiModel ? api.list?.reasoning_efforts?.[apiModel] ?? [] : planModel?.reasoningEfforts ?? []
@@ -184,7 +185,7 @@ export function useCodingSession(
     error: preparation.error || session.error || (verified === false ? 'Sign in with the original ChatGPT account to continue.'
       : choice?.connection === 'chatgpt' && choice.effortError),
     levels, effort, chooseEffort, speeds, speed, chooseSpeed,
-    busy, bound, canSend, send, model, apiModel, localChoice, localOnly, onCatalog,
+    busy, bound, canSend, send, model, apiSelected, apiModel, localChoice, localOnly, onCatalog,
     chatId, lockedConnection, accountKey,
     explorationAccount: choice?.connection === 'chatgpt' ? choice.accountKey : undefined,
     chooseApi(model: string) {

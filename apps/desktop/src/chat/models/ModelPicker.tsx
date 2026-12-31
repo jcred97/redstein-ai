@@ -271,6 +271,7 @@ type CodexModelPickerProps = {
   model?: ChatGPTModel
   localChoice?: LocalChoice
   localOnly?: boolean
+  apiSelected: boolean
   apiModel?: string
   onChooseApi?: (model: string) => void
   onChooseLocal?: (choice: LocalChoice) => void
@@ -279,7 +280,7 @@ type CodexModelPickerProps = {
 }
 
 export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disabled, lockedConnection, linkedAccountKey,
-  onChoose, onChooseLocal, onChooseApi, onCatalog }: CodexModelPickerProps) {
+  apiSelected, onChoose, onChooseLocal, onChooseApi, onCatalog }: CodexModelPickerProps) {
   const id = useId()
   const menu = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null)
@@ -292,7 +293,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
     ? 'Uncensored' : localChoice ? 'Local' : undefined
   const localLocked = localOnly || isLlama(lockedConnection)
   const lockedSource = !localLocked && lockedConnection && !isOllama(lockedConnection) ? codingSources[lockedConnection] : undefined
-  const initial = lockedSource ?? localProvider ?? (apiModel ? 'API' : 'Codex')
+  const initial = lockedSource ?? localProvider ?? (apiSelected ? 'API' : 'Codex')
   const local = source === 'Local' || source === 'Uncensored'
   const category = source === 'Local' ? 'standard' : 'uncensored'
   const browsingApi = !local && source === 'API'
@@ -382,7 +383,7 @@ export function CodexModelPicker({ model, localChoice, localOnly, apiModel, disa
         </div>
         <div className="provider-strip coding-providers" role="group" aria-label="AI providers">
           {!localLocked && <button type="button" className="provider-tab" disabled={blocked('Codex') && blocked('API')} aria-pressed={!local} onClick={() => {
-            if (local) browse(apiModel ? 'API' : 'Codex')
+            if (local) browse(apiSelected ? 'API' : 'Codex')
           }}>
             <ProviderIcon provider="OpenAI" />Codex
           </button>}
