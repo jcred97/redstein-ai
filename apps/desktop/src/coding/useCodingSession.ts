@@ -123,7 +123,7 @@ export function useCodingSession(
   const canSend = fileCount <= 10 && !busy && ready && !!projectId && !!session.question.trim()
 
   const draft = chatGPTTitle(session.question) || (fileCount ? `${fileCount} attached ${fileCount === 1 ? 'file' : 'files'}` : '')
-  const temporary = !bound && session.exchanges.length ? chatGPTTitle(session.exchanges[0].question) : ''
+  const temporary = !lockedConnection && session.exchanges.length ? chatGPTTitle(session.exchanges[0].question) : ''
   const stopped = session.exchanges.some(turn => turn.activity?.at(-1)?.stage === 'stopped')
   useLayoutEffect(() => {
     updateStatus(chatId, busy || draft || stopped
