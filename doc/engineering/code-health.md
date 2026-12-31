@@ -1,6 +1,6 @@
 # Desktop code health audit
 
-The review covered React, Electron and FastAPI at [55cf53f](https://github.com/jcred97/redstein-ai/commit/55cf53f5d11d298b2ee2cbf73601eaedcae06474). Of the four reproduced issues, only [H4 · API model refresh](../bugs/README.md#bug-034) remains open. [L4.1](../plan.md#l4-persistent-memory-and-chat-history-search) remains the next planned feature.
+The review covered React, Electron and FastAPI at [55cf53f](https://github.com/jcred97/redstein-ai/commit/55cf53f5d11d298b2ee2cbf73601eaedcae06474). All four reproduced issues are fixed. [L4.1](../plan.md#l4-persistent-memory-and-chat-history-search) remains the next planned feature.
 
 The subsequent [local catalog change](local-chat-rollout.md#catalog-verification) lets Settings offer multiple models per category. It kept the existing chat storage format.
 
@@ -13,7 +13,7 @@ The [bug register](../bugs/README.md) holds the steps and expected behavior. Use
 | [H1 · BUG-031](../bugs/README.md#bug-031) · Fixed | Text and image results reached the save operation after OpenAI API disconnect. | Disconnect or replace the key during a request. Verify draft recovery and confirm that late results never reach storage. |
 | [H2 · BUG-032](../bugs/README.md#bug-032) · Fixed | Stop during the first local-only write in Coding still allowed generation. | Press Stop during the write. Verify that the draft returns, the restriction persists and no generation or reply save starts. |
 | [H3 · BUG-033](../bugs/README.md#bug-033) · Fixed | A first unsaved or stopped Coding reply became unreachable after navigation. | Reopen it in the same session and retry a failed save without resending. |
-| [H4 · BUG-034](../bugs/README.md#bug-034) | Refreshing OpenAI API models in Ask left Coding on an older list. | Refresh from either workspace and verify both lists and independent selections. |
+| [H4 · BUG-034](../bugs/README.md#bug-034) · Fixed | Refreshing OpenAI API models in Ask left Coding on an older list. | Refresh from either workspace and verify both lists and independent selections. |
 
 ## Other findings
 

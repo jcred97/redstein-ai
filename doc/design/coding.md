@@ -54,7 +54,7 @@ Redstein saves the project name, logo, pin, section and ordered folder paths in 
 
 ## Sending a message
 
-Redstein loads the Codex and API model lists once at startup for connected accounts. This sends no prompt. Choose a project and open **Select model**. Switching tabs, chats or workspaces reuses those lists. Choose **Refresh** to check for changes or **Retry** after a failed lookup.
+Redstein loads the Codex and API model lists once at startup for connected accounts. This sends no prompt. Choose a project and open **Select model**. Switching tabs, chats or workspaces reuses those lists. Choose **Refresh** to check for changes or **Retry** after a failed lookup. Both workspaces share the API list. If your API model disappears, your draft stays intact. Choose an available model to enable **Send** and **Explore** again.
 
 - **Codex** (OpenAI logo) has two connections. Both use names like **GPT-6.2 Astra**. Shared models appear in Codex order, followed by API-only models on the API tab. If the Codex list is unavailable, the API tab keeps its own order.
   - **Codex** uses your ChatGPT plan.

@@ -4,13 +4,7 @@ The [desktop plan](../plan.md) tracks active development. Entries about the reti
 
 ## Open
 
-One of the four issues reproduced in the [code health audit](../engineering/code-health.md) remains open. Use simulated providers and temporary data to repeat the check.
-
-### BUG-034
-
-**H4 · Coding can show stale OpenAI API models after Refresh in Ask Redstein.** Load model A in both workspaces. Change the simulated list to model B and refresh in Ask. Electron and [Ask](../../apps/desktop/src/chat/models/useChatModel.ts) showed B while [Coding](../../apps/desktop/src/chat/models/useCodingApiModels.tsx) still showed A.
-
-**Expected** · Refresh from either workspace should update both lists and their available options while preserving each chat’s selection rules. Disconnect should clear stale entries in both. This issue concerns the OpenAI API list. The [local GGUF catalog](../engineering/local-chat-rollout.md#catalog-verification) uses a separate installer.
+No bugs are currently open. All four issues reproduced in the [code health audit](../engineering/code-health.md) are fixed.
 
 ## Deferred
 
@@ -25,6 +19,16 @@ No bugs are currently deferred.
 ## Fixed
 
 The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-021](#bug-021) describe earlier versions. Ask Redstein now uses [standalone Canvas](../design/ask-redstein.md#step-8113--canvas) and a single chat history.
+
+### BUG-034
+
+**H4 · Coding showed stale OpenAI API models after Refresh in Ask Redstein.** The audit loaded model A in both workspaces, changed the simulated list to model B and refreshed in Ask. Ask showed B while Coding still offered A.
+
+[Both workspaces now share one API list](https://github.com/jcred97/redstein-ai/commit/98f5e51e046c9886403abe5d43b3a83d2797bc45). Refreshing either picker updates the models, intelligence levels and speeds in both. Each chat keeps its own selection while the model remains available. If the selected model disappears, [Coding disables Send and Explore](https://github.com/jcred97/redstein-ai/commit/d941544e41504d4b4ec1a3faa69891cc43eda81f) and keeps the draft. Disconnect clears both lists and late responses cannot repopulate them.
+
+The [workspace tests](../../apps/desktop/tests/codex-mode.test.tsx) verified one startup lookup per catalog, refresh in both directions and recovery after model removal. The [API tests](../../apps/desktop/tests/coding-api-models.test.tsx) covered disconnect during refresh and manual retry from the other workspace. These checks used simulated providers and sent no prompts.
+
+All 1,891 desktop tests across 129 files passed, including 16 architecture checks. TypeScript and the production build passed.
 
 ### BUG-033
 

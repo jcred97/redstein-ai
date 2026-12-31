@@ -67,7 +67,7 @@ Selecting a ChatGPT model in an API chat leaves the chat unlinked until you save
 
 In a linked ChatGPT chat, select the model name to check the connection or choose another model for this conversation. Your draft and new-chat default stay unchanged. When you send, the new model receives the completed exchanges from this chat. A notice above your message shows which model changed. The notice remains when you reopen the saved conversation.
 
-Search by name or model ID. Search filters the loaded list locally. **Refresh** updates only the displayed list. Switching lists clears the search and keeps your draft.
+Search by name or model ID. Search filters the loaded list locally. **Refresh** checks the selected connection. Refreshing **API** also updates the models and options available in Coding. Switching lists clears the search and keeps your draft.
 
 In a new chat, choose a model under **ChatGPT** to remember it for your [signed-in account](../setup.md#sign-in-with-chatgpt). Switching tabs alone keeps your current choice. Reopening the menu starts on the selected connection. If you explicitly chose ChatGPT and then switch to an account without a saved model, select a model for that account before sending.
 

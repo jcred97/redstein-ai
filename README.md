@@ -59,7 +59,7 @@ Both defaults passed [longer conversation checks](doc/engineering/local-chat-rol
 
 Disconnecting or replacing the OpenAI API key [restores pending drafts](doc/bugs/README.md#bug-031) in Ask Redstein. In Coding, [Stop cancels the first local request](doc/bugs/README.md#bug-032) even while Redstein saves the local-only restriction. You can also [reopen an unsaved first reply](doc/design/coding.md#finding-a-conversation) under its project or in Recents.
 
-Of the four issues reproduced in the [desktop code health audit](doc/engineering/code-health.md), only [OpenAI API model refresh across workspaces](doc/bugs/README.md#bug-034) remains open.
+All four issues reproduced in the [desktop code health audit](doc/engineering/code-health.md) are fixed. [Refreshing OpenAI API models](doc/bugs/README.md#bug-034) in either workspace updates both lists while each chat keeps its own available model.
 
 The [Ask Redstein roadmap](doc/plan.md#proposed-ask-redstein-tasks) then continues with [L4 memory and chat search](doc/plan.md#l4-persistent-memory-and-chat-history-search), [L5 recovery and backups](doc/plan.md#l5-draft-recovery-and-local-backups) and the [L6 30-day trial](doc/plan.md#l6-30-day-trial). The trial review will help decide when to resume Coding. [L3.7 offline Windows package verification](doc/plan.md#l37-offline-windows-package-verification) comes last.
 
