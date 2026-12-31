@@ -220,7 +220,7 @@ test('Coding API uses the chosen speed independently of intelligence and can ret
 const uncensored = '28abc739-597a-45a8-8079-b6304ed64243'
 const standard = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
 
-async function openLocal(tab: 'Local' | 'Uncensored') {
+async function openLocal(tab: 'Local' | 'Uncensored', withOtherChat = false) {
   const codex = vi.fn()
   vi.stubGlobal('sendCodexMessage', codex)
   vi.stubGlobal('codexModelPreference', { read: async () => ({ error: 'Signed out' }) })
@@ -238,6 +238,12 @@ async function openLocal(tab: 'Local' | 'Uncensored') {
   })
   const desktop = setupDesktop()
   desktop.codingProjects.set('app', 'Desktop')
+  if (withOtherChat) {
+    desktop.codingChats.set('other', {
+      id: 'other', projectId: 'app', title: 'Other chat', provider: 'openai', connection: 'openai-api', mode: 'codex',
+      exchanges: [{ id: 'other-turn', model: 'gpt-6.2-sol', question: 'Other question', reply: 'Elsewhere', connection: 'openai-api' }],
+    })
+  }
   const { user } = desktop
   await user.click(button('Coding'))
   await user.click(button('Select model'))
@@ -249,6 +255,57 @@ async function openLocal(tab: 'Local' | 'Uncensored') {
   await user.click(button('Desktop'))
   return { ...desktop, codex, input, runtimeStatus, load, cancelLoad }
 }
+
+async function startLocalCodingReply(tab: 'Local' | 'Uncensored') {
+  const desktop = await openLocal(tab, true)
+  await desktop.user.click(button('Send message'))
+  await waitFor(() => expect(desktop.bridge.askLlama).toHaveBeenCalledOnce())
+  return desktop
+}
+
+test('a first local Coding reply stays reachable while generating and becomes one saved chat', async () => {
+  const { user, bridge, planRequests } = await startLocalCodingReply('Local')
+  await user.click(button('Other chat'))
+  await screen.findByText('Elsewhere')
+  await user.click(button('Local task'))
+  expect(button('Stop response')).toBeEnabled()
+  expect(bridge.desktopChats.load).toHaveBeenCalledExactlyOnceWith('other', 'coding')
+  await user.click(button('Other chat'))
+  await screen.findByText('Elsewhere')
+  await act(async () => planRequests[0].resolve({ reply: 'Finished in background' }))
+  expect(await screen.findByRole('button', { name: 'Pin chat Local task' })).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: 'Local task' })).toHaveLength(1)
+  expect(screen.queryByText('Finished in background')).toBeNull()
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+})
+
+test('a failed first local Coding save can be retried after navigation without regenerating', async () => {
+  const { user, bridge, planRequests, codingChats } = await startLocalCodingReply('Local')
+  const save = bridge.desktopChats.save
+  save.mockResolvedValueOnce({ error: 'Storage busy' })
+  await act(async () => planRequests[0].resolve({ reply: 'Unsaved answer' }))
+  await screen.findByRole('button', { name: 'Retry saving reply' })
+  await user.click(button('Other chat'))
+  await screen.findByText('Elsewhere')
+  await user.click(button('Local task'))
+  expect(bridge.desktopChats.load).toHaveBeenCalledExactlyOnceWith('other', 'coding')
+  expect(await screen.findByText('Unsaved answer')).toBeVisible()
+  expect(button('Choose project')).toHaveTextContent('Desktop')
+  expect(button('Select model, current model Home')).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent('Storage busy')
+  await user.click(button('Retry saving reply'))
+  await screen.findByRole('button', { name: 'Pin chat Local task' })
+  expect(screen.queryByRole('button', { name: 'Retry saving reply' })).toBeNull()
+  expect(save).toHaveBeenCalledTimes(2)
+  expect(save.mock.calls[1]).toEqual(save.mock.calls[0])
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
+  expect(codingChats.get(save.mock.calls[0][0])).toMatchObject({
+    projectId: 'app', localOnly: true, connection: 'llama-cpp', model: standard,
+    exchanges: [{ id: planRequests[0].id, reply: 'Unsaved answer' }],
+  })
+  expect(screen.getAllByRole('button', { name: 'Local task' })).toHaveLength(1)
+})
 
 function delayLocalLock(bridge: ReturnType<typeof setupDesktop>['bridge'], error?: string) {
   const lock = bridge.desktopChats.lockLocal
@@ -451,6 +508,25 @@ test.each(['Local', 'Uncensored'] as const)('%s uses the Coding project and resu
   expect(codex).not.toHaveBeenCalled()
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
+test('a stopped first Uncensored reply stays accessible after opening another Coding chat', async () => {
+  const { user, bridge, planRequests, emitPlan } = await startLocalCodingReply('Uncensored')
+  act(() => emitPlan(0, 'Partial answer'))
+  await screen.findByText('Partial answer')
+  await user.click(button('Stop response'))
+  expect(bridge.stopRedstein).toHaveBeenCalledExactlyOnceWith(planRequests[0].id)
+  await user.click(button('Other chat'))
+  await screen.findByText('Elsewhere')
+  await act(async () => planRequests[0].resolve({ reply: 'Late answer' }))
+  await user.click(button('Local task'))
+  expect(await screen.findByText('Partial answer')).toBeVisible()
+  expect(screen.queryByText('Late answer')).toBeNull()
+  expect(button('Select model, current model Home Uncensored')).toBeEnabled()
+  expect(button('Choose project')).toBeDisabled()
+  expect(bridge.desktopChats.load).toHaveBeenCalledExactlyOnceWith('other', 'coding')
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+  expect(bridge.askLlama).toHaveBeenCalledOnce()
 })
 
 test('an unavailable standard Local model keeps the Coding draft without cloud fallback', async () => {
