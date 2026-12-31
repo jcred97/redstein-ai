@@ -4,13 +4,7 @@ The [desktop plan](../plan.md) tracks active development. Entries about the reti
 
 ## Open
 
-Two of the four issues reproduced in the [code health audit](../engineering/code-health.md) remain open. Use simulated providers and temporary data to repeat these checks.
-
-### BUG-033
-
-**H3 · An unsaved first Coding reply can disappear from navigation.** Make the first local reply fail to save. Confirm that retry is available, then open another chat. Repeat with a stopped partial reply. The session remained in memory, but neither the chat list nor Drafts offered a way back.
-
-**Expected** · Keep the [session](../../apps/desktop/src/coding/useCodingSession.ts) reachable through [Coding history](../../apps/desktop/src/coding/useCodingHistory.ts) while the app is open. Returning should preserve the partial reply or let the user retry a failed save without another model request.
+One of the four issues reproduced in the [code health audit](../engineering/code-health.md) remains open. Use simulated providers and temporary data to repeat the check.
 
 ### BUG-034
 
@@ -31,6 +25,16 @@ No bugs are currently deferred.
 ## Fixed
 
 The project-specific fixes in [BUG-007](#bug-007), [BUG-016](#bug-016) and [BUG-021](#bug-021) describe earlier versions. Ask Redstein now uses [standalone Canvas](../design/ask-redstein.md#step-8113--canvas) and a single chat history.
+
+### BUG-033
+
+**H3 · An unsaved first Coding reply could disappear from navigation.** After a failed save or a stopped partial reply, switching chats left the original session in memory without a sidebar entry. The local-only restriction had already taken effect, so the sidebar treated the chat as saved before it had a saved title.
+
+[Fix ac20307](https://github.com/jcred97/redstein-ai/commit/ac203071b653d94e73bef0b19edf851d933be636) keeps a temporary title based on the first question. [Coding history](../../apps/desktop/src/coding/useCodingHistory.ts) reopens the existing session and replaces the temporary entry when saving succeeds. After a failed save, the sidebar can still show **Reply in progress**. [Reopen the chat](../design/coding.md#finding-a-conversation) and choose **Retry saving reply**.
+
+All three [regression tests](https://github.com/jcred97/redstein-ai/commit/e6371997096c173a97841f53191bce183774108f) failed before the fix and passed afterward. A background reply produced one saved entry. Retrying a failed save reused the same answer without another model request. A stopped Uncensored reply retained its visible text and ignored a late answer.
+
+All 1,887 desktop tests across 129 files passed, including 16 architecture checks. Two additional checks reopened a failed save and a stopped partial reply through **Recents**. The H3 checks used simulated storage and model requests. TypeScript and the production build passed.
 
 ### BUG-032
 

@@ -111,6 +111,8 @@ Select the magnifying glass beside **Projects**. The **Search in** dropdown defa
 - **Archived** shows chats you set aside with **Archive chat**. Open one and choose **Unarchive chat** to return it to Recents and its project.
 - **Drafts** keeps unsent text in memory while you switch chats or workspaces. Drafts disappear on restart. Background replies stay in their own chat.
 
+If you switch chats before the first local reply is saved, look for the opening words of your question under its project or in **Recents**. Reopen the chat to see the reply. If saving failed, select **Retry saving reply** to save the existing answer without sending the question again. If you pressed **Stop** after text appeared, the partial reply stays available until you close Redstein.
+
 **Export chat** downloads the saved conversation. **Export reply** saves one answer. Leaving the workspace closes the dialog and cancels pending downloads.
 
 ## Moving an existing Codex chat
