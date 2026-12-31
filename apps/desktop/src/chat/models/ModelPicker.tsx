@@ -107,7 +107,6 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
     if (connection === next) return
     setConnection(next)
     setQuery('')
-    if (next === 'API' && apiAllowed && !selection.list && !selection.loading) void selection.loadModels()
   }
 
   function refreshModels() {
@@ -165,7 +164,6 @@ export function ModelPicker({ selection, model, onChoose, disabled, planModel, i
         {!apiOnly && allowLlama && <ProviderStrip variant={localOnly ? 'local' : 'models'} selected={provider} onSelect={next => {
           if (next === provider) return
           if (next === 'Local' || next === 'Uncensored') setLocalRequested(true)
-          if (next === 'OpenAI' && localChoice && apiAllowed && !selection.list && !selection.loading) void selection.loadModels()
           setProvider(next)
           setConnection(currentConnection)
           setQuery('')

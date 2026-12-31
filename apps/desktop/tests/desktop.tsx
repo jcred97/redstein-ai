@@ -254,6 +254,7 @@ export function setupDesktop() {
     }),
   } satisfies ChatBridge & Pick<Window, 'listOpenAIModels'>
   for (const [name, value] of Object.entries(bridge)) vi.stubGlobal(name, value)
+  if (!window.openAISettings) vi.stubGlobal('openAISettings', { status: async () => ({ suffix: '1234' }) })
   if (!window.detectCodexCli) vi.stubGlobal('detectCodexCli', async () => ({ status: 'missing' }))
   localStorage.setItem('openai.chatModel', 'gpt-6.2-sol')
   let view = render(<App />)

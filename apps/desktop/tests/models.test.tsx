@@ -210,8 +210,11 @@ test('returning to a draft keeps its model and falls back if the intelligence le
     reasoning_efforts: { 'gpt-6.2-sol': ['medium'], 'gpt-6-luna': ['low', 'medium'] },
   })
   await user.click(button('Ask Redstein'))
+  expect(button('Intelligence level, None')).toBeVisible()
+  await choose(desktop, /^Select model/, 'Refresh')
   expect(await screen.findByRole('button', { name: 'Intelligence level, Medium' })).toBeVisible()
   expect(button(/current model GPT-6 Luna/)).toBeVisible()
+  await user.click(button('GPT-6 Luna'))
   await user.click(button('Send message'))
   await waitFor(() => expect(requests).toHaveLength(1))
   expect(requests[0]).toMatchObject({ question: 'Compare', model: 'gpt-6-luna', effort: 'medium' })

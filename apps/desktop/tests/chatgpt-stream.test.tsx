@@ -17,6 +17,7 @@ function expectBelowComposer(element: HTMLElement) {
 }
 
 async function openChatGPT(speeds: string[] = []) {
+  vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
   localStorage.setItem('chat.connection', 'chatgpt')
   vi.stubGlobal('chatGPTModelPreference', {
     read: async () => ({ accountKey: 'account-a', model: 'gpt-6.2-sol', efforts: { 'gpt-6.2-sol': 'high' } }),

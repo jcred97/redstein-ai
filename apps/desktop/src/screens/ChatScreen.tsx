@@ -5,6 +5,7 @@ import { ImageCanvas } from '../canvas/ImageCanvas'
 import { CanvasPanel } from '../canvas/CanvasPanel'
 import { useChatCanvas } from '../canvas/useChatCanvas'
 import { useChatModel } from '../chat/models/useChatModel'
+import { useCodingApiModels } from '../chat/models/useCodingApiModels'
 import { isLlama } from '../chat/models/localConnections'
 import { verifyLlamaChat } from '../chat/history/verifyLlamaChat'
 import type { ApiChoice } from '../chat/models/useChatBinding'
@@ -25,7 +26,8 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
   onMovedToCoding?: (chat: ChatSummary) => void
   active: boolean
 }) {
-  const selection = useChatModel(active)
+  const catalog = useCodingApiModels()
+  const selection = useChatModel(catalog)
   const canvas = useChatCanvas()
 
   const [current, setCurrent] = useState<ChatMetadata & { id: string; exchanges: Exchange[]; model?: string }>(

@@ -42,11 +42,11 @@ export function App() {
       <div className={chatSidebarOpen ? 'workspace' : 'workspace sidebar-collapsed'}>
         <FileViewer active={screen === 'desk'} />
         <CodingCodexProvider>
-          <ChatScreen active={screen === 'chat'} sidebarOpen={chatSidebarOpen} onMovedToCoding={chat => {
-            setMovedChat(chat)
-            setScreen('coding')
-          }} />
           <CodingApiProvider>
+            <ChatScreen active={screen === 'chat'} sidebarOpen={chatSidebarOpen} onMovedToCoding={chat => {
+              setMovedChat(chat)
+              setScreen('coding')
+            }} />
             <CodingScreen active={screen === 'coding'} sidebarOpen={codingSidebarOpen} movedChat={movedChat} />
           </CodingApiProvider>
         </CodingCodexProvider>

@@ -21,16 +21,15 @@ export function resolveEffort(levels: string[], selected?: string, fallback?: st
 
 export type ChatModelSelection = ReturnType<typeof useChatModel>
 
-export function useChatModel(active: boolean) {
+export function useChatModel(catalog: ReturnType<typeof useApiCatalog>) {
   const [lastSent, setLastSent] = useState(() => localStorage.getItem(preference) ?? '')
-  const verifyPreference = useCallback((response: ModelList) => {
+  useEffect(() => {
     const saved = localStorage.getItem(preference) ?? ''
-    if (saved && !response.models.includes(saved)) {
+    if (saved && catalog.list && !catalog.list.models.includes(saved)) {
       localStorage.removeItem(preference)
       setLastSent('')
     }
-  }, [])
-  const catalog = useApiCatalog(active, verifyPreference)
+  }, [catalog.list])
 
   function rememberModel(value: string, effort: string | undefined) {
     if (localStorage.getItem(connectionPreference) || localStorage.getItem(preference)) {
@@ -43,10 +42,10 @@ export function useChatModel(active: boolean) {
   return { lastSent, ...catalog, rememberModel }
 }
 
-export function useApiCatalog(active: boolean, onLoaded?: (response: ModelList) => void) {
+export function useApiCatalog() {
   const [list, setList] = useState<ModelList | null>(null)
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const pending = useRef<number | null>(null)
 
   const loadModels = useCallback(async (refresh = false) => {
@@ -59,17 +58,27 @@ export function useApiCatalog(active: boolean, onLoaded?: (response: ModelList) 
       setError('Loading models timed out. Please retry.')
     }, 30000)
     pending.current = timer
+    let checking = true
     try {
+      const status = await window.openAISettings.status()
+      if (pending.current !== timer) return
+      if ('error' in status || !status.suffix) {
+        setList(null)
+        setError('error' in status ? status.error : 'Connect your OpenAI API key in Settings → AI connections.')
+        return
+      }
+      checking = false
       const response = await window.listOpenAIModels(refresh)
       if (pending.current !== timer) return
       if ('error' in response) {
         setError(response.error)
         return
       }
-      onLoaded?.(response)
       setList(response)
     } catch {
-      if (pending.current === timer) setError('Could not load models. Please retry.')
+      if (pending.current === timer) setError(checking
+        ? 'Could not check the OpenAI API connection. Try again.'
+        : 'Could not load models. Please retry.')
     } finally {
       if (pending.current === timer) {
         window.clearTimeout(timer)
@@ -77,7 +86,7 @@ export function useApiCatalog(active: boolean, onLoaded?: (response: ModelList) 
         setLoading(false)
       }
     }
-  }, [onLoaded])
+  }, [])
 
   useEffect(() => {
     function cancelRequest() {
@@ -87,16 +96,15 @@ export function useApiCatalog(active: boolean, onLoaded?: (response: ModelList) 
     function resetCatalog() {
       cancelRequest()
       setList(null)
-      setError('')
-      setLoading(false)
+      void loadModels()
     }
-    if (!active) resetCatalog()
+    void loadModels()
     const unsubscribe = window.onOpenAIModelsChanged?.(resetCatalog)
     return () => {
       cancelRequest()
       unsubscribe?.()
     }
-  }, [active])
+  }, [loadModels])
 
   return { list, error, loading, loadModels }
 }

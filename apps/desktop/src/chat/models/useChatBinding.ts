@@ -134,7 +134,7 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
   const [selectedChoice, setChoice] = useState(initialChoice)
   const choice: Choice = localOnly && (selectedChoice.connection === 'openai-api' || selectedChoice.connection === 'chatgpt')
     ? { connection: 'llama-cpp', model: '' } : selectedChoice
-  const { list, loadModels, lastSent } = selection
+  const { list, lastSent } = selection
   const resetDefault = !active && isNew && !hasDraft && !branch
   const linkedAccountKey = initialAccountKey ?? boundAccount
   const planDraft = isNew || (!linkedAccountKey && connection !== 'chatgpt')
@@ -143,25 +143,24 @@ export function useChatBinding(active: boolean, selection: ChatModelSelection, e
     if (choice.connection === 'openai-api') {
       if (resetDefault && !choice.model && !lastSent && !localStorage.getItem(connectionPreference)) {
         setChoice(newChatChoice(lastSent))
-        return
+      } else if (choice.model && list && !list.models.includes(choice.model)) {
+        setChoice(apiChoice(''))
       }
-      if (active && !list) void loadModels()
-      if (choice.model && list && !list.models.includes(choice.model)) setChoice(apiChoice(''))
       return
     }
-    if (choice.connection !== 'chatgpt' || choice.binding) return
-    if (!active) {
-      if (!choice.checking) setChoice(resetDefault && choice.automatic
-        ? newChatChoice(lastSent) : { ...choice, checking: true })
-      return
+    if (!active && choice.connection === 'chatgpt' && !choice.binding && !choice.checking) {
+      setChoice(resetDefault && choice.automatic ? newChatChoice(lastSent) : { ...choice, checking: true })
     }
-    if (!choice.checking) return
+  }, [active, choice, list, lastSent, resetDefault])
+
+  useEffect(() => {
+    if (!active || choice.connection !== 'chatgpt' || choice.binding || !choice.checking) return
     let cancelled = false
     void restorePlan(choice, planDraft).then(result => {
       if (!cancelled) setChoice(result)
     })
     return () => { cancelled = true }
-  }, [active, choice, list, loadModels, planDraft, lastSent, resetDefault])
+  }, [active, choice, planDraft])
 
   const [localRevision, refreshLocalChoice] = useLocalRevision(active && isLlama(choice.connection))
 

@@ -232,7 +232,7 @@ test('ChatGPT remembers intelligence across restarts independently of the API fo
   remount()
   expect(await screen.findByRole('button', { name: 'Intelligence level, Minimal' })).toBeVisible()
   expect(localStorage.getItem(apiEffortKey)).toBe('medium')
-  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  expect(bridge.listOpenAIModels).toHaveBeenCalledExactlyOnceWith(false)
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
@@ -294,7 +294,6 @@ test('new chats restore only the current account’s ChatGPT preference after re
   await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
   await user.click(await menu.findByRole('button', { name: 'Plan model' }))
   await waitFor(() => expect(save).toHaveBeenCalledWith('account-a', 'plan-only'))
-  bridge.listOpenAIModels.mockClear()
   remount()
   expect(await screen.findByRole('button', { name: /current model Plan model/ })).toBeVisible()
   expect(screen.queryByLabelText('Chat connection')).toBeNull()
@@ -314,11 +313,12 @@ test('new chats restore only the current account’s ChatGPT preference after re
   expect(await screen.findByRole('button', { name: /current model Plan model/ })).toBeVisible()
 
   discover.mockResolvedValue({ models: [planCatalog.models[0]] })
+  bridge.listOpenAIModels.mockClear()
   remount()
   await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Removed model{Enter}')
   expect(screen.getByRole('button', { name: 'Select model' })).toBeEnabled()
   expect(screen.getByRole('button', { name: 'Send message' })).toBeDisabled()
-  expect(bridge.listOpenAIModels).not.toHaveBeenCalled()
+  expect(bridge.listOpenAIModels).toHaveBeenCalledExactlyOnceWith(false)
   expect(bridge.askRedstein).not.toHaveBeenCalled()
   expect(bridge.desktopChats.save).not.toHaveBeenCalled()
 })
@@ -529,10 +529,10 @@ test.each(['switching tabs', 'reopening the picker'])('ChatGPT shows cached mode
   expect(bridge.askRedstein).not.toHaveBeenCalled()
 })
 
-function startWithoutPreference() {
+function startWithoutPreference(apiConfigured = false) {
+  if (!apiConfigured) vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
   const desktop = setupDesktop()
   localStorage.removeItem('openai.chatModel')
-  desktop.bridge.listOpenAIModels.mockClear().mockResolvedValue({ error: 'API key missing' })
   desktop.remount()
   return desktop
 }
@@ -576,7 +576,7 @@ test('a legacy last-sent API model keeps the API connection across restart', asy
 
 test('continuing a saved API chat does not change the automatic ChatGPT default', async () => {
   setupChatGPT()
-  const { user, bridge, chats, remount, finish, requests } = startWithoutPreference()
+  const { user, bridge, chats, remount, finish, requests } = startWithoutPreference(true)
   chats.set('legacy', {
     id: 'legacy', title: 'API conversation', connection: 'openai-api',
     exchanges: [{ id: 'old', question: 'First', reply: 'One', model: 'gpt-6.2-sol' }],
@@ -602,7 +602,7 @@ test.each([null, { name: null, email: null, planAccess: false }] as const)(
   'a fresh profile without plan access keeps the API picker available for %j', async saved => {
     const { account, discover } = setupChatGPT()
     account.mockResolvedValue(saved)
-    const { bridge } = startWithoutPreference()
+    const { bridge } = startWithoutPreference(true)
     await waitFor(() => expect(bridge.listOpenAIModels).toHaveBeenCalled())
     expect(screen.queryByLabelText('Chat connection')).toBeNull()
     expect(discover).not.toHaveBeenCalled()
@@ -615,12 +615,11 @@ test('a late automatic catalog cannot override a manual API choice, even after r
   const { discover } = setupChatGPT()
   let finish!: () => void
   discover.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve(planCatalog) }))
-  const { user, bridge, remount } = startWithoutPreference()
+  const { user, bridge, remount } = startWithoutPreference(true)
   await waitFor(() => expect(discover).toHaveBeenCalled())
   await user.type(screen.getByRole('textbox', { name: 'Message Redstein' }), 'Draft{Enter}')
   expect(bridge.askChatGPT).not.toHaveBeenCalled()
   expect(bridge.askRedstein).not.toHaveBeenCalled()
-  bridge.listOpenAIModels.mockResolvedValue({ models: ['gpt-6.2-sol'], reasoning_efforts: {} })
   await user.click(screen.getByRole('button', { name: 'Select model' }))
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
   await user.click(connections().getByRole('button', { name: 'API' }))
@@ -662,11 +661,11 @@ test('ChatGPT loads, refreshes and retries without an API key', async () => {
   const { user, bridge } = startWithoutPreference()
   await user.click(await screen.findByRole('button', { name: 'Select model' }))
   const menu = within(screen.getByRole('group', { name: 'Select model' }))
-  expect(await menu.findByText('API key missing')).toBeVisible()
+  expect(await menu.findByText(/Connect your OpenAI API key/)).toBeVisible()
   bridge.listOpenAIModels.mockClear()
   await user.click(connections().getByRole('button', { name: 'ChatGPT' }))
   expect(await menu.findByRole('button', { name: 'Plan model' })).toBeEnabled()
-  expect(menu.queryByText('API key missing')).toBeNull()
+  expect(menu.queryByText(/Connect your OpenAI API key/)).toBeNull()
   discover.mockRejectedValueOnce(new Error('private details')).mockResolvedValueOnce({ models: [] })
   await user.click(menu.getByRole('button', { name: 'Refresh' }))
   expect(discover).toHaveBeenLastCalledWith(true)
