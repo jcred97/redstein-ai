@@ -170,7 +170,7 @@ Archiving keeps the conversation available in **Archived chats**. The open chat 
 
 ## Step 8.1.9 · Chat attachments
 
-Choose **+** beside the model picker, drop files into the composer or paste files. Select a file to preview it and use **×** to remove it. Add a question before sending. A message can include up to four files totaling 10 MiB. Text files share a limit of 100,000 characters.
+Choose **+** beside the model picker, drop files into the composer or paste files. Select a file to preview it and use **×** to remove it. Press **Enter** or choose **Send** with or without a question. If you leave the message blank, Redstein uses “Attached files” as the prompt and saves that label in chat history. A message can include up to four files totaling 10 MiB. Text files share a limit of 100,000 characters.
 
 **Local and Uncensored** accept UTF-8 TXT, Markdown (.md) and JSON, [PDF and DOCX](../setup.md#compare-local-documents) and [CSV and XLSX ranges](../setup.md#total-a-local-spreadsheet-range) in Ask Redstein. Preview a document to see exactly which text will go to the model. PDFs show selectable text by page. Word files show body text with tabs between table cells. Extraction can change the reading order. Check important details against the original.
 
@@ -178,7 +178,9 @@ Choose one visible range per spreadsheet attachment. When every cell contains a 
 
 Local drafts also support [still image previews](../setup.md#preview-local-images). PNG, JPEG and WebP share the four-file limit with other attachments. The 10 MiB limit applies to the original files and again after image preparation. The thumbnail shows the whole image. Open it and choose **Enlarge image** to inspect details or **Fit image** to return.
 
-With a verified default model, the composer shows [Understand image](../setup.md#understand-image) when you attach an image. Add a question and send it with the images and any other selected files. If the current model needs to reload with vision, confirm the reload to continue. Declining keeps the draft. Image generation and Canvas commands remain separate.
+With a verified default model, the composer shows [Understand image](../setup.md#understand-image) when you attach an image. If the current model needs to reload with vision, confirm the reload to continue. Declining keeps the draft. Image generation and Canvas commands remain separate.
+
+Sent local images appear as clickable thumbnails alongside any file cards or spreadsheet summaries. When switching chats, Redstein keeps previews for the eight most recent local messages with attachments in memory. Closing Redstein clears these previews. After that, a message sent without text appears as “Attached files”.
 
 The preview offers [Read printed text](../setup.md#read-printed-text) for each local image, including with text-only models. Review or correct the English text beside the source, then choose **Use text**. This marks the image **Text only** for the current message. **Review needed** blocks sending until you approve the text, choose **Understand image** or remove that attachment. A mixed draft can include reviewed text and images for vision.
 

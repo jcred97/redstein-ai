@@ -98,6 +98,8 @@ export function ChatTranscript({
         const toLocal = exchange.connection?.startsWith('ollama') ?? local
         const apiTurn = !exchange.connection || exchange.connection === 'openai-api'
         const hasReply = !!exchange.reply.trim()
+        const files = exchange.localFiles ?? exchange.attachments
+        const filesOnly = exchange.attachmentOnly && (files?.length || exchange.localSheets?.length)
         const stopped = exchange.activity?.at(-1)?.stage === 'stopped'
         if (hasReply) previous = exchange
         const showChange = hasReply || pending === exchange.id
@@ -113,15 +115,15 @@ export function ChatTranscript({
               <ModelChangeNotice from={fromLocal ? ollamaModelName(from) : modelName(from)}
                 to={toLocal ? ollamaModelName(to) : modelName(to)} />}
             <div className="message-block">
-              {exchange.attachments && <AttachmentList chatId={chatId} turnId={exchange.id} files={exchange.attachments} />}
+              {files && <AttachmentList chatId={chatId} turnId={exchange.id} files={files} />}
               {exchange.localSheets?.map(({ name, sheet, range, total }, index) => (
                 <div className="local-sheet-summary" key={index}>
                   <span><bdi>{name}</bdi> · <bdi>{sheet}</bdi>!{range}</span>
                   <strong>{total === undefined ? 'No local total' : 'Local total ' + total}</strong>
                 </div>
               ))}
-              <article className="user-message" aria-label="Your message">{exchange.question}</article>
-              <MessageActions kind="question" text={exchange.question} timestamp={exchange.questionAt}
+              {!filesOnly && <article className="user-message" aria-label="Your message">{exchange.question}</article>}
+              <MessageActions kind="question" text={filesOnly ? '' : exchange.question} timestamp={exchange.questionAt}
                 hasFiles={!!exchange.attachments?.length}
                 onEdit={apiTurn && !exchange.replyImage && onEdit ? () => onEdit(exchange) : undefined}
                 onRetry={apiTurn && (!hasReply || stopped) && exchange === exchanges.at(-1) && onRetry ? () => onRetry(exchange) : undefined} />

@@ -1,5 +1,6 @@
 export type Attachment = { name: string; mime: string; size: number; data: string }
 export type AttachmentInfo = Omit<Attachment, 'data'>
+export type SentFilePreview = AttachmentInfo & { image?: Blob; textOnly?: boolean }
 
 export type SheetSelection = {
   sheet: string

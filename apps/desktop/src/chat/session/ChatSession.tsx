@@ -14,7 +14,7 @@ import { isLlama, isLocal, isOllama } from '../models/localConnections'
 import { ChatTranscript } from '../transcript/ChatTranscript'
 import { canvasIntent, savedDocumentDraft, shouldOpenCanvas } from './canvasIntent'
 import { chatGPTTitle } from './chatGPTTitle'
-import { useChatSession } from './useChatSession'
+import { attachmentPrompt, useChatSession } from './useChatSession'
 import type { SavedTurn } from './saveDesktopTurn'
 import { useLocalPreparation } from './useLocalPreparation'
 import './ChatSession.css'
@@ -41,7 +41,7 @@ type ChatSessionProps = {
   canvasDisabled: boolean
   onExportReply: (reply: Exchange) => void
   start?: BranchStart
-  onBranch: (turnId: string, question: string, request: ApiChoice, files?: Attachment[]) => Promise<void>
+  onBranch: (turnId: string, question: string, request: ApiChoice, files?: Attachment[], attachmentOnly?: boolean) => Promise<void>
   selection: ChatModelSelection
   chatId: string
   active: boolean
@@ -53,10 +53,11 @@ type ChatSessionProps = {
   archived?: boolean
   historyError: string
   saveTurn: (turn: SavedTurn) => Promise<MessageTimes>
+  rememberPreviews: (chatId: string, turn: Exchange) => void
   updateSession: (id: string, status: SessionStatus | null) => void
 }
 
-export function ChatSession({ initialModel, chatId, active, initialExchanges, title: chatTitle, actions, archived,
+export function ChatSession({ initialModel, chatId, active, initialExchanges, title: chatTitle, actions, archived, rememberPreviews,
   historyError, saveTurn, updateSession, selection, start, onBranch, initialLocalOnly, initialAccountKey, initialConnection, initialMode,
   insertRef, canvasOpen, canvasDisabled, onCanvas, onDocument, onReplyCanvas, onExportReply }: ChatSessionProps) {
   const [edit, setEdit] = useState<{ id: string; text: string; files: Attachment[]; keepOriginalFiles: boolean } | null>(null)
@@ -141,12 +142,13 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
     void send(start.request, () => selection.rememberModel(model, effort), start.turn)
   }, [start, send, selection])
 
-  async function branch(id: string, text: string) {
-    if (!canBranch || !request || pending || saving || !text.trim()) return
+  async function branch(id: string, text: string, attachmentOnly = false) {
+    const prompt = text.trim()
+    if (!canBranch || !request || pending || saving || (!prompt && !edit?.files.length && !edit?.keepOriginalFiles)) return
     setBranching(true)
     setBranchError('')
     try {
-      await onBranch(id, text.trim(), request, edit?.files.length ? edit.files : undefined)
+      await onBranch(id, prompt || attachmentPrompt, request, edit?.files.length ? edit.files : undefined, attachmentOnly || !prompt)
       setEdit(null)
     } catch (failure) {
       setBranchError(failure instanceof Error ? failure.message : 'Could not create a new chat.')
@@ -204,7 +206,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         setBranchError(`Select ${modelName(saved.model)} in API to retry this message. To use another model, change the text and send it as a new message.`)
         return
       }
-      void branch(saved.id, saved.question)
+      void branch(saved.id, saved.question, saved.attachmentOnly)
       return
     }
     followLatest.current = true
@@ -212,6 +214,10 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
       if (!exchanges.some(turn => isLocal(turn.connection))) selection.rememberModel(model, effort)
     }, saved, !saved && attachments.length ? attachments : undefined, binding.linkedAccountKey, openDraft)
   }
+
+  useLayoutEffect(() => {
+    if (last?.activity?.at(-1)?.stage === 'received') rememberPreviews(chatId, last)
+  }, [chatId, last, rememberPreviews])
 
   useLayoutEffect(() => {
     updateSession(chatId, pending || saving || keepDraft
@@ -248,7 +254,7 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         </header>
       )}
       <ChatTranscript
-        loadingQuestion={loadingModel ? question.trim() : undefined}
+        loadingQuestion={loadingModel ? draftName : undefined}
         local={isLocal(initialConnection)} llamaChat={isLlama(connection)}
         onExport={onExportReply}
         onCanvas={onReplyCanvas}
@@ -262,11 +268,11 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
         pending={pending}
         onEdit={canAct ? exchange => {
           setBranchError('')
-          setEdit({ id: exchange.id, text: exchange.question, files: [], keepOriginalFiles: !!exchange.attachments?.length })
+          setEdit({ id: exchange.id, text: exchange.attachmentOnly ? '' : exchange.question, files: [], keepOriginalFiles: !!exchange.attachments?.length })
           input.current?.focus()
         } : undefined}
         onRetry={canRetry ? submit : undefined}
-        onRegenerate={canAct && request ? exchange => void branch(exchange.id, exchange.question) : undefined}
+        onRegenerate={canAct && request ? exchange => void branch(exchange.id, exchange.question, exchange.attachmentOnly) : undefined}
         onOpenSource={window.openChatSource}
         onScroll={event => {
           const log = event.currentTarget

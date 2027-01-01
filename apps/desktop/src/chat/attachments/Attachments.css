@@ -92,6 +92,13 @@
   border-radius: inherit;
 }
 
+.sent-image span {
+  display: block;
+  color: var(--muted);
+  padding: 4px;
+  font-size: 12px;
+}
+
 .sent-image:is(:hover, :focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;

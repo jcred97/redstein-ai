@@ -30,10 +30,27 @@ async function setup() {
   return { ...desktop, account, read }
 }
 
+test('ChatGPT accepts a pasted screenshot alone and Stop restores the image without adding text', async () => {
+  const { user, bridge } = await setup()
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.askChatGPT).toHaveBeenCalledOnce())
+  expect(bridge.askChatGPT.mock.calls[0][1]).toMatchObject({
+    prompt: 'Attached files', chatGPTImages: [{ name: 'Screenshot.png' }],
+  })
+  const log = within(screen.getByRole('log', { name: 'Conversation' }))
+  expect(log.getByRole('img', { name: 'Screenshot.png' })).toBeVisible()
+  expect(log.queryByLabelText('Your message')).toBeNull()
+  expect(bridge.desktopChats.image).not.toHaveBeenCalled()
+  await user.click(button('Stop response'))
+  expect(composer()).toHaveValue('')
+  expect(button('Preview Screenshot.png')).toBeEnabled()
+  expect(bridge.desktopChats.save).not.toHaveBeenCalled()
+})
+
 test('ChatGPT previews a pasted image, sends it once, and reopens the saved image without resending it', async () => {
   const { user, bridge, planRequests, remount } = await setup()
   expect(composer()).toHaveAttribute('placeholder', 'Ask about this image…')
-  expect(button('Send message')).toBeDisabled()
+  expect(button('Send message')).toBeEnabled()
   expect(screen.getByText(/shares these images with ChatGPT/)).toBeVisible()
   await user.click(button('Preview Screenshot.png'))
   expect(within(screen.getByRole('dialog')).getByRole('img')).toBeVisible()
@@ -104,8 +121,10 @@ test('retrying a ChatGPT image save loads the image only after success and never
   await waitFor(() => expect(planRequests).toHaveLength(1))
   await act(async () => planRequests[0].resolve({ reply: 'A chart.' }))
   expect(await screen.findByRole('alert')).toHaveTextContent('Local storage unavailable.')
+  expect(screen.getByRole('img', { name: 'Screenshot.png' })).toBeVisible()
   expect(bridge.desktopChats.image).not.toHaveBeenCalled()
   await user.click(button('Retry saving reply'))
+  await waitFor(() => expect(bridge.desktopChats.image).toHaveBeenCalledOnce())
   expect(await screen.findByRole('img', { name: 'Screenshot.png' })).toBeVisible()
   expect(bridge.desktopChats.save).toHaveBeenCalledTimes(2)
   expect(bridge.askChatGPT).toHaveBeenCalledOnce()

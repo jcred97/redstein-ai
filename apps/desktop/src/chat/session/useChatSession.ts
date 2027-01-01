@@ -14,6 +14,7 @@ import { motionEnabled } from '../../shared/hooks/useMotionPreference'
 import { CHARACTER_DELAY_MS } from '../../shared/motion'
 
 const MAX_DISPLAY_LAG_MS = 120
+export const attachmentPrompt = 'Attached files'
 
 type DraftFiles = { destination: Destination; files: DraftAttachment[]; accountKey?: string }
 type IncomingReply = {
@@ -149,7 +150,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       hasUnsavedReply.current = false
       if (questionAt || replyAt || turn.replyImage || turn.attachments) setExchanges(previous => previous.map(item =>
         item.id === turn.id ? { ...item, ...(turn.replyImage && { replyImage: true }),
-          ...(turn.attachments && { attachments: turn.attachments }),
+          ...(turn.attachments && { attachments: turn.attachments, localFiles: undefined }),
           questionAt: questionAt ?? item.questionAt, replyAt: replyAt ?? item.replyAt } : item
       ))
       setUnsavedTurn(null)
@@ -214,7 +215,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     if (latest && latest.id === retryTurn.current?.id && latest.question === composePrompt(question, document)) return latest
   }
 
-  function beginReply(requestId: string, submitted: string, model: string, connection: ChatSaveOptions['connection'], saved?: Exchange) {
+  function beginReply(requestId: string, submitted: string, model: string, connection: ChatSaveOptions['connection'],
+    saved?: Exchange, attachmentOnly = false) {
     retryTurn.current = null
     const reply: IncomingReply = {
       activity: [{ stage: 'started', at: Date.now() }],
@@ -225,7 +227,14 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     const exchange: Exchange = {
       id: requestId, question: submitted, reply: '', model, connection,
       attachments: saved?.attachments,
+      ...(attachmentOnly && { attachmentOnly }),
       activity: reply.activity,
+    }
+    if (draftFiles && (draftFiles.destination === 'local' || draftFiles.destination === 'chatgpt')) {
+      exchange.localFiles = draftFiles.files.filter(file => !('selection' in file)).map(file => ({
+        name: file.name, mime: file.mime, size: file.size,
+        ...('image' in file && { image: file.image, textOnly: file.printedText !== undefined }),
+      }))
     }
     if (isLlama(connection) && draftFiles?.destination === 'local') {
       exchange.localSheets = draftFiles.files.flatMap(file => 'selection' in file
@@ -287,7 +296,8 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
   async function sendPlan(request: SessionRequest, onFailure?: (reason: ChatGPTFailureReason, notice: string) => void,
     onDocument?: DocumentHandler, image?: LocalImageRequest) {
     if (isOllama(connection)) return
-    const prompt = composePrompt(question, !!onDocument)
+    const attachmentOnly = !!draftFiles?.files.length && !question.trim()
+    const prompt = attachmentOnly ? attachmentPrompt : composePrompt(question, !!onDocument)
     if (!prompt || incoming.current || historyBusy || unsavedTurn) return
     const target = request.connection
     if (localOnly && !isLlama(target)) return
@@ -302,7 +312,7 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     const files = draftFiles?.files
     const { requireVision, needsReview } = imageModes(files)
     if (needsReview || (requireVision && !('visionSupported' in request && request.visionSupported))) return
-    const reply = beginReply(crypto.randomUUID(), prompt, request.model, target)
+    const reply = beginReply(crypto.randomUUID(), prompt, request.model, target, undefined, attachmentOnly)
     if (draftFiles) {
       reply.draftFiles = draftFiles
       setDraftFiles(undefined)
@@ -406,15 +416,16 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
     if ((draftFiles && draftFiles.destination !== 'api') || localOnly || isLocal(connection) || request.connection !== 'openai-api') return
     const { model, effort } = request
     const prompt = composePrompt(question, !!onDocument)
-    const submitted = saved?.question ?? prompt
+    const attachmentOnly = saved ? !!saved.attachmentOnly : !!files?.length && !prompt
+    const submitted = saved?.question ?? (attachmentOnly ? attachmentPrompt : prompt)
     if (!submitted || incoming.current || historyBusy || unsavedTurn || !model) return
     const preserveDraft = !!saved && (!!draftFiles || (!!prompt && prompt !== submitted))
     const failed = retryTurn.current
     const retry = !files && failed?.question === submitted && failed.model === model
     const requestId = saved?.id ?? (retry ? failed.id : crypto.randomUUID())
-    const reply = beginReply(requestId, submitted, model, request.connection, saved)
+    const reply = beginReply(requestId, submitted, model, request.connection, saved, attachmentOnly)
     reply.apiRequest = 'text'
-    if (saved && !question && !draftFiles) reply.draft = savedDocumentDraft(submitted) ?? submitted
+    if (saved && !attachmentOnly && !question && !draftFiles) reply.draft = savedDocumentDraft(submitted) ?? submitted
     incoming.current = reply
     if (!preserveDraft) setQuestion('')
     setHistoryBusy(true)
@@ -427,7 +438,10 @@ export function useChatSession({ chatId, initialExchanges, saveTurn, onCompleted
       lastSavedId.current = requestId
       setConnection('openai-api')
       const attachments = saved?.attachments ?? files?.map(({ name, mime, size }) => ({ name, mime, size }))
-      reply.savedQuestion = { id: requestId, question: submitted, model, connection: 'openai-api', reply: '', attachments, questionAt }
+      reply.savedQuestion = {
+        id: requestId, question: submitted, model, connection: 'openai-api', reply: '', attachments, questionAt,
+        ...(attachmentOnly && { attachmentOnly }),
+      }
       setExchanges(previous => previous.map(item =>
         item.id === requestId ? { ...item, model, attachments, questionAt: questionAt ?? item.questionAt } : item
       ))

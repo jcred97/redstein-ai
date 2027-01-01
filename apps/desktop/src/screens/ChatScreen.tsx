@@ -10,6 +10,7 @@ import { isLlama } from '../chat/models/localConnections'
 import { verifyLlamaChat } from '../chat/history/verifyLlamaChat'
 import type { ApiChoice } from '../chat/models/useChatBinding'
 import { useReplyStatistics } from '../chat/session/useReplyStatistics'
+import { useLocalPreviews } from '../chat/attachments/useLocalPreviews'
 import { saveDesktopTurn, type SavedTurn } from '../chat/session/saveDesktopTurn'
 import { ChatHistory } from '../chat/history/ChatHistory'
 import { ChatPanes } from '../chat/history/ChatPanes'
@@ -47,6 +48,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
   const [updating, setUpdating] = useState(false)
   const historyRevision = useRef(0)
   const replyStatistics = useReplyStatistics()
+  const localPreviews = useLocalPreviews()
   const deletedChats = useRef(new Set<string>())
   const titleRequests = useRef(new Set<string>())
 
@@ -160,7 +162,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
       if (llama && !verifyLlamaChat(result, summary, 'chat')) {
         throw new Error('Could not verify this llama.cpp conversation. Refresh the list and try again.')
       }
-      const exchanges = replyStatistics.restore(id, result.exchanges)
+      const exchanges = localPreviews.restore(id, replyStatistics.restore(id, result.exchanges))
       setCurrent({
         id, exchanges, model: result.model, localOnly: result.localOnly, accountKey: result.accountKey,
         connection: result.connection ?? summary?.connection ?? result.exchanges.at(-1)?.connection,
@@ -173,7 +175,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
     }
   }
 
-  async function branchChat(turnId: string, question: string, request: ApiChoice, files?: Attachment[]) {
+  async function branchChat(turnId: string, question: string, request: ApiChoice, files?: Attachment[], attachmentOnly = false) {
     const { model } = request
     const revision = ++navigation.current
     setHistoryError('')
@@ -189,7 +191,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
     setChats(previous => [{ id, title, projectId: result.projectId, updatedAt: result.updatedAt }, ...previous.filter(chat => chat.id !== id)])
     updateSession(id, {
       replying: true, saving: false,
-      provisionalTitle: exchanges[0].question, start: { exchanges, turn, request },
+      provisionalTitle: exchanges[0].question, start: { exchanges, turn: attachmentOnly ? { ...turn, attachmentOnly } : turn, request },
     })
     if (revision === navigation.current) setCurrent({ id, exchanges })
   }
@@ -223,6 +225,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
     historyRevision.current++
     canvas.close(id)
     replyStatistics.remove(id)
+    localPreviews.remove(id)
     deletedChats.current.add(id)
     setChats(current => current.filter(item => item.id !== id))
     updateSession(id, null)
@@ -315,6 +318,7 @@ export function ChatScreen({ active, sidebarOpen, onMovedToCoding }: {
         const panel = canvas.panels[id]
         return (
           <ChatSession key={id} chatId={id} active={active && id === current.id}
+            rememberPreviews={localPreviews.remember}
             selection={selection}
             insertRef={active && id === current.id ? canvas.insert : null}
             canvasOpen={!!panel?.visible}

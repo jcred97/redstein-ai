@@ -125,7 +125,7 @@ export function ChatComposer({
   const modeLabel = needsReview || !requireVision ? 'Read printed text'
     : hasPrintedText ? 'Understand image + Read printed text' : 'Understand image'
   const attachmentsBlocked = blocked || fileDestinationMismatch || (plan && !localFiles && !chatGPTFiles)
-  const hasDraft = Boolean(question.trim())
+  const hasDraft = Boolean(question.trim() || attachments.length || keepOriginalFiles)
   const textReady = localChoice ? canSendLocal(localChoice) : !!planModel && !!planAccountKey
   const ready = plan ? textReady && (!attachments.length || localFiles || chatGPTFiles) && !editing : !!model
   const canSubmit = hasDraft && !reading && !fileDestinationMismatch && !pending && !historyBusy && !onRetrySave

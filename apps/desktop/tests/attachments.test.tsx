@@ -24,7 +24,7 @@ test('choose multiple files, inspect local text and document details, and remove
   await screen.findByText('notes.md')
   expect(screen.queryByText(/Add a message|Sending saves these files/)).toBeNull()
   expect(button('Attach files').title).toContain('OpenAI')
-  expect(button('Send message')).toBeDisabled()
+  expect(button('Send message')).toBeEnabled()
   await user.click(button('Preview notes.md'))
   expect(screen.getByRole('dialog')).toHaveTextContent('Résumé <b>draft</b>')
   await user.click(button('Close preview'))
@@ -39,6 +39,51 @@ test('choose multiple files, inspect local text and document details, and remove
   await user.click(button('Remove report.pdf'))
   expect(screen.queryByText(/Sending saves these files/)).toBeNull()
   expect(composer()).toHaveValue('Review')
+})
+
+test('API sends files alone and retries the saved turn without putting placeholder text into the draft', async () => {
+  const { user, bridge, requests, fail } = setupDesktop()
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  await user.type(composer(), '  ')
+  expect(button('Send message')).toBeDisabled()
+  await user.upload(picker(), notes())
+  await screen.findByText('notes.md')
+  await user.type(composer(), '{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  expect(requests[0].question).toBe('Attached files')
+  expect(bridge.desktopChats.save.mock.calls[0][5]).toMatchObject([{ name: 'notes.md' }])
+  await act(async () => fail(0, 'Offline'))
+  expect(composer()).toHaveValue('  ')
+  expect(button('Send message')).toBeDisabled()
+  await user.clear(composer())
+  await user.click(screen.getByTitle('Retry and resend files to OpenAI'))
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1].id).toBe(requests[0].id)
+  await act(async () => fail(1, 'Offline again'))
+  expect(composer()).toHaveValue('')
+  expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
+  expect(within(screen.getByRole('log')).queryByText('Attached files')).toBeNull()
+})
+
+test('editing an API question can replace its text with just a new file', async () => {
+  const { user, bridge, requests, finish } = setupDesktop()
+  await screen.findByRole('button', { name: /current model GPT-6\.2 Sol/ })
+  await user.type(composer(), 'Original{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(1))
+  await act(async () => finish(0, 'Answer'))
+  await user.click(await screen.findByRole('button', { name: 'Edit message' }))
+  await user.clear(composer())
+  await user.upload(picker(), notes())
+  await screen.findByText('notes.md')
+  bridge.desktopChats.branch.mockImplementationOnce(async (_chat, _turn, question, model, files) => ({
+    id: 'branch', title: 'Edited', exchanges: [{ id: 'edited', question, model, reply: '',
+      attachments: files?.map(({ name, mime, size }) => ({ name, mime, size })) }],
+  }))
+  await user.type(composer(), '{Enter}')
+  await waitFor(() => expect(requests).toHaveLength(2))
+  expect(requests[1]).toMatchObject({ id: 'edited', question: 'Attached files' })
+  expect(bridge.desktopChats.branch.mock.calls[0][4]).toMatchObject([{ name: 'notes.md' }])
+  expect(within(screen.getByRole('log')).queryByText('Attached files')).toBeNull()
 })
 
 test('stores files with the initial question and keeps bytes out of reply saves and follow-ups', async () => {
@@ -287,6 +332,24 @@ async function setupAttachmentDraft(local = true) {
   return { ...desktop, switchTo }
 }
 
+test('local files alone can be sent and restored after a failure', async () => {
+  const { user, bridge, planRequests } = await setupAttachmentDraft()
+  await user.upload(picker(), notes())
+  await screen.findByText('notes.md')
+  await user.click(button('Remove notes.md'))
+  expect(button('Send message')).toBeDisabled()
+  await user.upload(picker(), notes())
+  await screen.findByText('notes.md')
+  await user.click(button('Send message'))
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  expect(bridge.askLlama.mock.calls[0][1]).toMatchObject({ prompt: 'Attached files', localFiles: [{ name: 'notes.md' }] })
+  await act(async () => planRequests[0].resolve({ error: 'Try again' }))
+  expect(composer()).toHaveValue('')
+  expect(button('Remove notes.md')).toBeEnabled()
+  expect(button('Send message')).toBeEnabled()
+  expect(bridge.askRedstein).not.toHaveBeenCalled()
+})
+
 test('local Ask picks, pastes, drops and previews text files without sending a draft', async () => {
   const { user, bridge } = await setupAttachmentDraft()
   expect(picker()).toHaveAttribute('accept', '.txt,.md,.csv,.json,.pdf,.docx,.xlsx,.png,.jpg,.jpeg,.webp')
@@ -305,7 +368,7 @@ test('local Ask picks, pastes, drops and previews text files without sending a d
   await user.click(button('Attach range'))
   await screen.findByText('rows.csv')
   expect(button('Preview data.json')).toBeEnabled()
-  expect(button('Send message')).toBeDisabled()
+  expect(button('Send message')).toBeEnabled()
   expect(composer()).toHaveAccessibleDescription(/local model receives file names, text file contents, and selected spreadsheet ranges for one message/)
   expect(composer()).not.toHaveAccessibleDescription(/OpenAI/)
   await user.type(composer(), 'Compare')

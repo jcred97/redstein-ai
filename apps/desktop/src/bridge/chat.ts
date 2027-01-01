@@ -1,4 +1,4 @@
-import type { Attachment, AttachmentInfo, ChatGPTImage, LocalAttachment, SheetAttachment, SheetPreview, SheetSummary } from './attachments'
+import type { Attachment, AttachmentInfo, ChatGPTImage, LocalAttachment, SentFilePreview, SheetAttachment, SheetPreview, SheetSummary } from './attachments'
 import type { Speed } from './models'
 import type { CanvasBridge } from './canvas'
 import type { ProjectBridge, ProjectContextBridge, ProjectWorkspace, RepositoryContext } from './projects'
@@ -33,6 +33,8 @@ export type Exchange = MessageTimes & {
   model?: string | null
   effort?: string | null
   attachments?: AttachmentInfo[]
+  attachmentOnly?: boolean
+  localFiles?: SentFilePreview[]
   localSheets?: SheetSummary[]
   activity?: ActivityEvent[]
   statistics?: ReplyStatistics

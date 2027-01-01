@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react'
-import type { Attachment, AttachmentInfo, DraftAttachment, LocalImageDraft, SheetDraft } from '../../bridge/attachments'
+import type { Attachment, AttachmentInfo, DraftAttachment, LocalImageDraft, SentFilePreview, SheetDraft } from '../../bridge/attachments'
 import { bytes, previewText } from './attachmentFiles'
 import { PrintedTextReview, type ImageModeChange } from './images/PrintedTextReview'
 import { columnLabel, point } from './spreadsheets/sheetRange'
@@ -43,7 +43,7 @@ export function FileLabel({ file, detail }: { file: AttachmentInfo | SheetDraft;
 
 type MessageLocation = { chatId: string; turnId: string }
 
-function SentImage({ chatId, turnId, position, file }: MessageLocation & { position: number; file: AttachmentInfo }) {
+function SentImage({ chatId, turnId, position, file }: MessageLocation & { position: number; file: SentFilePreview }) {
   const placeholder = useRef<HTMLDivElement>(null)
   const [url, setUrl] = useState('')
   const [failed, setFailed] = useState(false)
@@ -54,6 +54,11 @@ function SentImage({ chatId, turnId, position, file }: MessageLocation & { posit
     let src = ''
     async function load() {
       try {
+        if (file.image) {
+          src = URL.createObjectURL(file.image)
+          setUrl(src)
+          return
+        }
         const result = await window.desktopChats.image(chatId, turnId, position)
         if (cancelled) return
         if ('error' in result || result.mime !== file.mime) {
@@ -86,8 +91,10 @@ function SentImage({ chatId, turnId, position, file }: MessageLocation & { posit
   if (!url) return <div ref={placeholder} className="sent-image-loading" aria-busy="true" />
   return (
     <>
-      <button className="sent-image" type="button" aria-label={`Preview ${file.name}`} onClick={() => setOpen(true)}>
+      <button className="sent-image" type="button" aria-label={`Preview ${file.name}`} onClick={() => setOpen(true)}
+        aria-description={file.textOnly ? 'Text only' : undefined}>
         <img src={url} alt={file.name} onError={() => setFailed(true)} />
+        {file.textOnly && <span>Text only</span>}
       </button>
       {open && <PreviewDialog file={file} close={() => setOpen(false)}>
         <img src={url} alt={file.name} />
@@ -96,7 +103,7 @@ function SentImage({ chatId, turnId, position, file }: MessageLocation & { posit
   )
 }
 
-export function AttachmentList({ chatId, turnId, files }: MessageLocation & { files: AttachmentInfo[] }) {
+export function AttachmentList({ chatId, turnId, files }: MessageLocation & { files: SentFilePreview[] }) {
   if (!files.length) return null
   return (
     <div className="attachment-strip sent-files">

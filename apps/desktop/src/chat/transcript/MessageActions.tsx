@@ -61,10 +61,10 @@ export function MessageActions({ text, kind, timestamp, statistics, hasFiles, ge
   return (
     <div className={`message-actions ${kind}-actions`} role="group" data-visible={kind === 'reply' || onRetry || feedback ? true : undefined}
       aria-label={kind === 'question' ? 'Message actions' : 'Reply actions'}>
-      <Action label={kind === 'question' ? 'Copy message' : generated ? 'Copy original image' : 'Copy reply'} onClick={copy}>
+      {(text || getImage) && <Action label={kind === 'question' ? 'Copy message' : generated ? 'Copy original image' : 'Copy reply'} onClick={copy}>
         <rect x="7" y="7" width="10" height="11" rx="2" />
         <path d="M12.5 4V3.5A1.5 1.5 0 0 0 11 2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2" />
-      </Action>
+      </Action>}
       {onEdit && <Action label="Edit message" onClick={onEdit}>
         <path d="m3 13 10-10a2.83 2.83 0 0 1 4 4L7 17l-5 1 1-5Zm9-9 4 4" />
       </Action>}
