@@ -54,9 +54,20 @@ export function ChatHistory({ layout, chats, selectedId, busyIds, protectedIds, 
       if (!words.length) return true
       const title = chat.title.toLocaleLowerCase()
       return words.every(word => title.includes(word))
-    }).sort((a, b) => updatedTime(b) - updatedTime(a))
-  }, [chats, filter, query, hidden])
+    }).sort((a, b) => {
+      const aBusy = busyIds.has(a.id)
+      const bBusy = busyIds.has(b.id)
+      if (aBusy || bBusy) return Number(bBusy) - Number(aBusy)
+      return updatedTime(b) - updatedTime(a)
+    })
+  }, [chats, busyIds, filter, query, hidden])
   const rows = useHistoryWindow(visibleChats, layout === 'sidebar', filter, query)
+  const previousBusy = useRef(busyIds)
+  useLayoutEffect(() => {
+    if (selectedId && busyIds.has(selectedId) && !previousBusy.current.has(selectedId)
+        && visibleChats.some(chat => chat.id === selectedId)) rows.resetScroll()
+    previousBusy.current = busyIds
+  }, [busyIds, selectedId, visibleChats, rows.resetScroll])
   if (hidden) return null
   const selected = layout === 'compact' ? visibleChats.find(chat => chat.id === selectedId) : undefined
 

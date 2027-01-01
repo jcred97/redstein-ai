@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
+import type { ChatSummary } from '../src/bridge/chat'
 import { ChatHistory, type HistoryLayout } from '../src/chat/history/ChatHistory'
 
 const chats = Array.from({ length: 1000 }, (_, index) => ({
@@ -32,8 +33,8 @@ function renderHistory(items = chats) {
       height = next
       act(() => measure())
     },
-    show(layout: HistoryLayout, next = items) {
-      rerender(<ChatHistory {...props} chats={next} layout={layout} />)
+    show(layout: HistoryLayout, next: ChatSummary[] = items, busy: string[] = [], selectedId: string | null = null) {
+      rerender(<ChatHistory {...props} chats={next} layout={layout} busyIds={new Set(busy)} selectedId={selectedId} />)
     },
   }
 }
@@ -47,6 +48,25 @@ function expectRow(position: number, total = chats.length) {
   expect(row).toHaveAttribute('aria-posinset', String(position))
   expect(row).toHaveAttribute('aria-setsize', String(total))
 }
+
+test('working chats stay above dated history and only a new send resets scrolling', () => {
+  const { show } = renderHistory()
+  scrollToRow(501)
+  const pending = [{ id: 'new', title: 'New question' }, ...chats]
+  show('sidebar', pending, ['new', '501'], 'new')
+  expect(screen.getByRole('list').scrollTop).toBe(0)
+  const spinner = (title: string) => screen.getByRole('status', { name: 'Reply in progress for ' + title })
+  expect(spinner('New question').closest('li')).toHaveAttribute('aria-posinset', '1')
+  expect(spinner('Chat 501').closest('li')).toHaveAttribute('aria-posinset', '2')
+  show('sidebar', pending, ['new', '501'], '501')
+  expect(spinner('New question')).toBeVisible()
+  scrollToRow(501)
+  show('sidebar', pending, ['501'], '501')
+  expect(screen.getByRole('list').scrollTop).toBe(20000)
+  show('sidebar', chats)
+  expectRow(501)
+  expect(screen.queryByRole('status')).toBeNull()
+})
 
 test('the sidebar keeps a bounded window with positions from the full filtered list', async () => {
   const { show } = renderHistory()

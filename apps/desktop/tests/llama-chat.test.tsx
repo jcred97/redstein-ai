@@ -8,6 +8,7 @@ const id = '4a6f1200-13c5-4051-b30b-d1db8d471e51'
 const homeLabel = (uncensored: boolean) => uncensored ? 'Home model Uncensored' : 'Home model'
 const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const trigger = () => screen.findByRole('button', { name: /Select model/ })
+const history = () => within(screen.getByRole('navigation', { name: 'Chat history' }))
 
 test.each(['llama-cpp', 'ollama', 'llama-cpp-uncensored', 'ollama-uncensored'])(
   'an empty or legacy local preference (%s) uses the verified Ask default for its category', async connection => {
@@ -111,9 +112,17 @@ async function prepareColdSend(uncensored = false) {
 }
 
 test('one Send loads once, ignores a second Enter and locks before the Uncensored reply', async () => {
-  const { user, bridge, input, load, finish } = await prepareColdSend(true)
+  const { user, bridge, input, load, finish, runtimeStatus } = await prepareColdSend(true)
+  let checked!: (status: RuntimeStatus) => void
+  runtimeStatus.mockReturnValueOnce(new Promise<RuntimeStatus>(resolve => { checked = resolve }))
   await user.keyboard('{Enter}{Enter}')
+  expect(load).not.toHaveBeenCalled()
+  const spinner = history().getByRole('status', { name: 'Reply in progress for Private draft' })
+  expect(spinner).toBeVisible()
+  expect(history().getByRole('button', { name: 'Private draft' })).toHaveAttribute('aria-current', 'page')
+  await act(async () => checked({ phase: 'idle' }))
   const log = within(await screen.findByRole('log'))
+  expect(spinner).toBeVisible()
   expect(log.getByLabelText('Your message')).toHaveTextContent('Private draft')
   expect(input).toHaveValue('')
   expect(input).toHaveAttribute('readonly')
@@ -134,8 +143,11 @@ test('one Send loads once, ignores a second Enter and locks before the Uncensore
   expect(screen.queryByRole('button', { name: /Loading model…/ })).toBeNull()
   expect(screen.getByLabelText('Your message')).toHaveTextContent('Private draft')
   expect(button('Stop response')).toBeEnabled()
+  expect(spinner).toBeVisible()
   expect(bridge.askLlama.mock.calls[0][1]).toMatchObject({ model: id, connection: 'llama-cpp-uncensored', prompt: 'Private draft' })
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
+  await user.click(button('Stop response'))
+  expect(history().queryByRole('status')).toBeNull()
 })
 
 test('stopping model loading restores the draft even if the model becomes ready late', async () => {
@@ -145,9 +157,12 @@ test('stopping model loading restores the draft even if the model becomes ready 
   await user.click(button('Send message'))
   await waitFor(() => expect(load).toHaveBeenCalledOnce())
   const stop = button('Stop loading model')
+  expect(history().getByRole('status', { name: 'Reply in progress for Private draft' })).toBeVisible()
   expect(stop.closest('form')).toBe(input.closest('form'))
   await user.click(stop)
   expect(cancelLoad).toHaveBeenCalledExactlyOnceWith(id)
+  expect(history().queryByRole('status')).toBeNull()
+  expect(history().queryByRole('button', { name: 'Private draft' })).toBeNull()
   expect(screen.queryByRole('button', { name: /Loading model…/ })).toBeNull()
   expect(screen.queryByLabelText('Your message')).toBeNull()
   expect(input).toHaveValue('Private draft')
@@ -165,6 +180,8 @@ test('a failed load leaves the draft without retrying or sending to cloud', asyn
   await waitFor(() => expect(load).toHaveBeenCalledOnce())
   await act(async () => finish({ phase: 'idle', error: 'Not enough free NVIDIA memory.' }))
   await screen.findByText(/Not enough free NVIDIA memory/)
+  expect(history().queryByRole('status')).toBeNull()
+  expect(history().queryByRole('button', { name: 'Private draft' })).toBeNull()
   expect(input).toHaveValue('Private draft')
   expect(screen.queryByLabelText('Your message')).toBeNull()
   expect(load).toHaveBeenCalledOnce()

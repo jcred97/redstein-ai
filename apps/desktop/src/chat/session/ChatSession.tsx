@@ -106,19 +106,21 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   const transcript = useRef<HTMLDivElement>(null)
   const followLatest = useRef(true)
 
+  const preparation = useLocalPreparation(active, chatId, question, exchanges, binding.localChoice, localOnly, undefined, draftFiles?.files)
+  const preparing = preparation.phase !== 'idle'
+  const loadingModel = preparation.phase === 'loading'
+  const replying = preparing || !!pending
   const firstQuestion = planTurn
     ? exchanges.find(item => item.activity?.at(-1)?.stage !== 'stopped')?.question ?? exchanges[0]?.question
     : exchanges[0]?.question
-  const provisionalTitle = useMemo(() => planTurn && firstQuestion
-    ? chatGPTTitle(firstQuestion) : firstQuestion, [planTurn, firstQuestion])
+  const titleSource = firstQuestion ?? (preparing ? question.trim() || attachmentPrompt : undefined)
+  const provisionalTitle = useMemo(() => (planTurn || preparing) && titleSource
+    ? chatGPTTitle(titleSource) : titleSource, [planTurn, preparing, titleSource])
   const keepDraft = Boolean(exchanges.some(item => item.activity?.at(-1)?.stage === 'stopped') || question || attachments.length || error || edit || branchError)
   const draftName = question.trim() || attachments[0]?.name
   const draftTitle = !active && !firstQuestion && draftName
     ? `Draft · ${draftName.slice(0, 60)}`
     : undefined
-  const preparation = useLocalPreparation(active, chatId, question, exchanges, binding.localChoice, localOnly, undefined, draftFiles?.files)
-  const preparing = preparation.phase !== 'idle'
-  const loadingModel = preparation.phase === 'loading'
   const isNewChat = !exchanges.length && !loadingModel
   const saving = historyBusy || !!retrySave || branching || preparing
   const apiChat = !localOnly && (!connection || connection === 'openai-api')
@@ -220,10 +222,10 @@ export function ChatSession({ initialModel, chatId, active, initialExchanges, ti
   }, [chatId, last, rememberPreviews])
 
   useLayoutEffect(() => {
-    updateSession(chatId, pending || saving || keepDraft
-      ? { replying: !!pending, saving, provisionalTitle, draftTitle }
+    updateSession(chatId, replying || saving || keepDraft
+      ? { replying, saving, provisionalTitle, draftTitle }
       : null)
-  }, [chatId, pending, saving, keepDraft, provisionalTitle, draftTitle, updateSession])
+  }, [chatId, replying, saving, keepDraft, provisionalTitle, draftTitle, updateSession])
 
   useEffect(() => { if (active) input.current?.focus() }, [active])
   useLayoutEffect(() => {
