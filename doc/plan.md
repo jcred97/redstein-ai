@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next planned feature** · [L4.1](#l4-persistent-memory-and-chat-history-search) will let you save a preference locally and recall it in a new local chat when memory is enabled. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
+**Next planned feature** · [L4.0.1](#l40-local-profile) makes personal details editable in **Settings → Profile**. Local storage, navigation and optional personalization follow before saved memory. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
 
 **Code health** · The [audit](engineering/code-health.md) reproduced four issues. [H1 · API disconnect](bugs/README.md#bug-031), [H2 · Stop during the first local Coding request](bugs/README.md#bug-032), [H3 · Unsaved Coding replies](bugs/README.md#bug-033) and [H4 · API model refresh](bugs/README.md#bug-034) are fixed. The [local model catalog](engineering/local-chat-rollout.md#catalog-verification) shipped separately.
 
@@ -22,7 +22,7 @@ The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#
 
 L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. L3.4–L3.6 verified reply quality, longer conversations and local attachments in Ask Redstein. Coding stays on hold.
 
-**Remaining order** · [L4 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial and review](#l6-30-day-trial) → [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). Schedule M4–M8 alongside the related work below.
+**Remaining order** · [L4.0 Profile](#l40-local-profile) → [L4.1–L4.7 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial and review](#l6-30-day-trial) → [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). Schedule M4–M8 alongside the related work below.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
@@ -80,6 +80,17 @@ Offer **Understand image** for scenes, charts and screenshots and **Read printed
 | [L3.6.4.5 · Complete](setup.md#read-printed-text) | **Read printed text** uses the shared offline English OCR worker. Limit image scaling and let users review and correct the result. | [Both models received only approved text](engineering/local-chat-rollout.md#l3645-read-printed-text) and its file name without a projector. Checked clean and small print, shapes, cancellation and retry. |
 | [L3.6.4.6 · Complete](engineering/local-chat-rollout.md#l3646-desktop-verification) | Verify both image modes in Ask Redstein, including Stop, manual retry, model switching and restart. | After the second restart, the chat held nine completed exchanges and zero attachments. Follow-ups omitted the files and switching to a simulated API blocked Send. Saved replies can quote the files. |
 
+### L4.0 Local profile
+
+The [L4.1.1 review](engineering/code-health.md#before-adding-memory) is complete. Build the [Profile form](design/ask-redstein.md#local-profile-and-personalization) first so personal details have one editable source. Resume saved memory at L4.1.2 after these four steps.
+
+| Step | Goal | How to check it |
+|---|---|---|
+| L4.0.1 · Next | Replace the static name in **Settings → Profile** with editable, optional personal details. | Edit and clear fields, check keyboard navigation and narrow windows. Keep edits in the form until persistence is available. |
+| L4.0.2 | Give each [local profile](engineering/backend.md#local-profile-and-memory-ownership) a stable ID and save its details in SQLite. | Save, restart and verify edits and cleared fields. A second profile starts empty. Changing a connected account leaves the profile intact. |
+| L4.0.3 | Show the saved name and initials in the navigation menu and profile button. | Rename the user and verify both update immediately and after restart. Check the empty profile fallback. |
+| L4.0.4 | Add **Use my profile in local chats**, off by default. Supply relevant details [across local models](engineering/architecture.md#personalization-across-local-models) in Ask Redstein. | Change a preferred name, switch from Gemma to Qwen and check the new name in a fresh chat. Clear it and check another fresh chat. Inspect both models’ requests with personalization on and off. Verify the context budget and exclude unrelated details, Coding and cloud requests. |
+
 ### L4 Persistent memory and chat history search
 
 [M3](engineering/architecture.md#m3-reply-saving) defines which exchanges can supply context. Use completed exchanges for automatic recall. Keep unanswered questions visible in the source transcript.
@@ -88,17 +99,21 @@ Saved memories are facts and preferences the user wants Redstein to remember. Hi
 
 Keep storage and retrieval local from the first step. Scope results to the current desktop profile and Ask workspace. Exclude Coding and legacy browser data. Give local models only the relevant saved facts or excerpts within the context budget. Never send them to a cloud connection or give the model direct database access.
 
-For L4.1, [check storage ownership and model instructions](engineering/code-health.md#before-adding-memory). The legacy browser memory table has no desktop profile owner. The current local instructions tell models that saved memories are unavailable.
+Use a preference outside the profile for the memory checks, such as “I prefer metric units.” Keep the profile and memory controls independent.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
-| L4.1 | Save a fact or preference explicitly in SQLite and recall it in a new local chat when memory is enabled. | Save a preferred name, restart and ask for it in a new chat. Disable memory and check the next request omits it. |
+| L4.1.1 · Complete | Review existing SQLite ownership and local model instructions. | [Review findings](engineering/code-health.md#before-adding-memory) cover the legacy table and both prompt paths. |
+| L4.1.2 | Store saved memories separately in SQLite under the L4.0.2 profile and Ask workspace. | Check new and upgraded databases, profile isolation and preservation of legacy data. |
+| L4.1.3 | Let users explicitly save a fact or preference. | Verify one save creates one memory. For a preferred name change, offer a profile update and wait for confirmation. |
+| L4.1.4 | Add a separate, default-off saved memory control and recall relevant facts in new local Ask chats. | Check both model instructions with recall off, on with a match and on without a match. Count facts against the context budget. |
+| L4.1.5 | Verify persistence, recall and privacy. | Restart and ask about the saved preference in a new chat. Disable recall and inspect the next request. Check other profiles, Coding and cloud requests for leaks. |
 | L4.2 | Optionally suggest memories from completed exchanges for approval. | Accept one suggestion and dismiss another. Verify only the accepted fact persists and repeated suggestions create no duplicates. |
 | L4.3 | View, edit, delete or clear saved memories in Settings. | Correct a preference, then delete it. Verify the change survives restart and the original chat remains intact. |
 | L4.4 | Extend [Search chats](design/ask-redstein.md#step-818--conversation-management) to search user messages and replies locally. Show matching snippets and open the matching turn. | Find a phrase absent from the title. Check active and archived filters, title matches and deleted chats. |
 | L4.5 | Let local replies reference relevant past chats when enabled. Show links to the turns used. | Ask about a detail from another chat, follow its source link and verify unrelated turns stay out of the request. With no match, report that the detail was not found. |
 | L4.6 | Use local embeddings to find related messages with different wording. | Find a paraphrased detail offline. Keep keyword search available without embeddings and remove deleted messages from the index. |
-| L4.7 | Verify separate, default-off controls for saved memory and past chat recall. Let users exclude individual chats from recall. | Test all four combinations after restart. Inspect requests for excluded chats, deleted records, workspace leaks and cloud disclosure. |
+| L4.7 | Verify separate, default-off controls for profile details, saved memory and past chat recall. Let users exclude individual chats from recall. | Test all eight combinations after restart. Inspect requests for excluded chats, deleted records, workspace leaks and cloud disclosure. |
 
 ### L5 Draft recovery and local backups
 
@@ -148,7 +163,7 @@ The [code health audit](engineering/code-health.md) records H1–H12, [synthetic
 | M2.3 · High | Complete | Load [generated image previews](engineering/architecture.md#generated-image-previews) within 400 px of the visible conversation. | Initial reads fell from 100 to 2 in both test layouts. Verified scrolling, missing files, copying the original PNG, opening Canvas and releasing preview URLs. |
 | M2.4 · High | Complete | [Verify both layouts](engineering/architecture.md#m24-combined-verification) with long histories and image conversations. | With 2,000 chats and 100 image replies, both layouts passed menu, search, keyboard and Canvas checks. [Compact Search](bugs/README.md#bug-030) keeps the latest reply visible and preserves earlier reading positions. |
 | M3 · High | Complete | [Ask Redstein and Coding](engineering/architecture.md#m3-reply-saving) save only completed replies through [one typed helper](../apps/desktop/src/chat/session/saveDesktopTurn.ts). The direct API still saves the question and files before sending. | [Verify Stop, failure and save retry](setup.md#m3-reply-saving-checks). Check account, project and previous turn IDs and exclude unanswered questions from follow-ups, summaries and branch history. |
-| M4 · High | Alongside L4.1 explicit memory saves | Split [Electron chat handlers](../apps/desktop/electron/ipc/chat-handlers.cjs) by responsibility, one group at a time. Keep caller checks in Electron and preserve the preload interface. | Run the [IPC tests](../apps/desktop/tests/ipc.test.js) before and after each move. Verify rejected callers, cancellation and retries. |
+| M4 · High | Alongside L4.1.3 explicit memory saves | Split [Electron chat handlers](../apps/desktop/electron/ipc/chat-handlers.cjs) by responsibility, one group at a time. Keep caller checks in Electron and preserve the preload interface. | Run the [IPC tests](../apps/desktop/tests/ipc.test.js) before and after each move. Verify rejected callers, cancellation and retries. |
 | M5 · High | Alongside L4.2 memory suggestions | Simplify Python’s [`save_turn`](../services/api/app/db/conversation_repository.py). Extract input validation first. Keep checks against saved data and the write in one transaction. | Retry the same save and confirm one exchange. Check that stale turns, invalid history, account mismatches and attempts to cross workspace or local-only boundaries leave stored data unchanged. |
 | M6 · Medium | Alongside L5.1 draft recovery | Separate [chat session](engineering/architecture.md#how-a-message-travels) responsibilities for sending, streaming, stopping and retrying saves. Keep each session tied to its chat ID. | Run two simulated replies. Stop one early and check draft recovery. Repeat after text appears and check the visible partial reply. Verify the other chat finishes once and a save retry sends no new prompt. |
 | M7 · Medium | Start with M1–M2, extend at L4.4 and repeat before L6 | Automate performance regression checks on synthetic histories. Measure listing chats, opening and saving a long chat, rendering the sidebar and searching messages separately. | Compare results on identical data. Flag repeated scans, excess rendering and unnecessary image reads. Record median timings and test conditions with each run. |
@@ -229,7 +244,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 | **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
 | **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Ask Redstein to write a draft in Canvas or open an existing reply in the editor. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
 | **[8.1.13.4 · File viewer and editor](design/file-viewer.md) · Complete** | Open external files in My desk. Edit copies of text, code, Markdown and delimited data. Preview Word, Excel, PDFs and images. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
-| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · In progress | Add memory and search in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [L6 30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. Finish with [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). |
+| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · In progress | Build Profile, memory and search in that order in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [L6 30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. Finish with [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). |
 | **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents) · Paused** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
 | **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |

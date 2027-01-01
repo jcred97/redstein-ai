@@ -139,6 +139,16 @@ Startup also ensures `desktop_canvas_documents`, `memories`, `provider_credentia
 
 The provider key is encrypted with Fernet using `PROVIDER_ENCRYPTION_KEY`. Connection status exposes only the stored suffix. Chat text, documents and file bytes are ordinary SQLite data. Keep the database, local environment file and exported personal documents out of Git.
 
+### Local profile and memory ownership
+
+**L4.0.2 · Planned.** Electron identifies the current desktop profile with a stable local ID independent of the display name, ChatGPT account and installation ID. FastAPI scopes profile reads and writes to that ID. Save structured profile fields locally in SQLite so edits and cleared fields survive restart. Saving a profile grants no model access.
+
+**L4.0.4 · Planned.** Profile owns personal fields such as preferred name. Keep profile personalization, saved memory and past chat recall independent and off by default. Before retrieving any of these for a reply, verify the corresponding setting, a llama.cpp request and an Ask Redstein local-only lock. Coding can also hold a local-only lock. Exclude all three sources from Coding and cloud requests.
+
+**L4.1.2 · Planned.** Store explicitly saved memories separately from profile fields and the legacy browser `memories` table. Scope every desktop memory operation to the current profile and Ask Redstein (`chat`). Avoid duplicate copies of profile fields so an older memory cannot override a correction.
+
+Verify fresh and upgraded databases with two synthetic profiles. Check that restarting preserves edits, neither profile can read or change the other's data, and legacy rows remain untouched. Inspect first sends and follow-ups with recall on and off, including a Coding chat with a local-only lock.
+
 ### Coding project storage
 
 The [project repository](../../services/api/app/db/project_repository.py) uses the project ID to connect four tables in `data/sqlite/redstein.db`.

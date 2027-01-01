@@ -11,7 +11,7 @@ For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt
 | Find a chat | [Filter chats and search titles](#step-818--conversation-management) · [Resize the sidebar](#step-8110--sidebar-width-and-older-chats) |
 | Work on a document | [Open Canvas](#step-8113--canvas) · [Generate a draft](#step-81133--ai-generated-documents) · [Export edits](#step-81132--canvas-export) |
 | Keep a copy | [Save or export](#which-action-saves-my-work) · [Word, PDF and Markdown](#step-81131--chat-and-reply-export) |
-| See what's proposed | [Ask Redstein roadmap](../plan.md#proposed-ask-redstein-tasks) · [Memory and message search](../plan.md#l4-persistent-memory-and-chat-history-search) · [30-day trial](../plan.md#l6-30-day-trial) |
+| See what's proposed | [Ask Redstein roadmap](../plan.md#proposed-ask-redstein-tasks) · [Local profile](#local-profile-and-personalization) · [Memory and message search](../plan.md#l4-persistent-memory-and-chat-history-search) · [30-day trial](../plan.md#l6-30-day-trial) |
 
 ## ChatGPT sign-in and chat access
 
@@ -28,6 +28,23 @@ To switch accounts or remove your sign-in from this PC, [disconnect ChatGPT](../
 ## Step 8.1.1 · Shell and sidebar
 
 Use the navigation rail to open **Ask Redstein**. The sidebar highlights the selected chat in burgundy. You can collapse the sidebar and reopen it without losing your draft.
+
+### Local profile and personalization
+
+**Proposed for L4.0.** Open the profile menu on the navigation rail and choose **Settings → Profile**. Today the name and initials are fixed. The planned changes will let you choose what appears in the app and what local replies can use.
+
+| Step | What you'll see |
+|---|---|
+| L4.0.1 · Personal information | An editable form with optional fields for **Full name**, **What should Redstein call you?**, **Birthday**, **Occupation**, **Country or region**, **Time zone** (automatic by default), **Preferred language** and **About you**. |
+| L4.0.2 · Local storage | **Save** keeps your details in SQLite on this PC under your desktop profile. They survive a restart and stay separate from your ChatGPT sign-in. |
+| L4.0.3 · Navigation | The profile menu shows your saved name and the button shows your initials. A blank profile uses a generic icon and label. |
+| L4.0.4 · Personalization | **Use my profile in local chats** starts off. Turn it on to include relevant details in **Local** and **Uncensored** Ask Redstein replies. Turning it off keeps your saved details and navigation name. |
+
+Redstein will never automatically share profile fields with cloud connections or Coding. Your explicit request takes priority. Among enabled sources, Redstein will use your profile first, followed by [saved memories and then past chats](../plan.md#l4-persistent-memory-and-chat-history-search). If you ask to be called something different, Redstein can use that name in the conversation and ask before changing your profile.
+
+Your [profile will work across local models](../engineering/architecture.md#personalization-across-local-models). Saving a detail won’t train the model. Clearing a field stops Redstein from supplying it from your profile. Earlier messages can still contain that detail and provide it as conversation context.
+
+Later, **Saved memories** and **Past chats** will each have a separate switch, off by default. Enabling your profile will leave both off unless you turn them on. **Manage saved memories** and **Custom instructions** are proposed links for a later release.
 
 ## Step 8.1.2 · New chat layout and branding
 

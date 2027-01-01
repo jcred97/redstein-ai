@@ -179,6 +179,12 @@ All Ask Redstein models receive the same [brief reply instructions](../../shared
 
 Keep personal details and saved memories out of the shared text. Each client adds only the context and tools available on its own path. New chat providers should reuse the shared text. Include it when distributing either runtime. Title generation, summarization and receipt extraction keep their own task instructions.
 
+### Personalization across local models
+
+For [L4.0](../plan.md#l40-local-profile), keep personal facts in the [local profile and memory store](backend.md#local-profile-and-memory-ownership). For each local Ask reply, check the relevant permissions and supply only the details needed for that request. Switching models uses the same profile and settings. Editing a field changes what Redstein can supply on the next request without retraining any model.
+
+If Redstein later develops its own model, use fictional profiles to teach it how to apply a preference, respect a correction or ask when a detail is missing. Keep real profile fields, memories and chat history out of training data. An app setting can stop retrieval, but it cannot reliably suppress a fact learned during training.
+
 ## How a message travels
 
 **ChatGPT** accepts a chat ID, the latest saved turn ID for follow-ups, the current prompt, optional images and model settings. The [main process](../../apps/desktop/electron/ipc/chat-handlers.cjs) validates the caller and permits one active ChatGPT request per chat. For follow-ups it fetches the saved chat from FastAPI and checks the provider, connection, mode, account key and latest turn ID. It sends the text of completed exchanges in order and skips unanswered API questions. Saved API attachments still block switching to ChatGPT.
