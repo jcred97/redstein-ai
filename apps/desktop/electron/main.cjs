@@ -13,6 +13,7 @@ const { registerImageManager } = require('./ipc/image-manager-handlers.cjs')
 const { createModelRuntime } = require('./local-models/runtime.cjs')
 const { registerLocalModelHandlers } = require('./ipc/local-model-handlers.cjs')
 const { registerProviderHandlers } = require('./ipc/provider-handlers.cjs')
+const { registerProfileHandlers } = require('./ipc/profile-handlers.cjs')
 const { detectCodexCli } = require('./codex/detection.cjs')
 const { createCodexServerCheck } = require('./codex/app-server.cjs')
 const { checkChatGPT } = require('./auth/chatgpt-check.cjs')
@@ -108,6 +109,7 @@ function openDesktop() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
   const directory = app.getPath('userData')
+  registerProfileHandlers({ ipcMain, window, directory, apiRequest })
   const desktop = path.resolve(__dirname, '..')
   imageManager = createImageManager({
     directory: installLocation(app.isPackaged, process.execPath, desktop, 'image'),

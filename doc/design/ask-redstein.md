@@ -31,12 +31,12 @@ Use the navigation rail to open **Ask Redstein**. The sidebar highlights the sel
 
 ### Local profile and personalization
 
-Open the profile menu on the navigation rail and choose **Settings → Profile**. Edits clear when you leave Profile. Saving, navigation updates and optional personalization are planned.
+Open the profile menu on the navigation rail and choose **Settings → Profile**. Select **Save** to keep your changes on this PC. To remove a value, clear it and save again. If saving fails, your edits stay in the form so you can try again. Leaving Profile discards unsaved edits. Navigation updates and optional personalization are planned.
 
 | Step | What you'll see |
 |---|---|
 | L4.0.1 · Complete | An editable form with optional fields for **Full name**, **What should Redstein call you?**, **Birthday**, **Occupation**, **Country or region**, **Time zone** (automatic by default), **Preferred language** and **About you**. |
-| L4.0.2 · Local storage | **Save** keeps your details in SQLite on this PC under your desktop profile. They survive a restart and stay separate from your ChatGPT sign-in. |
+| L4.0.2 · Complete | **Save** keeps your details in SQLite on this PC under your desktop profile. They survive a restart and stay separate from your ChatGPT sign-in. |
 | L4.0.3 · Navigation | The profile menu shows your saved name and the button shows your initials. A blank profile uses a generic icon and label. |
 | L4.0.4 · Personalization | **Use my profile in local chats** starts off. Turn it on to include relevant details in **Local** and **Uncensored** Ask Redstein replies. Turning it off keeps your saved details and navigation name. |
 

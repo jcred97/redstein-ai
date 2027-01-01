@@ -42,7 +42,7 @@ class WorkspaceMigrationTests(unittest.TestCase):
         before = {table: [dict(row) for row in db.execute(f"SELECT * FROM {table} ORDER BY rowid")]
                   for table in tables}
         session.init_db()
-        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 14)
+        self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 15)
         for table, rows in before.items():
             columns = ", ".join(rows[0])
             actual = db.execute(f"SELECT {columns} FROM {table} ORDER BY rowid")

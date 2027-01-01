@@ -188,6 +188,21 @@ def init_db():
                    CHECK (workspace IN ('chat', 'coding'))"""
             )
             connection.execute("PRAGMA user_version = 14")
+        if connection.execute("PRAGMA user_version").fetchone()[0] < 15:
+            connection.execute(
+                """CREATE TABLE IF NOT EXISTS desktop_profiles (
+                    profile_id TEXT PRIMARY KEY NOT NULL,
+                    full_name TEXT NOT NULL,
+                    preferred_name TEXT NOT NULL,
+                    birthday TEXT NOT NULL,
+                    occupation TEXT NOT NULL,
+                    country TEXT NOT NULL,
+                    time_zone TEXT NOT NULL,
+                    language TEXT NOT NULL,
+                    about TEXT NOT NULL
+                )"""
+            )
+            connection.execute("PRAGMA user_version = 15")
         connection.execute(
             "CREATE INDEX IF NOT EXISTS messages_by_conversation ON messages(conversation_id)"
         )

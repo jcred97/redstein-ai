@@ -1,5 +1,10 @@
 const { contextBridge, ipcRenderer } = require('electron')
 
+contextBridge.exposeInMainWorld('localProfile', {
+  load: () => ipcRenderer.invoke('local-profile-load'),
+  save: profile => ipcRenderer.invoke('local-profile-save', profile),
+})
+
 contextBridge.exposeInMainWorld('localImages', {
   managerStatus: () => ipcRenderer.invoke('local-image-manager', 'status'),
   install: target => ipcRenderer.invoke('local-image-manager', 'install', target),

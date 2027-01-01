@@ -117,7 +117,7 @@ History returns the flag `replyImage: true`. The desktop fetches `image` or `ima
 
 ## SQLite ownership and migrations
 
-[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the source or package root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **14**.
+[Configuration](../../services/api/app/core/config.py) resolves `data/sqlite/redstein.db` relative to the source or package root. [Database startup](../../services/api/app/db/session.py) applies migrations in order inside a transaction. The current `PRAGMA user_version` is **15**.
 
 | Version | Changes |
 |---|---|
@@ -132,6 +132,7 @@ History returns the flag `replyImage: true`. The desktop fetches `image` or `ima
 | 12 | Adds `conversations.desktop_workspace` and `desktop_projects.workspace`. Existing desktop chats and projects belong to `chat`. Browser rows retain a null workspace. Project names are unique within each workspace. |
 | 13 | Adds `deleted_desktop_chats.workspace`. Existing deletion markers belong to `chat`. |
 | 14 | Adds `desktop_local_only.workspace`. Existing locks belong to `chat`. |
+| 15 | Adds `desktop_profiles` with one row per local profile ID and eight editable fields. |
 
 Startup creates the [chat list index](#chat-list-query-experiment) if it is missing, inside the same transaction as the migrations. This applies to fresh and existing databases without changing the schema version or the unique `desktop_turn_role` index.
 
@@ -141,7 +142,7 @@ The provider key is encrypted with Fernet using `PROVIDER_ENCRYPTION_KEY`. Conne
 
 ### Local profile and memory ownership
 
-**L4.0.2 · Planned.** Electron identifies the current desktop profile with a stable local ID independent of the display name, ChatGPT account and installation ID. FastAPI scopes profile reads and writes to that ID. Save structured profile fields locally in SQLite so edits and cleared fields survive restart. Saving a profile grants no model access.
+**L4.0.2 · Implemented.** When you open Profile, [Electron](../../apps/desktop/electron/ipc/profile-handlers.cjs) reads or creates a random UUID in `desktop-profile-id` under the Windows Redstein profile directory. Keep this file with the profile. Losing it disconnects the profile from its saved row. The ID is independent of ChatGPT sign-in. Electron supplies it in the `X-Redstein-Profile` header for [GET and PUT /api/desktop/profile](../../services/api/app/api/desktop_profile.py). The [repository](../../services/api/app/db/profile_repository.py) reads and updates only that row. Saving grants no model access. Profile fields are stored as plain text in the local database.
 
 **L4.0.4 · Planned.** Profile owns personal fields such as preferred name. Keep profile personalization, saved memory and past chat recall independent and off by default. Before retrieving any of these for a reply, verify the corresponding setting, a llama.cpp request and an Ask Redstein local-only lock. Coding can also hold a local-only lock. Exclude all three sources from Coding and cloud requests.
 

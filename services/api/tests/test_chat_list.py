@@ -69,6 +69,6 @@ class ChatListTests(unittest.TestCase):
             session.init_db()
             columns = self.db.execute("PRAGMA index_info(messages_by_conversation)")
             self.assertEqual([row["name"] for row in columns], ["conversation_id"])
-            self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 14)
+            self.assertEqual(self.db.execute("PRAGMA user_version").fetchone()[0], 15)
             self.assertEqual(chats.list_chats(), ask)
             self.assertEqual(chats.list_chats(workspace="coding"), code)

@@ -1,4 +1,6 @@
 .profile-settings header p { margin-top: 6px; }
+.profile-settings [role="alert"] { color: #ffaaaa; }
+.profile-fields .provider-actions { grid-column: 1 / -1; align-items: center; justify-content: flex-start; }
 
 .profile-fields {
   display: grid;

@@ -76,7 +76,7 @@ Use this file as the operating guide for coding sessions. Follow
    [P4.4.2.1, Repository access permissions](doc/setup.md#p4421-repository-access-verification), is complete.
    [P4.4.2.2, Read-only repository tools](doc/setup.md#p4422-repository-tool-verification), is complete.
    Coding work is paused. The L4.1.1 review is complete. Build [L4.0 Profile](doc/plan.md#l40-local-profile) first.
-   L4.0.1 is complete. Next is L4.0.2, local profile identity and SQLite storage. Resume memory storage at L4.1.2 after L4.0.4.
+   L4.0.1 and L4.0.2 are complete. Next is L4.0.3, the saved name and initials in navigation. Resume memory storage at L4.1.2 after L4.0.4.
    Keep profile details, saved memory and past chat recall independently opt-in for local Ask chats.
    See the [proposed Ask Redstein tasks](doc/plan.md#proposed-ask-redstein-tasks)
    and [local chat rollout](doc/engineering/local-chat-rollout.md) for the current focus.

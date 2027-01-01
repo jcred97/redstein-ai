@@ -1,6 +1,7 @@
 import type { ChatBridge } from './chat'
 import type { ChatModelManagerBridge, LocalModelLibrary } from './localModels'
 import type { ModelBridge } from './models'
+import type { ProfileBridge } from './profile'
 import type { CodingRepositoryBridge } from './projects'
 import type { ProviderBridge } from './providers'
 import type { ReceiptBridge } from './receipts'
@@ -33,5 +34,6 @@ declare global {
     }
     chatModelManager?: ChatModelManagerBridge
     localModelLibrary?: LocalModelLibrary
+    localProfile: ProfileBridge
   }
 }
