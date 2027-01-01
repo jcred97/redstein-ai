@@ -1,0 +1,28 @@
+.profile-settings header p { margin-top: 6px; }
+
+.profile-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 16px;
+  align-items: end;
+}
+
+.profile-fields label { min-width: 0; }
+.profile-about { grid-column: 1 / -1; }
+
+.profile-about textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  resize: vertical;
+  padding: 8px 12px;
+  color: inherit;
+  font: inherit;
+  background: #333;
+  border: 1px solid #747474;
+  border-radius: 8px;
+}
+
+.profile-about textarea:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

@@ -31,11 +31,11 @@ Use the navigation rail to open **Ask Redstein**. The sidebar highlights the sel
 
 ### Local profile and personalization
 
-**Proposed for L4.0.** Open the profile menu on the navigation rail and choose **Settings → Profile**. Today the name and initials are fixed. The planned changes will let you choose what appears in the app and what local replies can use.
+Open the profile menu on the navigation rail and choose **Settings → Profile**. Edits clear when you leave Profile. Saving, navigation updates and optional personalization are planned.
 
 | Step | What you'll see |
 |---|---|
-| L4.0.1 · Personal information | An editable form with optional fields for **Full name**, **What should Redstein call you?**, **Birthday**, **Occupation**, **Country or region**, **Time zone** (automatic by default), **Preferred language** and **About you**. |
+| L4.0.1 · Complete | An editable form with optional fields for **Full name**, **What should Redstein call you?**, **Birthday**, **Occupation**, **Country or region**, **Time zone** (automatic by default), **Preferred language** and **About you**. |
 | L4.0.2 · Local storage | **Save** keeps your details in SQLite on this PC under your desktop profile. They survive a restart and stay separate from your ChatGPT sign-in. |
 | L4.0.3 · Navigation | The profile menu shows your saved name and the button shows your initials. A blank profile uses a generic icon and label. |
 | L4.0.4 · Personalization | **Use my profile in local chats** starts off. Turn it on to include relevant details in **Local** and **Uncensored** Ask Redstein replies. Turning it off keeps your saved details and navigation name. |
