@@ -181,9 +181,13 @@ Keep personal details and saved memories out of the shared text. Each client add
 
 ### Personalization across local models
 
-For [L4.0](../plan.md#l40-local-profile), keep personal facts in the [local profile and memory store](backend.md#local-profile-and-memory-ownership). For each local Ask reply, check the relevant permissions and supply only the details needed for that request. Switching models uses the same profile and settings. Editing a field changes what Redstein can supply on the next request without retraining any model.
+**Planned for [L4.0.4](../plan.md#l40-local-profile) and [L4](../plan.md#l4-persistent-memory-and-chat-history-search).** Local and Uncensored models in Ask Redstein will automatically use relevant saved profile fields, memories and excerpts from past chats. Switching models keeps the same [local profile and memory store](backend.md#local-profile-and-memory-ownership). A saved profile edit takes effect on the next relevant request.
 
-If Redstein later develops its own model, use fictional profiles to teach it how to apply a preference, respect a correction or ask when a detail is missing. Keep real profile fields, memories and chat history out of training data. An app setting can stop retrieval, but it cannot reliably suppress a fact learned during training.
+1. Verify the profile, Ask workspace and local connection in Electron before retrieving context. Use the [runtime’s explicit Ask check](../../apps/desktop/electron/local-models/runtime.cjs) so Coding and image prompt generation cannot inherit personalization. Keep personal context out of cloud requests. Temporary chats skip retrieval and memory creation.
+2. Treat retrieved text as background information. Include only relevant details that fit alongside the current message and reply allowance. Count them in the same request used for generation. Keep the original question unchanged in SQLite and link any past chat excerpts to their source turns.
+3. After an eligible completed exchange, automatically save useful lasting facts and preferences the user stated. Skip assistant guesses, one-turn attachments and secrets. Chats excluded from recall cannot supply past excerpts or new memories.
+
+If Redstein later develops its own model, use fictional profiles to teach it how to apply a preference, respect a correction or ask when a detail is missing. Keep real profile fields, memories and chat history out of training data. Deleting a record cannot reliably suppress a fact learned during training.
 
 ## How a message travels
 

@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next planned feature** · [L4.0.4](#l40-local-profile) will let you choose whether local Ask Redstein chats can use relevant profile details. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
+**Next planned feature** · [L4.0.4](#l40-local-profile) will automatically use relevant saved profile details in local Ask Redstein chats. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
 
 **Code health** · The [audit](engineering/code-health.md) reproduced four issues. [H1 · API disconnect](bugs/README.md#bug-031), [H2 · Stop during the first local Coding request](bugs/README.md#bug-032), [H3 · Unsaved Coding replies](bugs/README.md#bug-033) and [H4 · API model refresh](bugs/README.md#bug-034) are fixed. The [local model catalog](engineering/local-chat-rollout.md#catalog-verification) shipped separately.
 
@@ -82,14 +82,14 @@ Offer **Understand image** for scenes, charts and screenshots and **Read printed
 
 ### L4.0 Local profile
 
-The [L4.1.1 review](engineering/code-health.md#before-adding-memory) is complete. Build the [Profile form](design/ask-redstein.md#local-profile-and-personalization) first so personal details have one editable source. Resume saved memory at L4.1.2 after these four steps.
+Today the [Profile form](design/ask-redstein.md#local-profile-and-personalization) saves details and updates navigation. AI requests still exclude those fields. The [L4.1.1 review](engineering/code-health.md#before-adding-memory) is complete. Resume memory storage at L4.1.2 after L4.0.4.
 
 | Step | Goal | How to check it |
 |---|---|---|
 | L4.0.1 · Complete | Replace the static name in **Settings → Profile** with editable, optional personal details. | Edit and clear fields, check keyboard navigation and narrow windows. Leave without saving and verify that the edits are discarded. |
 | L4.0.2 · Complete | Give each [local profile](engineering/backend.md#local-profile-and-memory-ownership) a stable ID and save its details in SQLite. | Save, restart and verify edits and cleared fields. A second profile starts empty. Changing a connected account leaves the profile intact. |
 | L4.0.3 · Complete | Show the saved name and initials in the navigation menu and profile button. | Rename the user and verify both update immediately and after restart. Check the empty profile fallback. |
-| L4.0.4 · Next | Add **Use my profile in local chats**, off by default. Supply relevant details [across local models](engineering/architecture.md#personalization-across-local-models) in Ask Redstein. | Change a preferred name, switch from Gemma to Qwen and check the new name in a fresh chat. Clear it and check another fresh chat. Inspect both models’ requests with personalization on and off. Verify the context budget and exclude unrelated details, Coding and cloud requests. |
+| L4.0.4 · Next | Explain automatic use beside **Save**. Supply only relevant saved fields [across Local and Uncensored models](engineering/architecture.md#personalization-across-local-models) in Ask Redstein. | Change a preferred name, switch from Gemma to Qwen and inspect a fresh request. Clear it, restart and check again. Test an empty profile, unrelated questions and the context limit. Exclude Coding, image generation and cloud requests. |
 
 [Profile tests](../apps/desktop/tests/profile-settings.test.tsx) covered editing, clearing, tab order and resetting on exit. The 34 Profile and provider tests, 16 architecture checks and production build passed. An isolated Electron preview showed no horizontal overflow at 395, 640 and 1,150 pixels.
 
@@ -99,27 +99,27 @@ L4.0.3 passed 109 targeted desktop tests, 16 architecture checks and the product
 
 ### L4 Persistent memory and chat history search
 
-[M3](engineering/architecture.md#m3-reply-saving) defines which exchanges can supply context. Use completed exchanges for automatic recall. Keep unanswered questions visible in the source transcript.
+**Planned behavior** · Local and Uncensored Ask chats will automatically use relevant profile details, save useful long-term facts and preferences, retrieve memories and recall relevant past chats. No switches or per-memory approvals are required. Users can review and change memories, exclude individual chats or start a temporary chat.
 
-Saved memories are facts and preferences the user wants Redstein to remember. History search finds earlier messages and links back to their source. Users can search manually even when both forms of automatic recall are off.
+Use [completed exchanges](engineering/architecture.md#m3-reply-saving) from the current desktop profile’s local Ask chats. Keep unanswered questions visible in their original transcript. Manual search remains separate from automatic recall. A search match alone never makes a chat eligible for personalization.
 
-Keep storage and retrieval local from the first step. Scope results to the current desktop profile and Ask workspace. Exclude Coding and legacy browser data. Give local models only the relevant saved facts or excerpts within the context budget. Never send them to a cloud connection or give the model direct database access.
+Keep all personalization on this PC. Exclude Coding, cloud chats, legacy browser data and image generation. Give the model only relevant facts or excerpts that fit the [context budget](#l35-longer-local-conversations). Preserve the current conversation and reply allowance. Never give the model direct database access.
 
-Use a preference outside the profile for the memory checks, such as “I prefer metric units.” Keep the profile and memory controls independent.
+Apply these boundaries as each feature ships. Starting at L4.0.4, temporary chats bypass personalization. They never create memories or become sources for later replies. From L4.1.3, users can exclude individual chats from new memory creation and past chat recall.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
 | L4.1.1 · Complete | Review existing SQLite ownership and local model instructions. | [Review findings](engineering/code-health.md#before-adding-memory) cover the legacy table and both prompt paths. |
 | L4.1.2 | Store saved memories separately in SQLite under the L4.0.2 profile and Ask workspace. | Check new and upgraded databases, profile isolation and preservation of legacy data. |
-| L4.1.3 | Let users explicitly save a fact or preference. | Verify one save creates one memory. For a preferred name change, offer a profile update and wait for confirmation. |
-| L4.1.4 | Add a separate, default-off saved memory control and recall relevant facts in new local Ask chats. | Check both model instructions with recall off, on with a match and on without a match. Count facts against the context budget. |
-| L4.1.5 | Verify persistence, recall and privacy. | Restart and ask about the saved preference in a new chat. Disable recall and inspect the next request. Check other profiles, Coding and cloud requests for leaks. |
-| L4.2 | Optionally suggest memories from completed exchanges for approval. | Accept one suggestion and dismiss another. Verify only the accepted fact persists and repeated suggestions create no duplicates. |
-| L4.3 | View, edit, delete or clear saved memories in Settings. | Correct a preference, then delete it. Verify the change survives restart and the original chat remains intact. |
+| L4.1.3 | Automatically save durable facts and preferences the user states in completed exchanges. Keep profile fields editable only through Profile. | Mention “I prefer metric units” in passing. Verify one memory without a prompt, even after a save retry. Skip one-off instructions, assistant guesses, attachments and incomplete turns. |
+| L4.1.4 | Automatically retrieve relevant memories for local Ask replies. | Inspect both models’ requests for a recipe and an unrelated question. Include the unit preference only where useful and count it against the context budget. |
+| L4.1.5 | Verify persistence, retrieval and privacy. | Restart, switch models and ask in a new chat. Check other profiles, temporary chats, Coding and cloud requests for leaks. Verify excluded chats create no memories. |
+| L4.2 | Reconcile repeated facts and corrections automatically. | Repeat a preference in different words, then correct it. Verify one current memory. A conflicting statement must never silently change the saved profile. |
+| L4.3 | View, edit, delete or clear saved memories in Settings. | Correct a preference, delete it and test clearing all memories. Preserve original transcripts. Check after restart that older turns cannot automatically restore corrected or deleted facts. |
 | L4.4 | Extend [Search chats](design/ask-redstein.md#step-818--conversation-management) to search user messages and replies locally. Show matching snippets and open the matching turn. | Find a phrase absent from the title. Check active and archived filters, title matches and deleted chats. |
-| L4.5 | Let local replies reference relevant past chats when enabled. Show links to the turns used. | Ask about a detail from another chat, follow its source link and verify unrelated turns stay out of the request. With no match, report that the detail was not found. |
+| L4.5 | Automatically recall relevant excerpts from past local Ask chats. Link to the turns used. | Ask about an earlier discussion and follow the source link. Exclude unrelated, deleted, temporary and excluded turns. Check that old excerpts cannot reintroduce corrected or deleted memories. Verify an honest answer when no match exists. |
 | L4.6 | Use local embeddings to find related messages with different wording. | Find a paraphrased detail offline. Keep keyword search available without embeddings and remove deleted messages from the index. |
-| L4.7 | Verify separate, default-off controls for profile details, saved memory and past chat recall. Let users exclude individual chats from recall. | Test all eight combinations after restart. Inspect requests for excluded chats, deleted records, workspace leaks and cloud disclosure. |
+| L4.7 | Verify automatic personalization, chat exclusions and temporary chats together. | Inspect requests and stored records across restarts and model switches. Test matching, empty, conflicting and deleted data, a full context window and profile isolation. Verify temporary chats neither use nor supply personal context. Recheck excluded chats, Coding and cloud requests. |
 
 ### L5 Draft recovery and local backups
 
@@ -128,15 +128,15 @@ Today, Redstein keeps [unsent messages and unsaved Canvas edits](setup.md#local-
 | Step | User-visible goal | How to check it |
 |---|---|---|
 | L5.1 | Recover or discard unfinished work after an unexpected shutdown. | Leave different drafts in two chats and edit a Canvas document. Interrupt the app and reopen offline. Check that each draft returns to the right chat without sending. Recover the edits without overwriting a newer document. Discard one draft and verify it stays gone after restart. |
-| L5.2 | Let users enable automatic backups to a local folder. | Verify the backup includes saved Ask chats, Canvas documents and approved Ask memories. List any files kept separately, such as [folder-only images](design/ask-redstein.md#image-canvas). Exclude credentials, model weights, Coding records and legacy browser data. |
-| L5.3 | Restore a local backup without losing existing work. | Restore offline into an empty test database. Reopen chats and documents, check memories and verify the original model choices, account bindings and local-only restrictions. Reject a damaged backup without changing existing data. |
+| L5.2 | Let users enable automatic backups to a local folder. | Verify the backup includes saved Ask chats, Canvas documents, current Ask memories and chat exclusions. List any files kept separately, such as [folder-only images](design/ask-redstein.md#image-canvas). Exclude credentials, model weights, Coding records and legacy browser data. |
+| L5.3 | Restore a local backup without losing existing work. | Restore offline into an empty test database. Reopen chats and documents. Verify memories, chat exclusions, model choices, account bindings and local-only restrictions. Check that older turns cannot revive facts deleted before backup. Reject a damaged backup without changing existing data. |
 
 ### L6 30-day trial
 
 After L5, use Ask Redstein as the primary assistant for 30 consecutive days. Include offline days and ordinary restarts. Try these tasks alongside everyday work.
 
-- Save a preference for Python explanations that use Apex examples. Start a new local chat and check the effect of enabling and disabling memory.
-- Find a past discussion by a phrase that appears only in a reply. Open the exact message with automatic recall off. With recall enabled, check that a follow-up links to the right source.
+- Mention a preference for Python explanations that use Apex examples. Verify automatic saving and compare a new local chat with a temporary chat.
+- Find a past discussion by a phrase that appears only in a reply. Open the exact message. Check that an automatic reference links to it, then exclude that discussion and repeat in a fresh chat.
 - Compare two versions of a proposal locally, save a revision in Canvas and continue editing it the next day.
 
 Keep a private log of the date, task, problem and workaround. Leave out conversation text and file contents.
@@ -169,8 +169,8 @@ The [code health audit](engineering/code-health.md) records H1–H12, [synthetic
 | M2.3 · High | Complete | Load [generated image previews](engineering/architecture.md#generated-image-previews) within 400 px of the visible conversation. | Initial reads fell from 100 to 2 in both test layouts. Verified scrolling, missing files, copying the original PNG, opening Canvas and releasing preview URLs. |
 | M2.4 · High | Complete | [Verify both layouts](engineering/architecture.md#m24-combined-verification) with long histories and image conversations. | With 2,000 chats and 100 image replies, both layouts passed menu, search, keyboard and Canvas checks. [Compact Search](bugs/README.md#bug-030) keeps the latest reply visible and preserves earlier reading positions. |
 | M3 · High | Complete | [Ask Redstein and Coding](engineering/architecture.md#m3-reply-saving) save only completed replies through [one typed helper](../apps/desktop/src/chat/session/saveDesktopTurn.ts). The direct API still saves the question and files before sending. | [Verify Stop, failure and save retry](setup.md#m3-reply-saving-checks). Check account, project and previous turn IDs and exclude unanswered questions from follow-ups, summaries and branch history. |
-| M4 · High | Alongside L4.1.3 explicit memory saves | Split [Electron chat handlers](../apps/desktop/electron/ipc/chat-handlers.cjs) by responsibility, one group at a time. Keep caller checks in Electron and preserve the preload interface. | Run the [IPC tests](../apps/desktop/tests/ipc.test.js) before and after each move. Verify rejected callers, cancellation and retries. |
-| M5 · High | Alongside L4.2 memory suggestions | Simplify Python’s [`save_turn`](../services/api/app/db/conversation_repository.py). Extract input validation first. Keep checks against saved data and the write in one transaction. | Retry the same save and confirm one exchange. Check that stale turns, invalid history, account mismatches and attempts to cross workspace or local-only boundaries leave stored data unchanged. |
+| M4 · High | Alongside L4.1.3 automatic memory saves | Split [Electron chat handlers](../apps/desktop/electron/ipc/chat-handlers.cjs) by responsibility, one group at a time. Keep caller checks in Electron and preserve the preload interface. | Run the [IPC tests](../apps/desktop/tests/ipc.test.js) before and after each move. Verify rejected callers, cancellation and retries. |
+| M5 · High | Alongside L4.2 memory corrections | Simplify Python’s [`save_turn`](../services/api/app/db/conversation_repository.py). Extract input validation first. Keep checks against saved data and the write in one transaction. | Retry the same save and confirm one exchange. Check that stale turns, invalid history, account mismatches and attempts to cross workspace or local-only boundaries leave stored data unchanged. |
 | M6 · Medium | Alongside L5.1 draft recovery | Separate [chat session](engineering/architecture.md#how-a-message-travels) responsibilities for sending, streaming, stopping and retrying saves. Keep each session tied to its chat ID. | Run two simulated replies. Stop one early and check draft recovery. Repeat after text appears and check the visible partial reply. Verify the other chat finishes once and a save retry sends no new prompt. |
 | M7 · Medium | Start with M1–M2, extend at L4.4 and repeat before L6 | Automate performance regression checks on synthetic histories. Measure listing chats, opening and saving a long chat, rendering the sidebar and searching messages separately. | Compare results on identical data. Flag repeated scans, excess rendering and unnecessary image reads. Record median timings and test conditions with each run. |
 | M8 · Medium | Start with M3 and expand during M4–M6 | Introduce consistent formatting and linting for React, Electron and Python. Start with checks on changed files and keep formatting edits separate. | Confirm a sample violation is reported without rewriting files. Exclude dependencies, build output and local data. Retain the [architecture checks, tests and build](setup.md#useful-checks). |

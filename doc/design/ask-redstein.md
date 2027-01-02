@@ -38,13 +38,16 @@ At the bottom of the navigation rail, select your initials or the person icon to
 | L4.0.1 · Complete | An editable form with optional fields for **Full name**, **What should Redstein call you?**, **Birthday**, **Occupation**, **Country or region**, **Time zone** (automatic by default), **Preferred language** and **About you**. |
 | L4.0.2 · Complete | **Save** keeps your details in SQLite on this PC under your desktop profile. They survive a restart and stay separate from your ChatGPT sign-in. |
 | L4.0.3 · Complete | The menu shows your saved full name, falling back to your preferred name. The button shows the first and last initials, or one initial for a single name. Leave both fields blank for a person icon and **Local profile**. |
-| L4.0.4 · Personalization | **Use my profile in local chats** starts off. Turn it on to include relevant details in **Local** and **Uncensored** Ask Redstein replies. Turning it off keeps your saved details and navigation name. |
+| L4.0.4 · Planned | **Settings → Profile** will explain that **Local** and **Uncensored** Ask Redstein chats automatically use relevant saved details. Clear a field and save to stop supplying it from your profile. |
 
-Redstein will never automatically share profile fields with cloud connections or Coding. Your explicit request takes priority. Among enabled sources, Redstein will use your profile first, followed by [saved memories and then past chats](../plan.md#l4-persistent-memory-and-chat-history-search). If you ask to be called something different, Redstein can use that name in the conversation and ask before changing your profile.
+**Planned personalization.** Your current request will take priority, followed by your profile, [saved memories and past chats](../plan.md#l4-persistent-memory-and-chat-history-search). All three sources will work automatically [across local models](../engineering/architecture.md#personalization-across-local-models) on this PC. Personalization will stay within your desktop profile and local Ask chats. Coding and cloud connections will neither contribute nor receive this context. Saving a detail won’t train the model.
 
-Your [profile will work across local models](../engineering/architecture.md#personalization-across-local-models). Saving a detail won’t train the model. Clearing a field stops Redstein from supplying it from your profile. Earlier messages can still contain that detail and provide it as conversation context.
+- **Saved memories.** If you say “I prefer metric units,” Redstein will automatically save that preference after a completed exchange and use it in a later recipe. You won’t need to say “remember this” or approve each memory. Only changes you save in **Settings → Profile** will update your profile fields.
+- **Past chats.** If you ask how you solved a problem last week, Redstein will automatically look for relevant earlier messages and link to the turns it used.
+- **Manage saved memories.** In Settings, you’ll be able to review, edit, delete or clear memories. Your original conversation will stay intact. Redstein won’t use older turns to bring back a detail you corrected or deleted.
+- **Conversation controls.** You’ll be able to exclude individual chats from future recall. Start a temporary chat to leave out your profile, memories and past chats. Temporary conversations won’t create memories or become a source for future replies.
 
-Later, **Saved memories** and **Past chats** will each have a separate switch, off by default. Enabling your profile will leave both off unless you turn them on. **Manage saved memories** and **Custom instructions** are proposed links for a later release.
+**Custom instructions** remain a proposal for a later release.
 
 ## Step 8.1.2 · New chat layout and branding
 

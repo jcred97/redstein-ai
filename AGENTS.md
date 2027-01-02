@@ -76,8 +76,13 @@ Use this file as the operating guide for coding sessions. Follow
    [P4.4.2.1, Repository access permissions](doc/setup.md#p4421-repository-access-verification), is complete.
    [P4.4.2.2, Read-only repository tools](doc/setup.md#p4422-repository-tool-verification), is complete.
    Coding work is paused. The L4.1.1 review is complete. Build [L4.0 Profile](doc/plan.md#l40-local-profile) first.
-   L4.0.1–L4.0.3 are complete. Next is L4.0.4, optional profile personalization in local Ask chats. Resume memory storage at L4.1.2 after L4.0.4.
-   Keep profile details, saved memory and past chat recall independently opt-in for local Ask chats.
+   L4.0.1–L4.0.3 are complete. Next is L4.0.4, automatic use of relevant saved profile details.
+   Resume memory storage at L4.1.2. In Local and Uncensored Ask chats, automatically
+   save useful long-term facts and preferences from user messages and retrieve
+   relevant memories and past chat excerpts. Do not add enable switches or require
+   a “remember this” command. Keep this processing on the device and separate
+   from Coding, cloud connections and legacy browser data. Respect corrections,
+   deletions, chat exclusions and temporary chats as defined in the [L4 plan](doc/plan.md#l4-persistent-memory-and-chat-history-search).
    See the [proposed Ask Redstein tasks](doc/plan.md#proposed-ask-redstein-tasks)
    and [local chat rollout](doc/engineering/local-chat-rollout.md) for the current focus.
    Use the turn's Electron tools only for approved sources. Keep reviewed sends tool-free.

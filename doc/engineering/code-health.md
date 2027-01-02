@@ -67,9 +67,9 @@ The streaming check ran a production React build in jsdom. Native frame times an
 
 ## Before adding memory
 
-**L4.1.1 · Review complete.** The legacy browser memory table has no desktop profile owner. [Profile settings](../../apps/desktop/src/settings/profile/ProfileSettings.tsx) and the [navigation menu](../../apps/desktop/src/app/NavigationRail.tsx) both used a fixed name at the time of the review. L4.0.2 established [local profile ownership](backend.md#local-profile-and-memory-ownership). Reuse that ID for [L4.1.2 memory storage](../plan.md#l4-persistent-memory-and-chat-history-search) in the Ask workspace. Preserve the legacy browser table. Check the local-only restriction and memory setting before retrieving a fact. Exclude Coding and cloud requests.
+**L4.1.1 · Review complete.** The legacy browser memory table has no desktop profile owner. [Profile settings](../../apps/desktop/src/settings/profile/ProfileSettings.tsx) and the [navigation menu](../../apps/desktop/src/app/NavigationRail.tsx) both used a fixed name at the time of the review. L4.0.2 established [local profile ownership](backend.md#local-profile-and-memory-ownership). Reuse that ID for [L4.1.2 memory storage](../plan.md#l4-persistent-memory-and-chat-history-search) in the Ask workspace. Preserve the legacy browser table. Verify the workspace and local-only restriction before automatically saving or retrieving a fact. Exclude Coding and cloud requests.
 
-Both the [default instructions](../../apps/desktop/electron/local-models/runtime.cjs) and [Gemma’s instructions](../../apps/desktop/electron/local-models/chat-catalog.cjs) currently tell the model that saved memories are unavailable. When implementing recall, test both paths with memory on, off and enabled without a matching fact. Count any supplied facts against the request budget.
+Both the [default instructions](../../apps/desktop/electron/local-models/runtime.cjs) and [Gemma’s instructions](../../apps/desktop/electron/local-models/chat-catalog.cjs) currently tell the model that saved memories are unavailable. When implementing automatic recall, test both paths with a matching fact, no match and a temporary chat. Count any supplied facts against the request budget.
 
 ## Proposed follow-ups
 
