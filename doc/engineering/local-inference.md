@@ -156,11 +156,9 @@ An isolated Windows test used verified SmolLM2 135M weights, temporary profiles 
 
 ## L3.1 Load on Send in Ask Redstein
 
-**Send** in either workspace and **Load automatically** in Settings use the same hardware selection. Starting Redstein, opening a chat and selecting a model leave the engine unchanged. With enough system RAM, Electron checks NVIDIA CUDA first and chooses CPU if GPU memory is unavailable or insufficient. With less RAM, it checks whether a split fits. A failed launch never triggers another attempt.
+**Send** in either workspace and **Load automatically** in Settings use the same hardware selection. Electron reuses a ready model. For a new load with enough system RAM, it checks NVIDIA CUDA first and chooses CPU if GPU memory is unavailable or insufficient. With less RAM, it checks whether a split fits. A failed launch never triggers another attempt.
 
-Electron reuses the requested model if ready. Before replacing another model, ask for confirmation and recheck that the same model is still loaded and idle. Protect active replies in both Ask and Coding. Wait for shutdown before loading the requested model with the existing file, memory and readiness checks.
-
-Once ready, recheck the pending request, saved chat binding and local-only restrictions, then submit the original message once. If loading fails, the user cancels or the request becomes invalid, keep the draft and stop. Never retry automatically or switch to a cloud provider.
+Follow the [Send sequence](local-chat-rollout.md#l31-automatic-loading-on-send) for confirmation, cancellation and draft recovery. Before replacing a model, recheck that the confirmed model is still loaded and idle. Wait for shutdown before starting file, memory and readiness checks for its replacement. Recheck the saved chat binding and local-only restrictions before generation.
 
 ### Automatic CPU and GPU splitting
 
@@ -252,16 +250,16 @@ The [picker](../../apps/desktop/src/chat/attachments/spreadsheets/SpreadsheetDia
 
 The picker blocked hidden rows and columns, an out-of-bounds range, formulas with stale or absent results and a damaged workbook. Both oversized requests stopped before generation and restored the draft. Both shorter manual retries succeeded. After restart and a model switch in each direction, both models recalled a quoted total and reported an unquoted value as unavailable. They returned both totals after reattachment. A final restart restored both nine-turn chats and their latest models without loading weights or restoring any spreadsheet data. No cloud requests ran.
 
-## Evaluation and proposed rollout
+## L2 implementation and verification
 
-| Step | Scope | Evidence before proceeding |
+| Step | Scope | Verification and remaining checks |
 |---|---|---|
 | L2.1 · Complete | [Isolated CPU trial](#l21-isolated-trial) | Verified direct loading, streaming, follow-up recall, cancellation, reuse and process exit. |
 | L2.2 · Complete | [Compare with Ollama](#l22-cpu-and-gpu-comparison) | Repeated cold and warm CPU and GPU trials with the same weights, prompts and history. Measured latency, generation, memory and recovery after cancellation. |
 | L2.3 · Complete | [Qwen hybrid inference](#l23-qwen-hybrid-inference) | Verified 12-layer hybrid text chat, memory use, thinking controls, missing-file recovery and cancellation. Startup memory pressure remains a risk. |
 | L2.4 · Packaged | [Windows bundle](#l24-windows-bundle) | CPU and CUDA passed local checks. Repeat on a clean PC without Ollama or external networking. |
 | L2.5.1 · Complete | [Local model library](#l251-local-model-library) | Register selected GGUF files, verify identity, edit categories and relink or remove entries without deleting sources. |
-| L2.5.2 · Retired | [Discover existing Ollama models](#l252-discover-ollama-models) | Let users review compatible files and register selected weights without downloading them again. Explain what happens if Ollama removes the source. |
+| L2.5.2 · Retired | [Discover existing Ollama models](#l252-discover-ollama-models) | Verified registration in place. Existing registrations still depend on their source files. |
 | L2.5 · Complete | [Model management](#l25-model-management) | Verified CPU and CUDA chat checks, cancellation, unloading and memory safeguards. |
 | L2.6 · Complete | [Ask Redstein and Coding](#l26-ask-redstein-and-coding) | Verified live local replies, follow-ups, streaming, Stop and persistence in isolated desktop checks. |
 | L2.7 · Retired | [Existing conversations](#l27-existing-conversations) | Verified independent copies, local-only locks, model matching and live follow-ups across restarts. |

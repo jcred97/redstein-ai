@@ -55,4 +55,4 @@ Choose **Use** for each suggestion you want, correct any errors, check the categ
 | 768–1023 px | Two columns. With SPayLater, the scanner and suggestions share the second row. Otherwise suggestions span the second row. |
 | Below 768 px | The same panels stack in one column. |
 
-See the [Finance verification record](../engineering/finance-review.md#step-720-verification) for tested workflows and limitations.
+See the [Finance verification record](../research/finance-review.md#step-720-verification) for tested workflows and limitations.

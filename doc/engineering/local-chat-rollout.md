@@ -72,11 +72,11 @@ In both workspaces, **Send** is the only action that triggers automatic loading.
 
 ## L3.2 Switching local models in Ask Redstein
 
-Choose a model under **Local** or **Uncensored** between replies. Each tab lists every available model in its category with the default first. After you confirm a switch, Redstein checks memory for the selected model and chooses CUDA, CPU or a supported split automatically. An explicit selection applies to the next send. It leaves the new-chat default unchanged.
+Choose a model under **Local** or **Uncensored** between replies. Each tab lists every available model in its category with the default first. After you confirm a switch, Redstein [checks memory and selects the hardware](local-inference.md#l31-load-on-send-in-ask-redstein). An explicit selection applies to the next send. It leaves the new-chat default unchanged.
 
 Before generation, Redstein records the local-only restriction for either category. Older Standard chats gain this lock on their next send. Electron verifies the previous turn and passes completed exchanges to the selected model. FastAPI preserves each turn’s model ID and category and restores the most recently saved choice. The transcript shows changes even after restart. Coding also requires a verified project and preserves file review for each turn. Cloud chats and read-only Ollama chats keep their existing rules.
 
-The [live Coding test](../setup.md#live-coding-model-switching) verified recall in both directions on CUDA and checked the saved model IDs, local-only lock and transcript after restart.
+The [live Coding test](../verification/coding.md#live-coding-model-switching) verified recall in both directions on CUDA and checked the saved model IDs, local-only lock and transcript after restart.
 
 ## L3.3 Automatic model unloading
 
@@ -173,7 +173,9 @@ Allowing an explanation changed some answers. With the original system instructi
 
 At `40ae85a`, the [desktop runtime](../../apps/desktop/electron/local-models/runtime.cjs) added the same guidance to local Ask text in both categories. It asked the model to check factual premises and calculations, honor the requested tone and format, and ask for missing information. For unavailable memories it gave a short example, “I can only see this chat. Could you remind me?” The added text used about 135 tokens of the 4,096-token context on the two defaults.
 
-The [regression tests](../../apps/desktop/tests/local-model-handlers.test.js) cover both local categories in Ask, Coding and [image prompt generation](../../apps/desktop/electron/local-models/image-prompt.cjs). Only Ask text receives the addition. The shared identity, cloud instructions, sampling and thinking settings are unchanged. Revisit the capability statements when [L3.6 adds attachments](../plan.md#proposed-ask-redstein-tasks) and [L4 adds memory](../plan.md#l4-persistent-memory-and-chat-history-search).
+The [regression tests](../../apps/desktop/tests/local-model-handlers.test.js) cover both local categories in Ask, Coding and [image prompt generation](../../apps/desktop/electron/local-models/image-prompt.cjs). Only Ask text receives the addition. The shared identity, cloud instructions, sampling and thinking settings are unchanged.
+
+[L3.6](#l365-local-attachment-verification) later added instructions for files attached to the current message. The invoice checks below predate that change. Revisit both the default and Gemma instructions when [L4 adds memory](code-health.md#before-adding-memory).
 
 ### Focused checks
 
@@ -497,16 +499,16 @@ The [Electron tests](../../apps/desktop/tests/ipc.test.js) cover a PDF, approved
 
 | Commit | Outcome |
 |---|---|
-| `877d3e4` · L2.5.2 | Discovered compatible Ollama files on request and verified references in place. Retired after the switch to independent files. |
-| `4465b2e` · L2.5 | Added [manual loading and unloading](local-inference.md#l25-model-management), integrity checks, memory checks and a readiness probe. |
-| `cea4b3f` · L2.6 | Added [streaming in both workspaces](local-inference.md#l26-ask-redstein-and-coding), Stop, saved exchanges and follow-ups. Coding retained the project requirement. |
-| `edc2a44` · L2.7 | Allowed continuation in an independent chat after matching the current weights. Historical turns had no recorded digest. Creation is retired. Existing copies retain turn labels and local-only restrictions. |
-| `9e1a41b` · L2.8 | Copied and verified weights while preserving the library ID. The copy action is retired. Independent files remain usable. |
+| `877d3e4` · L2.5.2 | Added [Ollama file discovery](local-inference.md#l252-discover-ollama-models), later retired. |
+| `4465b2e` · L2.5 | Added [manual model management and readiness checks](local-inference.md#l25-model-management). |
+| `cea4b3f` · L2.6 | Added [streaming and saved exchanges in both workspaces](local-inference.md#l26-ask-redstein-and-coding). |
+| `edc2a44` · L2.7 | Added [independent chat copies](local-inference.md#l27-existing-conversations), later retired. Historical turns had no recorded digest. |
+| `9e1a41b` · L2.8 | Added [independent weight copies](local-inference.md#l28-independent-local-model-storage), later retired. Existing copies remain usable. |
 | `48e0eb2` | Removed Claude and Gemini preview lists and their settings tabs. New feature work shifted to Ask Redstein. |
 | `c1b4b45`, `9ef6a38` | Added Standard and Uncensored defaults respectively for new Ask chats. |
 | `7f6d63f` | Removed active Ollama support from desktop, Settings, Electron IPC, FastAPI, browser chat and configuration. |
 
-During L2.7, the 4,920,738,944-byte GGUF in the Ollama cache repeatedly failed its manifest hash check. Redstein rejected it and left it untouched. The cause was undetermined. The independently verified file used for the original Standard model was 288 bytes larger. [Migration](local-inference.md#l27-existing-conversations) and [copy tests](local-inference.md#l28-independent-local-model-storage) used temporary SmolLM2 135M weights instead. Both workspaces recovered distinct codes across restarts, including after taking the temporary source store offline.
+During L2.7, the 4,920,738,944-byte GGUF in the Ollama cache repeatedly failed its manifest hash check. Redstein rejected it and left it untouched. The cause was undetermined. The independently verified file used for the original Standard model was 288 bytes larger. The L2.7 and L2.8 checks therefore used temporary SmolLM2 135M weights.
 
 No database purge or rebinding was required. [Legacy chats](../setup.md#legacy-local-chats) bound to Ollama remain readable in their projects. A supported current connection can still continue a mixed history subject to its access checks. Old preferences retain only the local category. Removing the integration left the standalone installation and files alone. Registrations referencing an external cache still depend on those files.
 

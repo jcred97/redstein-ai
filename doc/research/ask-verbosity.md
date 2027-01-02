@@ -1,8 +1,6 @@
 # Ask Redstein reply length
 
-**Current behavior.** The [Ask instructions](../../shared/ask-instructions.txt) request a direct answer, usually 2–4 sentences and at most one example for a simple question. More detail is appropriate when requested or needed for completeness. [Coding](architecture.md#shared-assistant-identity) uses its own instructions. Reasoning effort and output limits are unchanged.
-
-**Finding.** A more specific instruction with a sample answer produced shorter replies on both tested Ollama models. That variant ran in memory only. The app still uses the shared Ask text on all five paths.
+**Historical comparison.** A more specific instruction with a sample answer produced shorter replies on both tested Ollama models. That variant ran in memory only. See [current instructions by connection](../engineering/architecture.md#shared-assistant-identity) and the [later llama.cpp comparison](../engineering/local-chat-rollout.md#l344-local-reply-comparison) for Gemma and Qwen.
 
 ## Five live connections
 
@@ -14,7 +12,7 @@ The first round used the following instruction.
 
 > Keep responses brief and direct by default. Lead with the answer. Prefer a few sentences or short bullet points. Avoid unnecessary introductions, repetition, summaries and unsolicited explanations. Expand when explicitly requested or necessary for accuracy and completeness.
 
-The second used the current 2–4 sentence guidance. Both rounds requested low native verbosity where supported. Counts are approximate words, measured by splitting trimmed text on whitespace, including Markdown markers and code.
+The second used the [2–4 sentence guidance](../../shared/ask-instructions.txt), labeled “current” in the experiment below. Both rounds requested low native verbosity where supported. Counts are approximate words, measured by splitting trimmed text on whitespace, including Markdown markers and code.
 
 | Ask connection | Model | First round | Second round |
 |---|---|---:|---:|
@@ -31,7 +29,7 @@ The mean fell 16%, but the API and Local replies grew. Both Astra replies in the
 
 The retired desktop Ollama client streamed replies from the installed models with empty history. The experiment replaced only the Ask guidance in the outgoing system message and set matching seeds for each comparison. It retained the identity, connection and model data, and Qwen’s existing hardware and thinking settings.
 
-Use the API question above, “Why does bread rise?” and “What is the difference between RAM and storage?” in that order. The counts below follow this order. Each Local pair lists seeds 42 and 73. Qwen used seed 42 only.
+The three questions were the API question above, “Why does bread rise?” and “What is the difference between RAM and storage?” Each Local pair lists seeds 42 and 73. Qwen used seed 42 only.
 
 | Model and guidance | API | Bread | RAM and storage | Mean words |
 |---|---:|---:|---:|---:|
@@ -57,6 +55,6 @@ In separate seed 42 checks, the former Standard model still identified itself wh
 
 The initial implementation passed 1,106 desktop tests, 142 backend tests, the architecture checks and a production build. After the wording change, 222 focused desktop tests and two backend identity tests passed. Automated checks verify outgoing settings and workspace isolation. Live replies measure how well models follow instructions.
 
-Run further live checks only on user request. Cloud calls can use plan allowance or API credits. Keep synthetic prompts isolated from saved conversations. Restart FastAPI after changing the prompt it loads at startup. The [ChatGPT connection check](../setup.md#live-chatgpt-connection-check) requires a fixed greeting, so it cannot measure default answer length. The comparisons above used temporary test scripts.
+Run further live checks only on user request. Cloud calls can use plan allowance or API credits. Keep synthetic prompts isolated from saved conversations. Restart FastAPI after changing the prompt it loads at startup. The [ChatGPT connection check](../verification/providers.md#live-chatgpt-connection-check) requires a fixed greeting, so it cannot measure default answer length. The comparisons above used temporary test scripts.
 
 These trials predate the move to llama.cpp. Repeat the comparison on the current runtime before adopting different guidance.

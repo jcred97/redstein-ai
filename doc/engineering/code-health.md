@@ -1,19 +1,17 @@
 # Desktop code health audit
 
-The review covered React, Electron and FastAPI at [55cf53f](https://github.com/jcred97/redstein-ai/commit/55cf53f5d11d298b2ee2cbf73601eaedcae06474). All four reproduced issues are fixed. The L4.1.1 review is complete. [L4.0.1](../plan.md#l40-local-profile) added the editable Profile form. L4.0.2 added local storage.
-
-The subsequent [local catalog change](local-chat-rollout.md#catalog-verification) lets Settings offer multiple models per category. It kept the existing chat storage format.
+The review covered React, Electron and FastAPI at [55cf53f](https://github.com/jcred97/redstein-ai/commit/55cf53f5d11d298b2ee2cbf73601eaedcae06474). All four reproduced issues are fixed. See the [L4.1.1 review](#before-adding-memory) for storage findings and the [Profile plan](../plan.md#l40-local-profile) for current progress.
 
 ## Reproduced issues
 
-The [bug register](../bugs/README.md) holds the steps and expected behavior. Use simulated providers and temporary profiles when repeating these checks.
+The bug register records how to reproduce each high-priority issue and verify its fix with simulated providers and temporary profiles.
 
-| High priority | Finding | Check for a fix |
-|---|---|---|
-| [H1 · BUG-031](../bugs/README.md#bug-031) · Fixed | Text and image results reached the save operation after OpenAI API disconnect. | Disconnect or replace the key during a request. Verify draft recovery and confirm that late results never reach storage. |
-| [H2 · BUG-032](../bugs/README.md#bug-032) · Fixed | Stop during the first local-only write in Coding still allowed generation. | Press Stop during the write. Verify that the draft returns, the restriction persists and no generation or reply save starts. |
-| [H3 · BUG-033](../bugs/README.md#bug-033) · Fixed | A first unsaved or stopped Coding reply became unreachable after navigation. | Reopen it in the same session and retry a failed save without resending. |
-| [H4 · BUG-034](../bugs/README.md#bug-034) · Fixed | Refreshing OpenAI API models in Ask left Coding on an older list. | Refresh from either workspace and verify both lists and independent selections. |
+| Finding | Regression record |
+|---|---|
+| H1 | [BUG-031 · Late API replies after disconnect](../bugs/README.md#bug-031) |
+| H2 | [BUG-032 · Stop during the initial Coding local-only lock](../bugs/README.md#bug-032) |
+| H3 | [BUG-033 · Lost access to unsaved Coding replies](../bugs/README.md#bug-033) |
+| H4 | [BUG-034 · Stale API models in Coding after refresh](../bugs/README.md#bug-034) |
 
 ## Other findings
 
@@ -87,4 +85,4 @@ The [existing plan](../plan.md#maintainability-and-performance) covers M4–M8. 
 
 The audit passed 1,850 desktop tests, including 16 architecture checks, and 179 backend tests. TypeScript, the in-memory production build, the npm dependency tree and bundled Python checks passed. The backend tests exercised an estimated 2,686 of 3,031 executable lines (88.6%). Branch coverage and frontend coverage were unmeasured.
 
-The audit used synthetic data and isolated tests. Live providers, native Windows responsiveness, extended memory use, a fresh Windows package installation and an online dependency advisory scan were outside scope. The [later catalog verification](local-chat-rollout.md#catalog-verification) records the desktop suite after that change.
+The audit used synthetic data and isolated tests. Live providers, native Windows responsiveness, extended memory use, a fresh Windows package installation and an online dependency advisory scan were outside scope. The [later catalog verification](local-chat-rollout.md#catalog-verification) records the desktop suite after Settings added multiple models per category without changing chat storage.

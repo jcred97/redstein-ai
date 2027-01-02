@@ -66,7 +66,7 @@ Both local tabs load the selected model on **Send**. Confirm before replacing a 
 
 The composer shows the model and any supported intelligence levels. [Speed](../setup.md#response-speed-in-ask-redstein-and-coding) appears when the model offers more than one speed. To check which connection a new chat will use, reopen the model picker before sending.
 
-[Reply statistics](ask-redstein.md#reply-statistics) appear beside the timestamp when you hover over a completed reply or focus its actions. Local and Uncensored replies show llama.cpp generation speed and output tokens when available. Codex rates are estimates. The [P3.11.9 live checks](../setup.md#p3119-reply-statistics-verification) illustrate how the measurements differ.
+[Reply statistics](ask-redstein.md#reply-statistics) appear beside the timestamp when you hover over a completed reply or focus its actions. Local and Uncensored replies show llama.cpp generation speed and output tokens when available. Codex rates are estimates. The [P3.11.9 live checks](../verification/providers.md#p3119-reply-statistics-verification) illustrate how the measurements differ.
 
 New drafts use the last model you chose under **Codex → Codex** for this account if it is still listed. Ask Redstein remembers its own ChatGPT model separately. Changing the default leaves other drafts and saved chats on their own models. After a restart, Redstein restores your choice when the startup lookup finishes. If a draft’s model disappears or you switch accounts, choose an available model before sending.
 
@@ -86,17 +86,17 @@ If the request fails, expand **Request failed** beside the restored draft to see
 
 After a Codex reply finishes saving, click the model name to choose another model on the same connection. In a local conversation, you can switch models within and across **Local** and **Uncensored**. Your draft, attached files and new-chat default stay unchanged. The project stays fixed in the composer. Use **New chat** to switch between local processing and Codex.
 
-When you send, the selected model receives the completed exchanges from this chat. A notice above your message shows the previous and new models. Reopening the chat restores the notice and the model from the latest saved reply. See the [live Gemma and Qwen recall test](../setup.md#live-coding-model-switching).
+When you send, the selected model receives the completed exchanges from this chat. A notice above your message shows the previous and new models. Reopening the chat restores the notice and the model from the latest saved reply. See the [live Gemma and Qwen recall test](../verification/coding.md#live-coding-model-switching).
 
-[Stopping a reply](../setup.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
+[Stopping a reply](../verification/coding.md#stop-a-codex-reply) keeps visible partial text in memory. If saving fails, **Retry saving reply** writes the same exchange without sending it again.
 
 ## Standard Local support
 
-**[P3.11.10](../plan.md#standard-local-in-coding) · Complete.** See the [live Standard Local results](../setup.md#p31110-standard-local-verification). Choose **Select model → Local** and [check the conversation after restart](../setup.md#check-standard-local-in-coding). Redstein verifies the Coding project before sending and saving. If the selected model is unavailable, the draft stays in the composer. Redstein never switches to a cloud provider automatically.
+**[P3.11.10](../plan.md#standard-local-in-coding) · Complete.** See the [live Standard Local results](../verification/coding.md#p31110-standard-local-verification). Choose **Select model → Local** and [check the conversation after restart](../verification/coding.md#check-standard-local-in-coding). Redstein verifies the Coding project before sending and saving. If the selected model is unavailable, the draft stays in the composer. Redstein never switches to a cloud provider automatically.
 
 ## Finding a conversation
 
-The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. For llama.cpp, load the original library entry and category. [Legacy local chats](../setup.md#legacy-local-chats) remain readable.
+The sidebar groups chats under **Projects**. Expand a project with its arrow and select a title to reopen the saved conversation. The project, connection, model and completed exchanges return. To continue a plan chat, sign in with the original ChatGPT account. API chats require a saved key with model access. For llama.cpp, keep the latest saved model or [choose another local model](#model-switching-in-coding). [Legacy local chats](../setup.md#legacy-local-chats) remain read-only.
 
 The selected project name appears in bold. Long chat titles end in an ellipsis to leave room for actions. Hover over a saved chat under **Projects** or focus its title to reveal **Pin** and **Archive**. Pinned chats appear first within their project. Right-click the row or press **Shift+F10** to manage that chat without opening it. The row hides its hover actions while the menu is open.
 
@@ -161,26 +161,26 @@ In **Review before sending**, use **Remove** to exclude files. Check the destina
 
 ### Repository access permissions
 
-Open **Explore** with a question and no manual attachments. These choices control how Redstein shares files found through local discovery. Electron has [read-only repository tools](../engineering/architecture.md#read-only-repository-tools). Models still receive up to ten selected files until the tool execution loop is connected.
+Open **Explore** with a question. **Review files** is the default on every connection. Redstein prepares up to ten files for review, including manual attachments. Only Codex via ChatGPT can use [read-only repository tools](../engineering/architecture.md#read-only-repository-tools) without individual file review. To use those tools, start with no manual attachments.
 
 | Choice | What happens |
 |---|---|
 | **Review files** | The default lets you inspect and remove files before sending. Manual attachments always use review. |
-| **Allow once** | **Explore and send** shares the files found in the checked folders for this question in this chat. There is no individual file review. |
-| **Trust this project** | **Trust and send** saves the checked folders and destination locally, replacing any previous trust for this project. The permission persists across chats and restarts, even if you cancel the search or it finds no files. |
+| **Allow once** | **Explore and send** lets Codex list, search and read within the checked folders for this question in this chat. |
+| **Trust this project** | **Trust and send** saves the checked folders and destination locally, replacing any previous trust for this project. The permission persists across chats and restarts, even if you stop the turn. |
 | **Use saved trust** | When the folders and destination still match, choose this option and **Explore and send** to reuse permission. The saved folders appear checked. |
 
-For ChatGPT or the OpenAI API, confirm the displayed account or API key suffix and check the separate sharing box when granting permission. A saved local permission cannot authorize a cloud request. Automated filters can miss secrets. Keep **Review files** selected for folders containing private material.
+When granting access, confirm the displayed ChatGPT account and check the separate sharing box. This lets Codex receive relative paths, directory entries, search matches and file text from the approved folders. Automated filters can miss secrets. Keep **Review files** selected for folders containing private material.
 
 Choose **… → Local project settings → Repository access → Revoke trust** to remove saved permission immediately. This also blocks pending sends that still need authorization. It cannot recall data already shared. Saving a changed source list clears trust. Replacing a folder, switching accounts or resaving the API key requires fresh approval for the new destination or folder.
 
 ### Agent-directed exploration
 
-**Codex via ChatGPT** supports read-only exploration in Coding. [Live verification is in progress](../setup.md#p442362-live-codex-exploration). **Review files** remains the default. With review or manual attachments, the model receives only the files you confirm and cannot request more.
+**Codex via ChatGPT** supports read-only exploration in Coding. [Live verification is paused](../verification/coding.md#p442362-live-codex-exploration). The first live turn previewed two files, but the check did not confirm both the import order and the exact answer.
 
 With **Allow once**, **Trust this project** or matching **Use saved trust**, Codex chooses what to inspect inside the approved folders. For example, when you ask where sign-in happens, it can list the project root, read an entry point, follow an import and search for the sign-in function. Each turn allows up to 20 calls, 60 seconds and 48,000 characters of tool results. Codex cannot edit files or run commands.
 
-Separate sharing consent covers relative paths, directory entries, search matches and file text sent to the displayed ChatGPT account during exploration. For OpenAI API and llama.cpp connections, choose **Review files**. Redstein never switches to an API key if the ChatGPT turn fails.
+For OpenAI API and llama.cpp connections, use **Review files**. On any reviewed turn, the model receives only the files you confirm and cannot request more. Redstein never switches to an API key if the ChatGPT turn fails.
 
 The answer should cite the paths it used and explain any gaps. **Stop** or revoking access will block further reads and discard results still waiting to be shared. Ending the turn discards the working context. Saved answers can still quote authorized content. [P4.4.2.4](../plan.md#p4424--live-exploration-activity) will add live details to the activity row.
 

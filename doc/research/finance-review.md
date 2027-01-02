@@ -1,6 +1,6 @@
 # Finance implementation and verification
 
-This record covers Phase 3 of the [desktop plan](../plan.md#build-order). For current instructions, see the [Finance guide](../guides/finance.md). For the wider engineering sequence, see [architecture](architecture.md#engineering-sequence).
+This record covers Phase 3 of the [desktop plan](../plan.md#build-order). For current instructions, see the [Finance guide](../guides/finance.md). For the wider engineering sequence, see [architecture](../engineering/architecture.md#engineering-sequence).
 
 ## Step 7 — Finance implementation reference
 

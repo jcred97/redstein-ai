@@ -2,7 +2,7 @@
 
 **Keep isolated threads for repository exploration.** The combined thread returned a Redstein file result and a mock MCP result to the same provider. Only the file read went through Redstein’s repository executor. An explicitly selected skill also reached the provider before any repository tool ran. A Redstein folder grant cannot govern those other paths.
 
-Keep reviewed sends tool-free. For an authorized turn, register only the three Redstein functions and verify isolation before sending the prompt. Leave ordinary threads, automatic skill loading and native MCP out of the production integration. Review these findings before [P4.4.2.3.2](../plan.md#p4423--ai-directed-tool-execution-loop).
+See the [current tool policy](../engineering/architecture.md#redstein-agent-harness), [implementation milestones](../plan.md#p4423--ai-directed-tool-execution-loop) and [live verification record](../verification/coding.md#p442362-live-codex-exploration) for work following this simulated comparison.
 
 ## Observations
 

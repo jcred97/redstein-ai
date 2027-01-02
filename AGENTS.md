@@ -4,8 +4,7 @@
 
 You are Codex working on Redstein AI.
 
-Use this file as the operating guide for coding sessions. Follow
-[the desktop plan](doc/plan.md) for product decisions and phase order.
+Use this file as the operating guide for coding sessions.
 `doc/REDSTEIN_OVERVIEW.md` is historical, local-only background.
 
 ## How To Work
@@ -28,85 +27,42 @@ Use this file as the operating guide for coding sessions. Follow
 - Keep personal data local by default.
 - Do not commit or expose secrets, local databases, virtual environments, or
   generated dependency folders.
+- Explain what the user will see and how to verify it. For refactors, identify
+  which behavior must stay the same. Verify each step and let the user review
+  it before moving on. Add backend persistence when the user is ready.
+- Keep project documentation in the top-level `doc/` folder and link to it
+  from the root README. Commit only once the user approves.
 
 ## Current Build Order
 
-1. Build the Windows app in `apps/desktop` using Electron, React, Vite,
-   and TypeScript. The [architecture cleanup](doc/engineering/architecture.md#architecture-cleanup)
-   is complete. [P3.10.1, Codex shutdown retries](doc/plan.md#p3--codex-chat)
-   is complete. Keep the pinned Windows CLI bundled with Redstein.
-   Only unauthenticated development checks may use a separate CLI. Keep the
-   connection tests isolated and user-initiated. At app startup, preload the
-   Codex and OpenAI API model catalogs once for configured connections.
-   Keep both lists in memory across picker opens, tabs, chats and workspaces.
-   Refresh only the affected list on a connection change or explicit Refresh
-   or Retry. Clear stale entries on disconnect. Startup sends no prompts.
-   Keep send-time access checks. A catalog entry does not prove model access.
-   [Workspace isolation in SQLite and FastAPI](doc/engineering/backend.md#desktop-workspace-ownership)
-   is complete. Coding now lists and creates projects through Electron.
-   [P3.11.4.5, Coding workflow verification](doc/plan.md#p311--workspace-separation) is complete.
-   P3.11.5 is complete. Coding supports text-only Codex through the ChatGPT
-   plan or explicit API selection, plus Local and Uncensored llama.cpp chats. Require a
-   verified Coding project before sending and on every save. Keep legacy Codex chats in Ask
-   Redstein until explicitly moved. P3.11.6, chat lists and moves, is complete.
-   P3.11.6.1 is complete. Restore the account’s saved Codex model only when
-   available. In both workspaces, show shared API models in Codex order with
-   API-style names, followed by API-only models in their original order.
-   [P3.11.7 workspace verification](doc/setup.md#p3117-workspace-verification)
-   is complete. The isolated Electron checks used simulated providers,
-   storage and input events. Those checks excluded live connections and native typing.
-   [P3.11.8 speed verification](doc/setup.md#p3118-speed-verification) is complete.
-   Both GPT-6.2 Sol Fast requests succeeded. Direct ChatGPT reported Standard.
-   Coding returned no tier (Unreported). Neither plan catalog advertised Ultrafast.
-   [P3.11.9 reply statistics](doc/setup.md#p3119-reply-statistics-verification)
-   is complete. Keep statistics in memory per chat and turn. Preserve the
-   distinction between llama.cpp generation rates and estimated OpenAI averages.
-   [P3.11.10, Standard Local in Coding](doc/setup.md#p31110-standard-local-verification),
-   is complete. Keep the project requirement, fixed connection and local processing.
-   [8.1.13.2, Canvas export](doc/setup.md#canvas-export-verification), is complete.
-   [8.1.13.3, AI-generated documents](doc/setup.md#ai-generated-documents-verification), is complete.
-   Preserve local export of unsaved edits and the source chat.
-   [8.1.13.4, File viewer and editor](doc/setup.md#file-viewer-verification), is complete.
-   Keep My desk files local and save edits to copies.
-   [P4.1, Repository selection](doc/setup.md#p41-repository-selection-verification), is complete.
-   [P4.2, Local file tree](doc/setup.md#p42-local-file-tree-verification), is complete.
-   [P4.3, Read-only exploration of selected context](doc/setup.md#p436-privacy-and-permission-verification), is complete.
-   [P4.4, Show agent activity](doc/setup.md#p44-agent-activity-verification), is complete.
-   [P4.4.1, Autonomous read-only repository exploration](doc/setup.md#p441-repository-exploration-verification), is complete.
-   [P4.4.2.1, Repository access permissions](doc/setup.md#p4421-repository-access-verification), is complete.
-   [P4.4.2.2, Read-only repository tools](doc/setup.md#p4422-repository-tool-verification), is complete.
-   Coding work is paused. The L4.1.1 review is complete. Build [L4.0 Profile](doc/plan.md#l40-local-profile) first.
-   L4.0.1–L4.0.3 are complete. Next is L4.0.4, automatic use of relevant saved profile details.
-   Resume memory storage at L4.1.2. In Local and Uncensored Ask chats, automatically
-   save useful long-term facts and preferences from user messages and retrieve
-   relevant memories and past chat excerpts. Do not add enable switches or require
-   a “remember this” command. Keep this processing on the device and separate
-   from Coding, cloud connections and legacy browser data. Respect corrections,
-   deletions, chat exclusions and temporary chats as defined in the [L4 plan](doc/plan.md#l4-persistent-memory-and-chat-history-search).
-   See the [proposed Ask Redstein tasks](doc/plan.md#proposed-ask-redstein-tasks)
-   and [local chat rollout](doc/engineering/local-chat-rollout.md) for the current focus.
-   Use the turn's Electron tools only for approved sources. Keep reviewed sends tool-free.
-   Keep the right panel closed by default. Saving a path grants no file access.
-   Browse names locally within the selected source folder without reading file contents or sending model requests.
-   Keep per-turn discovery permission and explicit review of files and destination
-   as the default. Skipping review requires **Allow once** or **Trust this project**
-   for selected folders and separate consent for cloud sharing. Neither grants writes or commands.
-   Recheck permissions and file text in Electron. Keep attachments scoped to one turn.
-   On disconnect or unexpected exit, discard incomplete output and restore
-   the draft. Never resend automatically. Wait for Codex cleanup on quit.
-   On Stop, keep the visible partial reply or restore the draft if no text
-   appeared. Wait for cleanup before allowing another send in that chat.
-   Keep streamed text scoped to its request and reconcile the final reply once.
-   Restore only completed exchanges for the verified chat, account and connection. In Coding, preserve each turn’s model and restore the latest saved model.
-   Keep each Codex turn isolated and associate its thread ID in SQLite.
-2. Take one small, visible step at a time. Explain what the user will see and
-   how to verify it. For refactors, explain which behavior must stay the same.
-3. Verify each step and let the user review it before moving to the next.
-   Add backend persistence when the user is ready to connect the UI.
-4. Preserve legacy browser conversations and saved memories in SQLite.
-   Keep them separate from desktop workspaces.
-5. Keep project documentation in the top-level `doc/` folder and link to it
-   from the root README. Commit only once the user approves.
+Follow the [desktop plan](doc/plan.md) for product decisions, phase order, paused work and
+verification criteria. Build the Windows app in `apps/desktop` with Electron,
+React, Vite and TypeScript. See the [local chat rollout](doc/engineering/local-chat-rollout.md)
+for implementation history and model checks.
+
+## Data and permissions
+
+- Preserve legacy browser conversations and saved memories in SQLite. Keep
+  them separate from desktop workspaces.
+- Follow the [L4 plan](doc/plan.md#l4-persistent-memory-and-chat-history-search)
+  for personalization. In Local and Uncensored Ask chats, use relevant saved
+  profile details, automatically save useful long-term facts and preferences
+  from user messages in completed exchanges, and retrieve relevant memories
+  and past chat excerpts. Do not add enable switches or require a “remember
+  this” command. Respect corrections, deletions, exclusions and temporary chats.
+  Keep this processing on the device, isolated by desktop profile and separate
+  from Coding, cloud connections, image generation and legacy browser data.
+- Keep My desk files local and save edits to copies. Export current Canvas
+  edits locally, including unsaved edits, and preserve the source chat.
+- Keep the Coding file panel closed by default. Saving a path grants no access.
+  Browse names locally within the selected source folder without reading file
+  contents or sending model requests.
+- Default to per-turn discovery permission and explicit review of files and
+  destination. Keep reviewed sends tool-free and attachments scoped to one turn.
+  Skipping review requires **Allow once** or **Trust this project** for selected
+  folders and separate consent for cloud sharing. Neither grants writes or
+  commands. Recheck permissions and file text in Electron. Use the turn’s
+  Electron tools only for approved sources.
 
 ## Desktop architecture
 
@@ -133,46 +89,62 @@ Use this file as the operating guide for coding sessions. Follow
   while reusing the composer, transcript and session logic. Enforce workspace
   ownership in FastAPI independently of provider and mode. Keep existing desktop
   chats in Ask Redstein unless the user explicitly moves a Codex conversation.
-  In [Coding](doc/design/coding.md), allow an initial blank draft and
-  preselect the project with its New chat icon. Use **… → Local project settings** to edit its name
-  and ordered source folders together. Require a Coding project before
-  sending or moving a chat into Coding. Ask Redstein has no project picker or project requirement.
-  Keep Codex text-only through P3.11. In P4, place development tools in
-  `apps/desktop/src/coding/` and enforce repository permissions outside React.
+  List and create [Coding](doc/design/coding.md) projects through Electron.
+  Allow an initial blank draft and preselect the project with its New chat
+  icon. Use **… → Local project settings** to edit its name and ordered source
+  folders together. Verify the Coding project before sending, on every save
+  and before moving a chat into Coding. Ask Redstein has no project picker or
+  project requirement. Place development tools in `apps/desktop/src/coding/`
+  and enforce repository permissions outside React.
 - For code moves, verify the affected behavior before and after, update links,
   run the [desktop tests and build](doc/setup.md#useful-checks) and check the
   affected UI. Keep bug fixes and new features separate from file moves.
 
 ## Desktop providers
 
-- [P1.1–P1.8](doc/plan.md#p1--chatgpt-connection) are complete, including
-  ChatGPT sign-in, plan permission, encrypted storage, automatic refresh
-  and local disconnect. Keep saved chats and the API key intact on disconnect.
-  P2.1 loads the ChatGPT model catalog in Electron and shows its count in
-  Settings. P2.2 added the picker. P2.3 binds each chat to a connection
-  and remembers ChatGPT model choices per account. P2.3.1 saves intelligence
-  levels per account and model when the catalog reports support. P2.4 adds an
-  [isolated live check](doc/setup.md#live-chatgpt-connection-check) that consumes
-  plan allowance. P2.5 streams ChatGPT text replies.
-  P2.6 keeps stopped partial replies in memory. P2.7 saves completed ChatGPT
-  exchanges in the shared SQLite database. P2.8 uses the active chat's saved
-  exchanges for follow-ups. Verify the linked account and latest saved turn
-  before sending history. Require explicit linking for older ChatGPT chats.
-  Preserve the stored connection on reopen and keep automatic API title
-  requests off for ChatGPT. P2.9 previews and saves a local title from the
-  first completed exchange. Keep the desktop and backend formatting in sync.
-  P2.10 checks the full ChatGPT conversation in Electron before sending.
-  Keep the draft and all saved turns intact when a request is too large.
-  P2.11 separates ChatGPT usage limits from temporary throttling. Keep
-  recovery user-initiated and Manage usage limited to the official page.
-  P2.12 defaults new chats to ChatGPT with plan access when there is no
-  explicit connection choice or previously saved API model. Keep existing
-  chat bindings, drafts and user choices intact.
-  Keep OpenAI API chat on FastAPI and its existing storage path.
-  Never fall back to the API key from ChatGPT.
+- Keep the pinned Windows Codex CLI bundled with Redstein. Only unauthenticated
+  development checks may use a separate CLI. Keep connection tests isolated
+  and user-initiated. The [live ChatGPT check](doc/verification/providers.md#live-chatgpt-connection-check)
+  consumes plan allowance.
+- Preload the Codex and OpenAI API catalogs once at startup for configured
+  connections. Send no prompts. Cache both lists in memory across picker
+  opens, tabs, chats and workspaces. Refresh only the affected list on a
+  connection change or explicit Refresh or Retry. Clear stale entries on
+  disconnect. Check model access again at send time.
+- Restore each account’s saved Codex model only when available. In both
+  workspaces, show shared API models in Codex order with API-style names,
+  then API-only models in their original order. Load the ChatGPT catalog in
+  Electron and show its count in Settings. Remember ChatGPT models per account
+  and supported intelligence levels per account and model.
+- Respect existing chat bindings, drafts and explicit choices. Default new Ask
+  chats to ChatGPT only with plan access and no explicit connection choice or
+  saved API model. Keep OpenAI API chat on FastAPI and its existing storage
+  path. Never fall back to the API key from ChatGPT. Preserve saved chats and
+  the API key when disconnecting ChatGPT.
+- In Coding, support Codex through the ChatGPT plan or explicit API selection
+  and Local and Uncensored through llama.cpp. Preserve connection boundaries
+  and local processing. Keep each turn’s model and restore the latest saved
+  one. Isolate each Codex turn and associate its thread ID in SQLite.
+- Restore the saved connection on reopen. Send only completed exchanges for
+  the verified chat, account and connection. Verify the linked account and
+  latest saved turn before sending history. Require explicit linking for older
+  ChatGPT chats. Check the full ChatGPT conversation in Electron before sending.
+  Preserve the draft and all saved turns when the request is too large.
+- Save completed ChatGPT exchanges in shared SQLite. Preview and save the
+  local title from the first completed exchange. Keep desktop and backend
+  formatting in sync. Disable automatic API title requests for ChatGPT.
+  Distinguish usage limits from temporary throttling. Keep recovery
+  user-initiated and Manage usage limited to the official page.
+- Scope streamed text to its request and reconcile the final reply once.
+  On disconnect or unexpected exit, discard incomplete output and restore
+  the draft. Never resend automatically. On Stop, keep visible partial text
+  in memory or restore the draft if no text appeared. Wait for Codex cleanup
+  before allowing another send in that chat and on quit.
+- Keep statistics in memory per chat and turn. Distinguish llama.cpp
+  generation rates from estimated OpenAI averages.
 - Reuse [Redstein’s shared identity](shared/redstein-identity.txt) for chat
   providers. Keep tools, history and personal context specific to each connection.
-- Electron owns the encrypted ChatGPT session and refresh logic. Only the
+- Electron owns the encrypted ChatGPT session and automatic refresh. Only the
   verified bundled Codex App Server may receive the current plan access
   token in its child environment for authorized Codex operations. Keep
   refresh tokens, ID tokens and API keys out of the child. Pass

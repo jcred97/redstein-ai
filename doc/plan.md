@@ -1,14 +1,15 @@
 # Redstein desktop plan
 
-**Next planned feature** · [L4.0.4](#l40-local-profile) will automatically use relevant saved profile details in local Ask Redstein chats. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
+**Next planned feature** · [Settings → Profile](design/ask-redstein.md#local-profile-and-personalization) saves details locally. [L4.0.4](#l40-local-profile) will use relevant fields automatically in Local and Uncensored Ask Redstein chats. [Memory storage](#l4-persistent-memory-and-chat-history-search) resumes at L4.1.2.
 
-**Code health** · The [audit](engineering/code-health.md) reproduced four issues. [H1 · API disconnect](bugs/README.md#bug-031), [H2 · Stop during the first local Coding request](bugs/README.md#bug-032), [H3 · Unsaved Coding replies](bugs/README.md#bug-033) and [H4 · API model refresh](bugs/README.md#bug-034) are fixed. The [local model catalog](engineering/local-chat-rollout.md#catalog-verification) shipped separately.
+**Coding paused** · When work resumes, [live Codex exploration through ChatGPT](verification/coding.md#p442362-live-codex-exploration) still needs an import-chain and exact-answer check before API work.
 
-**Already working** · Ask Redstein supports ChatGPT, OpenAI API and [local llama.cpp chat](setup.md#chat-with-llamacpp). The [sidebar](design/ask-redstein.md#step-818--conversation-management) shows the newest chats first. [Canvas](design/ask-redstein.md#step-8113--canvas) works without a project, even before the first message.
-
-**Local images** · Ask Redstein can send image requests to [ComfyUI on this PC](setup.md#local-image-generation) and reopen the result in [Image Canvas](design/ask-redstein.md#image-canvas). The integration is optional and off by default. Pixel art from square emoji works independently.
-
-**Coding paused** · When work resumes, [live Codex exploration through ChatGPT](setup.md#p442362-live-codex-exploration) still needs an import-chain and exact-answer check before API work.
+| Planning question | Sections |
+|---|---|
+| What comes next? | [Ask Redstein tasks](#proposed-ask-redstein-tasks) · [Maintainability and performance](#maintainability-and-performance) |
+| What has shipped? | [Completed desktop milestones](#completed-desktop-milestones) · [Chat reliability](#chat-reliability) · [Code health audit](engineering/code-health.md) |
+| How do the workspaces fit together? | [Build order](#build-order) · [Provider implementation steps](#provider-implementation-steps) · [Coding roadmap](#p4--local-repositories-and-coding-agents) |
+| What follows the desktop work? | [Product phases](#product-phases) · [Storage decisions](#storage-decisions) |
 
 ## Development focus
 
@@ -35,7 +36,7 @@ L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cp
 
 ### L3.2 Local model switching
 
-The [live Coding check](setup.md#live-coding-model-switching) passed with Gemma → Qwen → Gemma. After a restart, Gemma recalled all four details from the earlier turns.
+The [live Coding check](verification/coding.md#live-coding-model-switching) passed with Gemma → Qwen → Gemma. After a restart, Gemma recalled all four details from the earlier turns.
 
 **Multiple downloads per category · Complete.** Each compatible model needs [one catalog entry](engineering/local-chat-rollout.md#add-a-local-chat-model). First launch keeps Gemma and Qwen as defaults. Settings lists every entry and installs only the selected models. [Offline checks](engineering/local-chat-rollout.md#catalog-verification) covered additional text and vision models, repair and reopening the library.
 
@@ -168,7 +169,7 @@ The [code health audit](engineering/code-health.md) records H1–H12, [synthetic
 | M2.2 · High | Complete | Render only the active [chat history layout](engineering/architecture.md#chat-history-rendering) and limit sidebar rows to the visible area and a small buffer. | With 1,000 active chats at 1,200 × 740 pixels, the sidebar rendered 20 rows initially and 25 in the middle. Verified resizing, scrolling, keyboard navigation and opening the last archived search result. |
 | M2.3 · High | Complete | Load [generated image previews](engineering/architecture.md#generated-image-previews) within 400 px of the visible conversation. | Initial reads fell from 100 to 2 in both test layouts. Verified scrolling, missing files, copying the original PNG, opening Canvas and releasing preview URLs. |
 | M2.4 · High | Complete | [Verify both layouts](engineering/architecture.md#m24-combined-verification) with long histories and image conversations. | With 2,000 chats and 100 image replies, both layouts passed menu, search, keyboard and Canvas checks. [Compact Search](bugs/README.md#bug-030) keeps the latest reply visible and preserves earlier reading positions. |
-| M3 · High | Complete | [Ask Redstein and Coding](engineering/architecture.md#m3-reply-saving) save only completed replies through [one typed helper](../apps/desktop/src/chat/session/saveDesktopTurn.ts). The direct API still saves the question and files before sending. | [Verify Stop, failure and save retry](setup.md#m3-reply-saving-checks). Check account, project and previous turn IDs and exclude unanswered questions from follow-ups, summaries and branch history. |
+| M3 · High | Complete | [Ask Redstein and Coding](engineering/architecture.md#m3-reply-saving) save only completed replies through [one typed helper](../apps/desktop/src/chat/session/saveDesktopTurn.ts). The direct API still saves the question and files before sending. | [Verify Stop, failure and save retry](verification/desktop.md#m3-reply-saving-checks). Check account, project and previous turn IDs and exclude unanswered questions from follow-ups, summaries and branch history. |
 | M4 · High | Alongside L4.1.3 automatic memory saves | Split [Electron chat handlers](../apps/desktop/electron/ipc/chat-handlers.cjs) by responsibility, one group at a time. Keep caller checks in Electron and preserve the preload interface. | Run the [IPC tests](../apps/desktop/tests/ipc.test.js) before and after each move. Verify rejected callers, cancellation and retries. |
 | M5 · High | Alongside L4.2 memory corrections | Simplify Python’s [`save_turn`](../services/api/app/db/conversation_repository.py). Extract input validation first. Keep checks against saved data and the write in one transaction. | Retry the same save and confirm one exchange. Check that stale turns, invalid history, account mismatches and attempts to cross workspace or local-only boundaries leave stored data unchanged. |
 | M6 · Medium | Alongside L5.1 draft recovery | Separate [chat session](engineering/architecture.md#how-a-message-travels) responsibilities for sending, streaming, stopping and retrying saves. Keep each session tied to its chat ID. | Run two simulated replies. Stop one early and check draft recovery. Repeat after text appears and check the visible partial reply. Verify the other chat finishes once and a save retry sends no new prompt. |
@@ -186,11 +187,11 @@ Ask Redstein and Coding now [share the OpenAI API model list](bugs/README.md#bug
 | 3 · Verified | [BUG-020 · Retry and separate drafts](bugs/README.md#bug-020) | With and without Retry, switch chats and return. Verify the draft displays and sends its original model and intelligence level. |
 | 4 · Fixed | [BUG-021 · Project creation during startup](bugs/README.md#bug-021) | The original check covered a project created while the list was loading. Today, reopen an older project chat from history and verify that Canvas opens independently. |
 
-Canvas export includes regression coverage for [Markdown fences](bugs/README.md#bug-023), [link destinations](bugs/README.md#bug-024) and [footnote numbering](bugs/README.md#bug-025). Track the [Finance key warning](bugs/README.md#bug-027) separately.
+Canvas export includes regression coverage for [Markdown fences](bugs/README.md#bug-023), [link destinations](bugs/README.md#bug-024) and [footnote numbering](bugs/README.md#bug-025).
 
 ## Completed desktop milestones
 
-The [Finance review](engineering/finance-review.md#step-720-verification) closed Phase 3. The [Ask Redstein guide](design/ask-redstein.md) covers the desktop features added since then.
+The [Finance review](research/finance-review.md#step-720-verification) closed Phase 3. The [Ask Redstein guide](design/ask-redstein.md) covers the desktop features added since then.
 
 | Step | Delivered |
 |---|---|
@@ -199,36 +200,19 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 | [Chat sidebar](design/ask-redstein.md#step-818--conversation-management) | **Active chats** lists non-archived chats by last update without date groups. The header combines the filter, **New chat** and **Search chats**. The compact picker uses the same search and filters. |
 | 8.1.13 · Standalone [Canvas](design/ask-redstein.md#step-8113--canvas) | “Open a canvas” opens a local Markdown editor without a model call. Each chat keeps its own unsaved edits. **Open reply in canvas** edits a copy. |
 | 8.1.13.1 | [Local chat and reply exports](design/ask-redstein.md#step-81131--chat-and-reply-export) with strikethrough and numbered notes in Word and PDF |
-| 8.1.13.2 | [Canvas export](design/ask-redstein.md#step-81132--canvas-export) includes the current title and unsaved edits in Word, PDF and Markdown. |
-| 8.1.13.3 | [Ask for a draft in Canvas](design/ask-redstein.md#step-81133--ai-generated-documents) through the selected model. Substantial structured documents and code can open automatically after the reply is saved. This adds no second request and preserves existing edits. |
+| 8.1.13.2 | [Canvas export](design/ask-redstein.md#step-81132--canvas-export) includes the current title and unsaved edits in Word, PDF and Markdown. [Verify](verification/desktop.md#canvas-export-verification) strikethrough and notes, exclude unrelated messages and chat labels, and make no AI request. |
+| 8.1.13.3 | [Ask for a draft in Canvas](design/ask-redstein.md#step-81133--ai-generated-documents) through the selected model. Substantial structured documents and code can open automatically after the reply is saved. [Verify](verification/desktop.md#ai-generated-documents-verification) that editing and exporting a project brief preserves the source chat and that opening the draft adds no second request or overwrites existing edits. |
+| 8.1.13.4 | [My desk](design/file-viewer.md) edits copies of text, code, Markdown and delimited data. [Verify](verification/desktop.md#file-viewer-verification) that Word, Excel, PDF and image previews are labeled read-only and the original stays intact. |
 | Provider selector | OpenAI, Local and Uncensored offer live chat. |
-| Ask Redstein reply length | All Ask connections request brief answers by default. [Two live comparisons](engineering/ask-verbosity.md) found mixed results. The additional Ollama example remains experimental. |
+| Ask Redstein reply length | All Ask connections request brief answers by default. [Two live comparisons](research/ask-verbosity.md) found mixed results. The additional Ollama example remains experimental. |
 | L1.1 | The original [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) added **Local** and **Uncensored** preview tabs with disabled example models. Browsing them never downloads or runs a model. |
 | L1.2 | Benchmarked Qwen on the local PC. |
-| L1.3–L1.5.1 | Local chat moved to [llama.cpp](setup.md#chat-with-llamacpp). Keep [legacy conversations](setup.md#legacy-local-chats) readable and preserve local-only locks. |
+| L1.3–L1.5.1 | Local chat moved to [llama.cpp](setup.md#chat-with-llamacpp). Keep [legacy conversations](setup.md#legacy-local-chats) readable. Stop an Uncensored reply and reopen the chat to verify the local-only lock. |
 | L2.5.1 | [Local model library](setup.md#local-model-library) registers single-file GGUF models without Ollama. Edit labels and categories, reconnect moved files and remove entries without deleting weights. Chat routing is unchanged. |
 | L2.5–L2.6 | [Manual model management](engineering/local-inference.md#l25-model-management) and local chat in Ask Redstein and Coding. |
 | L2.5.2, L2.7–L2.8 | [Ollama discovery, chat migration and weight copying](engineering/local-chat-rollout.md#how-the-implementation-changed) were implemented and later retired. Existing independent files and copies retain their IDs. |
 | Ask defaults | Added Standard and Uncensored defaults and removed Claude and Gemini previews. Local replies use llama.cpp. |
-| P1.1–P1.6 | [ChatGPT sign-in](setup.md#sign-in-with-chatgpt), verified identity, plan permission and protected session storage. |
-| P1.7 | Settings checks for expired sessions and automatically tries to renew them. See [refresh and restart verification](engineering/architecture.md#chatgpt-session-refresh-verification). |
-| P1.8 | [Disconnect ChatGPT on this PC](setup.md#disconnect-chatgpt) while keeping saved chats and the OpenAI API key. See [disconnect verification](engineering/architecture.md#local-disconnect-verification). |
-| P2.1 | [AI connections](setup.md#sign-in-with-chatgpt) shows the available ChatGPT model count for accounts with plan access. |
-| P2.2 | The [model picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) lets you browse and search ChatGPT models without changing the API model or draft. |
-| P2.3 | Each chat keeps its selected connection. The model picker shows the active provider and keeps API requests separate from [ChatGPT model preferences](engineering/architecture.md#model-preferences-and-chat-binding). |
-| P2.3.1 | [Intelligence levels](setup.md#how-redstein-chooses-intelligence-levels) are saved per ChatGPT model and account. |
-| P2.4 | The [live ChatGPT check](setup.md#live-chatgpt-connection-check) verified a complete text reply using plan access without starting FastAPI or saving a chat. |
-| P2.5 | [ChatGPT replies](setup.md#ask-redstein) stream in Ask Redstein. A failed request restores the draft. |
-| P2.6 | [Stop response](design/ask-redstein.md#step-816--reply-activity) keeps visible ChatGPT text or restores the draft if no text has appeared. |
-| P2.7 | Completed ChatGPT exchanges share [local history](engineering/architecture.md#conversation-metadata) with API chats and remain readable, even offline. |
-| P2.7.1 | ChatGPT, OpenAI API and llama.cpp use one [Redstein identity](engineering/architecture.md#shared-assistant-identity). |
-| P2.8 | [ChatGPT follow-ups](setup.md#verify-chatgpt-follow-ups) use completed exchanges from the active chat and check the linked account before sending. |
-| P2.9 | [Local ChatGPT titles](setup.md#verify-local-chatgpt-titles) appear in the heading and **Active chats** while the reply streams. |
-| P2.10 | [ChatGPT conversation limits](setup.md#chatgpt-conversation-limits) protect drafts and saved history when a request is too large. |
-| P2.11 | [ChatGPT availability and usage](setup.md#chatgpt-model-availability-and-usage) offers model refresh and **Manage usage** while preserving drafts. |
-| P2.12 | [New chats default to ChatGPT](setup.md#default-chatgpt-selection) with plan access and no previous connection choice or saved API model. |
-| P2.13 | [Switch ChatGPT models](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) within a linked conversation and keep its saved context. |
-| P2.13.1 | Linked ChatGPT chats use the same model picker heading, provider tabs and connection tabs as new chats. |
+| P1–P3.11 | [ChatGPT sign-in](#p1--chatgpt-connection), [plan conversations](#p2--chatgpt-conversations), [Codex](#p3--codex-chat) and [workspace separation](#p311--workspace-separation). See [speed and statistics](#response-speed-and-statistics) and [Standard Local in Coding](#standard-local-in-coding) for the final checks. |
 | Windows profile | Renamed the product to Redstein and migrated the local profile. Other installations using `redstein-desk` need the [manual migration steps](setup.md#windows-profile). |
 | A1–A11 | [Desktop architecture cleanup](engineering/architecture.md#architecture-cleanup) grouped renderer code by feature, consolidated Electron modules and added automated dependency checks. See the [migration verification results](engineering/architecture.md#migration-verification). |
 
@@ -236,22 +220,12 @@ The [Finance review](engineering/finance-review.md#step-720-verification) closed
 
 Review each step before starting the next. P1–P4 identify provider work within Step 8, separate from the [product phases](#product-phases). See [desktop architecture](engineering/architecture.md) for implementation details.
 
-| Order | Proposed scope | How to verify it |
+[Completed milestones](#completed-desktop-milestones) and [chat reliability checks](#chat-reliability) cover the earlier work. The remaining sequence is below.
+
+| Order | Scope | How to verify it |
 |---|---|---|
-| [P1 · ChatGPT connection](#p1--chatgpt-connection) · Complete | Sign in, check plan permission, refresh expired sessions and disconnect locally. | Sign in, restart, recover from expiry and disconnect without changing the API key. |
-| [P2 · ChatGPT conversations](#p2--chatgpt-conversations) · Complete | Chat using the ChatGPT plan allowance. | Complete a follow-up with the API key disconnected. |
-| **L1.5.1 · Local chat switching** · Complete | Keep history across model changes and enforce the local-only restriction on send. | Stop an Uncensored reply, reopen the chat and check that only local models are available. |
-| [Chat reliability](#chat-reliability) · Complete | Protect saved replies, conversation routing and drafts. | Reopen older chats and verify that retries preserve current drafts. |
-| [P3 · Codex chat](#p3--codex-chat) · Complete | Add Codex as a mode under OpenAI → ChatGPT in Ask Redstein. | Resume a text conversation with file access and commands disabled. |
-| [P3.11 · Workspace separation](#p311--workspace-separation) · Complete | Keep Ask Redstein and Coding conversations separate. Only Coding requires a project. | Switch during a reply and reopen the app. Verify each workspace shows only its own saved chats. |
-| [P3.11.8 · Fast and Ultrafast](setup.md#p3118-speed-verification) · Complete | Verify speed availability in both workspaces. | GPT-6.2 Sol accepted both Fast requests. Direct ChatGPT reported Standard. Codex did not report a tier. |
-| [P3.11.9 · Reply statistics](#response-speed-and-statistics) · Complete | Show available output tokens and tokens per second beside reply actions. Keep timing and speed tier details in memory. | Check simultaneous replies and missing provider data. |
-| [P3.11.10 · Standard Local in Coding](#standard-local-in-coding) · Complete | Add the loaded Standard library model to the Coding picker under **Local**. | Verify project ownership, local processing, reply statistics and reopening with the original model. |
-| **[8.1.13.2 · Canvas export](design/ask-redstein.md#step-81132--canvas-export) · Complete** | Export the document being edited as DOCX, PDF or Markdown using the existing local exporters. | Export an edited reply copy. Verify the title, edits, strikethrough and notes. Exclude chat labels and unrelated messages. Make no AI request. |
-| **[8.1.13.3 · AI-generated documents](design/ask-redstein.md#step-81133--ai-generated-documents) · Complete** | Ask Redstein to write a draft in Canvas or open an existing reply in the editor. | Ask for a project brief, compare it with the original conversation, revise it and export it. Preserve the source chat. |
-| **[8.1.13.4 · File viewer and editor](design/file-viewer.md) · Complete** | Open external files in My desk. Edit copies of text, code, Markdown and delimited data. Preview Word, Excel, PDFs and images. | Check that read-only formats are clearly labeled and that opening a file leaves the original intact. |
 | [Ask Redstein maturity](#proposed-ask-redstein-tasks) · In progress | Build Profile, memory and search in that order in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [L6 30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. Finish with [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). |
-| **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents) · Paused** | Start with local browsing, then add scoped access and approvals. | Selecting a folder sends no files. Verify the user can review context and reject edits and commands. |
+| **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents) · Paused** | Resume with [live Codex verification](verification/coding.md#p442362-live-codex-exploration) before extending read-only exploration to other connections. | Selecting a folder sends no files. Preserve context review and test rejection of edits and commands when those features arrive. |
 | **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |
 
@@ -265,7 +239,7 @@ Build one row at a time. Add a regression test for each behavior change, run the
 
 ### P1 · ChatGPT connection
 
-**Signed in** confirms identity. **ChatGPT plan access** reports the permission granted at sign-in. Sending a message verifies actual model access. See the [Sign in with ChatGPT desktop example](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt).
+[**Signed in**](setup.md#sign-in-with-chatgpt) confirms identity. **ChatGPT plan access** reports the permission granted at sign-in. Sending a message verifies actual model access. See the [Sign in with ChatGPT desktop example](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt).
 
 | Step | Change | Review check |
 |---|---|---|
@@ -275,8 +249,8 @@ Build one row at a time. Add a regression test for each behavior change, run the
 | P1.4 · Complete | Verify identity and show the account. | Confirm the browser result and account details. Reject invalid callbacks and identity tokens. |
 | P1.5 · Complete | Check granted plan permission. | A verified account without permission stays signed in and shows **Not granted**. Cancelling sign-in creates no session. |
 | P1.6 · Complete | Encrypt credentials locally and restore unexpired sessions. | Restart and verify the account and permission reappear without exposing tokens to React. |
-| P1.7 · Complete | Automatically refresh expired sessions during account checks. | Simulate expiry and verify the refreshed session survives restart. Simulate failed recovery and confirm the sign-in prompt appears. |
-| P1.8 · Complete | Disconnect ChatGPT locally. | Restart and verify the session is gone, saved chats remain and API key chat still works. |
+| P1.7 · Complete | [Automatically refresh expired sessions](engineering/architecture.md#chatgpt-session-refresh-verification) during account checks. | Simulate expiry and verify the refreshed session survives restart. Simulate failed recovery and confirm the sign-in prompt appears. |
+| P1.8 · Complete | [Disconnect ChatGPT locally](setup.md#disconnect-chatgpt). | [Restart](engineering/architecture.md#local-disconnect-verification) and verify the session is gone, saved chats remain and API key chat still works. |
 
 ### P2 · ChatGPT conversations
 
@@ -284,29 +258,29 @@ Follow the [model discovery and streaming guide](https://developers.openai.com/s
 
 | Step | Change | Review check |
 |---|---|---|
-| P2.1 · Complete | Load the signed-in account’s model catalog. | Switch accounts or disconnect and verify stale models disappear. Confirm discovery makes no API key requests. |
-| P2.2 · Complete | Add ChatGPT to the animated picker alongside OpenAI API. | Switching lists preserves the draft and sends no message. |
-| P2.3 · Complete | Store model preferences separately by connection and account. Bind each request to the active chat's provider before enabling Send. | Switch chats and restart. Verify the last model used elsewhere cannot override the active chat's provider. |
-| P2.3.1 · Complete | Reuse the intelligence picker for ChatGPT models with supported levels. | Refresh and restart. Check that preferences stay separate by account, model and connection. |
-| P2.4 · Complete | Send one isolated text prompt with plan authorization. | Consume the stream through completion with the API key disconnected. Save no chat yet. |
-| P2.5 · Complete | Display streamed text in the chat. | See incremental output. An interrupted stream never appears complete. |
-| P2.6 · Complete | Stop a ChatGPT reply. | Cancel mid-reply and verify later chunks are ignored. |
-| P2.7 · Complete | Save completed ChatGPT turns in the [shared conversation tables](engineering/architecture.md#conversation-metadata). Keep the existing picker. | Restart and reopen a ChatGPT chat and a legacy API chat using the same model. Verify their connections stay distinct and ChatGPT makes no automatic title request. |
-| P2.7.1 · Complete | Share the assistant name and core behavior across chat providers. | Check that each chat request includes the same identity, its own connection and the selected model. |
-| P2.8 · Complete | Include the active chat’s saved exchanges in follow-ups. Require explicit account linking for older ChatGPT chats. | [Check recall after reopening](setup.md#verify-chatgpt-follow-ups), isolation in a new chat and blocked sends with a different account. |
-| P2.9 · Complete | Save a local title from the first completed ChatGPT exchange. | Send the first message and verify the sidebar title persists without a second AI request. |
-| P2.10 · Complete | Check the full ChatGPT history before sending. | Verify the local limit, provider errors and draft recovery without truncating history or using the API key. |
-| P2.11 · Complete | Handle unavailable models and exhausted allowances. | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
-| P2.12 · Complete | Default new chats to ChatGPT when authorized and no explicit preference exists. | Chat with the key disconnected. Preserve existing chats and explicit API choices. |
+| P2.1 · Complete | Load the signed-in account’s model catalog and show the count in Settings. | Switch accounts or disconnect and verify stale models disappear. Confirm discovery makes no API key requests. |
+| P2.2 · Complete | Browse and search ChatGPT models alongside OpenAI API in the [picker](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns). | Switching lists preserves the draft and sends no message. |
+| P2.3 · Complete | Store [model preferences](engineering/architecture.md#model-preferences-and-chat-binding) separately by connection and account. Bind each request to the active chat's provider before enabling Send. | Switch chats and restart. Verify the last model used elsewhere cannot override the active chat's provider. |
+| P2.3.1 · Complete | Reuse the [intelligence picker](setup.md#how-redstein-chooses-intelligence-levels) for ChatGPT models with supported levels. | Refresh and restart. Check that preferences stay separate by account, model and connection. |
+| P2.4 · Complete | Send one [isolated text prompt](verification/providers.md#live-chatgpt-connection-check) with plan authorization. | The live check completed with the API key disconnected, without starting FastAPI or saving a chat. |
+| P2.5 · Complete | Display [streamed text](setup.md#ask-redstein) in the chat. | See incremental output. An interrupted stream restores the draft. |
+| P2.6 · Complete | [Stop a ChatGPT reply](design/ask-redstein.md#step-816--reply-activity). | Keep visible text or restore the draft if none appeared. Ignore late chunks. |
+| P2.7 · Complete | Save completed ChatGPT turns in the [shared conversation tables](engineering/architecture.md#conversation-metadata). Keep chats readable offline. | Restart and reopen a ChatGPT chat and a legacy API chat using the same model. Verify their connections stay distinct and ChatGPT makes no automatic title request. |
+| P2.7.1 · Complete | Share the [assistant name and core behavior](engineering/architecture.md#shared-assistant-identity) across chat providers. | Check that each chat request includes the same identity, its own connection and the selected model. |
+| P2.8 · Complete | Include the active chat’s saved exchanges in follow-ups. Require explicit account linking for older ChatGPT chats. | [Check recall after reopening](verification/providers.md#verify-chatgpt-follow-ups), isolation in a new chat and blocked sends with a different account. |
+| P2.9 · Complete | Preview a [local title](verification/providers.md#verify-local-chatgpt-titles) in the heading and **Active chats** while streaming. Save it with the first completed exchange. | Send the first message and verify the sidebar title persists without a second AI request. |
+| P2.10 · Complete | Check [conversation limits](setup.md#chatgpt-conversation-limits) against the full ChatGPT history before sending. | Verify the local limit, provider errors and draft recovery without truncating history or using the API key. |
+| P2.11 · Complete | Offer refresh and **Manage usage** for [unavailable models and exhausted allowances](setup.md#chatgpt-model-availability-and-usage). | Simulate failures before and during streaming. Preserve the draft or retry option and show the reason. |
+| P2.12 · Complete | [Default new chats to ChatGPT](verification/providers.md#default-chatgpt-selection) with plan access and no explicit choice or saved API model. | Chat with the key disconnected. Preserve existing chats and explicit API choices. |
 | P2.13 · Complete | Allow model changes within a linked ChatGPT chat. | Send a follow-up with another model. Verify the saved history, model change notice and last model after reopening. |
 | P2.13.1 · Complete | Restore the shared model picker layout in linked ChatGPT chats. | Verify both connections appear in the picker and browsing preserves the draft. |
 | P2.13.2 · Complete | Allow explicit [ChatGPT and API switches](design/ask-redstein.md#step-814--model-and-intelligence-dropdowns) in Ask Redstein text chats. | Switch in both directions, verify history and account ownership, then reopen with the last saved connection and model. |
 
 ### P3 · Codex chat
 
-Build the [Codex engine](engineering/architecture.md#codex-engine) in `apps/desktop/electron/codex/` starting in P3.1. It will own CLI detection, App Server lifecycle and protocol messages. Reuse the P1 connection for the [Codex App Server integration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server).
+The [Codex engine](engineering/architecture.md#codex-engine) in `apps/desktop/electron/codex/` owns CLI detection, App Server lifecycle and protocol messages. The [Codex App Server integration](https://developers.openai.com/siwc/token-sharing-open-source/codex-app-server) reuses the P1 connection for ChatGPT.
 
-P3 delivered text-only Codex conversations in Ask Redstein. [P3.11](#p311--workspace-separation) separates the workspaces while keeping repository access, file edits and commands disabled.
+P3 delivered text-only Codex conversations in Ask Redstein. [P3.11](#p311--workspace-separation) separated the workspaces. Start new Codex chats in Coding. [P4](#p4--local-repositories-and-coding-agents) added read-only repository access there.
 
 | Step | Change | Review check |
 |---|---|---|
@@ -316,10 +290,10 @@ P3 delivered text-only Codex conversations in Ask Redstein. [P3.11](#p311--works
 | P3.3 · Complete | [Test the ChatGPT plan configuration](setup.md#test-codex-with-chatgpt) with the verified bundle and the current authorized session. | Check provider settings locally. Block a disconnected account even with a saved API key. Cancel on session loss and send no prompt. |
 | P3.4 · Complete | [Load the Codex catalog](setup.md#load-the-codex-model-catalog) on request and show the visible model count in Settings. | Check empty and paginated results, errors, retry and disconnect. A listed model still needs a successful request to confirm access. |
 | P3.5 · Complete | Introduce [Chat and Codex modes](design/ask-redstein.md#chatgpt-mode-picker). P3.11 moved new Codex chats into Coding. | Verify separate model preferences and reopen older Codex conversations in Ask Redstein. |
-| P3.6 · Complete | [Complete a text-only Codex turn](setup.md#send-a-codex-message). | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
+| P3.6 · Complete | [Complete a text-only Codex turn](verification/coding.md#send-a-codex-message). | Receive a reply with the API key disconnected. Verify file and command requests are blocked. |
 | P3.7 · Complete | Translate Codex response events into streaming text for the shared transcript. | Switch chats during a reply. Verify the reply stays with its original chat, text appears in order, the final text appears once and the other draft stays intact. |
-| P3.8 · Complete | [Cancel an active turn](setup.md#stop-a-codex-reply). | Stop before and after text appears. Start another turn and check for stale output. |
-| P3.9 · Complete | [Save Codex conversations](setup.md#resume-a-codex-conversation) and associate each completed turn with its isolated thread. | Reopen two conversations and verify each resumes its own context. |
+| P3.8 · Complete | [Cancel an active turn](verification/coding.md#stop-a-codex-reply). | Stop before and after text appears. Start another turn and check for stale output. |
+| P3.9 · Complete | [Save Codex conversations](verification/coding.md#resume-a-codex-conversation) and associate each completed turn with its isolated thread. | Reopen two conversations and verify each resumes its own context. |
 | P3.10 · Complete | [Handle shutdown, disconnect and recovery](setup.md#recover-an-interrupted-codex-reply). | Exit Redstein and verify its child process stops. Disconnect during a turn and check that incomplete output disappears. Recover from an unexpected exit without automatically resending a prompt. |
 | P3.10.1 · Complete | Retry stalled Codex shutdown and warn if the process stays open. | Verify one automatic retry, manual retry, delayed close and repeated quit requests. Check that a draft survives disconnect and sign-in with the same account. |
 
@@ -335,61 +309,46 @@ Give [Ask Redstein](design/ask-redstein.md) and [Coding](design/coding.md) separ
 | P3.11.4.1 · Complete | Show the Coding sidebar and **What should we build?** | Toggle each workspace’s sidebar independently. Opening Coding starts no model request. |
 | P3.11.4.2 · Complete | List and create Coding projects through Electron. | Use **+** beside **Projects**, then switch workspaces and return. Verify Coding keeps its project list and Ask Redstein opens chat history without loading projects. |
 | P3.11.4.3 · Complete | Add the project picker and [New chat shortcut](design/coding.md#starting-a-coding-conversation). | Search and create projects in the sidebar and picker. Verify the checkmark follows the selection and the **New chat** icon on the project row preselects the project. |
-| P3.11.4.4 · Complete | Reuse the composer and transcript for [Coding drafts](design/coding.md#starting-a-coding-conversation). Open [local project settings](design/coding.md#local-project-settings) from the **…** menu. | Selecting or renaming an existing project keeps the draft. Creating a project opens a blank chat and preserves the previous draft. [Check background replies and navigation](setup.md#desktop-workspace-checks). |
+| P3.11.4.4 · Complete | Reuse the composer and transcript for [Coding drafts](design/coding.md#starting-a-coding-conversation). Open [local project settings](design/coding.md#local-project-settings) from the **…** menu. | Selecting or renaming an existing project keeps the draft. Creating a project opens a blank chat and preserves the previous draft. [Check background replies and navigation](verification/desktop.md#desktop-workspace-checks). |
 | P3.11.4.5 · Complete | Verify the Coding screen and project workflow. | Check both entry points, independent sidebars, draft retention and project isolation without inference. Rename a different project and verify the selection stays put. Check duplicate names, cancellation and persistence after reopening Coding. |
 | P3.11.5 · Complete | Start new Codex conversations in Coding. Verify the selected Coding project before sending and enforce membership in FastAPI. Simplify the Ask Redstein picker. | With no project, preserve the draft and send nothing. Reject missing or foreign project assignments. Send a text-only message with a valid project. Never fall back to another provider. Reopen legacy Codex chats in Ask Redstein. |
 | P3.11.6 · Complete | Group chats under Coding projects. Separate chat history, search, archives and drafts. Require a destination project for [explicit moves](design/coding.md#moving-an-existing-codex-chat). | Verify the moved chat retains history and thread IDs without inheriting source project context or permissions. Switching workspaces must prevent exporting the previous chat or reply. |
 | P3.11.6.1 · Complete | Preload configured Codex and API catalogs once at startup. Restore the saved Codex model when available. Offer plan, API and local-only Uncensored choices in Coding. | [Check model selection](setup.md#choose-a-codex-connection) across drafts, restarts, refreshes and account changes. Verify both API lists use Codex order for shared models and keep each saved chat on its original connection. |
-| [P3.11.7 · Complete](setup.md#p3117-workspace-verification) | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
+| [P3.11.7 · Complete](verification/coding.md#p3117-workspace-verification) | Verify navigation, background replies, restart and [interruption recovery](setup.md#recover-an-interrupted-codex-reply). | Switch during streaming, stop one reply and check the other workspace stays intact. Reopen saved chats and verify no prompt is resent automatically. |
 
 ### Response speed and statistics
 
-Use the two [live verification results](setup.md#p3118-speed-verification) as examples for reply statistics in both workspaces.
-
 | Step | What to verify |
 |---|---|
-| P3.11.8 · Complete · [Fast and Ultrafast availability](setup.md#p3118-speed-verification) | Both plan catalogs offered Fast for nine models. Neither offered Ultrafast. Separately billed API coverage used simulated responses. |
-| P3.11.9 · Complete · [Reply statistics](design/ask-redstein.md#reply-statistics) | [Live checks](setup.md#p3119-reply-statistics-verification) covered direct ChatGPT, plan Codex and local Ollama. Simulated tests covered API connections, simultaneous replies and missing metrics. Statistics stay in memory per chat and turn. |
+| P3.11.8 · Complete · [Fast and Ultrafast availability](verification/providers.md#p3118-speed-verification) | Both plan catalogs offered Fast for nine models. Neither offered Ultrafast. Both GPT-6.2 Sol Fast requests succeeded. Direct ChatGPT reported Standard and Codex reported no tier. Separately billed API coverage used simulated responses. |
+| P3.11.9 · Complete · [Reply statistics](design/ask-redstein.md#reply-statistics) | [Live checks](verification/providers.md#p3119-reply-statistics-verification) covered direct ChatGPT, plan Codex and local Ollama. Simulated tests covered API connections, simultaneous replies and missing metrics. Statistics stay in memory per chat and turn. Show available output tokens and rates beside reply actions. |
 
 ### Standard Local in Coding
 
 **P3.11.10 · Complete.** Coding offers [Standard Local](design/coding.md#standard-local-support) alongside Codex and Uncensored. Require a verified Coding project before sending and on every save. Allow local model changes under the [L3.2 rules](#l32-local-model-switching).
 
-The [live Standard Local check](setup.md#p31110-standard-local-verification) verified the project, fixed model, local history and [Ollama statistics](design/ask-redstein.md#reply-statistics) across a restart. A simulated missing model preserved the draft without cloud fallback. Both local categories now use the same local-only lock.
-
-[AI-generated documents](setup.md#ai-generated-documents-verification) and the [file viewer](setup.md#file-viewer-verification) are complete.
+The [original Standard Local check](verification/coding.md#p31110-standard-local-verification) verified the project, fixed model, local history and reply statistics across a restart using Ollama. A simulated missing model preserved the draft without cloud fallback. Both local categories now use [llama.cpp](setup.md#chat-with-llamacpp) and the same local-only lock. [Legacy Ollama chats](setup.md#legacy-local-chats) remain read-only.
 
 ### P4 · Local repositories and coding agents
 
-The [Redstein agent harness](engineering/architecture.md#redstein-agent-harness) is part of the desktop architecture. Build it first in Coding. Redstein hosts the Codex loop for both Codex connections and will run its own local loop for compatible llama.cpp models. Each turn has one loop owner. Electron enforces repository permissions across both paths.
-
-| Milestones | Harness responsibility |
-|---|---|
-| [P4.4.2.3.1](#p44231--codex-capability-comparison) | Compare native and isolated capabilities before choosing which operations to expose. |
-| [P4.4.2.3.2–P4.4.2.3.6](#p4423--ai-directed-tool-execution-loop) | Verify authorized, multi-step reads through Codex on the ChatGPT plan, including cancellation, revocation and limits. |
-| [P4.4.2.3.6.1](#p442361--redstein-agent-harness-foundation) | Extract shared turn coordination and controls while preserving the verified Codex workflow. |
-| [P4.4.2.3.6.2](setup.md#p442362-live-codex-exploration) | Enable and verify live Codex agent exploration through ChatGPT. |
-| [P4.4.2.3.7–P4.4.2.3.9](#p4423--ai-directed-tool-execution-loop) | Extend the harness to the API proxy and local llama.cpp loop. Verify consistent permissions, cancellation and provider isolation. |
-| P4.4.2.4–P4.4.2.5 | Show consistent activity across adapters and verify that stopped or revoked turns cannot share pending results. |
-| P4.5–P4.10 | Add change previews, edit approvals, command approvals, tests and Git inspection in order. |
-| P4.11–P4.12 | Delegate Coding tasks within the parent turn’s permissions and track each subagent independently. |
+The [Redstein agent harness](engineering/architecture.md#redstein-agent-harness) supports agent-directed reads through Codex via ChatGPT. The API and llama.cpp tool loops are planned for [P4.4.2.3.7 and P4.4.2.3.8](#p4423--ai-directed-tool-execution-loop). Those connections can already use [reviewed files](design/coding.md#send-files-with-a-coding-message). Electron enforces repository permissions.
 
 At Step 8.1.14, add development tools to the selected project in Coding. Use `apps/desktop/src/coding/` for the file tree, change previews, approval prompts and command output. Keep each permission separate so browsing a repository never grants permission to change it.
 
 | Step | Change | Review check |
 |---|---|---|
-| [P4.1 · Complete](setup.md#p41-repository-selection-verification) | Manage [source folders](design/coding.md#repository-tools) per Coding project. | Add folders, change the primary folder and test Save and Cancel. Confirm no files are sent. |
-| [P4.2 · Complete](setup.md#p42-local-file-tree-verification) | Browse the [local file tree](design/coding.md#local-file-tree) in the right panel. | Verify browsing stays inside the selected folder and makes no AI request. |
-| [P4.3 · Complete](setup.md#p436-privacy-and-permission-verification) | Allow read-only exploration of selected context. | Review files before sending. Confirm unrelated files remain private and writes fail. |
+| [P4.1 · Complete](verification/coding.md#p41-repository-selection-verification) | Manage [source folders](design/coding.md#repository-tools) per Coding project. | Add folders, change the primary folder and test Save and Cancel. Confirm no files are sent. |
+| [P4.2 · Complete](verification/coding.md#p42-local-file-tree-verification) | Browse the [local file tree](design/coding.md#local-file-tree) in the right panel. | Verify browsing stays inside the selected folder and makes no AI request. |
+| [P4.3 · Complete](verification/coding.md#p436-privacy-and-permission-verification) | Allow read-only exploration of selected context. | Review files before sending. Confirm unrelated files remain private and writes fail. |
 | [P4.3.3.1 · Complete](design/coding.md#model-switching-in-coding) | Switch models within a saved Coding connection. | Verify draft preservation, the change notice and the latest model on reopen. |
-| [P4.3.4 · Complete](setup.md#p434-attachment-review-verification) | [Review and remove individual attachments](design/coding.md#review-and-remove-attachments) in a Coding draft. | Verify only the requested file is read and removal preserves the draft and other files. |
-| [P4.3.5 · Complete](setup.md#p435-sending-selected-files-verification) | [Send reviewed files](design/coding.md#send-files-with-a-coding-message) with the current message. | Verify the model receives only confirmed content, changed files block sending and follow-ups omit the attachments. |
-| [P4.3.6 · Complete](setup.md#p436-privacy-and-permission-verification) | Verify file privacy and read-only permissions. | Check cancellation, retries, source removal, write denial and follow-ups. |
-| [P4.4 · Complete](setup.md#p44-agent-activity-verification) | Show agent activity. | Identify the current action, completion and errors. |
-| [P4.4.1 · Complete](setup.md#p441-repository-exploration-verification) | [Autonomous read-only repository exploration](#p441--autonomous-read-only-repository-exploration). | Ask “What can you say about this repo?” without attaching files. Verify the answer cites reviewed files and explains gaps. |
+| [P4.3.4 · Complete](verification/coding.md#p434-attachment-review-verification) | [Review and remove individual attachments](design/coding.md#review-and-remove-attachments) in a Coding draft. | Verify only the requested file is read and removal preserves the draft and other files. |
+| [P4.3.5 · Complete](verification/coding.md#p435-sending-selected-files-verification) | [Send reviewed files](design/coding.md#send-files-with-a-coding-message) with the current message. | Verify the model receives only confirmed content, changed files block sending and follow-ups omit the attachments. |
+| [P4.3.6 · Complete](verification/coding.md#p436-privacy-and-permission-verification) | Verify file privacy and read-only permissions. | Check cancellation, retries, source removal, write denial and follow-ups. |
+| [P4.4 · Complete](verification/coding.md#p44-agent-activity-verification) | Show agent activity. | Identify the current action, completion and errors. |
+| [P4.4.1 · Complete](verification/coding.md#p441-repository-exploration-verification) | [Autonomous read-only repository exploration](#p441--autonomous-read-only-repository-exploration). | Ask “What can you say about this repo?” without attaching files. Verify the answer cites reviewed files and explains gaps. |
 | [P4.4.2](#p442--agent-directed-repository-exploration) | Agent-directed repository exploration. | Ask “What can you say about this repo?” and verify the model chooses what to inspect next based on earlier results. |
-| [P4.4.2.1 · Complete](setup.md#p4421-repository-access-verification) | [Repository access permissions](design/coding.md#repository-access-permissions). | Compare **Review files**, **Allow once** and **Trust this project**. Verify the approved folders, destination and duration. |
-| [P4.4.2.2 · Complete](setup.md#p4422-repository-tool-verification) | Directory listing, file reading and code search tools. | List a folder, search for a symbol and read matching lines. Verify Electron blocks access outside approved folders. |
+| [P4.4.2.1 · Complete](verification/coding.md#p4421-repository-access-verification) | [Repository access permissions](design/coding.md#repository-access-permissions). | Compare **Review files**, **Allow once** and **Trust this project**. Verify the approved folders, destination and duration. |
+| [P4.4.2.2 · Complete](verification/coding.md#p4422-repository-tool-verification) | Directory listing, file reading and code search tools. | List a folder, search for a symbol and read matching lines. Verify Electron blocks access outside approved folders. |
 | [P4.4.2.3](#p4423--ai-directed-tool-execution-loop) | AI-directed tool execution loop. | Follow an import first seen in a tool result. Cite the relevant paths and explain gaps when limits apply. |
 | P4.4.2.4 | Live exploration activity. | Show actions, relative paths, limits and errors. Choose **Stop** and verify late results are discarded. |
 | P4.4.2.5 | Verification and privacy checks. | Test restart, revocation, scope changes, cancellation and isolation between projects and providers. Confirm no unapproved data is sent. |
@@ -399,7 +358,7 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 | P4.8 | Request approval for terminal commands. | Review the exact command and working directory. Verify rejection prevents execution. |
 | P4.9 | Run approved tests and display results. | Check passing, failing and cancelled runs. |
 | P4.10 | Display Git status and changes. | Compare with Git and verify existing edits remain intact. |
-| P4.11 | Enable subagents where supported. | Delegate a small task and verify the same access limits apply. |
+| P4.11 | Enable subagents where supported. | Delegate a small task and verify the parent turn’s access limits apply. |
 | P4.12 | Display progress per subagent. | Track two tasks independently through completion, failure or cancellation. |
 
 #### P4.4.1 · Autonomous read-only repository exploration
@@ -409,7 +368,7 @@ At Step 8.1.14, add development tools to the selected project in Coding. Use `ap
 3. Enforce folder boundaries in Electron. Skip links, sensitive files and unsupported formats. Apply the existing [file and size limits](design/coding.md#send-files-with-a-coding-message). Allow no writes or terminal commands.
 4. Show the proposed paths, text and destination in **Review before sending**. Let the user remove files. Recheck permissions and file contents in Electron before sending only confirmed context. Discard exploration context after the turn.
 
-The [isolated checks](setup.md#p441-repository-exploration-verification) use temporary repositories and simulated providers. They cover denied access, cancellation, paths outside approved folders, changed files and follow-ups without attachments. Citation quality depends on the selected model.
+The [isolated checks](verification/coding.md#p441-repository-exploration-verification) use temporary repositories and simulated providers. They cover denied access, cancellation, paths outside approved folders, changed files and follow-ups without attachments. Citation quality depends on the selected model.
 
 #### P4.4.2 · Agent-directed repository exploration
 
@@ -429,7 +388,7 @@ For either agent option, require separate, explicit consent before sharing disco
 
 **P4.4.2.2 · Read-only tools · Complete**
 
-Electron can list directories, search code for literal text and read line ranges within an approved turn. A [simulated provider](setup.md#p4422-repository-tool-verification) verified that a search can lead to a file outside the initial ten.
+Electron can list directories, search code for literal text and read line ranges within an approved turn. A [simulated provider](verification/coding.md#p4422-repository-tool-verification) verified that a search can lead to a file outside the initial ten.
 
 ##### P4.4.2.3 · AI-directed tool execution loop
 
@@ -437,14 +396,14 @@ The [hybrid architecture](engineering/architecture.md#hybrid-repository-explorat
 
 | Step | Scope | Evidence required |
 |---|---|---|
-| P4.4.2.3.1 · Complete | [Compare native Codex tools, skills and MCP with isolated dynamic tools](#p44231--codex-capability-comparison). | The [comparison report](engineering/codex-capability-comparison.md) records the tool round trip and isolation checks. See the [skills and tools roadmap](#skills-and-tools-roadmap). |
+| P4.4.2.3.1 · Complete | [Compare native Codex tools, skills and MCP with isolated dynamic tools](#p44231--codex-capability-comparison). | The [comparison report](research/codex-capability-comparison.md) records the tool round trip and isolation checks. See the [skills and tools roadmap](#skills-and-tools-roadmap). |
 | P4.4.2.3.2 · Complete | Separate permission from file selection. | An empty approved folder retained its original source number. The initial prompt contained no automatically selected file text. |
 | P4.4.2.3.3 · Complete | Register tools for authorized Codex turns. | The [CLI comparison](../apps/desktop/scripts/compare-codex.mjs) verified list, read and search on authorized isolated turns and no tools on reviewed sends. |
 | P4.4.2.3.4 · Complete | Handle a native request and response. | Electron read a temporary file once and answered the original RPC ID. Tests rejected stale and duplicate calls. |
 | P4.4.2.3.5 · Complete | Follow multiple results. | Changing the import changed the second read and the simulated provider’s citation. Both targets were outside the initial ten-file sample. |
 | P4.4.2.3.6 · Complete | Enforce cancellation and budgets. | Tests covered interrupted reads and the limits of 20 calls, 60 seconds and 48,000 serialized result characters per authorized turn. |
 | [P4.4.2.3.6.1 · Complete](#p442361--redstein-agent-harness-foundation) | Redstein Agent Harness Foundation. | Run the same Codex scenarios before and after extraction. Verify identical permissions, activity, limits, cleanup and results. |
-| [P4.4.2.3.6.2 · Paused](setup.md#p442362-live-codex-exploration) | Enable live Codex exploration through ChatGPT. | One live turn completed with two file previews. Confirm the import chain and exact answer in a separately approved check. |
+| [P4.4.2.3.6.2 · Paused](verification/coding.md#p442362-live-codex-exploration) | Enable live Codex exploration through ChatGPT. | One live turn completed with two file previews. Confirm the import chain and exact answer in a separately approved check. |
 | P4.4.2.3.7 | Extend the FastAPI proxy for Codex via OpenAI API. | Complete multiple simulated rounds under one bounded turn grant. Reject mismatched outputs, changed credentials, expired grants and reuse after completion. |
 | P4.4.2.3.8 | Add the local llama.cpp loop. | Exercise tool-only replies and follow-ups in Local and Uncensored. Verify all processing stays local. |
 | P4.4.2.3.9 | Verify compatibility across connections. | Offer review for unsupported models. Confirm no silent provider switch, tool access on reviewed sends or tool context in later turns. |
@@ -462,7 +421,7 @@ Use the pinned Windows CLI, synthetic credentials, a simulated provider and a fr
 | Ordinary Codex thread | Inventory native tools. Test project and user skill discovery separately, then check whether the model receives the selected marker. Verify a harmless mock MCP call and result. |
 | Combined configuration | Try a Redstein function alongside native tools, a skill and mock MCP. Identify which operations pass through Electron and which can bypass its checks. |
 
-For each case, record what Codex discovered, what the simulated provider saw and what actually ran or loaded. Check unapproved folders, synthetic sensitive files, cloud consent, write and command denial, cancellation, revocation and cleanup. Record unsupported or unverified behavior explicitly. Review the evidence before P4.4.2.3.2. Keep isolated execution if any required protection cannot be demonstrated.
+For each case, record what Codex discovered, what the simulated provider saw and what actually ran or loaded. Check unapproved folders, synthetic sensitive files, cloud consent, write and command denial, cancellation, revocation and cleanup. Record unsupported or unverified behavior explicitly. See the [comparison results](research/codex-capability-comparison.md). Keep isolated execution if any required protection cannot be demonstrated.
 
 ###### P4.4.2.3.6.1 · Redstein Agent Harness Foundation
 
@@ -495,7 +454,7 @@ Follow the [folder ownership and permission rules](engineering/architecture.md#s
 These questions can wait. They do not change the [build order](#build-order).
 
 - **Personal workflows beyond Coding.** Which tasks in Ask Redstein, My desk or Finance would benefit from the [agent harness](engineering/architecture.md#redstein-agent-harness)? Define workspace-specific permissions and data boundaries before extending it. P4.11–P4.12 cover Coding subagents only.
-- **Provider-specific reply instructions.** The [local prompt experiment](engineering/ask-verbosity.md) shortened replies on both tested models. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
+- **Provider-specific reply instructions.** The [local prompt experiment](research/ask-verbosity.md) shortened replies on both tested models. Check more topics, follow-ups, accuracy and explicit requests for detail before adopting it. Test cloud changes separately.
 
 ## Product phases
 

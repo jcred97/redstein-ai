@@ -1,8 +1,8 @@
 # Ask Redstein workspace
 
-For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access or [connect an OpenAI API key](../setup.md#configure-openai). Sending through either connection shares the request with OpenAI. For local processing, choose a [loaded llama.cpp model](../setup.md#chat-with-llamacpp) under **Local** or **Uncensored**.
+For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt) and grant plan access or [connect an OpenAI API key](../setup.md#configure-openai). Sending through either connection shares the request with OpenAI. For local processing, choose an [installed llama.cpp model](../setup.md#chat-with-llamacpp) under **Local** or **Uncensored**. Redstein can load it when you send.
 
-**Reply length.** Ask Redstein requests 2–4 sentences and at most one example for simple questions. Actual length varies by model. Ask for a step-by-step walkthrough or a specific format when you need more detail. You can keep your current intelligence level. [See the live comparisons](../engineering/ask-verbosity.md).
+**Reply length.** Ask Redstein requests 2–4 sentences and at most one example for simple questions. Actual length varies by model. Ask for a step-by-step walkthrough or a specific format when you need more detail. You can keep your current intelligence level. [See the live comparisons](../research/ask-verbosity.md).
 
 | I want to… | Go to |
 |---|---|
@@ -11,7 +11,8 @@ For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt
 | Find a chat | [Filter chats and search titles](#step-818--conversation-management) · [Resize the sidebar](#step-8110--sidebar-width-and-older-chats) |
 | Work on a document | [Open Canvas](#step-8113--canvas) · [Generate a draft](#step-81133--ai-generated-documents) · [Export edits](#step-81132--canvas-export) |
 | Keep a copy | [Save or export](#which-action-saves-my-work) · [Word, PDF and Markdown](#step-81131--chat-and-reply-export) |
-| See what's proposed | [Ask Redstein roadmap](../plan.md#proposed-ask-redstein-tasks) · [Local profile](#local-profile-and-personalization) · [Memory and message search](../plan.md#l4-persistent-memory-and-chat-history-search) · [30-day trial](../plan.md#l6-30-day-trial) |
+| Update my details | [Local profile and personalization](#local-profile-and-personalization) |
+| See what's proposed | [Ask Redstein roadmap](../plan.md#proposed-ask-redstein-tasks) · [Memory and message search](../plan.md#l4-persistent-memory-and-chat-history-search) · [30-day trial](../plan.md#l6-30-day-trial) |
 
 ## ChatGPT sign-in and chat access
 
@@ -69,11 +70,11 @@ Assistant replies display Markdown tables with a shaded header and bordered cell
 
 ## Step 8.1.4 · Model and intelligence dropdowns
 
-With [ChatGPT plan access](../setup.md#default-chatgpt-selection), new chats start on **ChatGPT** unless you already chose a connection or have a saved API model. Redstein uses the model saved for your account. If you have no saved ChatGPT model, automatic selection uses the first model in the list. If a saved model becomes unavailable, refresh the list or choose another model.
+With [ChatGPT plan access](../verification/providers.md#default-chatgpt-selection), new chats start on **ChatGPT** unless you already chose a connection or have a saved API model. Redstein uses the model saved for your account. If you have no saved ChatGPT model, automatic selection uses the first model in the list. If a saved model becomes unavailable, refresh the list or choose another model.
 
 New chats show the **Select model** heading and provider tabs. Saved cloud chats show only cloud connections. Under **ChatGPT** (OpenAI logo), choose **ChatGPT** for plan access or **API** for your OpenAI API key. The API list follows Codex order for shared models, then shows API-only models. If the Codex catalog is unavailable, the API list keeps its own order.
 
-New chats list all available [library models](../setup.md#local-model-library) in their assigned categories, including unloaded models. [Redstein Standard and Redstein Uncensored](../setup.md#chat-with-llamacpp) appear first under **Local** and **Uncensored** respectively when available. Each row shows the model name and a checkmark for the current selection. Settings shows the model details. Browsing leaves your draft and selection intact. Redstein loads the selected model on **Send**.
+New chats list all available [library models](../setup.md#local-model-library) in their assigned categories, including unloaded models. The [default models](../setup.md#chat-with-llamacpp) appear first when available. Look for **Gemma 4 12B** under **Local** and **Qwen 3.5 9B Uncensored** under **Uncensored**. A checkmark identifies the current selection. Settings shows the model details. Browsing leaves your draft and selection intact. Redstein loads the selected model on **Send**.
 
 A saved llama.cpp chat reopens with the model from its latest saved reply. [Legacy local chats](../setup.md#legacy-local-chats) are read-only. Choose a chat model in a new chat to remember that connection and model. To check the connection, reopen the model picker. Embedding models cannot answer chat messages.
 
@@ -105,7 +106,7 @@ Both menus mark the current selection with a checkmark. The intelligence menu sh
 
 ### ChatGPT mode picker
 
-In a new Ask Redstein chat, choose **ChatGPT → ChatGPT** for direct plan replies. Start new text-only Codex conversations in [Coding](coding.md#sending-a-message). Both workspaces share your ChatGPT sign-in and remember separate model choices.
+In a new Ask Redstein chat, choose **ChatGPT → ChatGPT** for direct plan replies. Start new Codex conversations in [Coding](coding.md#sending-a-message), where you can also [share project files](coding.md#repository-tools). Both workspaces share your ChatGPT sign-in and remember separate model choices.
 
 Older Codex chats remain in Ask Redstein. Reopen one from **Active chats** to continue with its original model and saved exchanges. The composer omits the **ChatGPT · Codex** label in both workspaces. Use **… → Move to Coding** to [move a chat to a Coding project](coding.md#moving-an-existing-codex-chat).
 
@@ -132,11 +133,11 @@ Send a message and expand **Working…** to see elapsed time and the steps repor
 
 On every connection, **Stop response** restores the draft if no text has appeared. Once text appears, stopping keeps the visible portion marked **Stopped** in memory until exit. Later messages skip that exchange. Other chats continue streaming.
 
-If the request fails, Redstein discards any unfinished answer and restores your draft. If the answer finishes but saving fails, choose **Retry saving reply**. This saves the same answer without another model request. [Check the save behavior](../setup.md#m3-reply-saving-checks).
+If the request fails, Redstein discards any unfinished answer and restores your draft. If the answer finishes but saving fails, choose **Retry saving reply**. This saves the same answer without another model request. [Check the save behavior](../verification/desktop.md#m3-reply-saving-checks).
 
 ### Reply statistics
 
-**[P3.11.9 · Complete](../setup.md#p3119-reply-statistics-verification).** Ask Redstein and [Coding](coding.md) show a compact summary beneath each completed reply. Statistics stay in memory for the current session. They follow each reply when you switch chats and disappear after a restart. Stopped or failed replies have no summary.
+**[P3.11.9 · Complete](../verification/providers.md#p3119-reply-statistics-verification).** Ask Redstein and [Coding](coding.md) show a compact summary beneath each completed reply. Statistics stay in memory for the current session. They follow each reply when you switch chats and disappear after a restart. Stopped or failed replies have no summary.
 
 Hover over a reply or focus one of its actions to see **≈24 tok/s · 120 tokens** beside the timestamp. On touch devices the actions and figures stay visible. The count covers output tokens. If the provider omits the count, the row shows no statistics.
 
@@ -300,12 +301,7 @@ Unsent messages and unsaved Canvas edits stay in memory until you close Redstein
 
 ## Recent desktop changes
 
-| Commit | What changed |
-|---|---|
-| [f5d99fc](https://github.com/jcred97/redstein-ai/commit/f5d99fc9f5579a921e12c0265b5c905efe1c3ca0) | Chat history switched to one newest-first list in both layouts. |
-| [5d77931](https://github.com/jcred97/redstein-ai/commit/5d77931e5996344d3246f0b47fa4cb6114a2570b) | Ask Redstein retired its project controls, composer selectors and project-bound editor. Existing conversations remained accessible. |
-| [2d88cbc](https://github.com/jcred97/redstein-ai/commit/2d88cbcb4ebb802e81c0928abc3a70a5321e456b) | Standalone Canvas added a local library, per-chat drafts, typed commands, automatic opening and editable reply copies. |
-| [444d763](https://github.com/jcred97/redstein-ai/commit/444d7635b99a8d8c27a6f989d68118d91513f1d9) | The sidebar gained a dark filter dropdown, icon controls and a corrected [three-dot actions button](../bugs/README.md#bug-028). |
+See the [sidebar and Canvas changes and verification results](../verification/desktop.md#recent-verification-results) for the redesign history and the [desktop plan](../plan.md) for current work.
 
 ## Proposed specialist delegation
 
