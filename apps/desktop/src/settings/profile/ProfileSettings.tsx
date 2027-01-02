@@ -4,8 +4,8 @@ import './ProfileSettings.css'
 const timeZones = Intl.supportedValuesOf('timeZone')
 const timeZoneOptions = timeZones.map(zone => <option key={zone} value={zone}>{zone.replaceAll('_', ' ')}</option>)
 
-export function ProfileSettings() {
-  const { draft, edit, save, retry, saving, error, saved } = useLocalProfile()
+export function ProfileSettings({ onNameChange }: { onNameChange?: (name: string) => void }) {
+  const { draft, edit, save, retry, saving, error, saved } = useLocalProfile(onNameChange)
 
   return (
     <section className="provider-card profile-settings" aria-labelledby="personal-information">

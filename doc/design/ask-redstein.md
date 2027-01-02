@@ -15,7 +15,7 @@ For cloud conversations, [sign in with ChatGPT](../setup.md#sign-in-with-chatgpt
 
 ## ChatGPT sign-in and chat access
 
-Open **JR → Settings → AI connections → OpenAI**. The **API key** row controls access to OpenAI API models. Select **Sign in** in the **ChatGPT** row to open your browser.
+Open **Profile menu → Settings → AI connections → OpenAI**. The **API key** row controls access to OpenAI API models. Select **Sign in** in the **ChatGPT** row to open your browser.
 
 With plan access, **Available models** shows the number of ChatGPT models the account can choose from. Discovery uses the ChatGPT sign-in and sends no chat message. Use [Manage usage](../setup.md#chatgpt-model-availability-and-usage) to review plan or app limits in your browser. Disconnecting removes the count. Signing in with another account loads its own catalog.
 
@@ -31,13 +31,13 @@ Use the navigation rail to open **Ask Redstein**. The sidebar highlights the sel
 
 ### Local profile and personalization
 
-Open the profile menu on the navigation rail and choose **Settings → Profile**. Select **Save** to keep your changes on this PC. To remove a value, clear it and save again. If saving fails, your edits stay in the form so you can try again. Leaving Profile discards unsaved edits. Navigation updates and optional personalization are planned.
+At the bottom of the navigation rail, select your initials or the person icon to open the profile menu. Choose **Settings → Profile**. Select **Save** to keep your changes on this PC. To remove a value, clear it and save again. If saving fails, your edits stay in the form so you can try again. Leaving Profile discards unsaved edits. Saving updates the profile menu immediately. Profile details are still excluded from AI requests.
 
 | Step | What you'll see |
 |---|---|
 | L4.0.1 · Complete | An editable form with optional fields for **Full name**, **What should Redstein call you?**, **Birthday**, **Occupation**, **Country or region**, **Time zone** (automatic by default), **Preferred language** and **About you**. |
 | L4.0.2 · Complete | **Save** keeps your details in SQLite on this PC under your desktop profile. They survive a restart and stay separate from your ChatGPT sign-in. |
-| L4.0.3 · Navigation | The profile menu shows your saved name and the button shows your initials. A blank profile uses a generic icon and label. |
+| L4.0.3 · Complete | The menu shows your saved full name, falling back to your preferred name. The button shows the first and last initials, or one initial for a single name. Leave both fields blank for a person icon and **Local profile**. |
 | L4.0.4 · Personalization | **Use my profile in local chats** starts off. Turn it on to include relevant details in **Local** and **Uncensored** Ask Redstein replies. Turning it off keeps your saved details and navigation name. |
 
 Redstein will never automatically share profile fields with cloud connections or Coding. Your explicit request takes priority. Among enabled sources, Redstein will use your profile first, followed by [saved memories and then past chats](../plan.md#l4-persistent-memory-and-chat-history-search). If you ask to be called something different, Redstein can use that name in the conversation and ask before changing your profile.
@@ -144,7 +144,7 @@ Redstein keeps first-token timing, total duration and available speed tiers in m
 
 ## Step 8.1.6.1 · Animation preferences
 
-Open **JR → Settings → Appearance → Animations**. **System default** follows Windows, including changes while Redstein is open. Choose **Enabled** to see the diagonal wave across the nine dots even when Windows animation effects are off. The preview updates immediately. Redstein remembers the choice locally without changing Windows settings.
+Open **Profile menu → Settings → Appearance → Animations**. **System default** follows Windows, including changes while Redstein is open. Choose **Enabled** to see the diagonal wave across the nine dots even when Windows animation effects are off. The preview updates immediately. Redstein remembers the choice locally without changing Windows settings.
 
 The setting applies throughout the desktop app. **Disabled** keeps the dots and Recents spinner still, skips the first-send transition and transcript fade, and shows model loading status immediately. Replies still stream. Each chunk appears as it arrives without the letter-by-letter effect. Elapsed time and progress updates continue in every mode.
 

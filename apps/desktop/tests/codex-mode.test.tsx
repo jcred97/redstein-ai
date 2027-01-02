@@ -636,7 +636,7 @@ test('disconnecting in Settings preserves a Codex draft through sign-in with the
     },
   })
   async function openSettings() {
-    await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
+    await user.click(screen.getByRole('button', { name: 'Profile and settings' }))
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     return within(screen.getByRole('region', { name: 'ChatGPT' }))
   }

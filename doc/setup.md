@@ -262,7 +262,7 @@ In **New Expense**, [Local OCR (Tesseract)](guides/finance.md#receipt-scanning) 
 
 On first launch, **Set up local chat models** appears before the separate [image generation setup](#local-image-generation). Choose Gemma 4 12B IT QAT for **Local** (7.15 GB), Qwen 3.5 9B Uncensored for **Uncensored** (6.55 GB), or both (13.70 GB). Each total includes the [matching vision projector](#vision-projectors). Check the folder and choose **Install selected**. Nothing downloads until you confirm. Choose **Next** after installation or **Skip for now** to continue without installing. Redstein remembers each step separately for the profile. It skips the chat step when both models and their projectors are ready.
 
-To install later, open **JR → Settings → AI connections → Local → Chat models**. Settings lists the full catalog. You can select multiple models in the same category. Check **Maximum download** and choose **Install selected**. If you already have a GGUF file, use **Add GGUF** below.
+To install later, open **Profile menu → Settings → AI connections → Local → Chat models**. Settings lists the full catalog. You can select multiple models in the same category. Check **Maximum download** and choose **Install selected**. If you already have a GGUF file, use **Add GGUF** below.
 
 Redstein downloads the [selected files](engineering/local-chat-rollout.md#what-users-get) from Hugging Face and verifies their byte counts and SHA-256 digests. It also checks the chat model's GGUF structure before registering it. Choose an installed model in Ask Redstein or Coding and send a message to load it. Sending with any local model permanently limits that chat to local models.
 
@@ -481,7 +481,7 @@ A previously registered file can still point to an external model store. Keep th
 
 ### Sign in with ChatGPT
 
-1. Open **JR → Settings → AI connections → OpenAI** and select **Sign in**.
+1. Open **Profile menu → Settings → AI connections → OpenAI** and select **Sign in**.
 2. Choose your account and review permissions in the browser. To stop, select **Cancel** in Redstein and close the browser tab.
 3. After **Signed in to Redstein** appears, return to Settings. Check the account details and **ChatGPT plan access**. Both **Granted** and **Not granted** can appear for a verified account. You need **Granted** access to send a ChatGPT prompt.
 4. With **Granted** access, check **Available models**. Redstein loads the account’s model count without an API key. **None available** means the catalog returned no visible models. If discovery fails, select **Retry**.
@@ -495,7 +495,7 @@ If you see an expiry prompt after a network interruption, reconnect and reopen *
 
 ### Disconnect ChatGPT
 
-In **JR → Settings → AI connections → OpenAI**, select **Disconnect ChatGPT** on the **ChatGPT** row. You can also remove an expired or unreadable session. The row should show **Disconnected** and stay disconnected after you restart Redstein.
+In **Profile menu → Settings → AI connections → OpenAI**, select **Disconnect ChatGPT** on the **ChatGPT** row. You can also remove an expired or unreadable session. The row should show **Disconnected** and stay disconnected after you restart Redstein.
 
 This removes your saved ChatGPT sign-in on this PC. Redstein keeps the installation and client IDs in `chatgpt-registration.enc` to reuse the same app registration after a restart. Your chats, projects, encrypted model preferences and OpenAI API key stay in place. Choosing **Manage → Disconnect** in the **API key** row removes your saved API key.
 
@@ -520,7 +520,7 @@ try {
 }
 ```
 
-If FastAPI was already running, restart it to load the new setting. In the desktop app, open **JR → Settings → AI connections → OpenAI**, select **Add key**, enter the API key and select **Test & Save**. FastAPI checks access to the model list and saves the encrypted key in SQLite. The **API key** row shows the last four characters. Open **Manage** and choose **Replace key** to test a replacement or **Disconnect** to remove the locally saved API key. These controls leave ChatGPT sign-in unchanged.
+If FastAPI was already running, restart it to load the new setting. In the desktop app, open **Profile menu → Settings → AI connections → OpenAI**, select **Add key**, enter the API key and select **Test & Save**. FastAPI checks access to the model list and saves the encrypted key in SQLite. The **API key** row shows the last four characters. Open **Manage** and choose **Replace key** to test a replacement or **Disconnect** to remove the locally saved API key. These controls leave ChatGPT sign-in unchanged.
 
 ### Ask Redstein
 
@@ -896,6 +896,8 @@ Redstein stores its Electron profile in `%APPDATA%\Redstein`. The file `chatgpt-
 | `chatgpt-registration.enc` | Installation ID and issued client ID only | Kept for sign-in on the same installation |
 | `chatgpt-session.enc` | Verified account, client and installation IDs, tokens, granted permissions and expiry | Removed |
 | `chatgpt-model-preferences.enc` | Model choices and intelligence levels by account | Kept |
+
+At startup, Redstein uses `%APPDATA%\Redstein\desktop-profile-id` to find your [saved profile](design/ask-redstein.md#local-profile-and-personalization) in SQLite. The file contains a local ID. Your name and other profile fields are stored as plain text in the database. Keep the ID file with your database backup so Redstein can find the same details after a restore.
 
 Keep the profile private and out of Git. A SQLite backup includes saved ChatGPT conversations, their connection labels and opaque account identifiers. ChatGPT credentials and model preferences stay in the Windows profile. Copying the encrypted file alone may leave it unreadable. Expect to sign in again on another PC or Windows account.
 

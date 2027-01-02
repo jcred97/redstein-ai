@@ -102,7 +102,7 @@ test('registers a GGUF by category and waits for verification', async () => {
   vi.stubGlobal('chatGPTSignIn', { account: async () => null })
   vi.stubGlobal('localModelLibrary', api)
   const { user } = setupDesktop()
-  await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
+  await user.click(screen.getByRole('button', { name: 'Profile and settings' }))
   await user.click(screen.getByRole('button', { name: 'Settings' }))
   expect(api.list).not.toHaveBeenCalled()
   await user.click(screen.getByRole('button', { name: 'Local' }))

@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next planned feature** · [L4.0.3](#l40-local-profile) will show the saved profile name and initials in navigation. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
+**Next planned feature** · [L4.0.4](#l40-local-profile) will let you choose whether local Ask Redstein chats can use relevant profile details. [M1 database verification](engineering/backend.md#m1-on-disk-verification), [M2.4 combined verification](engineering/architecture.md#m24-combined-verification) and [M3 reply saving](engineering/architecture.md#m3-reply-saving) are complete.
 
 **Code health** · The [audit](engineering/code-health.md) reproduced four issues. [H1 · API disconnect](bugs/README.md#bug-031), [H2 · Stop during the first local Coding request](bugs/README.md#bug-032), [H3 · Unsaved Coding replies](bugs/README.md#bug-033) and [H4 · API model refresh](bugs/README.md#bug-034) are fixed. The [local model catalog](engineering/local-chat-rollout.md#catalog-verification) shipped separately.
 
@@ -86,14 +86,16 @@ The [L4.1.1 review](engineering/code-health.md#before-adding-memory) is complete
 
 | Step | Goal | How to check it |
 |---|---|---|
-| L4.0.1 · Complete | Replace the static name in **Settings → Profile** with editable, optional personal details. | Edit and clear fields, check keyboard navigation and narrow windows. Keep edits in the form until persistence is available. |
+| L4.0.1 · Complete | Replace the static name in **Settings → Profile** with editable, optional personal details. | Edit and clear fields, check keyboard navigation and narrow windows. Leave without saving and verify that the edits are discarded. |
 | L4.0.2 · Complete | Give each [local profile](engineering/backend.md#local-profile-and-memory-ownership) a stable ID and save its details in SQLite. | Save, restart and verify edits and cleared fields. A second profile starts empty. Changing a connected account leaves the profile intact. |
-| L4.0.3 · Next | Show the saved name and initials in the navigation menu and profile button. | Rename the user and verify both update immediately and after restart. Check the empty profile fallback. |
-| L4.0.4 | Add **Use my profile in local chats**, off by default. Supply relevant details [across local models](engineering/architecture.md#personalization-across-local-models) in Ask Redstein. | Change a preferred name, switch from Gemma to Qwen and check the new name in a fresh chat. Clear it and check another fresh chat. Inspect both models’ requests with personalization on and off. Verify the context budget and exclude unrelated details, Coding and cloud requests. |
+| L4.0.3 · Complete | Show the saved name and initials in the navigation menu and profile button. | Rename the user and verify both update immediately and after restart. Check the empty profile fallback. |
+| L4.0.4 · Next | Add **Use my profile in local chats**, off by default. Supply relevant details [across local models](engineering/architecture.md#personalization-across-local-models) in Ask Redstein. | Change a preferred name, switch from Gemma to Qwen and check the new name in a fresh chat. Clear it and check another fresh chat. Inspect both models’ requests with personalization on and off. Verify the context budget and exclude unrelated details, Coding and cloud requests. |
 
 [Profile tests](../apps/desktop/tests/profile-settings.test.tsx) covered editing, clearing, tab order and resetting on exit. The 34 Profile and provider tests, 16 architecture checks and production build passed. An isolated Electron preview showed no horizontal overflow at 395, 640 and 1,150 pixels.
 
 L4.0.2 passed 265 targeted desktop tests, 16 architecture checks, 183 backend tests and the production build. Four isolated Electron launches used the Profile component, preload, IPC handlers and FastAPI on a temporary port. A synthetic name survived restart, a second profile opened blank and clearing the name persisted after reopening. [Backend checks](../services/api/tests/test_desktop_profile.py) cover two profiles, invalid updates and upgrading a version 14 database with legacy memories.
+
+L4.0.3 passed 109 targeted desktop tests, 16 architecture checks and the production build. Four isolated Electron launches exercised the navigation rail and Profile form with synthetic data and a temporary SQLite database. Saving changed the initials immediately, reopening restored them, a second profile stayed blank and clearing the name restored the generic icon across restarts.
 
 ### L4 Persistent memory and chat history search
 

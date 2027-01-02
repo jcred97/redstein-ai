@@ -22,7 +22,7 @@ test('ChatGPT stays disconnected while the OpenAI API key is saved, replaced and
   }
   vi.stubGlobal('openAISettings', settings)
   const { user } = setupDesktop()
-  await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
+  await user.click(screen.getByRole('button', { name: 'Profile and settings' }))
   await user.click(screen.getByRole('button', { name: 'Settings' }))
 
   function expectDisconnected() {
@@ -72,7 +72,7 @@ async function openSignIn(issue?: 'expired' | 'storage-error') {
   vi.stubGlobal('openAISettings', settings)
   vi.stubGlobal('chatGPTSignIn', signIn)
   const { user, bridge } = setupDesktop()
-  await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
+  await user.click(screen.getByRole('button', { name: 'Profile and settings' }))
   await user.click(screen.getByRole('button', { name: 'Settings' }))
   const api = within(screen.getByRole('region', { name: 'API key' }))
   expect(await api.findByText('••••1234')).toBeVisible()

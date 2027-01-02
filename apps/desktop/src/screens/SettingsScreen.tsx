@@ -7,7 +7,9 @@ import './SettingsScreen.css'
 
 const sections = ['Profile', 'AI connections', 'Appearance'] as const
 
-export function SettingsScreen(appearance: AppearanceSettingsProps) {
+type SettingsProps = AppearanceSettingsProps & { onProfileNameChange: (name: string) => void }
+
+export function SettingsScreen({ onProfileNameChange, ...appearance }: SettingsProps) {
   const [section, setSection] = useState<typeof sections[number]>('AI connections')
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus() }, [section])
@@ -23,7 +25,7 @@ export function SettingsScreen(appearance: AppearanceSettingsProps) {
       <section className="settings-content">
         <h1 id="settings-title" tabIndex={-1} ref={heading}>{section}</h1>
         {section === 'AI connections' && <AIConnections />}
-        {section === 'Profile' && <ProfileSettings />}
+        {section === 'Profile' && <ProfileSettings onNameChange={onProfileNameChange} />}
         {section === 'Appearance' && <AppearanceSettings {...appearance} />}
       </section>
     </main>

@@ -39,6 +39,10 @@
 .nav-button:focus-visible .nav-hint { display: block; }
 
 .profile-button {
+  display: grid;
+  place-items: center;
+  white-space: nowrap;
+  overflow: hidden;
   anchor-name: --profile;
   margin-top: auto;
   width: 28px;
@@ -75,6 +79,9 @@
 }
 
 .profile-menu strong {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   border-bottom: 1px solid var(--border);
 }
 

@@ -10,10 +10,12 @@ import { ChatScreen } from '../screens/ChatScreen'
 import { FinanceScreen } from '../screens/FinanceScreen'
 import { SettingsScreen } from '../screens/SettingsScreen'
 import { FirstLaunchSetup } from '../settings/providers/FirstLaunchSetup'
+import { useProfileName } from '../settings/profile/useProfileName'
 import './App.css'
 
 export function App() {
   const [motion, setMotion, animationsEnabled] = useMotionPreference()
+  const { name, setName } = useProfileName()
   const [screen, setScreen] = useState<Screen>('chat')
   const [movedChat, setMovedChat] = useState<ChatSummary>()
   const [chatSidebarOpen, setChatSidebarOpen] = useState(true)
@@ -37,7 +39,7 @@ export function App() {
           </button>
         )}
       </header>
-      <NavigationRail screen={screen} onNavigate={setScreen} />
+      <NavigationRail screen={screen} onNavigate={setScreen} profileName={name} />
       <FirstLaunchSetup />
       <div className={chatSidebarOpen ? 'workspace' : 'workspace sidebar-collapsed'}>
         <FileViewer active={screen === 'desk'} />
@@ -51,7 +53,10 @@ export function App() {
           </CodingApiProvider>
         </CodingCodexProvider>
         {screen === 'finance' && <FinanceScreen />}
-        {screen === 'settings' && <SettingsScreen motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled} />}
+        {screen === 'settings' && (
+          <SettingsScreen motion={motion} onMotionChange={setMotion} animationsEnabled={animationsEnabled}
+            onProfileNameChange={setName} />
+        )}
       </div>
     </>
   )

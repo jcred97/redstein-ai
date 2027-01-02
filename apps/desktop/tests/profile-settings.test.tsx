@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, test, vi } from 'vitest'
 import type { LocalProfile } from '../src/bridge/profile'
@@ -19,6 +19,72 @@ function stubProfile(initial = empty) {
   vi.stubGlobal('localProfile', { load, save })
   return { load, save }
 }
+
+function navigationProfile() {
+  const rail = within(screen.getByRole('navigation', { name: 'Main navigation' }))
+  return { rail, button: rail.getByRole('button', { name: 'Profile and settings' }) }
+}
+
+test.each([
+  ['Alex Taylor Smith', 'Lex', 'Alex Taylor Smith', 'AS'],
+  ['  élise   van   dijk ', '', 'élise van dijk', 'ÉD'],
+  ['   ', '  南 星  ', '南 星', '南星'],
+  ['', 'Lex', 'Lex', 'L'],
+  ['', '', 'Local profile', ''],
+])('Navigation loads the saved profile with full name "%s" and preferred name "%s"', async (fullName, preferredName, label, initials) => {
+  const { load } = stubProfile({ ...empty, fullName, preferredName })
+  const { user } = setupDesktop()
+  const { rail, button } = navigationProfile()
+  await user.click(button)
+  expect(await rail.findByText(label)).toBeInTheDocument()
+  expect(load).toHaveBeenCalledTimes(1)
+  if (initials) expect(button).toHaveTextContent(initials)
+  else expect(button.querySelector('svg')).toBeInTheDocument()
+})
+
+test('opening Profile recovers the navigation name after a failed startup read', async () => {
+  const { load } = stubProfile({ ...empty, fullName: 'Sam Lee' })
+  load.mockRejectedValueOnce(new Error('Unavailable'))
+  const { user } = setupDesktop()
+  const { rail, button } = navigationProfile()
+  await user.click(button)
+  expect(rail.getByText('Local profile')).toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  await user.click(screen.getByRole('button', { name: 'Profile' }))
+  expect(await rail.findByText('Sam Lee')).toBeInTheDocument()
+  expect(button).toHaveTextContent('SL')
+})
+
+test('Navigation updates the name and initials only after a successful save or clear', async () => {
+  const { load, save } = stubProfile({ ...empty, fullName: 'Alex Smith' })
+  save.mockResolvedValueOnce({ error: 'Save failed.' })
+  const { user } = setupDesktop()
+  const { rail, button } = navigationProfile()
+  await user.click(button)
+  await user.click(screen.getByRole('button', { name: 'Settings' }))
+  await user.click(screen.getByRole('button', { name: 'Profile' }))
+  const name = await screen.findByLabelText('Full name')
+  expect(load).toHaveBeenCalledTimes(2)
+  await user.clear(name)
+  await user.type(name, 'Jordan Lee')
+  expect(rail.getByText('Alex Smith')).toBeInTheDocument()
+  expect(button).toHaveTextContent('AS')
+
+  const submit = screen.getByRole('button', { name: 'Save' })
+  await user.click(submit)
+  expect(await screen.findByText('Save failed.')).toBeVisible()
+  expect(rail.getByText('Alex Smith')).toBeInTheDocument()
+  expect(button).toHaveTextContent('AS')
+  await user.click(submit)
+  expect(await rail.findByText('Jordan Lee')).toBeInTheDocument()
+  expect(button).toHaveTextContent('JL')
+
+  await user.clear(name)
+  await user.click(submit)
+  expect(await rail.findByText('Local profile')).toBeInTheDocument()
+  expect(button.querySelector('svg')).toBeInTheDocument()
+  expect(button).not.toHaveTextContent('JL')
+})
 
 test('Profile starts blank and lets you edit and clear each optional detail', async () => {
   const { save } = stubProfile()
@@ -72,7 +138,7 @@ test('Profile restores only explicitly saved details, including cleared fields',
   const { save } = stubProfile(original)
   vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
   const { user } = setupDesktop()
-  await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
+  await user.click(screen.getByRole('button', { name: 'Profile and settings' }))
   await user.click(screen.getByRole('button', { name: 'Settings' }))
   await user.click(screen.getByRole('button', { name: 'Profile' }))
   expect(await screen.findByLabelText('Full name')).toHaveValue(original.fullName)

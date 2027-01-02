@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { LocalProfile } from '../../bridge/profile'
+import { profileName } from './useProfileName'
 
-export function useLocalProfile() {
+export function useLocalProfile(onNameChange?: (name: string) => void) {
   const [draft, setDraft] = useState<LocalProfile | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
@@ -15,14 +16,17 @@ export function useLocalProfile() {
         const result = await window.localProfile.load()
         if (!active) return
         if ('error' in result) setError(result.error)
-        else setDraft(result.profile)
+        else {
+          setDraft(result.profile)
+          onNameChange?.(profileName(result.profile))
+        }
       } catch {
         if (active) setError('Could not load your profile.')
       }
     }
     void load()
     return () => { active = false }
-  }, [attempt])
+  }, [attempt, onNameChange])
 
   function retry() {
     setError('')
@@ -46,6 +50,7 @@ export function useLocalProfile() {
       if ('error' in result) setError(result.error)
       else {
         setDraft(result.profile)
+        onNameChange?.(profileName(result.profile))
         setSaved(true)
       }
     } catch {

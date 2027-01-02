@@ -69,7 +69,7 @@ test.each(['Finance', 'Coding', 'Settings'])('a reply finishes and saves once wh
   if (workspace === 'Settings') {
     vi.stubGlobal('chatGPTSignIn', { account: async () => null })
     vi.stubGlobal('openAISettings', { status: async () => ({ suffix: null }) })
-    await user.click(button('JR profile and settings'))
+    await user.click(button('Profile and settings'))
   }
   await user.click(button(workspace))
   expect(screen.queryByRole('textbox', { name: 'Message Redstein' })).toBeNull()

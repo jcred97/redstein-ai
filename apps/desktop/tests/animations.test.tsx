@@ -17,7 +17,7 @@ function setupAnimations() {
   const { user } = desktop
 
   async function openAnimations() {
-    await user.click(screen.getByRole('button', { name: 'JR profile and settings' }))
+    await user.click(screen.getByRole('button', { name: 'Profile and settings' }))
     await user.click(screen.getByRole('button', { name: 'Settings' }))
     await user.click(screen.getByRole('button', { name: 'Appearance' }))
     return screen.getByRole('combobox', { name: 'Animations' })
