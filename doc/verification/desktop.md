@@ -4,6 +4,19 @@
 
 Use disposable data for manual checks. Test counts describe the individual runs recorded here.
 
+## Local profile personalization
+
+Use a disposable desktop profile and a temporary SQLite database. In **Settings → Profile**, save fictional names, occupation, country, language, birthday, time zone and a short description of interests. Start a fresh local Ask chat for each question so earlier replies cannot supply the answer.
+
+| Check | Observed result |
+|---|---|
+| Ask “Who am I”, “Do you know me?”, “What do you know about me?”, “Tell me about myself.” and “Describe me.” | Gemma 4 12B and Qwen 3.5 9B Uncensored each used the saved profile in all five replies. |
+| Ask “Who am I talking to?” and “What is 25 + 4?” | Both models identified the assistant and answered 29 respectively. Neither request included names, occupation, country or About excerpts. |
+| Compare the token count and generation requests | All 14 pairs used identical messages. None included the birthday or time zone fields. |
+| Edit, switch models, clear and restart | In a separate run Gemma used the first preferred name, Qwen used the edit and Gemma received no name after clearing and restarting the runtime. |
+
+The live checks used the local CUDA runtime and empty chat histories. The 484 targeted automated tests included profile selection, settings, IPC, local model handling, token budgeting and architecture checks. The temporary request flag was tested programmatically. The temporary chat interface is still planned.
+
 ## Windows package checks
 
 For the current build and runtime check commands, see the [Windows Python bundle](../setup.md#windows-python-bundle).

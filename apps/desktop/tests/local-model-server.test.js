@@ -383,6 +383,30 @@ test.each([
   await server.stop()
 })
 
+test.each([3584, 3585])('keeps optional profile data only when %i input tokens leave room for a reply', async count => {
+  const { start, fetchRequest } = fixture()
+  const server = await start()
+  const input = askFollowUp()
+  const original = structuredClone(input.messages)
+  input.baseSystem = original[0].content
+  input.messages[0].content += '\nPreferred name: Robin'
+  const personalized = structuredClone(input.messages)
+  fetchRequest.mockClear().mockResolvedValueOnce(Response.json({ input_tokens: count }))
+  if (count > 3584) fetchRequest.mockResolvedValueOnce(Response.json({ input_tokens: 3584 }))
+  fetchRequest.mockResolvedValueOnce(new Response(chunk({ content: 'Tokyo' }, 'stop') + 'data: [DONE]'))
+  expect(await server.chat(input)).toEqual({ reply: 'Tokyo' })
+  const calls = fetchRequest.mock.calls
+  expect(calls.map(([url]) => url.split('/').at(-1))).toEqual(count > 3584
+    ? ['input_tokens', 'input_tokens', 'completions']
+    : ['input_tokens', 'completions'])
+  const bodies = calls.map(([, options]) => JSON.parse(options.body))
+  expect(bodies[0].messages).toEqual(personalized)
+  expect(bodies.at(-2).messages).toEqual(count > 3584 ? original : personalized)
+  expect(bodies.at(-1)).toEqual({ ...bodies.at(-2), max_tokens: 512 })
+  expect(bodies.at(-1)).not.toHaveProperty('baseSystem')
+  await server.stop()
+})
+
 test('counts the same file text, labels and question it generates from, leaving 512 reply tokens', async () => {
   const { start, fetchRequest } = fixture()
   const server = await start()

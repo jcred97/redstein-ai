@@ -42,8 +42,8 @@ export function ProfileSettings({ onNameChange }: { onNameChange?: (name: string
               <button type="submit" className="provider-save" aria-describedby="profile-use">{saving ? 'Saving…' : 'Save'}</button>
               {saved && <p role="status">Profile saved.</p>}
               <p id="profile-use">
-                Chats don’t use your profile yet. In a future update, Ask Redstein will automatically use
-                relevant details in Local and Uncensored chats.
+                Ask Redstein automatically uses relevant saved details in Local and Uncensored chats.
+                To remove a detail from your profile, clear the field and save again.
               </p>
             </div>
           </fieldset>

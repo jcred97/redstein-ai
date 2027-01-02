@@ -109,7 +109,7 @@ function openDesktop() {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   const chatGPTSignIn = desktopSignIn()
   const directory = app.getPath('userData')
-  registerProfileHandlers({ ipcMain, window, directory, apiRequest })
+  const loadProfile = registerProfileHandlers({ ipcMain, window, directory, apiRequest })
   const desktop = path.resolve(__dirname, '..')
   imageManager = createImageManager({
     directory: installLocation(app.isPackaged, process.execPath, desktop, 'image'),
@@ -119,7 +119,7 @@ function openDesktop() {
   comfy = createComfyRuntime({ directory, root: imageManager.root })
   const comfyReady = comfy.start()
   const chatDirectory = installLocation(app.isPackaged, process.execPath, desktop, 'chat')
-  const runtime = createModelRuntime({ directory, chatDirectory, resources: codexOptions.resourcesPath })
+  const runtime = createModelRuntime({ directory, chatDirectory, resources: codexOptions.resourcesPath, loadProfile })
   const manager = createChatManager({ directory: chatDirectory, profile: directory, runtime })
   stopLocalModels = registerLocalModelHandlers({ ipcMain, window, dialog, directory, runtime, manager })
   const { runCodexTurn, apiChatSignal } = registerProviderHandlers({

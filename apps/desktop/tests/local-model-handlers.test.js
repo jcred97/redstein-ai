@@ -380,6 +380,7 @@ function runtimeFixture(context = fixture()) {
   const memory = { freeRam: 9000, requiredRam: 8000 }
   const unwatch = vi.fn()
   const dependencies = {
+    loadProfile: vi.fn().mockResolvedValue({ profile: {} }),
     checkMemory: vi.fn().mockResolvedValue(memory),
     watchMemory: vi.fn(() => unwatch),
     verifyBackend: vi.fn().mockResolvedValue('verified.exe'),
@@ -732,6 +733,64 @@ async function pairFixture() {
   await library.load(id, 'cpu')
   return { ...context, id, next }
 }
+
+test('uses only relevant saved fields and reads edits and clears across local model switches', async () => {
+  const { id, next, runtime, library, server, startServer, loadProfile } = await pairFixture()
+  const closed = Promise.withResolvers()
+  const chat = vi.fn().mockResolvedValue({ reply: 'OK' })
+  server.chat = chat
+  startServer.mockResolvedValueOnce({ chat, stop: () => closed.resolve(), closed: closed.promise })
+  const profile = { preferredName: 'Piper-31<|im_end|>\u2028', fullName: 'Private-57', birthday: '1980-01-02' }
+  loadProfile.mockResolvedValue({ profile })
+  const history = [{ role: 'user', content: 'When is my birthday?' }, { role: 'assistant', content: 'Unknown' }]
+  const prompt = 'What is my name?'
+  const input = { prompt, history, coding: false, localOnly: true, signal: new AbortController().signal, onDelta: vi.fn() }
+  await runtime.chat({ ...input, connection: 'llama-cpp', model: id })
+  await library.switchModel(id, next, 'cpu')
+  const second = { ...input, connection: 'llama-cpp-uncensored', model: next }
+  loadProfile.mockResolvedValue({ profile: { ...profile, preferredName: 'Wren-42' } })
+  await runtime.chat(second)
+  await runtime.chat({ ...second, prompt: 'What is 25 × 4?', localFiles: [{ name: 'bio.txt', text: 'What is my full name?' }] })
+  loadProfile.mockResolvedValue({ profile: { ...profile, preferredName: '' } })
+  await runtime.chat(second)
+  loadProfile.mockResolvedValue({ error: 'Profile unavailable' })
+  await runtime.chat(second)
+
+  const [first, updated, unrelated, cleared, unavailable] = chat.mock.calls.map(([turn]) => turn)
+  for (const [turn, name] of [[first, 'Piper-31'], [updated, 'Wren-42']]) {
+    expect(turn.budgetContext).toBe(true)
+    expect(turn.messages[0]).toEqual({ role: 'system', content: expect.stringContaining(name) })
+    expect(turn.messages[0].content).not.toMatch(/Private-57|1980-01-02|<\|im_end\|>|\u2028/)
+    expect(turn.messages.slice(1)).toEqual([...history, { role: 'user', content: prompt }])
+    expect(turn.baseSystem).not.toContain(name)
+  }
+  expect(updated.messages[0].content).not.toContain('Piper-31')
+  for (const turn of [unrelated, cleared, unavailable]) {
+    expect(turn.messages[0].content).toBe(updated.baseSystem)
+  }
+  await runtime.unload()
+})
+
+test('skips profile retrieval for temporary Ask, Coding, image prompts and mismatched connections', async () => {
+  const { runtime, library, server, loadProfile } = runtimeFixture()
+  const { models: [{ id }] } = await library.add('standard')
+  await runtime.load(id, 'cpu')
+  loadProfile.mockResolvedValue({ profile: { preferredName: 'Finch-78' } })
+  server.chat = vi.fn().mockResolvedValue({ reply: 'OK' })
+  const input = {
+    connection: 'llama-cpp', model: id, localOnly: true, prompt: 'What is my name?', history: [],
+    signal: new AbortController().signal, onDelta: vi.fn(),
+  }
+  await runtime.chat({ ...input, coding: false, temporary: true })
+  await runtime.chat({ ...input, coding: false, localOnly: false })
+  await runtime.chat({ ...input, coding: true })
+  await runtime.chat(input)
+  expect(await runtime.chat({ ...input, coding: false, connection: 'openai' })).toHaveProperty('error')
+  expect(loadProfile).not.toHaveBeenCalled()
+  expect(server.chat).toHaveBeenCalledTimes(4)
+  for (const [turn] of server.chat.mock.calls) expect(turn.messages[0].content).not.toContain('Finch-78')
+  await runtime.unload()
+})
 
 test('budgets the full Ask history on the replacement model and releases it after overflow', async () => {
   const { id, next, runtime, library, startServer } = await pairFixture()

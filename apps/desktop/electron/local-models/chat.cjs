@@ -45,7 +45,8 @@ function usageStats(usage, timings) {
 }
 
 async function streamChat({ url, key, fetchRequest, ending, contextSize, vision }, turn) {
-  const { messages, signal, onDelta, budgetContext, hasFiles } = turn
+  const { signal, onDelta, budgetContext, hasFiles, baseSystem } = turn
+  let messages = turn.messages
   const current = messages.at(-1)
   if (Array.isArray(current?.content) && (!vision || !budgetContext || !hasFiles || current.role !== 'user')) return interrupted
   if (messages.some((item, index) => index < messages.length - 1 && typeof item.content !== 'string')) return interrupted
@@ -101,9 +102,13 @@ async function streamChat({ url, key, fetchRequest, ending, contextSize, vision 
   try {
     let completion = payload
     if (budgetContext) {
-      const budget = await checkInput(messages)
+      let budget = await checkInput(messages)
+      if (budget.tooLong && baseSystem !== undefined) {
+        messages = [{ role: 'system', content: baseSystem }, ...messages.slice(1)]
+        budget = await checkInput(messages)
+      }
       if (budget.tooLong) return inputOverflow(budget.excess)
-      completion = { ...payload, max_tokens: budget.remaining }
+      completion = { ...payload, messages, max_tokens: budget.remaining }
     }
     const response = await post('', completion)
     if (!response.ok) return failure((await response.json()).error)

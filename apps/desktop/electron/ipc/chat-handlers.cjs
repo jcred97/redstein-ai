@@ -647,6 +647,7 @@ function registerChatHandlers({
     const validSettings = llama
       ? isLlamaConnection(connection) && isChatId(model) && input.accessId === undefined && accountKey === undefined
         && effort === undefined && speed === undefined
+        && (input.temporary === undefined || typeof input.temporary === 'boolean')
       : isChatId(accountKey) && (effort === undefined || isReasoningEffort(effort))
         && (speed === undefined || speed === 'fast' || speed === 'ultrafast')
     if (event.senderFrame !== window.webContents.mainFrame || !isChatId(requestId) || !validSettings
@@ -785,6 +786,8 @@ function registerChatHandlers({
       if (llama) {
         codingStatus('requesting')
         const request = { connection, model, prompt: message, history: history ?? [], signal, onDelta, coding }
+        request.localOnly = route.localOnly
+        if (input.temporary) request.temporary = true
         if (attachments) request.localFiles = attachments.localFiles
         const result = await turn.trackCleanup(runtime.chat(request))
         if (!current()) return interrupted

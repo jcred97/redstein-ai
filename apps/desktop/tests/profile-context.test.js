@@ -8,6 +8,32 @@ const profile = Object.freeze({
 })
 
 test.each([
+  'Who am I',
+  '  WHO   am I?  ',
+  'Do you know me?',
+  'What do you know about me?',
+  'Tell me about myself.',
+  'Describe me.',
+  'Can you tell me who I am?',
+  'Please describe me.',
+])('selects a profile summary without birthday or time zone for "%s"', question => {
+  expect(selectProfileContext(question, profile)).toStrictEqual({
+    fullName: profile.fullName, preferredName: profile.preferredName, occupation: profile.occupation,
+    country: profile.country, language: profile.language, about: profile.about,
+  })
+})
+
+test('a profile summary keeps only available fields and up to three distinct short excerpts', () => {
+  const about = [
+    'I am a Salesforce Developer.', 'I am currently on medical leave.', 'I enjoy ' + 'x'.repeat(800),
+    'I like hiking.', 'I LIKE HIKING!', 'I paint.', 'I use Python.', 'I enjoy gaming.',
+  ].join('\n')
+  expect(selectProfileContext('Who am I?', { occupation: profile.occupation, preferredName: ' ', about }))
+    .toStrictEqual({ occupation: profile.occupation, about: 'I like hiking. I paint. I use Python.' })
+  expect(selectProfileContext('Who am I?', {})).toStrictEqual({})
+})
+
+test.each([
   ['What is my name?', { preferredName: 'Lex' }],
   ['What is my full name?', { fullName: 'Alex Smith' }],
   ['Hello!', { preferredName: 'Lex' }],
@@ -29,6 +55,12 @@ test.each([
   ['Write a professional introduction for Alex.', {}],
   ['Write a birthday greeting for Alex.', {}],
   ['What is the capital of France?', {}],
+  ['Who am I playing against?', {}],
+  ['Do you know me well enough to guess a number?', {}],
+  ['Describe me a sunset.', {}],
+  ['Describe me “a sunset”', {}],
+  ['What does “Who am I?” mean?', {}],
+  ['Who are you?', {}],
 ])('selects only relevant fields and the default prose language for "%s"', (question, fields) => {
   expect(selectProfileContext(question, profile)).toStrictEqual({ ...fields, language: 'English' })
 })
@@ -47,6 +79,9 @@ test.each([
   "Don't use my personal information for this answer. How old am I?",
   'What is my name? Don’t use my profile.',
   'How old am I? Answer without personalization.',
+  'Who am I? Don’t use my profile.',
+  'Translate “Describe me” into French.',
+  'Repeat verbatim: Who am I?',
   '   ',
 ])('omits personal context for "%s"', question => {
   expect(selectProfileContext(question, profile)).toStrictEqual({})

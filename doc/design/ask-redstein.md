@@ -32,16 +32,17 @@ Use the navigation rail to open **Ask Redstein**. The sidebar highlights the sel
 
 ### Local profile and personalization
 
-At the bottom of the navigation rail, select your initials or the person icon to open the profile menu. Choose **Settings → Profile**. Select **Save** to keep your changes on this PC. To remove a value, clear it and save again. If saving fails, your edits stay in the form so you can try again. Leaving Profile discards unsaved edits. Saving updates the profile menu immediately. Profile details are still excluded from AI requests.
+At the bottom of the navigation rail, select your initials or the person icon to open the profile menu. Choose **Settings → Profile**. Select **Save** to keep your changes on this PC. To remove a value, clear it and save again. If saving fails, your edits stay in the form so you can try again. Leaving Profile discards unsaved edits. Saving updates the profile menu immediately. Coding, cloud requests and image generation skip profile lookup.
 
 | Step | What you'll see |
 |---|---|
 | L4.0.1 · Complete | An editable form with optional fields for **Full name**, **What should Redstein call you?**, **Birthday**, **Occupation**, **Country or region**, **Time zone** (automatic by default), **Preferred language** and **About you**. |
 | L4.0.2 · Complete | **Save** keeps your details in SQLite on this PC under your desktop profile. They survive a restart and stay separate from your ChatGPT sign-in. |
 | L4.0.3 · Complete | The menu shows your saved full name, falling back to your preferred name. The button shows the first and last initials, or one initial for a single name. Leave both fields blank for a person icon and **Local profile**. |
-| L4.0.4 · Planned | **Settings → Profile** will explain that **Local** and **Uncensored** Ask Redstein chats automatically use relevant saved details. Clear a field and save to stop supplying it from your profile. |
+| L4.0.4 · Complete | Local and Uncensored Ask chats automatically use relevant saved details. Clear a field and save to stop supplying it. Previous messages can still mention it. |
+| L4.0.4.1 · Complete | Ask “Who am I?” or “What do you know about me?” for a profile summary. Redstein can use your full and preferred names, occupation, country, language and up to three short excerpts from **About you**. It leaves out the Birthday and Time zone fields. |
 
-**Planned personalization.** Your current request will take priority, followed by your profile, [saved memories and past chats](../plan.md#l4-persistent-memory-and-chat-history-search). All three sources will work automatically [across local models](../engineering/architecture.md#personalization-across-local-models) on this PC. Personalization will stay within your desktop profile and local Ask chats. Coding and cloud connections will neither contribute nor receive this context. Saving a detail won’t train the model.
+**Personalization.** Your current request takes priority. If your profile is unavailable or leaves too little room for a reply, Redstein sends the conversation without it. [Saved memories and chat recall](../plan.md#l4-persistent-memory-and-chat-history-search) are planned next.
 
 - **Saved memories.** If you say “I prefer metric units,” Redstein will automatically save that preference after a completed exchange and use it in a later recipe. You won’t need to say “remember this” or approve each memory. Only changes you save in **Settings → Profile** will update your profile fields.
 - **Past chats.** If you ask how you solved a problem last week, Redstein will automatically look for relevant earlier messages and link to the turns it used.

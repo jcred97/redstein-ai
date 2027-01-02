@@ -1719,6 +1719,23 @@ test('Stop discards late image results without falling back to text or allowing 
   expect(chatGPTSignIn.requestText).not.toHaveBeenCalled()
 })
 
+test.each([true, false])('profile eligibility follows the verified local lock (%s) and temporary flag', async localOnly => {
+  const { bridge, runtime, routeRequest } = setupBridge()
+  const input = { chatId: chat, model: fileId, connection: 'llama-cpp', prompt: 'What is my name?',
+    localOnly: !localOnly, profile: { preferredName: 'Unverified' } }
+  expect(await bridge.askLlama(turn, { ...input, temporary: 'true' })).toHaveProperty('error')
+  expect(runtime.chat).not.toHaveBeenCalled()
+  for (const temporary of [false, true]) {
+    routeRequest.mockResolvedValueOnce({ data: { exists: false, localOnly } })
+    runtime.chat.mockResolvedValueOnce({ reply: 'OK' })
+    expect(await bridge.askLlama(temporary ? projectId : turn, { ...input, temporary })).toEqual({ reply: 'OK' })
+    const request = runtime.chat.mock.lastCall[0]
+    expect(request.localOnly).toBe(localOnly)
+    expect(request.temporary ?? false).toBe(temporary)
+    expect(request).not.toHaveProperty('profile')
+  }
+})
+
 test('llama.cpp validates the provider, model and history and isolates its local request channel', async () => {
   const { bridge, runtime, apiRequest, chatGPTSignIn, routeRequest } = setupBridge()
   const connection = 'llama-cpp'

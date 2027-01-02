@@ -1,6 +1,6 @@
 # Redstein desktop plan
 
-**Next planned feature** · [Settings → Profile](design/ask-redstein.md#local-profile-and-personalization) saves details locally. [L4.0.4](#l40-local-profile) will use relevant fields automatically in Local and Uncensored Ask Redstein chats. [Memory storage](#l4-persistent-memory-and-chat-history-search) resumes at L4.1.2.
+**Next planned feature** · [L4.1.2](#l4-persistent-memory-and-chat-history-search) adds SQLite storage for local Ask memories scoped to the desktop profile. [Profile personalization](#l40-local-profile) is complete.
 
 **Coding paused** · When work resumes, [live Codex exploration through ChatGPT](verification/coding.md#p442362-live-codex-exploration) still needs an import-chain and exact-answer check before API work.
 
@@ -23,7 +23,7 @@ The shared backend stays on [Python, FastAPI and SQLite](engineering/backend.md#
 
 L3.1 and L3.2 apply to Ask Redstein and Coding. L3.3 manages the shared llama.cpp engine. L3.4–L3.6 verified reply quality, longer conversations and local attachments in Ask Redstein. Coding stays on hold.
 
-**Remaining order** · [L4.0 Profile](#l40-local-profile) → [L4.1–L4.7 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial and review](#l6-30-day-trial) → [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). Schedule M4–M8 alongside the related work below.
+**Remaining order** · [L4.1.2–L4.7 memory and search](#l4-persistent-memory-and-chat-history-search) → [L5 recovery and backups](#l5-draft-recovery-and-local-backups) → [L6 trial and review](#l6-30-day-trial) → [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). Schedule M4–M8 alongside the related work below.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
@@ -83,14 +83,15 @@ Offer **Understand image** for scenes, charts and screenshots and **Read printed
 
 ### L4.0 Local profile
 
-Today the [Profile form](design/ask-redstein.md#local-profile-and-personalization) saves details and updates navigation. AI requests still exclude those fields. The [L4.1.1 review](engineering/code-health.md#before-adding-memory) is complete. Resume memory storage at L4.1.2 after L4.0.4.
+Today the [Profile form](design/ask-redstein.md#local-profile-and-personalization) saves details and updates navigation. Local and Uncensored Ask chats use relevant saved fields. The [L4.1.1 review](engineering/code-health.md#before-adding-memory) is complete. Resume memory storage at L4.1.2.
 
 | Step | Goal | How to check it |
 |---|---|---|
 | L4.0.1 · Complete | Replace the static name in **Settings → Profile** with editable, optional personal details. | Edit and clear fields, check keyboard navigation and narrow windows. Leave without saving and verify that the edits are discarded. |
 | L4.0.2 · Complete | Give each [local profile](engineering/backend.md#local-profile-and-memory-ownership) a stable ID and save its details in SQLite. | Save, restart and verify edits and cleared fields. A second profile starts empty. Changing a connected account leaves the profile intact. |
 | L4.0.3 · Complete | Show the saved name and initials in the navigation menu and profile button. | Rename the user and verify both update immediately and after restart. Check the empty profile fallback. |
-| L4.0.4 · Next | Explain automatic use beside **Save**. Supply only relevant saved fields [across Local and Uncensored models](engineering/architecture.md#personalization-across-local-models) in Ask Redstein. | Change a preferred name, switch from Gemma to Qwen and inspect a fresh request. Clear it, restart and check again. Test an empty profile, unrelated questions and the context limit. Exclude Coding, image generation and cloud requests. |
+| L4.0.4 · Complete | Explain automatic use beside **Save**. Supply only relevant saved fields [across Local and Uncensored models](engineering/architecture.md#personalization-across-local-models) in Ask Redstein. | Change a preferred name, switch from Gemma to Qwen and inspect a fresh request. Clear it, restart and check again. Test an empty profile, unrelated questions and the context limit. Exclude Coding, image generation and cloud requests. |
+| L4.0.4.1 · Complete | Recognize broad identity questions such as “Who am I?” and “Describe me.” | Check both local models with a fictional profile. Compare “Who am I talking to?” and an arithmetic question. |
 
 [Profile tests](../apps/desktop/tests/profile-settings.test.tsx) covered editing, clearing, tab order and resetting on exit. The 34 Profile and provider tests, 16 architecture checks and production build passed. An isolated Electron preview showed no horizontal overflow at 395, 640 and 1,150 pixels.
 
@@ -98,15 +99,19 @@ L4.0.2 passed 265 targeted desktop tests, 16 architecture checks, 183 backend te
 
 L4.0.3 passed 109 targeted desktop tests, 16 architecture checks and the production build. Four isolated Electron launches exercised the navigation rail and Profile form with synthetic data and a temporary SQLite database. Saving changed the initials immediately, reopening restored them, a second profile stayed blank and clearing the name restored the generic icon across restarts.
 
+L4.0.4 used a synthetic profile, temporary SQLite database and the CUDA runtime. Gemma used the first preferred name, Qwen used the edit and Gemma received no name after clearing and restarting the runtime. Token counting and generation used identical messages. Arithmetic requests omitted the profile. Tests cover the temporary request flag. The temporary chat UI is still planned.
+
+The [profile verification record](verification/desktop.md#local-profile-personalization) covers 484 targeted checks and 14 live requests across Gemma and Qwen.
+
 ### L4 Persistent memory and chat history search
 
-**Planned behavior** · Local and Uncensored Ask chats will automatically use relevant profile details, save useful long-term facts and preferences, retrieve memories and recall relevant past chats. No switches or per-memory approvals are required. Users can review and change memories, exclude individual chats or start a temporary chat.
+**Planned behavior** · Local and Uncensored Ask chats already use relevant profile details. They will also save useful long-term facts and preferences, retrieve memories and recall relevant past chats automatically. Users will be able to review and change memories, exclude individual chats or start a temporary chat.
 
 Use [completed exchanges](engineering/architecture.md#m3-reply-saving) from the current desktop profile’s local Ask chats. Keep unanswered questions visible in their original transcript. Manual search remains separate from automatic recall. A search match alone never makes a chat eligible for personalization.
 
 Keep all personalization on this PC. Exclude Coding, cloud chats, legacy browser data and image generation. Give the model only relevant facts or excerpts that fit the [context budget](#l35-longer-local-conversations). Preserve the current conversation and reply allowance. Never give the model direct database access.
 
-Apply these boundaries as each feature ships. Starting at L4.0.4, temporary chats bypass personalization. They never create memories or become sources for later replies. From L4.1.3, users can exclude individual chats from new memory creation and past chat recall.
+Requests marked temporary already bypass profile lookup. The planned temporary chats must never create memories or become sources for later replies. From L4.1.3, users will be able to exclude individual chats from new memory creation and past chat recall.
 
 | Step | User-visible goal | How to check it |
 |---|---|---|
@@ -224,7 +229,7 @@ Review each step before starting the next. P1–P4 identify provider work within
 
 | Order | Scope | How to verify it |
 |---|---|---|
-| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · In progress | Build Profile, memory and search in that order in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [L6 30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. Finish with [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). |
+| [Ask Redstein maturity](#proposed-ask-redstein-tasks) · In progress | Continue with memory storage at L4.1.2 and search in L4, then recovery and backups in L5. Schedule M4–M8 with the related changes. | Review the [L6 30-day trial](#l6-30-day-trial) before deciding whether to resume Coding. Finish with [L3.7 offline Windows package verification](#l37-offline-windows-package-verification). |
 | **8.1.14 · [P4 · Local repositories and coding agents](#p4--local-repositories-and-coding-agents) · Paused** | Resume with [live Codex verification](verification/coding.md#p442362-live-codex-exploration) before extending read-only exploration to other connections. | Selecting a folder sends no files. Preserve context review and test rejection of edits and commands when those features arrive. |
 | **Remaining Step 8 · Assistant isolation** | Extend the P3.11 workspace checks to stable assistant IDs before adding the Finance assistant. | Verify that renaming a specialist preserves its conversations and that other assistants cannot access them. |
 | **Step 9 · Finance assistant** | Open a specialist panel over the selected Finance view using the shared chat components. | Minimize and reopen the panel. Verify its draft, thread, filters and scroll position survive independently of Ask Redstein. |

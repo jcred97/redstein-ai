@@ -21,7 +21,7 @@ Redstein saves completed exchanges in [local SQLite storage](doc/setup.md#local-
 
 ## Ask Redstein
 
-Start a chat without a project or reopen one from [Active chats](doc/design/ask-redstein.md#step-818--conversation-management). [Settings → Profile](doc/design/ask-redstein.md#local-profile-and-personalization) saves optional details on this PC and updates your displayed name. AI requests do not yet use those details.
+Start a chat without a project or reopen one from [Active chats](doc/design/ask-redstein.md#step-818--conversation-management). [Settings → Profile](doc/design/ask-redstein.md#local-profile-and-personalization) saves optional details on this PC and updates your displayed name. Local and Uncensored Ask chats automatically use relevant saved details on this PC.
 
 | Task | How to do it |
 |---|---|
