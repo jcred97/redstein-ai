@@ -44,6 +44,7 @@ function startDesktop(detectCodexCli, stopServer, registerModels = registerLocal
     './local-models/runtime.cjs': { createModelRuntime },
     './ipc/local-model-handlers.cjs': { registerLocalModelHandlers: registerModels },
     './ipc/provider-handlers.cjs': { registerProviderHandlers },
+    './ipc/profile-handlers.cjs': { registerProfileHandlers: vi.fn() },
     './codex/detection.cjs': { detectCodexCli },
     './codex/app-server.cjs': { createCodexServerCheck: () => ({ stop: stopServer }) },
   }
