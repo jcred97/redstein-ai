@@ -32,31 +32,43 @@ function registerProfileHandlers({ ipcMain, window, directory, apiRequest }) {
   let pending = Promise.resolve()
   let profileId
 
-  function register(action, method) {
+  function requestProfile(action, profile) {
+    const request = pending.then(async () => {
+      profileId ??= await getProfileId(directory)
+      const headers = { 'X-Redstein-Profile': profileId }
+      const options = { method: action === 'save' ? 'PUT' : 'GET', headers }
+      if (action === 'save') {
+        headers['Content-Type'] = 'application/json'
+        options.body = JSON.stringify(profile)
+      }
+      const result = await apiRequest('desktop/profile', options)
+      if (!validProfile(result.data)) throw new Error('Profile unavailable')
+      return { profile: result.data }
+    }).catch(() => ({ error: 'Could not ' + action + ' your local profile. Try again.' }))
+    pending = request.then(() => undefined)
+    return request
+  }
+
+  function loadProfile() {
+    return requestProfile('load')
+  }
+
+  function saveProfile(profile) {
+    if (!validProfile(profile)) return { error: 'Check your profile fields and try again.' }
+    return requestProfile('save', profile)
+  }
+
+  function register(action, handler) {
     ipcMain.handle('local-profile-' + action, (event, profile) => {
       if (window.isDestroyed() || event.sender !== contents || !event.senderFrame ||
           event.senderFrame !== contents.mainFrame) throw new Error('Invalid profile caller')
-      if (method === 'PUT' && !validProfile(profile)) return { error: 'Check your profile fields and try again.' }
-
-      const request = pending.then(async () => {
-        profileId ??= await getProfileId(directory)
-        const headers = { 'X-Redstein-Profile': profileId }
-        const options = { method, headers }
-        if (method === 'PUT') {
-          headers['Content-Type'] = 'application/json'
-          options.body = JSON.stringify(profile)
-        }
-        const result = await apiRequest('desktop/profile', options)
-        if (!validProfile(result.data)) throw new Error('Profile unavailable')
-        return { profile: result.data }
-      }).catch(() => ({ error: 'Could not ' + action + ' your local profile. Try again.' }))
-      pending = request.then(() => undefined)
-      return request
+      return handler(profile)
     })
   }
 
-  register('load', 'GET')
-  register('save', 'PUT')
+  register('load', loadProfile)
+  register('save', saveProfile)
+  return loadProfile
 }
 
 module.exports = { registerProfileHandlers }

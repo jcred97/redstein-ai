@@ -11,7 +11,7 @@ export function ProfileSettings({ onNameChange }: { onNameChange?: (name: string
     <section className="provider-card profile-settings" aria-labelledby="personal-information">
       <header>
         <h2 id="personal-information">Personal information</h2>
-        <p>All fields are optional. Select Save to keep your changes on this device.</p>
+        <p>All fields are optional. Redstein saves your profile on this device.</p>
       </header>
       {!draft && !error && <p role="status">Loading profile…</p>}
       {draft && (
@@ -39,8 +39,12 @@ export function ProfileSettings({ onNameChange }: { onNameChange?: (name: string
             <label className="profile-about">About you<textarea rows={4} maxLength={4000} value={draft.about}
               onChange={event => edit('about', event.target.value)} /></label>
             <div className="provider-actions">
-              <button type="submit" className="provider-save">{saving ? 'Saving…' : 'Save'}</button>
+              <button type="submit" className="provider-save" aria-describedby="profile-use">{saving ? 'Saving…' : 'Save'}</button>
               {saved && <p role="status">Profile saved.</p>}
+              <p id="profile-use">
+                Chats don’t use your profile yet. In a future update, Ask Redstein will automatically use
+                relevant details in Local and Uncensored chats.
+              </p>
             </div>
           </fieldset>
         </form>

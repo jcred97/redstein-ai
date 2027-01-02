@@ -19,13 +19,13 @@ function setup() {
     const ipcMain = { handle: (name, handler) => handlers.set(name, handler) }
     const webContents = { mainFrame: {} }
     const window = { webContents, isDestroyed: () => false }
-    registerProfileHandlers({ ipcMain, window, directory, apiRequest })
+    const loadProfile = registerProfileHandlers({ ipcMain, window, directory, apiRequest })
     const event = { sender: webContents, senderFrame: webContents.mainFrame }
     const ipcRenderer = { invoke: async (name, ...args) => handlers.get(name)(event, ...args) }
     const bridge = {}
     const contextBridge = { exposeInMainWorld: (name, value) => { bridge[name] = value } }
     runInNewContext(readFileSync('electron/preload.cjs', 'utf8'), { require: () => ({ ipcRenderer, contextBridge }) })
-    return { localProfile: bridge.localProfile, event }
+    return { localProfile: bridge.localProfile, loadProfile, event }
   }
   return { directory, open, apiRequest }
 }
@@ -46,6 +46,37 @@ test('profile requests reuse the local ID across launches and keep it out of the
   const other = setup()
   await other.open().localProfile.load()
   expect(other.apiRequest.mock.calls[0][1].headers['X-Redstein-Profile']).not.toBe(id)
+})
+
+test('Electron reads the latest saved profile through the same queue and ID as Settings', async () => {
+  const { open, apiRequest } = setup()
+  const { localProfile, loadProfile } = open()
+  expect(await loadProfile()).toEqual({ profile })
+  const updated = { ...profile, preferredName: 'Sam' }
+  const deferred = Promise.withResolvers()
+  apiRequest.mockReturnValueOnce(deferred.promise)
+  const save = localProfile.save(updated)
+  const load = loadProfile()
+  await vi.waitFor(() => expect(apiRequest).toHaveBeenCalledTimes(2))
+  apiRequest.mockResolvedValueOnce({ data: updated })
+  deferred.resolve({ data: updated })
+  expect(await save).toEqual({ profile: updated })
+  expect(await load).toEqual({ profile: updated })
+  const id = apiRequest.mock.calls[1][1].headers['X-Redstein-Profile']
+  expect(apiRequest).toHaveBeenNthCalledWith(3, 'desktop/profile', {
+    method: 'GET', headers: { 'X-Redstein-Profile': id },
+  })
+})
+
+test('Electron rejects invalid profile data and recovers without disclosing backend errors', async () => {
+  const { open, apiRequest } = setup()
+  const { loadProfile } = open()
+  const error = { error: 'Could not load your local profile. Try again.' }
+  apiRequest.mockResolvedValueOnce({ data: { ...profile, profileId: 'private' } })
+  expect(await loadProfile()).toEqual(error)
+  apiRequest.mockRejectedValueOnce(new Error('private backend details'))
+  expect(await loadProfile()).toEqual(error)
+  expect(await loadProfile()).toEqual({ profile })
 })
 
 test('a reopened form waits for the pending save and can load after a failed save', async () => {

@@ -86,6 +86,14 @@ test('Navigation updates the name and initials only after a successful save or c
   expect(button).not.toHaveTextContent('JL')
 })
 
+test('Profile explains local storage and distinguishes planned personalization from current behavior', async () => {
+  stubProfile()
+  render(<ProfileSettings />)
+  const save = await screen.findByRole('button', { name: 'Save' })
+  expect(screen.getByText(/All fields are optional.*on this device/)).toBeVisible()
+  expect(save).toHaveAccessibleDescription(/don’t use your profile yet.*Ask Redstein will automatically use relevant details in Local and Uncensored chats/)
+})
+
 test('Profile starts blank and lets you edit and clear each optional detail', async () => {
   const { save } = stubProfile()
   const user = userEvent.setup()
