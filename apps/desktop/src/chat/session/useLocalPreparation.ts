@@ -20,7 +20,7 @@ async function checkModel(library: LocalModelLibrary, choice: LocalChoice, requi
   return result.models
 }
 
-type Preparation = { loading: boolean }
+type Preparation = { requestId: string; loading: boolean; resume?: () => void }
 
 export function useLocalPreparation(
   active: boolean, chatId: string, question: string,
@@ -28,6 +28,7 @@ export function useLocalPreparation(
   projectId?: string, files?: readonly unknown[],
 ) {
   const current = useRef<Preparation | null>(null)
+  const visible = useRef(active)
   const [phase, setPhase] = useState<'idle' | 'checking' | 'loading'>('idle')
   const [error, setError] = useState('')
   const id = choice?.model
@@ -36,31 +37,45 @@ export function useLocalPreparation(
     const run = current.current
     current.current = null
     setPhase('idle')
-    if (run?.loading && id) void window.localModelLibrary?.cancelLoad?.(id).catch(() => {})
+    run?.resume?.()
+    if (run?.loading && id) void window.localModelLibrary?.cancelLoad?.(id, run.requestId).catch(() => {})
   }
+
+  useLayoutEffect(() => {
+    visible.current = active
+    if (active) current.current?.resume?.()
+  }, [active])
 
   useLayoutEffect(() => {
     setError('')
     return () => {
       if (current.current) cancel()
     }
-  }, [active, chatId, question, exchanges, id, choice?.connection, localOnly, projectId, files])
+  }, [chatId, question, exchanges, id, choice?.connection, localOnly, projectId, files])
 
   async function prepare(target: LocalChoice, send: () => void, refresh: () => void, requireVision = false) {
     if (current.current || !active || target.model !== id) return
     if (requireVision && projectId !== undefined) return setError('Image understanding is only available in Ask Redstein.')
     const library = window.localModelLibrary
     if (!library) return setError(unavailable)
-    const run = { loading: false }
+    const run: Preparation = { requestId: crypto.randomUUID(), loading: false }
     current.current = run
     setError('')
     setPhase('checking')
     try {
-      const [status, models] = await Promise.all([library.runtimeStatus(), checkModel(library, target, requireVision)])
+      const check = () => Promise.all([library.runtimeStatus(), checkModel(library, target, requireVision)])
+      let [status, models] = await check()
+      while (current.current === run && !visible.current && models && status.phase === 'ready' &&
+          !status.busy && !readyForRequest(status, target.model, requireVision)) {
+        await new Promise<void>(resolve => { run.resume = resolve })
+        run.resume = undefined
+        if (current.current !== run) return
+        [status, models] = await check()
+      }
       if (current.current !== run) return
       if (!models) return setError(unavailable)
-      if (status.busy || status.phase === 'loading' || status.phase === 'unloading') return setError(busy)
       if (!readyForRequest(status, target.model, requireVision)) {
+        if (status.busy || status.phase === 'loading' || status.phase === 'unloading') return setError(busy)
         const previous = status.phase === 'ready' ? status.id : undefined
         if (previous) {
           const name = models.find(model => model.id === previous)?.name ?? 'the current model'
@@ -73,10 +88,10 @@ export function useLocalPreparation(
         }
         run.loading = true
         setPhase('loading')
-        const args: [string, 'auto', true?] = requireVision ? [target.model, 'auto', true] : [target.model, 'auto']
+        const vision = requireVision ? true : undefined
         const result = previous
-          ? await library.switchModel!(previous, ...args)
-          : await library.load(...args)
+          ? await library.switchModel!(previous, target.model, 'auto', vision, run.requestId)
+          : await library.load(target.model, 'auto', vision, run.requestId)
         run.loading = false
         refresh()
         if (current.current !== run) return
@@ -84,12 +99,10 @@ export function useLocalPreparation(
           ? 'Vision is unavailable. Check the model’s projector in Local settings and send again.'
           : 'The model did not finish loading. Send again when ready.'
         if (result.error || !readyForRequest(result, target.model, requireVision)) return setError(result.error || loadFailed)
-        if (result.busy) return setError(busy)
-        const [ready, verified] = await Promise.all([library.runtimeStatus(), checkModel(library, target, requireVision)])
+        const [ready, verified] = await check()
         if (current.current !== run) return
         if (!verified) return setError(unavailable)
         if (!readyForRequest(ready, target.model, requireVision)) return setError(loadFailed)
-        if (ready.busy) return setError(busy)
       }
       current.current = null
       setPhase('idle')

@@ -75,9 +75,9 @@ export interface LocalModelLibrary {
   list(): Promise<LibraryResult>
   runtimeStatus(): Promise<RuntimeStatus>
   setIdleMinutes(minutes: number): Promise<RuntimeStatus>
-  load(id: string, backend: LocalBackend | 'auto', vision?: true): Promise<RuntimeStatus>
-  switchModel?(expectedId: string, id: string, backend: LocalBackend | 'auto', vision?: true): Promise<RuntimeStatus>
-  cancelLoad?(id: string): Promise<RuntimeStatus>
+  load(id: string, backend: LocalBackend | 'auto', vision?: true, requestId?: string): Promise<RuntimeStatus>
+  switchModel?(expectedId: string, id: string, backend: LocalBackend | 'auto', vision?: true, requestId?: string): Promise<RuntimeStatus>
+  cancelLoad?(id: string, requestId?: string): Promise<RuntimeStatus>
   unload(): Promise<RuntimeStatus>
   add(category: LocalModelCategory): Promise<LibraryResult>
   update(id: string, name: string, category: LocalModelCategory): Promise<LibraryResult>

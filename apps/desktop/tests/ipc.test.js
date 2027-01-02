@@ -444,10 +444,11 @@ test('Codex accepts only main-frame text in an unsaved cloud-eligible chat', asy
 test('Codex uses only the trusted identity, selected model, plan session and prompt', async () => {
   const plan = { accessToken: 'synthetic', signal: new AbortController().signal }
   const withCodexAccess = vi.fn(run => run(plan))
-  const { bridge, sendCodexTurn, routeRequest, apiRequest } = setupBridge(vi.fn(), { withCodexAccess })
+  const { bridge, sendCodexTurn, routeRequest, apiRequest, listCodexModels } = setupBridge(vi.fn(), { withCodexAccess })
+  listCodexModels.mockResolvedValueOnce({ status: 'success', models: [] })
   sendCodexTurn.mockResolvedValueOnce({ status: 'success', text: 'Answer', threadId: projectId, outputTokens: 12, private: true })
   const result = bridge.sendCodexMessage(documentId, { ...codexInput, effort: 'high', speed: 'fast', instructions: 'override', token: 'fake', cwd: 'private' })
-  expect(await bridge.listCodexModels()).toEqual({ status: 'busy' })
+  expect(await bridge.listCodexModels()).toEqual({ status: 'success', models: [] })
   expect(await result).toStrictEqual({ status: 'success', text: 'Answer', outputTokens: 12 })
   expect(routeRequest).toHaveBeenCalledExactlyOnceWith(`desktop/chats/${chat}/route?workspace=coding&project_id=${projectId}`, { signal: expect.any(AbortSignal) })
   expect(withCodexAccess).toHaveBeenCalledWith(expect.any(Function), {
@@ -1231,6 +1232,34 @@ test('disconnect during a route lookup prevents a late Codex launch', async () =
   expect(sendCodexTurn).not.toHaveBeenCalled()
 })
 
+test('Codex allows distinct chats and disconnect waits for every plan turn while API work continues', async () => {
+  const withCodexAccess = run => run({ signal: new AbortController().signal })
+  const disconnect = async () => ({ status: 'disconnected' })
+  const { bridge, sendCodexTurn, apiRequest } = setupBridge(vi.fn(), { withCodexAccess, disconnect })
+  apiRequest.mockResolvedValueOnce({ data: models }).mockResolvedValueOnce({ data: { token: 'synthetic-grant' } })
+    .mockResolvedValueOnce({ data: {} })
+  await bridge.listOpenAIModels()
+  const children = Array.from({ length: 3 }, () => Promise.withResolvers())
+  for (const child of children) sendCodexTurn.mockReturnValueOnce(child.promise)
+  const first = bridge.sendCodexMessage(documentId, codexInput)
+  expect(await bridge.sendCodexMessage(fileId, codexInput)).toEqual({ status: 'busy' })
+  const second = bridge.sendCodexMessage(fileId, { ...codexInput, chatId: fileId })
+  await vi.waitFor(() => expect(sendCodexTurn).toHaveBeenCalledTimes(2))
+  const api = bridge.sendCodexMessage(turn, { ...apiCodex, chatId: projectId })
+  await vi.waitFor(() => expect(sendCodexTurn).toHaveBeenCalledTimes(3))
+  const finished = vi.fn()
+  const disconnected = bridge.chatGPTSignIn.disconnect().then(finished)
+  expect(sendCodexTurn.mock.calls.map(([plan]) => plan.signal.aborted)).toEqual([true, true, false])
+  children[0].resolve({ status: 'failed' })
+  expect(await first).toEqual({ status: 'unauthorized' })
+  expect(finished).not.toHaveBeenCalled()
+  children[1].resolve({ status: 'failed' })
+  await disconnected
+  expect(await second).toEqual({ status: 'unauthorized' })
+  children[2].resolve({ status: 'success', text: 'OK', threadId: documentId })
+  expect(await api).toEqual({ status: 'success', text: 'OK' })
+})
+
 test('disconnect waits for Codex cleanup and ignores stale output and completion', async () => {
   const withCodexAccess = vi.fn(run => run({ signal: new AbortController().signal }))
   const disconnect = vi.fn(async () => ({ status: 'disconnected' }))
@@ -1468,6 +1497,29 @@ test.runIf(process.platform === 'win32').each(['llama-cpp', 'llama-cpp-uncensore
     question: 'Review', reply: 'OK', model: fileId, connection: options.connection, projectId,
   })
 })
+
+test.runIf(process.platform === 'win32').each(['file', 'source', 'project', 'unchanged'])(
+  'queued local Coding rechecks reviewed context before generation (%s)', async change => {
+    const { bridge, source, contextFiles, runtime, apiRequest, routeRequest } = contextProject()
+    const input = { workspace: 'coding', connection: 'llama-cpp', chatId: chat, projectId, model: fileId,
+      prompt: 'Review', contextFiles }
+    const route = { exists: false, localOnly: true, projectId }
+    routeRequest.mockResolvedValue({ data: route })
+    const slot = Promise.withResolvers()
+    runtime.chat.mockImplementationOnce(async request => {
+      await slot.promise
+      return await request.recheckAfterWait() ?? { reply: 'OK' }
+    })
+    const answer = bridge.askLlama(turn, input)
+    await vi.waitFor(() => expect(runtime.chat).toHaveBeenCalledOnce())
+    if (change === 'file') writeFileSync(join(source, 'src', 'selected.ts'), 'changed')
+    if (change === 'source') apiRequest.mockResolvedValueOnce({ data: { ...settings, paths: [] } })
+    if (change === 'project') routeRequest.mockResolvedValueOnce({ data: { ...route, projectId: documentId } })
+    slot.resolve()
+    if (change === 'unchanged') expect(await answer).toEqual({ reply: 'OK' })
+    else expect(await answer).toHaveProperty('error')
+    expect(routeRequest).toHaveBeenCalledTimes(2)
+  })
 
 test.each([false, true])('validates the copied prefix before first and subsequent local sends, coding=%s', async coding => {
   const { bridge, apiRequest, runtime } = setupBridge()

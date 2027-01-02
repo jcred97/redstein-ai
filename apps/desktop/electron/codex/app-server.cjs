@@ -223,7 +223,7 @@ function exchange(child, version, signal, timeoutMs, operation, turn, cleanup, p
 
 function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = matchesPinnedCli, retryMs, askRetry } = {}) {
   const lifetime = new AbortController()
-  let pending
+  const pending = new Map()
 
   async function check(operation, plan, input) {
     const api = operation === 'turn' && plan.connection === 'openai-api'
@@ -264,9 +264,12 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
       return Promise.resolve({ status: 'unauthorized' })
     }
     if (lifetime.signal.aborted) return Promise.resolve({ status: 'failed' })
-    if (pending) return Promise.resolve({ status: 'busy' })
-    pending = check(operation, plan, turn).catch(() => ({ status: 'failed' })).finally(() => { pending = undefined })
-    return pending
+    for (const active of pending.values()) {
+      if (['local', 'plan'].includes(operation) || ['local', 'plan'].includes(active)) return Promise.resolve({ status: 'busy' })
+    }
+    const task = check(operation, plan, turn).catch(() => ({ status: 'failed' })).finally(() => pending.delete(task))
+    pending.set(task, operation)
+    return task
   }
 
   return {
@@ -276,7 +279,7 @@ function createCodexServerCheck(options, { launch = spawn, timeoutMs, verify = m
     sendTurn: (plan, input) => run('turn', plan, input),
     async stop() {
       lifetime.abort()
-      await pending
+      await Promise.all(pending.keys())
     },
   }
 }

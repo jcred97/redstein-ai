@@ -102,6 +102,45 @@ test('the plan check uses only the child environment and reads back the configur
 })
 
 const turnInput = { model: 'alpha', prompt: 'Explain closures', instructions: 'Redstein' }
+
+test('an API turn and a plan catalog can overlap while connection tests remain exclusive', async () => {
+  const first = fixture({ verify: async () => true })
+  const second = fakeServer()
+  const api = first.engine.sendTurn({ ...planAccess(), connection: 'openai-api' }, turnInput)
+  await first.started
+  first.launch.mockReturnValueOnce(second.child)
+  const catalog = first.engine.listModels(planAccess())
+  await vi.waitFor(() => expect(first.launch).toHaveBeenCalledTimes(2))
+  expect(await first.engine.testPlan(planAccess())).toEqual({ status: 'busy' })
+  await first.engine.stop()
+  expect(await api).toEqual({ status: 'failed' })
+  expect(await catalog).toEqual({ status: 'failed' })
+})
+
+test('concurrent turns use separate homes and quit waits for both children', async () => {
+  const first = fixture({ verify: async () => true })
+  const second = fakeServer()
+  const one = first.engine.sendTurn(planAccess(), turnInput)
+  await first.started
+  first.launch.mockReturnValueOnce(second.child)
+  const two = first.engine.sendTurn(planAccess(), turnInput)
+  await vi.waitFor(() => expect(first.launch).toHaveBeenCalledTimes(2))
+  const homes = first.launch.mock.calls.map(([, , options]) => options.cwd)
+  expect(homes[0]).not.toBe(homes[1])
+  expect(await first.engine.test()).toEqual({ status: 'busy' })
+  second.child.kill.mockReturnValue(true)
+  const finished = vi.fn()
+  const stopping = first.engine.stop().then(finished)
+  expect(first.child.kill).toHaveBeenCalledOnce()
+  expect(second.child.kill).toHaveBeenCalledOnce()
+  expect(await one).toEqual({ status: 'failed' })
+  expect(finished).not.toHaveBeenCalled()
+  second.child.emit('close', null)
+  await stopping
+  expect(await two).toEqual({ status: 'failed' })
+  expect(homes.some(existsSync)).toBe(false)
+})
+
 const thread = {
   isolatedDynamicTools: true,
   thread: { id: 't1', ephemeral: true, environments: [] },

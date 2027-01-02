@@ -302,7 +302,11 @@ Open **Settings → AI connections → Local → Chat models** to see the loaded
 
 In **Ask Redstein**, the selected local model [counts the tokens](engineering/local-inference.md#l352-local-ask-token-budgeting) in the instructions, saved exchanges, new message and any attached files on every send. Different models can count the same text differently. The request must leave at least **512 tokens** for a reply. Longer replies can use all the remaining space.
 
-Only one reply can run on that model at a time. If another chat is using it, wait and send again. **Coding** keeps its separate 64,000-character check including message overhead and reviewed file excerpts. Redstein never silently switches engines.
+Switching chats keeps local model loading and replies running. If a model change needs confirmation while you're away, Redstein checks again when you return to that chat and prompts you only if the change is still needed.
+
+If another chat is using the same loaded model, Redstein queues your message and sends it when the model is free. **Stop** cancels only the current chat’s load, queued message or running reply. Wait for the queue to finish before switching models or reloading with vision.
+
+**Coding** keeps its separate 64,000-character check including message overhead and reviewed file excerpts. Redstein never silently switches engines.
 
 #### Attach text to a local message
 

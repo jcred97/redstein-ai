@@ -225,7 +225,7 @@ export function CodingSidebar({
                         onArchive={() => setAction({ kind: 'archive', project })}
                         onRemove={() => onRemove(project)} />
                       <button type="button" title="New chat" aria-label={`New chat for ${project.name}`}
-                        disabled={busy} onClick={() => onNewChat(project.id)}>
+                        disabled={history.retained[history.current.id]?.saveFailed} onClick={() => onNewChat(project.id)}>
                         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
                           strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
                           <path d="M9 4H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-4M8 12l1-3 7-7 2 2-7 7-3 1Z" />

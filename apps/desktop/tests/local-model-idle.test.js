@@ -38,7 +38,9 @@ async function fixture() {
     expect(await runtime.load(model, 'cpu')).toMatchObject({ phase: 'ready' })
     return servers.at(-1)
   }
-  const chat = coding => runtime.chat({ model, coding, signal, connection: 'llama-cpp', prompt: 'Hello', history: [] })
+  const chat = (coding, recheckAfterWait) => runtime.chat({
+    model, coding, signal, connection: 'llama-cpp', prompt: 'Hello', history: [], recheckAfterWait,
+  })
   return { directory, runtime, unwatch, load, chat }
 }
 
@@ -76,6 +78,26 @@ test.each([false, true])('protects a long generation and restarts the full timer
   expect(runtime.status().idleDeadline).toBe(Date.now() + 5 * minute)
   await vi.advanceTimersByTimeAsync(5 * minute)
   expect(server.stop).toHaveBeenCalledOnce()
+})
+
+test('a failed queued Coding recheck skips generation and lets the next request restart the idle timer', async () => {
+  const { runtime, load, chat } = await fixture()
+  const server = await load()
+  const firstReply = Promise.withResolvers()
+  server.chat.mockReturnValueOnce(firstReply.promise).mockResolvedValueOnce({ reply: 'Last' })
+  const recheck = vi.fn().mockResolvedValue({ error: 'File changed' })
+  const first = chat(true, recheck)
+  const stale = chat(true, recheck)
+  const last = chat(false)
+  expect(recheck).not.toHaveBeenCalled()
+  firstReply.resolve({ reply: 'First' })
+  expect(await first).toEqual({ reply: 'First' })
+  expect(await stale).toEqual({ error: 'File changed' })
+  expect(await last).toEqual({ reply: 'Last' })
+  expect(recheck).toHaveBeenCalledOnce()
+  expect(server.chat).toHaveBeenCalledTimes(2)
+  expect(runtime.status().idleDeadline).toBe(Date.now() + 15 * minute)
+  await runtime.unload()
 })
 
 test('changing the timeout restarts it, Never persists and manual unloading cancels the old timer', async () => {

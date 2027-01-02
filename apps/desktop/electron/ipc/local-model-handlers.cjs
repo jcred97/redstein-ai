@@ -12,12 +12,12 @@ function registerLocalModelHandlers({
   const contents = window.webContents
   let pending
   let active
-  let switching
+  let loading
   let quitting = false
 
   function cancel() {
     active?.abort()
-    switching?.controller.abort()
+    loading?.controller.abort()
     return runtime.unload()
   }
 
@@ -95,7 +95,7 @@ function registerLocalModelHandlers({
   const runtimeDenied = { phase: 'idle', ...denied }
   const wait = () => ({ ...runtime.status(), error: 'Wait for the current library change to finish.' })
   const busy = () => ({ ...runtime.status(), error: 'Wait for the loaded model to finish its current reply.' })
-  const changing = () => pending || switching || manager?.isBusy()
+  const changing = () => pending || loading || manager?.isBusy()
   ipcMain.handle('local-chat-manager', (event, action, target, ...extra) => {
     if (!trusted(event) || !manager) return denied
     if (extra.length) throw new Error('Invalid chat model manager request')
@@ -117,27 +117,37 @@ function registerLocalModelHandlers({
   ipcMain.handle('local-model-unload', event => {
     if (!trusted(event)) return runtimeDenied
     if (runtime.status().busy) return busy()
-    switching?.controller.abort()
+    loading?.controller.abort()
     return runtime.unload()
   })
-  ipcMain.handle('local-model-cancel-load', (event, id) => {
+  ipcMain.handle('local-model-cancel-load', (event, id, requestId) => {
     if (!trusted(event)) return runtimeDenied
     const current = runtime.status()
-    if (switching && switching.id === id) switching.controller.abort()
+    if (!loading || loading.id !== id || loading.requestId !== requestId) return current
+    loading.controller.abort()
     return current.phase === 'loading' && current.id === id ? runtime.unload() : current
   })
 
-  function validLoad(backend, vision, extra) {
-    return ['cpu', 'cuda', 'auto'].includes(backend) && (vision === undefined || vision === true) && !extra.length
+  function validLoad(backend, vision, requestId, extra) {
+    const validRequest = requestId === undefined || (typeof requestId === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId))
+    return validRequest && ['cpu', 'cuda', 'auto'].includes(backend) && (vision === undefined || vision === true) && !extra.length
   }
 
-  ipcMain.handle('local-model-load', (event, id, backend, vision, ...extra) => {
+  function trackLoad(id, requestId, start) {
+    const controller = new AbortController()
+    const task = start(controller.signal).finally(() => { loading = undefined })
+    loading = { id, requestId, controller, task }
+    return task
+  }
+
+  ipcMain.handle('local-model-load', (event, id, backend, vision, requestId, ...extra) => {
     if (!trusted(event)) return runtimeDenied
     if (changing()) return wait()
-    if (!validLoad(backend, vision, extra)) {
+    if (!validLoad(backend, vision, requestId, extra)) {
       return { ...runtime.status(), error: 'Choose a supported backend and loading mode.' }
     }
-    return vision ? runtime.load(id, backend, true) : runtime.load(id, backend)
+    return trackLoad(id, requestId, () => vision ? runtime.load(id, backend, true) : runtime.load(id, backend))
   })
 
   function switchError(expectedId, id) {
@@ -148,17 +158,13 @@ function registerLocalModelHandlers({
     }
   }
 
-  ipcMain.handle('local-model-switch', (event, expectedId, id, backend, vision, ...extra) => {
+  ipcMain.handle('local-model-switch', (event, expectedId, id, backend, vision, requestId, ...extra) => {
     if (!trusted(event)) return runtimeDenied
     if (changing()) return wait()
-    if ((expectedId === id && !vision) || !validLoad(backend, vision, extra)) {
+    if ((expectedId === id && !vision) || !validLoad(backend, vision, requestId, extra)) {
       return { ...runtime.status(), error: 'Choose another model or enable vision with a supported backend.' }
     }
-    const controller = new AbortController()
-    const task = switchModel(event, { expectedId, id, backend, vision, signal: controller.signal })
-      .finally(() => { switching = undefined })
-    switching = { id, controller, task }
-    return task
+    return trackLoad(id, requestId, signal => switchModel(event, { expectedId, id, backend, vision, signal }))
   })
 
   async function switchModel(event, { expectedId, id, backend, vision, signal }) {
@@ -209,7 +215,7 @@ function registerLocalModelHandlers({
   }
   return () => {
     quitting = true
-    return Promise.all([cancel(), manager?.stop(), switching?.task]).then(([status]) => status)
+    return Promise.all([cancel(), manager?.stop(), loading?.task]).then(([status]) => status)
   }
 }
 

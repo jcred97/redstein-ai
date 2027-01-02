@@ -51,6 +51,25 @@ test('Settings reads the account cache after success and leaves failures for man
   expect(list).toHaveBeenCalledExactlyOnceWith(true)
 })
 
+test('busy refreshes from the picker or Settings preserve the current account and models', async () => {
+  const { result, list, changed, read } = setup()
+  await waitFor(() => expect(result.current.models).toHaveLength(1))
+  const models = result.current.models
+  list.mockResolvedValueOnce({ status: 'busy' })
+  await act(async () => result.current.refresh())
+  expect(result.current.error).toMatch(/busy/)
+  expect(result.current.models).toBe(models)
+  act(() => changed({ status: 'busy' }))
+  expect(result.current.models).toBe(models)
+  expect(result.current.preference?.accountKey).toBe('a')
+  expect(result.current.loading).toBe(false)
+  read.mockResolvedValueOnce({ accountKey: 'b', model: null })
+  list.mockResolvedValueOnce({ status: 'busy' })
+  await act(async () => result.current.refresh())
+  expect(result.current.models).toBeUndefined()
+  expect(result.current.preference).toBeUndefined()
+})
+
 test('disconnect discards an in-flight startup catalog and sign-in loads the replacement account', async () => {
   const { result, list, read, changed } = setup()
   let finish!: (result: CodexCatalogResult) => void

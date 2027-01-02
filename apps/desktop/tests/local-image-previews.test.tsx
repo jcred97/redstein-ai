@@ -87,7 +87,7 @@ test.each([false, true])('only the current question receives a mixed local image
   const id = uncensored ? qwenId : gemmaId
   const connection = uncensored ? 'llama-cpp-uncensored' : 'llama-cpp'
   const [turnId, request] = bridge.askLlama.mock.calls[0]
-  expect(load).toHaveBeenCalledExactlyOnceWith(id, 'auto', true)
+  expect(load).toHaveBeenCalledExactlyOnceWith(id, 'auto', true, expect.any(String))
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledBefore(bridge.askLlama)
   expect(request).toMatchObject({ prompt: 'Review', connection, model: id })
   expect(request.localFiles).toEqual([
@@ -176,7 +176,7 @@ test.each([false, true])('sends approved text with no projector, uncensored=%s',
   expect(bridge.askLlama).not.toHaveBeenCalled()
   await user.click(button('Send message'))
   await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
-  expect(load).toHaveBeenCalledExactlyOnceWith(uncensored ? qwenId : 'custom', 'auto')
+  expect(load).toHaveBeenCalledExactlyOnceWith(uncensored ? qwenId : 'custom', 'auto', undefined, expect.any(String))
   const request = bridge.askLlama.mock.calls[0][1]
   expect(request.localFiles).toEqual([{ name: 'scene.webp', mime: 'image/webp', size: 4, printedText: 'Shipment A-42' }])
   await act(async () => planRequests[0].resolve({ reply: 'Found.' }))
@@ -224,7 +224,7 @@ test('approved text stays local when switching and a second image still needs vi
   await choose('Local', gemma)
   await user.click(button('Send message'))
   await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
-  expect(load).toHaveBeenCalledExactlyOnceWith(gemmaId, 'auto', true)
+  expect(load).toHaveBeenCalledExactlyOnceWith(gemmaId, 'auto', true, expect.any(String))
   expect(bridge.askLlama.mock.calls[0][1].localFiles).toEqual([
     { name: 'scene.webp', mime: 'image/webp', size: 4, printedText: 'Parcel 53' },
     { name: 'map.png', mime: 'image/png', size: 3, image: bytes('image/png') },
@@ -261,7 +261,7 @@ test('Stop restores both image modes for a manual retry on another local model',
 
   await user.click(button('Send message'))
   await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledTimes(2))
-  expect(switchModel).toHaveBeenCalledExactlyOnceWith(gemmaId, qwenId, 'auto', true)
+  expect(switchModel).toHaveBeenCalledExactlyOnceWith(gemmaId, qwenId, 'auto', true, expect.any(String))
   expect(bridge.desktopChats.lockLocal).toHaveBeenCalledOnce()
   const [retryId, retry] = bridge.askLlama.mock.calls[1]
   expect(retryId).not.toBe(firstId)

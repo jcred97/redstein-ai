@@ -221,7 +221,7 @@ test.each([false, true])('unloaded 35B appears after 9B, is searchable and loads
   await user.click(screen.getByRole('button', { name: 'Send message' }))
   await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledExactlyOnceWith(expect.any(String),
     expect.objectContaining({ model: entry.id, connection: 'llama-cpp-uncensored', prompt: 'Hello' })))
-  expect(library.load).toHaveBeenCalledExactlyOnceWith(entry.id, 'auto')
+  expect(library.load).toHaveBeenCalledExactlyOnceWith(entry.id, 'auto', undefined, expect.any(String))
   expect(library.load).toHaveBeenCalledBefore(bridge.askLlama)
   expect(screen.queryByRole('button', { name: /^Speed,/ })).toBeNull()
 })

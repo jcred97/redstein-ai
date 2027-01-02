@@ -351,11 +351,13 @@ FastAPI validates the `workspace` query parameter on [chat](../../services/api/a
 
 **Workspace panels.** [CodingPanes](../../apps/desktop/src/coding/CodingPanes.tsx) and [ChatPanes](../../apps/desktop/src/chat/history/ChatPanes.tsx) share [PaneDivider](../../apps/desktop/src/shared/ui/PaneDivider.tsx). Each panel stores its preferred width separately in local storage. A narrower window can temporarily limit the displayed width without overwriting that preference.
 
-The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) groups conversations under **Projects**. The search button reveals the project, recent chat, archive and draft filters. The **New chat** icon on a project row preselects that project for a new chat and asks before discarding a nonempty draft.
+The [Coding sidebar](../../apps/desktop/src/coding/CodingSidebar.tsx) groups conversations under **Projects**. The search button reveals the project, recent chat, archive and draft filters. **New chat** preselects the project and asks before discarding an idle draft. During a reply it preserves the original chat and its follow-up draft. A failed save still requires **Retry saving reply** before starting a new chat from that conversation.
 
 Both screens use the [shared composer styles](../../apps/desktop/src/chat/composer/ChatComposer.css) for column width, input height and send controls. The Coding project picker sits above the form. Coding uses the attachment button to open its project file explorer. Ask Redstein uses a local file picker.
 
 App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` mounted and inactive while away to preserve drafts and background replies. Opening Coding starts no inference or repository operation.
+
+Both workspaces keep [local preparation](../../apps/desktop/src/chat/session/useLocalPreparation.ts) with the originating chat. Visibility controls when a model change can prompt for confirmation. Electron matches both the model ID and the load request ID before cancelling a chat's load. The [local runtime](../../apps/desktop/electron/local-models/runtime.cjs) serves requests for the same loaded model in arrival order. After a wait, [Electron](../../apps/desktop/electron/ipc/chat-handlers.cjs) rechecks the Coding conversation, project and reviewed files before generation.
 
 **[P3.11.5 Coding sessions](../plan.md#p311--workspace-separation).** [useCodingSession](../../apps/desktop/src/coding/useCodingSession.ts) uses the shared chat session keyed by chat ID. The picker offers Codex, Local and Uncensored. Saved Codex chats can change models within their original connection. Each turn retains its model. Electron verifies the latest saved model against the last exchange and checks the previous turn ID. Local chats allow model changes across both categories. Before generation with either category, Electron locks the chat to local use in the Coding workspace. That lock survives interrupted replies. Electron checks the project through FastAPI before a new turn and compares the project on saved history before follow-ups. It binds a completed reply to the verified workspace and project for saving and retries. Ask Redstein can continue a saved Codex conversation with its previous turn ID.
 
@@ -368,6 +370,10 @@ App tracks sidebar visibility separately for Chat and Coding. Keep `ChatScreen` 
 #### Codex engine
 
 The [Codex engine](../../apps/desktop/electron/codex/) runs in Electron's main process. Settings offers CLI detection, an isolated local test and a separate ChatGPT plan test.
+
+Different chats can run isolated App Server processes concurrently. A chat waits for its own turn to finish cleanup before sending again. Changing an API key cancels API work, while disconnecting ChatGPT cancels plan work. Shutdown waits for all remaining processes. Connection tests remain exclusive.
+
+Catalog lookups can run alongside turns. Concurrent requests for the same ChatGPT session share one lookup, so stopping one chat leaves the lookup available to the others. A busy refresh preserves the current account's last valid models. Changing accounts clears them. See the [simultaneous chat checks](../verification/desktop.md#simultaneous-chats).
 
 | Milestone | Engine responsibility |
 |---|---|

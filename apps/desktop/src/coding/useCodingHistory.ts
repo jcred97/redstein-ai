@@ -16,6 +16,7 @@ export type CodingChat = {
 export type CodingStatus = {
   projectId: string | null
   busy: boolean
+  saveFailed: boolean
   draft: string
   temporary: string
 }
@@ -208,7 +209,7 @@ export function useCodingHistory(active: boolean, movedChat?: ChatSummary) {
 
   function start(projectId: string | null) {
     const status = retained[current.id]
-    if (status?.draft) {
+    if (status?.draft && !status.busy) {
       if (!window.confirm('Discard your Coding draft and start a new chat?')) return
       draftFiles.clear(current.id)
       updateStatus(current.id, null)

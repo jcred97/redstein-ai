@@ -234,7 +234,9 @@ Ask Redstein no longer uses projects. Find older project conversations in chat h
 
 ## Step 8.1.12 · Switching workspaces
 
-Use the navigation rail to switch workspaces. The composer has no workspace or project dropdown. The **+** button opens the file picker directly when attachments are available. Ask Redstein and Coding remember their sidebar visibility independently. Drafts, attachments and background replies stay in place during the session.
+Use the navigation rail to switch workspaces. The composer has no workspace or project dropdown. The **+** button opens the file picker directly when attachments are available. Ask Redstein and Coding remember their sidebar visibility independently.
+
+Choose **New chat** or open another conversation while a reply is running. The first chat keeps its draft, attachments and reply. Return to that chat to check progress or press **Stop**. [Local model loading](../setup.md#chat-with-llamacpp) continues in the background. If a model change needs approval, the prompt waits until you return.
 
 <a id="step-8113--project-canvas"></a>
 

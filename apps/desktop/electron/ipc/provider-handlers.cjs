@@ -236,7 +236,10 @@ function registerProviderHandlers({
     signal.throwIfAborted()
     const access = {
       turn: { accountKey, model, ...(effort && { effort }), ...(speed && { speed }) },
-      loadModels: plan => listCodexModels({ ...plan, signal: AbortSignal.any([signal, plan.signal]) }),
+      loadModels: plan => {
+        signal.throwIfAborted()
+        return listCodexModels(plan)
+      },
     }
     async function run(plan, serviceTier = speed) {
       signal.throwIfAborted()
@@ -259,14 +262,24 @@ function registerProviderHandlers({
     }
   }
 
-  let activeCodex
+  const activeCodex = new Set()
+
+  function cancelCodex(api) {
+    const pending = [...activeCodex].filter(run => run.operation !== 'local' && run.api === api)
+    for (const run of pending) run.controller.abort()
+    return pending.map(run => run.done)
+  }
+
   async function runCodex(event, operation, input) {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'failed' }
-    if (activeCodex) return { status: 'busy' }
+    for (const run of activeCodex) {
+      if (['local', 'plan'].includes(operation) || ['local', 'plan'].includes(run.operation)) return { status: 'busy' }
+    }
     const controller = new AbortController()
     const { promise, resolve } = Promise.withResolvers()
     const api = operation === 'turn' && input?.input?.connection === 'openai-api'
-    activeCodex = { operation, api, controller, done: promise }
+    const run = { operation, api, controller, done: promise }
+    activeCodex.add(run)
     try {
       if (api && pendingChange) return { status: 'api-unavailable' }
       let result
@@ -293,7 +306,7 @@ function registerProviderHandlers({
     } catch {
       return { status: controller.signal.aborted ? 'unauthorized' : 'failed' }
     } finally {
-      activeCodex = undefined
+      activeCodex.delete(run)
       resolve()
     }
   }
@@ -305,7 +318,7 @@ function registerProviderHandlers({
   }
 
   chatGPTSignIn.onCodexCatalogExpired?.(async () => {
-    await activeCodex?.done
+    await Promise.all([...activeCodex].map(run => run.done))
     codexModelsChanged()
   })
 
@@ -350,9 +363,8 @@ function registerProviderHandlers({
   ipcMain.handle('chatgpt-sign-in-disconnect', async event => {
     if (event.senderFrame !== window.webContents.mainFrame) return { status: 'error' }
     try {
-      const pending = activeCodex?.operation === 'local' || activeCodex?.api ? undefined : activeCodex
-      pending?.controller.abort()
-      const [{ status }] = await Promise.all([chatGPTSignIn.disconnect(), pending?.done])
+      const pending = cancelCodex(false)
+      const [{ status }] = await Promise.all([chatGPTSignIn.disconnect(), ...pending])
       codexModelsChanged()
       return { status: status === 'disconnected' || status === 'storage-error' ? status : 'error' }
     } catch {
@@ -365,9 +377,8 @@ function registerProviderHandlers({
     if (!window.isDestroyed()) window.webContents.send('openai-key-changing', options.method === 'DELETE' ? 'disconnect' : 'replace')
     apiChat.abort()
     cancelScan()
-    const pending = activeCodex?.api ? activeCodex : undefined
-    pending?.controller.abort()
-    pendingChange = pending ? pending.done.then(() => providerRequest(options)) : providerRequest(options)
+    const pending = cancelCodex(true)
+    pendingChange = pending.length ? Promise.all(pending).then(() => providerRequest(options)) : providerRequest(options)
     try {
       const result = await pendingChange
       if (!result.error) {

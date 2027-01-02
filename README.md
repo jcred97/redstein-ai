@@ -17,7 +17,9 @@ Redstein is a local-first personal assistant for Windows. The desktop preview in
 
 On first launch, you can install Gemma 4 12B IT QAT for **Local**, Qwen 3.5 9B Uncensored for **Uncensored**, or both. You can also skip setup and add models later in **Settings → AI connections → Local → Chat models**.
 
-Redstein saves completed exchanges in [local SQLite storage](doc/setup.md#local-data). **Stop** keeps visible partial text in memory until exit. If saving fails, [retry the save](doc/verification/desktop.md#m3-reply-saving-checks) without sending another model request.
+You can [work in several chats](doc/verification/desktop.md#simultaneous-chats) while replies are running. Codex can answer different chats at the same time. Chats sharing a [loaded local model](doc/setup.md#chat-with-llamacpp) take turns. **Stop** affects only the selected chat and keeps visible partial text in memory until exit.
+
+Redstein saves completed exchanges in [local SQLite storage](doc/setup.md#local-data). If saving fails, [retry the save](doc/verification/desktop.md#m3-reply-saving-checks) without sending another model request.
 
 ## Ask Redstein
 

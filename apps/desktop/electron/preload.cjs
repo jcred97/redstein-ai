@@ -28,10 +28,10 @@ contextBridge.exposeInMainWorld('localModelLibrary', {
   list: () => ipcRenderer.invoke('local-model-list'),
   runtimeStatus: () => ipcRenderer.invoke('local-model-runtime-status'),
   setIdleMinutes: minutes => ipcRenderer.invoke('local-model-set-idle-minutes', minutes),
-  load: (id, backend, vision) => ipcRenderer.invoke('local-model-load', id, backend, vision),
-  switchModel: (expectedId, id, backend, vision) =>
-    ipcRenderer.invoke('local-model-switch', expectedId, id, backend, vision),
-  cancelLoad: id => ipcRenderer.invoke('local-model-cancel-load', id),
+  load: (id, backend, vision, requestId) => ipcRenderer.invoke('local-model-load', id, backend, vision, requestId),
+  switchModel: (expectedId, id, backend, vision, requestId) =>
+    ipcRenderer.invoke('local-model-switch', expectedId, id, backend, vision, requestId),
+  cancelLoad: (id, requestId) => ipcRenderer.invoke('local-model-cancel-load', id, requestId),
   unload: () => ipcRenderer.invoke('local-model-unload'),
   add: category => ipcRenderer.invoke('local-model-add', category),
   update: (id, name, category) => ipcRenderer.invoke('local-model-update', id, name, category),

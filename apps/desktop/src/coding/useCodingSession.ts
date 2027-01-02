@@ -75,7 +75,8 @@ export function useCodingSession(
     active && !!projectId, chatId, session.question, session.exchanges, localChoice, localOnly, projectId, files,
   )
   const loadingModel = preparation.phase === 'loading'
-  const busy = preparation.phase !== 'idle' || !!session.pending || session.historyBusy || !!session.retrySave
+  const saveFailed = !!session.retrySave
+  const busy = preparation.phase !== 'idle' || !!session.pending || session.historyBusy || saveFailed
   const [verified, setVerified] = useState<boolean>()
   const accountKey = session.accountKey
   useEffect(() => {
@@ -124,13 +125,14 @@ export function useCodingSession(
   const canSend = fileCount <= 10 && !busy && ready && !!projectId && !!session.question.trim()
 
   const draft = chatGPTTitle(session.question) || (fileCount ? `${fileCount} attached ${fileCount === 1 ? 'file' : 'files'}` : '')
-  const temporary = !lockedConnection && session.exchanges.length ? chatGPTTitle(session.exchanges[0].question) : ''
+  const firstQuestion = session.exchanges[0]?.question ?? (preparation.phase !== 'idle' ? session.question : '')
+  const temporary = lockedConnection ? '' : chatGPTTitle(firstQuestion)
   const stopped = session.exchanges.some(turn => turn.activity?.at(-1)?.stage === 'stopped')
   useLayoutEffect(() => {
     updateStatus(chatId, busy || draft || stopped
-      ? { projectId: chat.projectId, busy, draft, temporary }
+      ? { projectId: chat.projectId, busy, saveFailed, draft, temporary }
       : null)
-  }, [chatId, chat.projectId, busy, bound, draft, temporary, stopped, updateStatus])
+  }, [chatId, chat.projectId, busy, saveFailed, bound, draft, temporary, stopped, updateStatus])
 
   async function chooseEffort(value: string) {
     if (busy || !levels.includes(value) || !choice) return

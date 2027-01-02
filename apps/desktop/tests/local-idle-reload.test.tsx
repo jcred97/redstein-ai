@@ -37,7 +37,7 @@ test.each([false, true])('Send rechecks and reloads an idle Ask default before t
   bridge.askLlama.mockResolvedValueOnce({ reply: 'Red.' })
   await user.click(send())
   await waitFor(() => expect(chats.get('local')?.exchanges).toHaveLength(2))
-  expect(load).toHaveBeenCalledExactlyOnceWith(id, 'auto')
+  expect(load).toHaveBeenCalledExactlyOnceWith(id, 'auto', undefined, expect.any(String))
   expect(load).toHaveBeenCalledBefore(bridge.askLlama)
   expect(bridge.askLlama).toHaveBeenCalledExactlyOnceWith(expect.any(String), {
     chatId: 'local', connection, model: id, previousTurnId: first.id, prompt: 'Which color?',

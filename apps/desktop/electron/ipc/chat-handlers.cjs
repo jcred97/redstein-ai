@@ -1,3 +1,4 @@
+const { isDeepStrictEqual } = require('node:util')
 const { isLegacyConnection, validLegacyTurn, inheritedCount } = require('./legacy-history.cjs')
 const { decodeLocalFiles, previewLocalSheet } = require('./local-attachments.cjs')
 const { validChatGPTImages, encodeChatGPTImages } = require('./chatgpt-images.cjs')
@@ -787,6 +788,21 @@ function registerChatHandlers({
         codingStatus('requesting')
         const request = { connection, model, prompt: message, history: history ?? [], signal, onDelta, coding }
         request.localOnly = route.localOnly
+        if (coding) {
+          request.recheckAfterWait = async () => {
+            const latest = await historyRequest(path + scope + project, { signal })
+            if (!current()) return interrupted
+            if (!isDeepStrictEqual(route, latest)) {
+              return { error: 'The Coding conversation or project changed while waiting. Reopen the chat and try again.' }
+            }
+            if (input.contextFiles === undefined) return
+            const reviewed = await codingPrompt(event, input, signal)
+            if (reviewed.error) return reviewed
+            if (reviewed.prompt !== message) {
+              return { error: 'The project sources changed while waiting. Review the files again before sending.' }
+            }
+          }
+        }
         if (input.temporary) request.temporary = true
         if (attachments) request.localFiles = attachments.localFiles
         const result = await turn.trackCleanup(runtime.chat(request))

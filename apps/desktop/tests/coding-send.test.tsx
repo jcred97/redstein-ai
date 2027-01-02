@@ -227,7 +227,7 @@ async function openLocal(tab: 'Local' | 'Uncensored', withOtherChat = false) {
   const id = tab === 'Local' ? standard : uncensored
   const ready = { phase: 'ready', id }
   const runtimeStatus = vi.fn().mockResolvedValue(ready)
-  const load = vi.fn(async () => {
+  const load = vi.fn().mockImplementation(async () => {
     runtimeStatus.mockResolvedValue(ready)
     return ready
   })
@@ -376,8 +376,38 @@ test('a failed local lock after Stop keeps one draft and retries the lock on man
   expect(bridge.desktopChats.save).toHaveBeenCalledOnce()
 })
 
-test('stopping a Coding model load preserves the draft and ignores late readiness', async () => {
-  const { user, bridge, input, runtimeStatus, load, cancelLoad } = await openLocal('Local')
+test('starting another Coding chat keeps a local model load and both drafts separate', async () => {
+  const { user, bridge, runtimeStatus, load, cancelLoad, planRequests } = await openLocal('Local')
+  runtimeStatus.mockResolvedValue({ phase: 'idle' })
+  let finish!: () => void
+  load.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => {
+      const ready = { phase: 'ready', id: standard }
+      runtimeStatus.mockResolvedValue(ready)
+      resolve(ready)
+    }
+  }))
+  await user.click(button('Send message'))
+  await screen.findByText('Loading model…')
+  await user.click(button('New chat for Desktop'))
+  const next = screen.getByRole('textbox', { name: 'Coding message' })
+  expect(next).toHaveValue('')
+  await user.type(next, 'New task')
+  expect(within(screen.getByRole('list', { name: 'Desktop chats' })).getByRole('button', { name: 'Local task' })).toBeVisible()
+  expect(cancelLoad).not.toHaveBeenCalled()
+  await act(async () => finish())
+  await waitFor(() => expect(bridge.askLlama).toHaveBeenCalledOnce())
+  expect(bridge.askLlama.mock.calls[0][1]).toMatchObject({ prompt: 'Local task', projectId: 'app' })
+  await act(async () => planRequests[0].resolve({ reply: 'Background answer' }))
+  await waitFor(() => expect(bridge.desktopChats.save).toHaveBeenCalledOnce())
+  expect(next).toHaveValue('New task')
+  expect(screen.queryByText('Background answer')).toBeNull()
+  await user.click(button('Local task'))
+  expect(await screen.findByText('Background answer')).toBeVisible()
+})
+
+test('stopping a Coding model load after navigation preserves the draft and ignores late readiness', async () => {
+  const { user, bridge, runtimeStatus, load, cancelLoad } = await openLocal('Local')
   runtimeStatus.mockResolvedValue({ phase: 'idle' })
   let finish!: () => void
   load.mockImplementationOnce(() => new Promise(resolve => {
@@ -386,10 +416,12 @@ test('stopping a Coding model load preserves the draft and ignores late readines
   await user.click(button('Send message'))
   expect(await screen.findByText('Loading model…')).toBeVisible()
   expect(button('Choose project')).toBeDisabled()
+  await user.click(button('New chat for Desktop'))
+  await user.click(button('Local task'))
   await user.click(button('Stop loading model'))
-  expect(cancelLoad).toHaveBeenCalledExactlyOnceWith(standard)
+  expect(cancelLoad).toHaveBeenCalledExactlyOnceWith(standard, load.mock.calls[0][3])
   await act(async () => finish())
-  expect(input).toHaveValue('Local task')
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('Local task')
   expect(button('Send message')).toBeEnabled()
   expect(bridge.desktopChats.lockLocal).not.toHaveBeenCalled()
   expect(bridge.askLlama).not.toHaveBeenCalled()
@@ -496,7 +528,7 @@ test.each(['Local', 'Uncensored'] as const)('%s uses the Coding project and resu
   expect(load).not.toHaveBeenCalled()
   await user.type(screen.getByRole('textbox', { name: 'Coding message' }), 'Continue{Enter}')
   await waitFor(() => expect(codingChats.get(chatId)?.exchanges).toHaveLength(2))
-  expect(load).toHaveBeenCalledExactlyOnceWith(route.model, 'auto')
+  expect(load).toHaveBeenCalledExactlyOnceWith(route.model, 'auto', undefined, expect.any(String))
   expect(bridge.askLlama).toHaveBeenLastCalledWith(expect.any(String), {
     ...route, previousTurnId: id, prompt: 'Continue',
   })
@@ -578,6 +610,37 @@ async function openCoding() {
   await desktop.user.click(await screen.findByRole('button', { name: 'Code model' }))
   return { ...desktop, input, send }
 }
+
+test('two Coding chats save independently when the second finishes first', async () => {
+  const { user, input, send, bridge } = await openCoding()
+  let finish!: () => void
+  send.mockImplementationOnce(() => new Promise(resolve => {
+    finish = () => resolve({ status: 'success', text: 'Timer ready' })
+  }))
+  await user.click(button('Desktop'))
+  await user.click(button('Send message'))
+  await user.type(input, 'Timer follow-up')
+  await user.click(button('New chat for Backend'))
+  const next = screen.getByRole('textbox', { name: 'Coding message' })
+  expect(next).toHaveValue('')
+  await user.type(next, 'Check API{Enter}')
+  await screen.findByText('Done')
+  expect(send).toHaveBeenCalledTimes(2)
+  const [, first] = send.mock.calls[0]
+  const [, second] = send.mock.calls[1]
+  expect(first.chatId).not.toBe(second.chatId)
+  await act(async () => finish())
+  const save = bridge.desktopChats.save
+  await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
+  expect(save.mock.calls.map(args => [args[0], args[6]])).toEqual([
+    [second.chatId, 'api'], [first.chatId, 'app'],
+  ])
+  expect(screen.queryByText('Timer ready')).toBeNull()
+  await user.click(button('Build a timer'))
+  expect(await screen.findByText('Timer ready')).toBeVisible()
+  expect(screen.getByRole('textbox', { name: 'Coding message' })).toHaveValue('Timer follow-up')
+  expect(bridge.stopRedstein).not.toHaveBeenCalled()
+})
 
 async function reviewTimerFile() {
   const desktop = await openCoding()

@@ -117,6 +117,7 @@ function createModelRuntime({
   }
 
   function finish(run, error) {
+    for (const resume of run.waiting) resume(false)
     clearIdleTimer(run)
     run.unwatch?.()
     active = undefined
@@ -246,7 +247,7 @@ function createModelRuntime({
         !['cpu', 'cuda', 'auto'].includes(backend) || typeof vision !== 'boolean') {
       return { phase: 'idle', error: 'Choose a library model and a supported backend.' }
     }
-    const run = { controller: new AbortController(), automatic: backend === 'auto' }
+    const run = { controller: new AbortController(), automatic: backend === 'auto', waiting: new Set() }
     active = run
     state = { phase: 'loading', id, backend: backend === 'auto' ? undefined : backend }
     run.starting = start(run, vision, prepared)
@@ -270,7 +271,22 @@ function createModelRuntime({
     return entry
   }
 
-  async function chat({ connection, model, prompt, history, signal, onDelta, coding, localFiles, localOnly, temporary = false }) {
+  function waitForSlot(run, signal) {
+    return new Promise(resolve => {
+      const cancel = () => resume(false)
+      function resume(granted) {
+        run.waiting.delete(resume)
+        signal.removeEventListener('abort', cancel)
+        resolve(granted)
+      }
+      run.waiting.add(resume)
+      signal.addEventListener('abort', cancel, { once: true })
+    })
+  }
+
+  async function chat({
+    connection, model, prompt, history, signal, onDelta, coding, localFiles, localOnly, temporary = false, recheckAfterWait,
+  }) {
     const run = active
     const unavailable = { error: 'Load the selected model in the local model library before sending.' }
     if (!run || state.phase !== 'ready' || state.id !== model) return unavailable
@@ -284,11 +300,14 @@ function createModelRuntime({
         history.some(item => typeof item?.content !== 'string' || !['user', 'assistant'].includes(item.role))) {
       return { error: 'Could not verify the local conversation. Reopen the chat and try again.' }
     }
-    if (run.busy) return { error: 'Wait for the loaded model to finish its current reply.' }
+    if (signal.aborted) return unavailable
+    const queued = run.busy
+    if (queued && !await waitForSlot(run, signal)) return unavailable
     run.busy = true
     clearIdleTimer(run)
     try {
       const current = () => active === run && state.phase === 'ready' && !signal.aborted
+      if (!current()) return unavailable
       const entry = await loadedEntry(run)
       if (!entry) {
         return { error: 'The loaded model changed or is unavailable. Check the library and reload the model.' }
@@ -317,6 +336,11 @@ function createModelRuntime({
           quotedData(fields))
         }
       }
+      if (queued && recheckAfterWait) {
+        const failure = await recheckAfterWait()
+        if (!current()) return unavailable
+        if (failure) return failure
+      }
       const messages = [
         { role: 'system', content: system.join('\n') },
         ...history.map(({ role, content }) => ({ role, content })),
@@ -330,8 +354,12 @@ function createModelRuntime({
     } catch {
       return { error: 'Could not send to the local model. Check the library and try again.' }
     } finally {
-      run.busy = false
-      startIdleTimer(run)
+      const next = run.waiting.values().next().value
+      if (next) next(true)
+      else {
+        run.busy = false
+        startIdleTimer(run)
+      }
     }
   }
 
@@ -342,6 +370,7 @@ function createModelRuntime({
     clearIdleTimer(run)
     const { id, backend, memory } = state
     state = { phase: 'unloading', id, backend, memory }
+    for (const resume of run.waiting) resume(false)
     run.controller.abort()
     run.stopping = (async () => {
       await run.starting.catch(() => {})

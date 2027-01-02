@@ -12,7 +12,9 @@ Coding and Ask Redstein share Coding’s compact message box. It scales up to 86
 
 Type a draft before or after choosing a project. Use **Shift+Enter** for a new line. Selecting an existing project keeps your text in the composer. Switch to Ask Redstein and back to return to the same draft or follow a reply in progress.
 
-To start a new chat, hover over a project or focus it with the keyboard and choose the **New chat** icon next to **…**. The controls stay visible on touchscreens. If your draft contains text, Redstein asks before discarding it. Cancel to keep the draft and its current project.
+To start a new chat, hover over a project or focus it with the keyboard and choose the **New chat** icon next to **…**. The controls stay visible on touchscreens. If the current chat is idle, Redstein asks before discarding a draft. Cancel to keep the draft and its current project.
+
+While a reply is running, **New chat** keeps the original reply and any follow-up draft in their chat. Codex can answer different chats at the same time. Chats sharing a [loaded local model](../setup.md#chat-with-llamacpp) take turns. **Stop** affects only the selected chat.
 
 - **Sidebar** · Search to filter the project list. Select a project by clicking its name.
 - **Project picker** · Select **Choose project** on the left of the toolbar behind the message box. The menu opens upward. Search for a project and select it. A checkmark identifies the current selection.
@@ -202,6 +204,8 @@ Type your message and choose **Send** or press **Enter**. With attachments, this
 
 **Send with files** shares the relative paths and full text shown for this turn. ChatGPT and API connections send them to OpenAI. Local and Uncensored use the selected engine on this device. Redstein substitutes a source number for each absolute folder path. Text inside files is sent as shown, including any secrets or paths it contains.
 
-Attach up to 10 UTF-8 files with a combined limit of 48,000 formatted characters, including paths and JSON formatting. The existing preview and conversation limits also apply. If a file is unavailable or its text changes after review, Redstein blocks the request. Review the draft again or remove the affected file.
+Attach up to 10 UTF-8 files with a combined limit of 48,000 formatted characters, including paths and JSON formatting. The existing preview and conversation limits also apply.
+
+If a local request waits in the queue, Redstein rechecks the conversation, project and reviewed files just before generation. If a file is unavailable or its text changes after review, Redstein blocks the request. Review the draft again or remove the affected file.
 
 After a successful save, the attachments clear. The saved question contains your message alone. The reply may quote the files and becomes part of the chat history. Attach files again to include their full contents in another turn.

@@ -316,6 +316,31 @@ test('Codex caches only display rows for this session and a failed refresh drops
   expect(await preference()).toStrictEqual(choice)
 })
 
+test('Codex turns share a missing catalog and a busy refresh keeps the last verified selection', async () => {
+  const { launch } = await setupExpiredProfile()
+  const signIn = launch()
+  const { accountKey } = await signIn.modelPreference(undefined, 'codex')
+  const turn = { accountKey, model: codeModel.model }
+  const lookup = Promise.withResolvers()
+  const loadModels = vi.fn(() => lookup.promise)
+  const run = vi.fn().mockResolvedValue({ status: 'success', text: 'Answer', threadId: 'thread' })
+  const send = () => signIn.withCodexAccess(run, { turn, loadModels })
+  const first = send()
+  const second = send()
+  await vi.waitFor(() => expect(loadModels).toHaveBeenCalledOnce())
+  const refresh = signIn.withCodexAccess(loadModels, { includeModels: true, refresh: true })
+  await signIn.modelPreference(undefined, 'codex')
+  expect(run).not.toHaveBeenCalled()
+  const catalog = { status: 'success', models: [codeModel] }
+  lookup.resolve(catalog)
+  expect(await refresh).toEqual(catalog)
+  expect(await Promise.all([first, second])).toMatchObject([{ status: 'success' }, { status: 'success' }])
+  expect(loadModels).toHaveBeenCalledOnce()
+  const busy = async () => ({ status: 'busy' })
+  expect(await signIn.withCodexAccess(busy, { includeModels: true, refresh: true })).toEqual({ status: 'busy' })
+  expect(await signIn.withCodexAccess(run, { turn })).toMatchObject({ status: 'success' })
+})
+
 test('Codex intelligence preferences stay separate and unsupported levels cannot run or be saved', async () => {
   const { launch } = await setupExpiredProfile()
   const signIn = launch()

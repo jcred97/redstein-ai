@@ -11,6 +11,8 @@ Use this file as the operating guide for coding sessions.
 
 - Read the current files before changing code.
 - Keep changes small, clear, and reviewable.
+- Make everything you create or change easy to read and maintain. Choose
+  simple designs that scale as the project grows.
 - Prefer implementation that matches the existing project structure.
 - Explain each next step plainly because the user is learning Python while
   building.

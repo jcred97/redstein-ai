@@ -4,6 +4,19 @@
 
 Use disposable data for manual checks. Test counts describe the individual runs recorded here.
 
+## Simultaneous chats
+
+All 1,999 desktop tests across 133 files and all 183 backend tests passed. The production build passed, including the 16 architecture checks. This run used simulated providers. Live model responses remain unverified.
+
+| Scenario | Expected result |
+|---|---|
+| Switch chats during a [local model check or load](../../apps/desktop/tests/llama-chat.test.tsx). | The request continues. A model replacement prompt waits until you return and appears only if still needed. |
+| Start a [second Coding chat](../../apps/desktop/tests/coding-send.test.tsx) while the first loads or replies. | The first chat stays in its project list. Replies can finish out of order. Each saves once in its own project and preserves its follow-up draft. |
+| [Stop a competing load](../../apps/desktop/tests/local-model-handlers.test.js) for the same model, or cancel a queued message. | The first load continues. Remaining messages run in arrival order. |
+| Change a reviewed file or remove its source while a [local Coding request waits](../../apps/desktop/tests/ipc.test.js). | Redstein blocks the stale request before generation and lets the next request proceed. |
+| Start two Codex turns during [catalog recovery](../../apps/desktop/tests/chatgpt-storage.test.js). | Both share one lookup. A [busy refresh](../../apps/desktop/tests/codex-startup.test.tsx) preserves the model list only for the same account. |
+| Disconnect ChatGPT during concurrent plan and API turns, then [quit with turns running](../../apps/desktop/tests/codex-app-server.test.js). | Disconnect stops plan turns and leaves API work running. Quit waits for every remaining child process to close. |
+
 ## Local profile personalization
 
 Use a disposable desktop profile and a temporary SQLite database. In **Settings → Profile**, save fictional names, occupation, country, language, birthday, time zone and a short description of interests. Start a fresh local Ask chat for each question so earlier replies cannot supply the answer.

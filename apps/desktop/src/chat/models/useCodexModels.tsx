@@ -34,22 +34,26 @@ export function CodingCodexProvider({ children }: { children: ReactNode }) {
 
   const reload = useCallback(async (refresh: boolean, update?: CodexCatalogResult) => {
     const current = ++generation.current
-    function fail(message: string) {
-      if (generation.current === current) setSnapshot({ error: message, loading: false })
+    function fail(status: keyof typeof errors) {
+      if (generation.current === current) setSnapshot(previous => ({
+        catalog: status === 'busy' ? previous.catalog : undefined, error: errors[status], loading: false,
+      }))
     }
-    if (update && update.status !== 'success') return fail(errors[update.status])
-    setSnapshot({ loading: true })
+    if (update && update.status !== 'success') return fail(update.status)
+    setSnapshot(previous => ({ loading: true, catalog: refresh ? previous.catalog : undefined }))
     try {
       const preference = await window.codexModelPreference.read()
       if (generation.current !== current) return
-      if ('error' in preference) return fail(errors.unauthorized)
+      if ('error' in preference) return fail('unauthorized')
       const { accountKey, model, efforts } = preference
+      if (refresh) setSnapshot(previous => previous.catalog?.preference.accountKey === accountKey
+        ? previous : { loading: true })
       let rows = preference.models
-      if (update && !rows) return fail(errors.invalid)
+      if (update && !rows) return fail('invalid')
       if (refresh || !rows) {
         const result = await window.listCodexModels(refresh)
         if (generation.current !== current) return
-        if (result.status !== 'success') return fail(errors[result.status])
+        if (result.status !== 'success') return fail(result.status)
         rows = result.models
       }
       const models = rows.map(({ model, displayName, reasoningEfforts, defaultReasoningEffort, speeds }) => ({
@@ -57,7 +61,7 @@ export function CodingCodexProvider({ children }: { children: ReactNode }) {
       }))
       setSnapshot({ catalog: { models, preference: { accountKey, model, efforts } }, loading: false })
     } catch {
-      fail(errors.failed)
+      fail('failed')
     }
   }, [])
 

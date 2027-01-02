@@ -56,6 +56,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
   let pendingDisconnect
   let catalog
   let codexCatalog
+  let pendingCodexCatalog
   let onCatalogExpired
   let sessionRequests = new AbortController()
   let preferenceQueue = Promise.resolve()
@@ -85,6 +86,28 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
     catalog?.controller.abort()
     catalog = undefined
     codexCatalog = undefined
+    pendingCodexCatalog = undefined
+  }
+
+  async function readCodexCatalog(load, plan, stale, refresh = false) {
+    if (pendingCodexCatalog) return pendingCodexCatalog
+    if (codexCatalog && !refresh) return { status: 'success', models: codexCatalog.models }
+    const previous = codexCatalog
+    codexCatalog = undefined
+    const request = load(plan).then(({ status, models }) => {
+      if (stale()) return { status: 'unauthorized' }
+      if (status === 'busy') codexCatalog = previous
+      if (status !== 'success') return { status }
+      const rows = displayCodexModels(models)
+      if (!rows) return { status: 'invalid' }
+      const priorityIds = new Set(models.filter(item => item.fastTier === 'priority').map(item => item.id))
+      codexCatalog = { models: rows, priorityIds }
+      return { status, models: rows }
+    }).finally(() => {
+      if (pendingCodexCatalog === request) pendingCodexCatalog = undefined
+    })
+    pendingCodexCatalog = request
+    return request
   }
 
   async function withCodexAccess(run, { includeModels = false, refresh = false, turn, loadModels } = {}) {
@@ -109,7 +132,7 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
         const preference = await modelPreference(undefined, 'codex')
         if (stale() || preference.accountKey !== turn.accountKey) return unauthorized
         if (!codexCatalog && loadModels) {
-          const result = await withCodexAccess(loadModels, { includeModels: true })
+          const result = await readCodexCatalog(loadModels, plan, stale)
           if (stale()) return unauthorized
           if (result.status !== 'success') return { status: result.status }
         }
@@ -125,16 +148,12 @@ function createChatGPTSignIn({ directory, storage, openExternal, timeoutMs = 300
         if (status !== 'success') return { status }
         return { status, text, threadId, ...(Number.isSafeInteger(outputTokens) && outputTokens >= 0 && { outputTokens }) }
       }
-      if (includeModels && codexCatalog && !refresh) return { status: 'success', models: codexCatalog.models }
-      if (includeModels) codexCatalog = undefined
-      const { status, models } = await run(plan)
-      if (stale()) return unauthorized
-      if (!includeModels || status !== 'success') return { status }
-      const rows = displayCodexModels(models)
-      if (!rows) return { status: 'invalid' }
-      const priorityIds = new Set(models.filter(item => item.fastTier === 'priority').map(item => item.id))
-      codexCatalog = { models: rows, priorityIds }
-      return { status, models: rows }
+      if (includeModels) {
+        const result = await readCodexCatalog(run, plan, stale, refresh)
+        return stale() ? unauthorized : result
+      }
+      const { status } = await run(plan)
+      return stale() ? unauthorized : { status }
     } catch {
       return stale() ? unauthorized : { status: 'failed' }
     } finally {
